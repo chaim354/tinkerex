@@ -544,9 +544,17 @@ module Web
     #
     # Constant IN N, not against a literal, for the reason the port's stat_all contract gives: a
     # literal would pin one backend's query shape into a test all three legs run.
+    #
+    # THE WARM-UP LOAD COMPARES LIKE WITH LIKE. ThumbnailMap loads each preview's picture with its
+    # row (2026-12-08), and Active Storage's preload asks for attachments only once some preview row
+    # exists: measured from an EMPTY preview table, the first load costs one query fewer than every
+    # load after it (20 against 21 on all three legs), a step, not growth. The warm-up's backfill
+    # mints the first rows, so both measured loads start with rows present — and each still
+    # enqueues its two (6 and 18 files, both past the cap), so the backfill stays under measurement.
     test "the flat view's cost does not grow with the number of rows" do
       with_backfill_limit(2) do
         6.times { |i| stl_with_content("small#{i}.stl") }
+        get files_path(ext: "stl")
         few = count_queries { get files_path(ext: "stl") }
 
         12.times { |i| stl_with_content("bulk#{i}.stl") }

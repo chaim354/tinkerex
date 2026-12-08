@@ -106,8 +106,17 @@ module Maker
       # `version_id: live` IN-clause fetch rows across ALL live tokens and then silently discard
       # every one whose token was not that node's own, which is work done twice to reach the same
       # answer.
+      #
+      # THE PICTURE IS LOADED WITH THE ROW (`with_attached_asset`: the attachment and its blob, two
+      # queries for the page). Every cell drawing a READY row asks `showable?` (`asset.attached?`)
+      # and then `preview_src` (`url_for(asset)`), and each was its own query until 2026-12-08: the
+      # live Design place drew 400 cards in 811 queries, 800 of them these two, behind budgets that
+      # read constant because their fixtures held only pending rows (page_query_budget_test.rb's
+      # `ready_thumbnail!` says why). Every caller of this class is a grid of such cells, so the
+      # load belongs here once rather than in each.
       def self.previews_for(user, info)
         user.maker_previews
+            .with_attached_asset
             .where(kind: "thumbnail", node_id: info.keys)
             .select do |p|
               fi = info[p.node_id]
