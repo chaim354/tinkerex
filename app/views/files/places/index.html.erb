@@ -1,0 +1,93 @@
+<% content_for :title, "#{@place.label} — Tinkerex" %>
+
+<%# THE LASER, CNC AND DESIGN PLACES (2026-12-08, Files::PlacesController): one template for all three,
+    laid out as the 3D models view is (files/models/index) and reusing its toolbar and group classes,
+    so the four places under the sidebar's Places read as one family. A Library page, so its
+    breadcrumb starts at Library; the sidebar lights the place (ShellHelper#sidebar_current). %>
+<% content_for :crumbs do %>
+  <nav class="breadcrumb" aria-label="Library path">
+    <%= link_to "Library", files_path %>
+    <span class="sep" aria-hidden="true">/</span>
+    <span aria-current="page"><%= @place.label %></span>
+  </nav>
+<% end %>
+
+<%# No page action: a place lists files the library already holds, and the top bar's Upload is the way
+    in. One slot, which template_hygiene_test.rb's two-slot rule allows. %>
+<div class="page-head">
+  <h1><%= @place.label %></h1>
+</div>
+
+<% sort = (@sort unless @sort == "recent") %>
+<form class="toolbar models-toolbar place-toolbar" method="get" action="<%= files_place_path(@place) %>">
+  <input type="search" name="q" value="<%= @q %>" placeholder="Search <%= @place.noun.pluralize %>…"
+         aria-label="Search <%= @place.noun.pluralize %>">
+  <% if @ext %><input type="hidden" name="ext" value="<%= @ext %>"><% end %>
+  <%# THE TYPE CHIPS, ONLY WHEN THERE IS A CHOICE: the extensions this library holds among the place's
+      (Files::PlacesController's @ext_counts), so a single type draws no row of one chip. Links, so
+      the active one is aria-current, the Library type filter's reading. The search rides along: a
+      chip narrows the question rather than replacing it. %>
+  <% if @ext_counts.size > 1 %>
+    <span class="chips place-exts">
+      <%= link_to "All", files_place_path(@place, q: @q, sort:), class: "filter chip#{' active' unless @ext}",
+                  "aria-current": ("true" unless @ext) %>
+      <% @ext_counts.each do |ext, count| %>
+        <%= link_to ".#{ext}", files_place_path(@place, ext:, q: @q, sort:),
+                    class: "filter chip#{' active' if @ext == ext}", "aria-current": ("true" if @ext == ext),
+                    title: count_label(count, @place.noun) %>
+      <% end %>
+    </span>
+  <% end %>
+  <span class="toolbar-spacer"></span>
+  <span class="toolbar-count"><%= count_label(@match_count, @place.noun) %></span>
+  <label class="muted" for="place-sort">Sort</label>
+  <select name="sort" id="place-sort" onchange="this.form.requestSubmit()">
+    <% [ %w[recent Recent], %w[name Name] ].each do |val, label| %>
+      <option value="<%= val %>" <%= "selected" if @sort == val %>><%= label %></option>
+    <% end %>
+  </select>
+  <%# `onchange` is the only thing that submits the sort, so without JavaScript it needs a button. %>
+  <noscript><button type="submit" class="linkbtn">Sort</button></noscript>
+</form>
+
+<%# TWO EMPTIES, the 3D models view's: a search or a type that matches nothing offers the way back; a
+    place with nothing in it says what lands there. %>
+<% if @files.empty? && (@q || @ext) %>
+  <p class="empty">No <%= @place.noun.pluralize %> match. <%= link_to "Clear filters", files_place_path(@place) %></p>
+<% elsif @files.empty? %>
+  <p class="empty">No <%= @place.noun.pluralize %> yet. <%= @place.holds %>
+    (<%= @place.exts.map { |ext| ".#{ext}" }.to_sentence(two_words_connector: " or ", last_word_connector: " or ") %>)
+    anywhere in your library show up here.</p>
+<% else %>
+  <%# THE CUT IS ANNOUNCED (FilesController::FLAT_LIMIT's rule): a silent one reads as "that's all of them". %>
+  <% if @match_count > @files.size %>
+    <p class="muted place-truncated">Showing the first <%= number_with_delimiter(@files.size) %> of
+      <%= number_with_delimiter(@match_count) %>. Search or pick a type to narrow it.</p>
+  <% end %>
+  <%# SORTED INTO PROJECTS (Maker::ProjectGroups): one group per project whose folder holds a file, by
+      project name, then "Not in a project" last. When no file is in any project there is one group
+      and no heading, as on the 3D models view. ONE thumbs controller around every group, never one
+      per grid: each instance polls on its own. %>
+  <% headed = @groups.any? { |project, _| project } %>
+  <div class="models-groups place-groups" data-controller="thumbs" data-thumbs-url-value="<%= thumbnails_files_path %>">
+    <% @groups.each do |project, files| %>
+      <section class="models-group">
+        <% if headed %>
+          <h2 class="group-head">
+            <% if project %>
+              <%= link_to project.name, project_path(project) %>
+            <% else %>
+              Not in a project
+            <% end %>
+            <span class="muted">(<%= files.size %>)</span>
+          </h2>
+        <% end %>
+        <div class="projects-grid">
+          <% files.each do |node| %>
+            <%= render "files/places/card", node:, thumb: @thumbs.thumb(node.node_id), folder: @folders[node.node_id] %>
+          <% end %>
+        </div>
+      </section>
+    <% end %>
+  </div>
+<% end %>

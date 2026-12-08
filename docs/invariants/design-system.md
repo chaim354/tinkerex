@@ -116,7 +116,10 @@ theme: black on white, at true scale (measure-view.md).
    `controller_path == "files/models"` before the pin walk. The phone tab bar has no place of its
    own for it, so it lights Library for `[:models]`, on the view and on the model pages
    (`models/*`, which `SECTIONS` still maps to 3D models); `models_redirects_test.rb` pins both
-   lights on the view. `SECTIONS`' `models` entry no longer names `shelves`, so `settings/shelves`
+   lights on the view. **The Laser, CNC and Design places (`files/places`, 2026-12-08) follow the
+   same rule**: each lights its own `[:place, key]` link, checked beside `files/models`, and the
+   phone lights Library for them (`file_places_test.rb`). Their glyphs are `rail_icon`s keyed by the
+   place (`Maker::FilePlaces`), so they stay in the icon rail. `SECTIONS`' `models` entry no longer names `shelves`, so `settings/shelves`
    lights Settings. The sidebar and the phone tab bar both read `sidebar_current`;
    `shell_layout_test.rb` pins one lit link per page. **In the icon rail (collapsed, or below 1100px with no
    `expanded` cookie) a project or a pinned folder shows as a MONOGRAM tile** (`ShellHelper#rail_monogram`:

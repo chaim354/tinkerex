@@ -49,25 +49,25 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "d4c8c4fadffc854fc3c0a1032120053eff5ff0a382d6f0ff962109e6a97ad790",
+      "fingerprint": "7856741a828b8de7c77d4b635115c1c832c3ae540b194b6a765f002b8427dc39",
       "check_name": "SQL",
       "message": "Possible SQL injection",
-      "file": "app/controllers/files_controller.rb",
-      "line": 729,
+      "file": "app/models/node.rb",
+      "line": 144,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "current_user.nodes.present.where(:kind => \"file\").where(\"#{exts.size} OR LOWER(name) LIKE ? ESCAPE '\\\\'\", *exts.map do\n like_pattern(e)\n end)",
+      "code": "where(:kind => \"file\").where(\"#{exts.size} OR LOWER(name) LIKE ? ESCAPE '\\\\'\", *exts.map do\n like_ext_pattern(e)\n end)",
       "render_path": null,
       "location": {
         "type": "method",
-        "class": "FilesController",
-        "method": "flat_ext_scope"
+        "class": "Node",
+        "method": "with_extension"
       },
       "user_input": "exts.size",
       "confidence": "Weak",
       "cwe_id": [
         89
       ],
-      "note": "False positive, and Brakeman's own `user_input` field says so: the flagged interpolation is `exts.size`, an INTEGER COUNT, not a value. The clause is `Array.new(exts.size, LIKE_EXT).join(\" OR \")` where LIKE_EXT is a frozen constant, so what varies with user input is only HOW MANY TIMES a fixed string is repeated -- Brakeman renders that join as `#{exts.size}` and flags the interpolation. Every extension travels as a BOUND parameter (`*exts.map { like_pattern(e) }`), never into the SQL text. Two independent layers stand behind that anyway: `resolve_exts` drops anything not matching /\\A[a-z0-9]{1,8}\\z/ and caps the list at MAX_EXTS (so `exts.size` is 1..8 and every element is alphanumeric), and `like_pattern` runs `sanitize_sql_like` with an explicit ESCAPE clause. Driven directly with `%`, `_`, `../`, over-length and array-shaped params -- all dropped before the query is built."
+      "note": "False positive, and Brakeman's own `user_input` field says so: the flagged interpolation is `exts.size`, an INTEGER COUNT, not a value. The clause is `Array.new(exts.size, LIKE_EXT).join(\" OR \")` where LIKE_EXT is a frozen constant, so what varies with input is only HOW MANY TIMES a fixed string is repeated -- Brakeman renders that join as `#{exts.size}` and flags the interpolation. Every extension travels as a BOUND parameter (`*exts.map { like_ext_pattern(e) }`), never into the SQL text, and `like_ext_pattern` runs `sanitize_sql_like` with an explicit ESCAPE clause. MOVED HERE FROM FilesController#flat_ext_scope on 2026-12-08 (the same clause, unchanged; that entry's fingerprint was d4c8c4fa...) when the Laser, CNC and Design places became its second caller. Both callers bound the list before it arrives: FilesController#resolve_exts drops anything not matching /\\A[a-z0-9]{1,8}\\z/ and caps it at MAX_EXTS (driven directly with `%`, `_`, `../`, over-length and array-shaped params -- all dropped before the query is built); Files::PlacesController passes a place's own extensions, derived from ROLE_BY_EXT's keys (every one held to EXT_RE by files_helper_test.rb and file_places_test.rb), or one `?ext=` value only when it is a member of that list."
     },
     {
       "warning_type": "Command Injection",

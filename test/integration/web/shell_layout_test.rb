@@ -22,6 +22,8 @@ module Web
 
     test "each top-level section lights its own link" do
       { root_path => "Recent", projects_path => "All projects", files_models_path => "3D models",
+        files_place_path("laser") => "Laser", files_place_path("cnc") => "CNC",
+        files_place_path("design") => "Design",
         inventory_items_path => "Inventory", tools_path => "Tools",
         trash_index_path => "Trash" }.each do |path, label|
         get path

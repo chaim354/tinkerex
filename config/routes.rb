@@ -102,6 +102,11 @@ root to: "home#index"
   # "models" value would be saved and every plain folder link would render this view. DECLARED BEFORE
   # `resources :files`, or /files/models matches files#show id=models.
   get "files/models", to: "files/models#index", as: :files_models
+  # THE LASER, CNC AND DESIGN PLACES (2026-12-08, Files::PlacesController): /files/laser, /files/cnc,
+  # /files/design. Declared before `resources :files` for the same reason, and CONSTRAINED to the
+  # places' keys, derived rather than listed, so no other word is taken from files#show's namespace.
+  get "files/:place", to: "files/places#index", as: :files_place,
+                      constraints: { place: Regexp.union(Maker::FilePlaces::KEYS) }
   resources :files, only: %i[index create show update destroy] do
     collection do
       post "begin_upload"
