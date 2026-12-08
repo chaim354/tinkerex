@@ -869,6 +869,30 @@ module Web
                               "files/models#index")
     end
 
+    # THE LASER, CNC AND DESIGN PLACES (2026-12-08): every file a page lists, its project group, its
+    # folder name and its thumbnail, from one tree, one claims query and one thumbnail map. Each file
+    # sits two levels under its own project's folder, so the grouping walks a chain and forms a group
+    # per file, and a renderable one, so the thumbnail map is under measurement; one per size sits
+    # loose at the root to keep the "Not in a project" arm in the count too.
+    test "files/places#index does not grow with the number of files" do
+      add = lambda do |prefix, count|
+        count.times do |i|
+          project = @user.maker_projects.create!(name: "L #{prefix}#{i}")
+          folder = @user.nodes.create!(node_id: "lp-#{prefix}#{i}", name: "l#{prefix}#{i}", kind: "dir",
+                                       size: 0, mtime: 1_700_000_000_000_000_000)
+          @user.nodes.create!(node_id: "ll-#{prefix}#{i}", name: "laser", kind: "dir", parent_node_id: folder.node_id,
+                              size: 0, mtime: 1_700_000_000_000_000_000)
+          project.update_column(:folder_node_id, folder.node_id)
+          node!("lf-#{prefix}#{i}", "cut-#{prefix}#{i}.lbrn2").update_column(:parent_node_id, "ll-#{prefix}#{i}")
+        end
+        node!("lr-#{prefix}", "loose-#{prefix}.lbrn")
+      end
+      assert_constant_queries(files_place_path("laser"),
+                              -> { add.call("s", SMALL) },
+                              -> { add.call("l", LARGE - SMALL) },
+                              "files/places#index")
+    end
+
     # ONE FOLDER TREE FOR THE PAGE. The project groups and the cards' facts each built their own
     # Maker::LibraryTree, so the page plucked every folder row twice; both now read the tree and the
     # placements Files::ModelsController#index builds once. The statement counted is the tree's own

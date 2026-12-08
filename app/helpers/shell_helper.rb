@@ -46,6 +46,13 @@ module ShellHelper
     recent: "M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM8 5v3l2 1.5",
     files: "M2 4h5l2 2h5v7H2z",
     models: "M8 2l6 3v6l-6 3-6-3V5z M2 5l6 3 6-3 M8 8v6",
+    # The Laser, CNC and Design places (2026-12-08), drawn in the same stroke as their neighbours.
+    # Laser: the head, its beam down to the work, and two sparks off the cut.
+    laser: "M5 1.5h6v3.5H5z M8 5v7.5 M2 13.5h12 M6.5 12L5 10.5 M9.5 12l1.5-1.5",
+    # CNC: the spindle's collar and nut, and a fluted end mill to its tip.
+    cnc: "M4.5 1.5h7v3h-7z M6 4.5h4v2H6z M7 6.5v6l1 2 1-2v-6 M7 9l2-1 M7 11.5l2-1",
+    # Design: a pen nib, the vector tool's mark, with its breather hole and slit.
+    design: "M5.5 2h5L12 7l-4 7-4-7z M8 8v.01 M8 9.75v3",
     projects: "M2 3h12v10H2z M6 3v10 M10 3v10",
     inventory: "M2 5h12v8H2z M2 5l2-3h8l2 3 M6 8h4",
     tools: "M10.5 2.5a3.5 3.5 0 0 0-3.2 4.9L2 12.7 3.3 14l5.3-5.3a3.5 3.5 0 0 0 4.9-3.2L11.6 7.4 9.6 6.4l1.9-1.9z",
@@ -181,9 +188,10 @@ module ShellHelper
 
   # THE ONE ANSWER TO "WHICH LINK IS LIT", so exactly one is. A key, compared by sidebar_aria:
   #   [:home] [:library] [:pin, node_id] [:project, id] [:all_projects] [:models] [:inventory]
-  #   [:tools] [:tool, key] [:trash] [:settings] [:help]
+  #   [:tools] [:tool, key] [:trash] [:settings] [:help] [:place, key]
   # The Library's 3D models view (`files/models`) lights [:models], not Library, though its section
-  # is files (slice 5).
+  # is files (slice 5). The Laser, CNC and Design places (`files/places`, 2026-12-08) light their own
+  # link the same way, keyed by the place.
   # On the Files page AND a file's own page the DEEPEST pinned folder on the breadcrumb wins over
   # Library (`@crumbs` is the folder chain FilesController#index and #show both build; absent
   # elsewhere, where Library lights). On a project page the project's own
@@ -196,6 +204,9 @@ module ShellHelper
         # The Library's 3D models VIEW lights its own place, not Library (slice 5). Only one link is lit.
         if controller_path == "files/models"
           [ :models ]
+        elsif controller_path == "files/places"
+          # The controller resolved the place from the route, so the key is a real one or the page 404'd.
+          [ :place, @place.key ]
         else
           pinned = sidebar_pins.map { |pin, _| pin.node_id }
           deepest = Array(@crumbs).map(&:node_id).reverse.find { |id| pinned.include?(id) }
@@ -264,8 +275,9 @@ module ShellHelper
       # Recent, the root page (slice 6): labelled and drawn as Recent, lit by the [:home] key.
       [ "Recent", root_path, :recent, current == :home ],
       # The 3D models view is a Library view; the bar has no place of its own for it. The same key
-      # lights the model pages ModelsController still serves.
-      [ "Library", files_path, :files, %i[library pin models].include?(current) ],
+      # lights the model pages ModelsController still serves. The Laser, CNC and Design places are
+      # Library views too, and light it the same way.
+      [ "Library", files_path, :files, %i[library pin models place].include?(current) ],
       [ "Projects", projects_path, :projects, %i[project all_projects].include?(current) ],
       [ "Tools", tools_path, :tools, %i[tools tool].include?(current) ]
     ]

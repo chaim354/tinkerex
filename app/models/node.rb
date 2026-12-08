@@ -97,6 +97,53 @@ class Node < ApplicationRecord
          .where("NOT (kind = 'dir' AND name IN (?))", Library::BuildOutput::NAMES)
   }
 
+  # `ESCAPE '\'` IS NOT DECORATION, AND WITHOUT IT sanitize_sql_like BELOW IS A NO-OP ON HALF THE
+  # DEPLOYMENTS. Postgres treats backslash as LIKE's escape character by default; SQLite has NO
+  # default escape character at all, so the backslash sanitize_sql_like inserts is matched as a
+  # LITERAL backslash and `_` stays a wildcard. Verified on this repo's connection:
+  #
+  #   'x.st\l' LIKE '%.st\_'                -> 1   (self-host: escaping did nothing)
+  #   'x.st\l' LIKE '%.st\_' ESCAPE '\'     -> 0
+  #
+  # FilesController::EXT_RE makes both unreachable from the type filter today -- it drops `%` and
+  # `_` outright -- but "fails closed by accident on one database" is not defense in depth, and the
+  # two would have disagreed the moment the whitelist was loosened. One clause, both databases,
+  # same answer. LOWER(name), not a bare LIKE: SQLite's LIKE is ASCII-case-insensitive and
+  # Postgres' is not, so the bare form would answer differently on self-host and managed.
+  #
+  # MOVED HERE FROM FilesController ON 2026-12-08, when the Laser, CNC and Design places became a
+  # second reader (Files::PlacesController). The Library's type filter's WHERE and ORDER BY and a
+  # place's listing all read this one clause and the one pattern below.
+  LIKE_EXT = "LOWER(name) LIKE ? ESCAPE '\\'".freeze
+
+  # The ONE place the match pattern is built. `ext` is expected downcased.
+  def self.like_ext_pattern(ext) = "%.#{sanitize_sql_like(ext)}"
+
+  # Every FILE whose name ends in one of `exts`. One OR-ed LIKE per extension, all bound -- the
+  # interpolation is the CLAUSE (a fixed string repeated), never a value. No extensions is no rows,
+  # never an empty WHERE that would match everything.
+  #
+  # `kind: "file"` EXCLUDES SYMLINKS AS WELL AS DIRECTORIES, AND THE SYMLINK HALF IS A DECISION,
+  # not a spillover from the directory one. Spec §6.3 argues only the directory ("a directory has
+  # no extension and never appears in a type view"); this is the missing sentence. A type filter
+  # asks "show me my STLs", and a symlink named alias.stl is NOT an STL -- its content is a path to
+  # one. That is the same answer the Library's Type column and sort_key give it (both say
+  # "Symlink", not "STL"), so admitting it here would put a row in the results whose own Type cell
+  # contradicts the filter that selected it.
+  #
+  # A DELIBERATE DIVERGENCE FROM THE FOLDER VIEW, WHICH DOES LIST THEM -- do not "fix" it back. The
+  # two views answer different questions: a folder view shows what is IN a folder, so omitting a
+  # symlink would hide something that is really there, while a type view shows what you asked for
+  # and this is not that type. Where the link points inside the library the real file is already in
+  # the results on its own row; where it points outside, there is no file of that type to list.
+  # It is also why FilesController#flat_order needs no symlink branch to match sort_key's: its
+  # CASE only ever ranks rows this scope admitted, and no symlink is one.
+  scope :with_extension, ->(exts) {
+    next none if exts.empty?
+
+    where(kind: "file").where(Array.new(exts.size, LIKE_EXT).join(" OR "), *exts.map { |e| like_ext_pattern(e) })
+  }
+
   def dir? = kind == "dir"
   def file? = kind == "file"
   def symlink? = kind == "symlink"

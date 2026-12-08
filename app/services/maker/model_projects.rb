@@ -23,24 +23,20 @@ module Maker
     # Groups in display order: projects by name, then the models in no project (project nil) last.
     # Each group keeps the models in the order they were handed in, so the page's own sort holds
     # inside every group. An empty list answers no groups at all.
+    #
+    # THE WALK AND THE ORDER ARE Maker::ProjectGroups', shared with the Laser, CNC and Design places
+    # (2026-12-08), so a file and a model in the same folder are always grouped under the same
+    # project. What is this class's own is WHERE a model sits (its placement).
     def self.group(user, models, tree: nil, places: nil)
       return [] if models.empty?
 
-      projects = user.maker_projects.where.not(folder_node_id: nil).index_by(&:folder_node_id)
+      projects = Maker::ProjectGroups.claims(user)
       return [ Group.new(project: nil, models:) ] if projects.empty?
 
       tree ||= Maker::LibraryTree.new(user)
       places ||= Maker::Model.placements(user, models, tree:)
-      by_project = models.group_by do |model|
-        dir = places[model.id]
-        # No place, the library root, and an unresolvable chain (a tombstoned or missing ancestor)
-        # all answer nil: the model is simply in no project.
-        dir && tree.ancestors_of(dir)&.compact&.lazy&.filter_map { |id| projects[id] }&.first
-      end
-
-      grouped = by_project.keys.compact.sort_by { |p| [ p.name.downcase, p.id ] }
-      grouped << nil if by_project.key?(nil)
-      grouped.map { |project| Group.new(project:, models: by_project[project]) }
+      Maker::ProjectGroups.by_folder(models, projects:, tree:) { |model| places[model.id] }
+                          .map { |project, members| Group.new(project:, models: members) }
     end
   end
 end

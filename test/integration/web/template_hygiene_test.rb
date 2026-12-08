@@ -636,6 +636,12 @@ module Web
         "tags/show" => tag_path("laser"),
         # Slice 5: the old Models index as the Library's 3D models view, files/models/index.
         "3D models" => files_models_path,
+        # 2026-12-08: the Laser, CNC and Design places, files/places/index and its card. The laser
+        # place reaches the card's thumbnail cell (the fixture's .lbrn2) and the CNC one the type
+        # label a file nothing renders draws instead (an empty place is FilePlacesTest's).
+        "laser place" => files_place_path("laser"),
+        "cnc place" => files_place_path("cnc"),
+        "design place" => files_place_path("design"),
         "model detail" => model_path(@model),
         # 2026-10-21: the model page's pane with a FILE in it, the one page that renders
         # models/_stage's file arm (its head, Download and "Open file page").

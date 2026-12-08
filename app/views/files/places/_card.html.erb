@@ -1,0 +1,18 @@
+<%# locals: (node:, thumb:, folder:) %>
+<%# ONE FILE ON A PLACE'S GRID (Files::PlacesController): the 3D models card's shape — a square cover,
+    the name, and the folder it sits in — so the four places under Places read alike. The folder is
+    what tells two `lid.lbrn2` cards in two projects apart.
+
+    A FILE LINK, SO IT OPENS THROUGH fileopen (a double-click opens a new tab; template_hygiene_test.rb
+    holds every file link to it). The cover is a poll cell like the Library grid's, and the thumb
+    partial is handed the file's NAME, so a file no renderer claims draws its terminal badge instead
+    of a spinner the poll would never ask about. `folder` is "" at the library root and nil for a
+    chain that cannot be resolved; both read Library. %>
+<% ext_label = File.extname(node.name).delete(".").upcase.first(4) %>
+<%= link_to file_path(node.node_id), class: "project-card model-card place-card", data: file_open_data do %>
+  <span class="thumb file-cell" data-thumbs-target="cell" data-node-id="<%= node.node_id %>" data-ext="<%= ext_label %>">
+    <%= render "files/thumb", thumb:, ext_label:, url: preview_src(thumb), name: node.name %>
+  </span>
+  <span class="project-name model-name"><%= node.name %></span>
+  <span class="model-facts"><span class="model-facts-folder"><%= folder.presence || "Library" %></span></span>
+<% end %>

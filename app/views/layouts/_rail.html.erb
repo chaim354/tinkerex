@@ -47,6 +47,16 @@
           <%= rail_icon(:models) %><span class="rail-label">3D models</span>
         <% end %>
       </li>
+      <%# THE LASER, CNC AND DESIGN PLACES (2026-12-08; Maker::FilePlaces, in its order), each lit by
+          its own [:place, key]. Each has its own glyph, so it stays in the icon rail. %>
+      <% Maker::FilePlaces::ALL.each do |place| %>
+        <li>
+          <%= link_to files_place_path(place), class: "rail-link rail-place", title: place.label,
+                      "aria-current": sidebar_aria([ :place, place.key ]) do %>
+            <%= rail_icon(place.key.to_sym) %><span class="rail-label"><%= place.label %></span>
+          <% end %>
+        </li>
+      <% end %>
       <% sidebar_pins.each do |pin, name| %>
         <li>
           <%= link_to files_path(folder: pin.node_id), class: "rail-link rail-pin", title: name,
