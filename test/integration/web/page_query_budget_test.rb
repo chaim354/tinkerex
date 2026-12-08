@@ -90,6 +90,33 @@ module Web
                           content_hash: "h-#{id}", current_version_id: "v-#{id}")
     end
 
+    # A FINISHED THUMBNAIL WITH ITS PICTURE ATTACHED, which is what a library that has been open for
+    # a day holds and what no budget here built until 2026-12-08. The warm-up render's backfill only
+    # mints PENDING rows, and `showable?` answers a pending row from its status alone, so every grid
+    # here was measured as a grid of spinners: the attachment and the blob a READY card reads
+    # (`showable?`'s `asset.attached?`, then `preview_src`'s `url_for(asset)`) were never loaded under
+    # measurement. Measured on the live share library the same day: the Design place's 400 cards cost
+    # 811 queries, two per card, while this file held every page constant. "Current" is asked of the
+    # code that owns it — the port's content token, Enqueue's revision — so the warm-up re-enqueues
+    # nothing and the row is drawn rather than replaced.
+    PNG = "\x89PNG\r\n\x1A\n".b.freeze
+    def ready_thumbnail!(node)
+      preview = @user.maker_previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
+      preview.update!(version_id: FileLayer.current.stat(@user, node_id: node.node_id).content_token,
+                      status: "ready",
+                      renderer_revision: Maker::Previews::Enqueue.revision_for_name(node.name, "thumbnail"))
+      preview.asset.attach(io: StringIO.new(PNG), filename: "#{node.node_id}.png", content_type: "image/png")
+      node
+    end
+
+    # THE PICTURES WERE DRAWN, which is what lets a budget over ready thumbnails fail at all: a row
+    # that stopped being current falls back to a spinner, and a page of spinners reads no attachment.
+    def assert_thumbnails_drawn(expected, label)
+      drawn = css_select("img").count { |img| img["src"].to_s.include?("/active_storage/") }
+      assert_equal expected, drawn, "#{label} drew #{drawn} ready thumbnails, not #{expected}, so the " \
+                                    "budget above measured spinners rather than pictures"
+    end
+
     test "projects#show does not grow with attachments, tasks or build-log entries" do
       project = @user.maker_projects.create!(name: "Budgeted", status: "active")
       # THE FOLDER, NOT JUST THE RELATION, HAS TO GROW TOO. Since stage 2's S2-2 the panel's file
@@ -834,7 +861,7 @@ module Web
           # category-per-item seed states below.
           project = @user.maker_projects.create!(name: "#{prefix}#{i}", status: "active",
                                                   tag_list: "#{prefix}tag#{i}")
-          node!("pc-#{prefix}#{i}", "pc-#{prefix}#{i}.stl")
+          ready_thumbnail!(node!("pc-#{prefix}#{i}", "pc-#{prefix}#{i}.stl"))
           project.file_attachments.create!(user: @user, node_id: "pc-#{prefix}#{i}", role: "image")
         end
       end
@@ -842,6 +869,7 @@ module Web
                               -> { add.call("s", SMALL) },
                               -> { add.call("l", LARGE - SMALL) },
                               "projects#index")
+      assert_thumbnails_drawn(LARGE, "projects#index")
     end
 
     # Same reasoning as projects#index above: a model with no attachment has no derived cover, so
@@ -859,7 +887,9 @@ module Web
                               size: 0, mtime: 1_700_000_000_000_000_000)
           project.update_column(:folder_node_id, folder.node_id)
           model = @user.maker_models.create!(title: "#{prefix}#{i}", slug: "#{prefix}#{i}")
-          node!("mc-#{prefix}#{i}", "mc-#{prefix}#{i}.stl").update_column(:parent_node_id, "mm-#{prefix}#{i}")
+          cover = node!("mc-#{prefix}#{i}", "mc-#{prefix}#{i}.stl")
+          cover.update_column(:parent_node_id, "mm-#{prefix}#{i}")
+          ready_thumbnail!(cover)
           model.file_attachments.create!(user: @user, node_id: "mc-#{prefix}#{i}", role: "image")
         end
       end
@@ -867,6 +897,7 @@ module Web
                               -> { add.call("s", SMALL) },
                               -> { add.call("l", LARGE - SMALL) },
                               "files/models#index")
+      assert_thumbnails_drawn(LARGE, "files/models#index")
     end
 
     # THE LASER, CNC AND DESIGN PLACES (2026-12-08): every file a page lists, its project group, its
@@ -883,14 +914,17 @@ module Web
           @user.nodes.create!(node_id: "ll-#{prefix}#{i}", name: "laser", kind: "dir", parent_node_id: folder.node_id,
                               size: 0, mtime: 1_700_000_000_000_000_000)
           project.update_column(:folder_node_id, folder.node_id)
-          node!("lf-#{prefix}#{i}", "cut-#{prefix}#{i}.lbrn2").update_column(:parent_node_id, "ll-#{prefix}#{i}")
+          file = node!("lf-#{prefix}#{i}", "cut-#{prefix}#{i}.lbrn2")
+          file.update_column(:parent_node_id, "ll-#{prefix}#{i}")
+          ready_thumbnail!(file)
         end
-        node!("lr-#{prefix}", "loose-#{prefix}.lbrn")
+        ready_thumbnail!(node!("lr-#{prefix}", "loose-#{prefix}.lbrn"))
       end
       assert_constant_queries(files_place_path("laser"),
                               -> { add.call("s", SMALL) },
                               -> { add.call("l", LARGE - SMALL) },
                               "files/places#index")
+      assert_thumbnails_drawn(LARGE + 2, "files/places#index")
     end
 
     # ONE FOLDER TREE FOR THE PAGE. The project groups and the cards' facts each built their own
@@ -979,13 +1013,14 @@ module Web
       add = lambda do |prefix, count|
         count.times do |i|
           node!("#{prefix}#{i}", "#{prefix}#{i}.stl")
-          @user.nodes.find_by!(node_id: "#{prefix}#{i}").update!(parent_node_id: folder.node_id)
+          ready_thumbnail!(@user.nodes.find_by!(node_id: "#{prefix}#{i}").tap { |n| n.update!(parent_node_id: folder.node_id) })
         end
       end
       assert_constant_queries(files_path(folder: folder.node_id),
                               -> { add.call("fs", SMALL) },
                               -> { add.call("fl", LARGE - SMALL) },
                               "files#index (folder)")
+      assert_thumbnails_drawn(LARGE, "files#index (folder)")
     end
 
     # VERSION STACKS (Shop manual spec §9) MUST NOT COST A QUERY PER STACK OR PER MEMBER, on any of the
