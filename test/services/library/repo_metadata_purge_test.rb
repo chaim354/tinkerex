@@ -73,7 +73,7 @@ module Library
 
     test "a node carrying an attachment is REPORTED, never destroyed" do
       hook = file("firmware/.git/hooks/pre-commit")
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       project.file_attachments.create!(user: @user, node_id: hook.node_id, role: "other")
 
       result = RepoMetadataPurge.call
@@ -90,7 +90,7 @@ module Library
     # The skip exists to be loud; a skip that reports once and then forgets is not.
     test "the ancestors of a skipped node are kept, so a re-run still reports it" do
       hook = file("firmware/.git/hooks/pre-commit")
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       project.file_attachments.create!(user: @user, node_id: hook.node_id, role: "other")
 
       RepoMetadataPurge.call
@@ -240,14 +240,14 @@ module Library
       assert_nil result.reason
     end
 
-    # A PROJECT'S OR MODEL'S COVER IS A THIRD POINTER, and the worse one: Maker::DeadNodes
+    # A PROJECT'S OR MODEL'S COVER IS A THIRD POINTER, and the worse one: DeadNodes
     # .reapable? answers TRUE for a nil node, so a destroyed cover is reaped immediately with none
     # of the grace a tombstone buys — cleared silently, with nothing anywhere saying why.
     test "a node chosen as a project or model cover is REPORTED, never destroyed" do
       art = file("firmware/.git/art.png")
       other = file("firmware/.git/model.png")
-      @user.maker_projects.create!(name: "Lamp", cover_node_id: art.node_id)
-      @user.maker_models.create!(title: "Bracket", slug: "bracket", cover_node_id: other.node_id)
+      @user.projects.create!(name: "Lamp", cover_node_id: art.node_id)
+      @user.models.create!(title: "Bracket", slug: "bracket", cover_node_id: other.node_id)
 
       result = RepoMetadataPurge.call
 

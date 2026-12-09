@@ -19,8 +19,8 @@
           sheet", "Add entry" — so the two never carry one label (the §1A.8 rule this composer
           first stated, when its opener and its submit both read "Add entry" 150px apart). %>
       <summary class="btn small" aria-label="Add a build log entry">Add…</summary>
-      <%# scope: :build_log_entry — form_with on a NAMESPACED model (Maker::BuildLogEntry) derives
-          `maker_build_log_entry[...]`, which the controller's params.require(:build_log_entry)
+      <%# scope: :build_log_entry — form_with on a NAMESPACED model (BuildLogEntry) derives
+          `build_log_entry[...]`, which the controller's params.require(:build_log_entry)
           rejects. Same trap as projects/_form.html.erb. %>
       <%= form_with model: @new_entry, scope: :build_log_entry,
                     url: project_build_log_entries_path(@project), class: "log-form" do |f| %>

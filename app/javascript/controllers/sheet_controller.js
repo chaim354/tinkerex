@@ -178,7 +178,7 @@ export default class extends Controller {
     jss(this.gridTarget, {
       worksheets: [ {
         data: cells,
-        // DEFENCE IN DEPTH, NOT THE GUARD. `Maker::Sheet#columns` is now element-wise —
+        // DEFENCE IN DEPTH, NOT THE GUARD. `Sheet#columns` is now element-wise —
         // `.grep(Hash)` — so a null/scalar/Array entry can no longer reach here through
         // show.html.erb, which is `dataValue`'s only source. This filter is kept anyway because the
         // failure it catches is the one this page already shipped once: `c.title` throwing left a

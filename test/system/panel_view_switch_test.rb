@@ -22,7 +22,7 @@ class PanelViewSwitchTest < ApplicationSystemTestCase
 
   setup do
     @user = sign_in_as("panel-view@example.com")
-    @project = @user.maker_projects.create!(name: "Lamp")
+    @project = @user.projects.create!(name: "Lamp")
     @folder = project_folder_rows!(@user, @project)
 
     @firmware = dir!("firmware", @folder.node_id)

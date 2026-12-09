@@ -3,7 +3,7 @@ require "test_helper"
 module Library
   # The one definition of `.git`, and the ONE ASYMMETRY that makes this design work: the marker
   # directory is observable and indexed, everything BENEATH it is neither observed nor writable.
-  # Collapse the two and either the working-tree marker disappears (so Maker::AttachToProject's
+  # Collapse the two and either the working-tree marker disappears (so AttachToProject's
   # :in_working_tree has nothing to detect) or the repo's objects come back into the catalog.
   #
   # TWO QUESTIONS, NOT ONE, and keeping them named is the point of this file. "At or beneath the

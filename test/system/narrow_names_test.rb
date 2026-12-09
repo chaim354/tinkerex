@@ -35,12 +35,12 @@ class NarrowNamesTest < ApplicationSystemTestCase
 
   test "an eighty-character name wraps on the file page, the project page, a release row and the Attach picker" do
     assert_equal 80, LONG.length, "the fixture's name is the length the test says it is"
-    project = @user.maker_projects.create!(name: LONG)
+    project = @user.projects.create!(name: LONG)
     # Rows plus the directory they claim to be, never through the port (ensure_library_folder! is a
     # real mkdir) — public_fixture.rb's make_project_folder!, inline.
     folder = project_folder_rows!(@user, project)
-    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Maker::ProjectFolders::ROOT)
-    folder.update!(storage_path: File.join(Maker::ProjectFolders::ROOT, project.slug))
+    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
+    folder.update!(storage_path: File.join(ProjectFolders::ROOT, project.slug))
     @root.join(folder.storage_path).mkpath
     # AT THE LIBRARY ROOT, so the picker predicts a move and its button carries the project's name.
     file = create_node!(@user, node_id: SecureRandom.uuid, kind: "file", name: "#{LONG}.stl")
@@ -87,7 +87,7 @@ class NarrowNamesTest < ApplicationSystemTestCase
     node = create_node!(@user, node_id: SecureRandom.uuid, name:, kind: "file", storage_path: name,
                                content_hash: SecureRandom.hex(8))
     token = FileLayer.current.stat(@user, node_id: node.node_id).content_token
-    @user.maker_previews.create!(node_id: node.node_id, version_id: token, kind: "thumbnail", status: "ready",
+    @user.previews.create!(node_id: node.node_id, version_id: token, kind: "thumbnail", status: "ready",
                                  metadata: { "app_version" => "1.7.03",
                                              "layers" => [ { "index" => 1, "name" => LONG, "color" => "#0000ff",
                                                              "mode" => "Line", "speed" => 100, "power_max" => 60,

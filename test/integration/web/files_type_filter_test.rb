@@ -268,7 +268,7 @@ module Web
     end
 
     # A corrupt parent chain must not take the page down. `folder_paths_for` asks
-    # Maker::LibraryTree, whose walk carries the cycle guard; folder_crumbs carries its own for the
+    # LibraryTree, whose walk carries the cycle guard; folder_crumbs carries its own for the
     # same reason.
     #
     # THE RENDERED CELL IS ASSERTED, NOT JUST THE STATUS. `assert_response :success` alone cannot
@@ -525,7 +525,7 @@ module Web
 
       with_flat_limit(2) do
         # STACKS OFF (the account's default, Settings): three files of one name in one folder are one
-        # part by the version-stack rule (Maker::VersionStacks), and a stack would draw its latest's
+        # part by the version-stack rule (VersionStacks), and a stack would draw its latest's
         # Download beside its members'. The boundary is what this asks about, one row per file.
         @user.update!(stack_versions: false)
         get files_path(ext: "stl")
@@ -572,10 +572,10 @@ module Web
       with_backfill_limit(3) do
         10.times { |i| stl_with_content("m#{i}.stl") }
 
-        assert_difference -> { @user.maker_previews.count }, 3 do
+        assert_difference -> { @user.previews.count }, 3 do
           get files_path(ext: "stl")
         end
-        assert_difference -> { @user.maker_previews.count }, 3 do
+        assert_difference -> { @user.previews.count }, 3 do
           get files_path(ext: "stl")
         end
       end
@@ -682,11 +682,11 @@ module Web
 
     def with_flat_limit(limit, &) = with_const(FilesController, :FLAT_LIMIT, limit, &)
 
-    # The cap lives on `Maker::Previews::ThumbnailMap`, not this controller — the 3D models and
+    # The cap lives on `Previews::ThumbnailMap`, not this controller — the 3D models and
     # Projects pages back onto the same class and get the same budget. Both tests below still
     # drive a real `GET /files`, which is the point: they measure the PAGE, not the method.
     def with_backfill_limit(limit, &)
-      with_const(Maker::Previews::ThumbnailMap, :BACKFILL_LIMIT, limit, &)
+      with_const(Previews::ThumbnailMap, :BACKFILL_LIMIT, limit, &)
     end
 
     # A file shaped like one in a real library: a content token, so stat_all reports content and

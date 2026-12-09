@@ -7,7 +7,7 @@
 
   A RELEASE NEVER COPIED THE BYTES (spec §3), so every link here delivers the CURRENT file -- and
   the row says so when the current file is no longer the one the release captured.
-  `Maker::ReleaseFile#state_against` is the ONE definition of that comparison, shared with the
+  `ReleaseFile#state_against` is the ONE definition of that comparison, shared with the
   private panel so the two pages cannot drift about what "changed since" means.
 
   A FILE LINKS ONLY IF `pub.permits?` SAYS SO, which is the same rule public/projects/_bom applies
@@ -19,7 +19,7 @@
   AN EMPTY PANEL IS OMITTED, NOT RENDERED AS AN EMPTY STATE -- show.html.erb's own rule: "No
   releases yet." is an invitation to cut one, which is exactly what a visitor cannot do.
 
-  Local: pub (Maker::PublicProject).
+  Local: pub (PublicProject).
 %>
 <% if pub.releases.any? %>
   <section class="panel releases-panel">
@@ -77,7 +77,7 @@
                 <% state = f.state_against(pub.release_tokens[f.node_id]) %>
                 <% node = pub.page_nodes[f.node_id] %>
                 <tr>
-                  <%# THE PATH AS THE RELEASE SAW IT, never re-derived -- Maker::ReleaseFile's own
+                  <%# THE PATH AS THE RELEASE SAW IT, never re-derived -- ReleaseFile's own
                       comment says why. Never the node's CURRENT name either: this is what the
                       release listed. %>
                   <td class="col-path"><%= f.path.presence || f.name %></td>

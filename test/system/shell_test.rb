@@ -49,8 +49,8 @@ class ShellTest < ApplicationSystemTestCase
     @root.join("laser").mkpath
     Library::ScanJob.perform_now(user_id: @user.id)
     laser = @user.nodes.present.find_by!(name: "laser", kind: "dir")
-    @user.maker_pins.create!(node_id: laser.node_id)
-    project = @user.maker_projects.create!(name: "Desk Lamp")
+    @user.pins.create!(node_id: laser.node_id)
+    project = @user.projects.create!(name: "Desk Lamp")
     marked = lambda do
       page.evaluate_script(<<~JS)
         Array.from(document.querySelectorAll("aside.rail a.rail-link"))
@@ -84,7 +84,7 @@ class ShellTest < ApplicationSystemTestCase
     @root.join("laser").mkpath
     Library::ScanJob.perform_now(user_id: @user.id)
     laser = @user.nodes.present.find_by!(name: "laser", kind: "dir")
-    @user.maker_pins.create!(node_id: laser.node_id)
+    @user.pins.create!(node_id: laser.node_id)
     page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride",
                                     width: 900, height: 900, deviceScaleFactor: 1, mobile: false)
     visit files_path(folder: laser.node_id)
@@ -152,7 +152,7 @@ class ShellTest < ApplicationSystemTestCase
     @root.join("laser").mkpath
     Library::ScanJob.perform_now(user_id: @user.id)
     laser = @user.nodes.present.find_by!(name: "laser", kind: "dir")
-    @user.maker_pins.create!(node_id: laser.node_id)
+    @user.pins.create!(node_id: laser.node_id)
     parts = [ ".brand-name", ".rail-label", ".rail-user", ".rail-btn span", ".rail-group-head", ".rail-pin .folder-glyph" ]
     fingerprint = lambda do
       page.evaluate_script(<<~JS)
@@ -361,13 +361,13 @@ class ShellTest < ApplicationSystemTestCase
   # `@media (max-width: 719px)`'s `body.app-shell` keep `var(--rail-width)` and deleting
   # `.rail { display: none }` gives "/files?view=list scrolls sideways at 375px (scrollWidth 393)".
   test "no page scrolls sideways at phone width" do
-    # `tag_list:` (stage 2, S2-5, Maker::Taggable) so the sweep below has a real tag page to visit
+    # `tag_list:` (stage 2, S2-5, Taggable) so the sweep below has a real tag page to visit
     # (tag_path("lamp")) and the search results page (search_path(q: "lamp")) has more than the
     # empty-prompt state to render — this project matches by name AND by tag.
-    project = @user.maker_projects.create!(name: "Desk Lamp", description: "A lamp." * 20, tag_list: "lamp")
+    project = @user.projects.create!(name: "Desk Lamp", description: "A lamp." * 20, tag_list: "lamp")
     # STAGE 3, S3-4: THE SAME PROJECT, PUBLISHED, so the three public pages below are the phone
     # rendering of THIS fixture rather than three empty states. The handle is set first because a
-    # project cannot leave `private` without one (Maker::Project's own validation).
+    # project cannot leave `private` without one (Project's own validation).
     #
     # THE FOLDER GETS ITS STORAGE PATH AND A REAL DIRECTORY, which `project_folder_rows!` alone does
     # not give it (rows only, deliberately -- it must not mkdir through the port). The KiCad file
@@ -376,18 +376,18 @@ class ShellTest < ApplicationSystemTestCase
     @user.update!(handle: "sweep")
     project.update!(visibility: "public")
     folder = project_folder_rows!(@user, project)
-    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Maker::ProjectFolders::ROOT)
-    folder.update!(storage_path: File.join(Maker::ProjectFolders::ROOT, project.slug))
+    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
+    folder.update!(storage_path: File.join(ProjectFolders::ROOT, project.slug))
     @root.join(folder.storage_path).mkpath
     # THE INVENTORY PAGES (S2-3) with every column populated and a long name, so the table drops
     # and the settings rows are exercised at 375px, not an empty state.
-    supplier = @user.maker_suppliers.create!(name: "McMaster-Carr Supply Company", url: "https://www.mcmaster.com")
-    parent = @user.maker_locations.create!(name: "Cabinet B")
-    location = @user.maker_locations.create!(name: "Drawer B1, second from the top", parent:)
-    item = @user.maker_inventory_items.create!(name: "M3×8 socket-head cap screw, stainless, box of 100",
+    supplier = @user.suppliers.create!(name: "McMaster-Carr Supply Company", url: "https://www.mcmaster.com")
+    parent = @user.locations.create!(name: "Cabinet B")
+    location = @user.locations.create!(name: "Drawer B1, second from the top", parent:)
+    item = @user.inventory_items.create!(name: "M3×8 socket-head cap screw, stainless, box of 100",
                                                part_number: "91290A113", category: "Fasteners", min_quantity: 50,
                                                unit_cost: 0.04, location:, supplier:)
-    Maker::InventoryTransaction.apply!(item:, user: @user, delta: 12, reason: "initial", note: "stocktake")
+    InventoryTransaction.apply!(item:, user: @user, delta: 12, reason: "initial", note: "stocktake")
     # STAGE 2, S2-4: one BOM line so the panel's table (and its composer) render at 375px rather
     # than the empty state -- reuses `item`/`supplier` above, the same argument the inventory
     # fixtures two lines up make for exercising a populated row rather than an empty page.
@@ -412,7 +412,7 @@ class ShellTest < ApplicationSystemTestCase
     # from an actual overflow regression. See test/support/kicad_fixture.rb.
     # PARENTED UNDER THE PROJECT FOLDER (S3-4), which the private file page above does not care
     # about but the public page does twice over: it is what puts the file in the project's listing
-    # (Maker::PublicProject#kicad_rows) AND what makes it deliverable at all (`permits?` answers by
+    # (PublicProject#kicad_rows) AND what makes it deliverable at all (`permits?` answers by
     # ancestry), so the public Schematics panel mounts a KiCanvas that fetches the public named URL
     # for real -- a 404 there would surface at the final assert_no_console_errors.
     kicad = write_kicad_schematic!(name: "shell-sweep.kicad_sch", parent_node_id: folder.node_id)
@@ -462,15 +462,15 @@ class ShellTest < ApplicationSystemTestCase
     # panel and the Connected panel share a fixture that either could quietly stop needing.
     link_photo = create_node!(@user, node_id: SecureRandom.uuid, kind: "file",
                               name: "workshop bench photo, second attempt.png")
-    @user.maker_file_links.create!(from_node_id: long.node_id, to_node_id: link_source.node_id,
+    @user.file_links.create!(from_node_id: long.node_id, to_node_id: link_source.node_id,
                                    kind: "derived_from")
-    @user.maker_file_links.create!(from_node_id: link_photo.node_id, to_node_id: long.node_id,
+    @user.file_links.create!(from_node_id: link_photo.node_id, to_node_id: long.node_id,
                                    kind: "photo_of")
     # STAGE 4, S4-8: A NOTE ON A LIVE FILE MATCHING THE SWEEP'S OWN SEARCH QUERY, so
     # `search_path(q: "lamp")` below renders the Notes group. The Folders group needs no fixture:
     # `project_folder_rows!` above minted a dir named after the project's slug, `desk-lamp`, which
     # the same query matches — checked by the assertion in the loop, not by reading the slug.
-    @user.maker_notes.create!(node_id: long.node_id, body: "<div>Second lamp attempt, 40% power.</div>")
+    @user.notes.create!(node_id: long.node_id, body: "<div>Second lamp attempt, 40% power.</div>")
     # STAGE 4, S4-5: A TEXT FILE INSIDE THE FOLDER, so the PUBLIC file page in the second loop below
     # renders the SOURCE viewer at 375px. It is the one viewer in this sweep whose content is
     # `white-space: pre` (CodeMirror's `.cm-content`), which is the descendant that sets a parent's
@@ -483,7 +483,7 @@ class ShellTest < ApplicationSystemTestCase
     # content token the port reports no content and the page renders "No content yet." instead of
     # the viewer, and `codeview_controller.js` fetches these for real in a live Chrome, so a 404 or
     # an unreadable file would land in assert_no_console_errors. ONE UNBREAKABLE LINE, because a
-    # paragraph that can wrap cannot overflow anything. NOT a README name (Maker::Readme::NAMES),
+    # paragraph that can wrap cannot overflow anything. NOT a README name (Readme::NAMES),
     # which would give the README editor above a fetch and cost that branch its determinism.
     notes_body = "# Notes\n\n    #{'sudo-make-install --with-a-very-long-flag-that-cannot-wrap ' * 6}\n"
     notes_rel = File.join(folder.storage_path, "notes.md")
@@ -528,7 +528,7 @@ class ShellTest < ApplicationSystemTestCase
     # states are present (current, changed, gone) because each renders a different cell, and the
     # widest of them is the one that would push the row out of the viewport.
     #
-    # ROWS, NOT Maker::ReleaseSnapshot: what this sweep needs is markup at a width, and the snapshot
+    # ROWS, NOT ReleaseSnapshot: what this sweep needs is markup at a width, and the snapshot
     # would additionally have to agree with whatever the folder happens to hold.
     release = project.releases.create!(user: @user, version: "v2.0.0-release-candidate.4",
                                        git_tag: "v2.0.0-release-candidate.4", git_oid: "0" * 40,
@@ -560,7 +560,7 @@ class ShellTest < ApplicationSystemTestCase
     model_dir = FileLayer.current.mkdir(@user, parent_node_id: nil, name: "spool-holder")
     model_mesh = create_node!(@user, node_id: SecureRandom.uuid, kind: "file", name: "spool-holder-arm.stl",
                               parent_node_id: model_dir.node_id)
-    strip_model = @user.maker_models.create!(
+    strip_model = @user.models.create!(
       title: "Articulated wall-mounted spool holder bracket, remix v3 (short arm)", folder_node_id: model_dir.node_id,
       designer: "A designer with a rather long handle", license: "CC-BY-NC-SA-4.0",
       source_url: "https://www.printables.com/model/123456-articulated-wall-mounted-spool-holder",
@@ -758,7 +758,7 @@ class ShellTest < ApplicationSystemTestCase
           visit edit_layout_project_path(project)
           folder_rows = @user.nodes.where(parent_node_id: folder.node_id, kind: "dir").count
           assert_operator folder_rows, :>=, 2, "the strips need folder panels to list"
-          assert_selector "div.panel-slot .panel-strip", count: Maker::Project::PANELS.size + folder_rows
+          assert_selector "div.panel-slot .panel-strip", count: Project::PANELS.size + folder_rows
           # "Save layout" since the three edit tabs name their submits (UX audit C6).
           assert_selector ".layout-bar input[type=submit][value='Save layout']"
           opened_panels = true

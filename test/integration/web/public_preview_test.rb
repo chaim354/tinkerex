@@ -7,7 +7,7 @@ module Web
   # blob URL, which is UNAUTHENTICATED and has NO EXPIRY (`ActiveStorage.urls_expire_in` is nil) —
   # so a cover thumbnail saved off a public page kept answering after the project went private, and
   # kept answering forever. `GET /u/:handle/:slug/files/:id/preview/:kind` asks the SAME permission
-  # the byte route asks (`Maker::PublicProject#deliverable!`) and then redirects to a service URL
+  # the byte route asks (`PublicProject#deliverable!`) and then redirects to a service URL
   # that expires in five minutes.
   #
   # IT PINS SHARE for PublicFixture's reason (that module's header): these tests read real bytes
@@ -51,7 +51,7 @@ module Web
 
     # THE MAKER'S PAGE. `_project_card` builds this URL itself rather than taking a local: it is a
     # public template, so a public route helper is what it is allowed to name (the seam guard's
-    # arms are about the SHARED partials), and `thumb` is a Maker::Preview carrying the node_id.
+    # arms are about the SHARED partials), and `thumb` is a Preview carrying the node_id.
     test "a maker's page renders each cover through the public preview route" do
       ready_preview!(@user, @f[:pic])
       @project.update_column(:cover_node_id, @f[:pic].node_id)
@@ -190,7 +190,7 @@ module Web
       get preview_path_for(@laser.node_id, kind: "geometry")
       assert_response :not_found, "mid-rebuild the older payload must not be served at all"
 
-      Maker::GeneratePreviewJob.perform_now(row.id)
+      GeneratePreviewJob.perform_now(row.id)
       get preview_path_for(@laser.node_id, kind: "geometry")
       assert_response :redirect
       assert_match(/\bno-store\b/, response.headers["Cache-Control"].to_s)
@@ -254,10 +254,10 @@ module Web
       get preview_path_for(@f[:base].node_id)
       assert_response :not_found
 
-      pending = @user.maker_previews.create!(
+      pending = @user.previews.create!(
         node_id: @f[:base].node_id, kind: "thumbnail", status: "pending",
         version_id: FileLayer.current.stat(@user, node_id: @f[:base].node_id).content_token,
-        renderer_revision: Maker::Previews::Enqueue.revision_for_name(@f[:base].name, "thumbnail")
+        renderer_revision: Previews::Enqueue.revision_for_name(@f[:base].name, "thumbnail")
       )
       get preview_path_for(@f[:base].node_id)
       assert_response :not_found

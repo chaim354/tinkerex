@@ -75,7 +75,7 @@ module FileLayer
     end
 
     # The user can be deleted between pull_all!'s fan-out and this running -- same shape as
-    # Library::ScanJob / Maker::ProjectIntakeJob (GeneratePreviewJob sets the precedent).
+    # Library::ScanJob / ProjectIntakeJob (GeneratePreviewJob sets the precedent).
     test "a deleted user is discarded, not failed" do
       assert_nothing_raised do
         perform_enqueued_jobs { RemoteChangelogPullJob.perform_later(user_id: -1) }

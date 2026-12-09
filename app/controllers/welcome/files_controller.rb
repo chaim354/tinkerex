@@ -4,7 +4,7 @@ module Welcome
     include Wizard
 
     # The extensions whose shelf the Files step names, read from the user's own filing rules so a
-    # renamed shelf shows its new name (Maker::FilingRules; Settings → Shelves).
+    # renamed shelf shows its new name (FilingRules; Settings → Shelves).
     NAMED_EXTS = %w[svg lbrn2 pdf stl].freeze
 
     before_action :set_project
@@ -17,12 +17,12 @@ module Welcome
     def show
       @folder = project_folder
       if @folder
-        use_folder_destination(@folder.node_id, path: Maker::LibraryTree.new(current_user).path_for(@folder.node_id),
+        use_folder_destination(@folder.node_id, path: LibraryTree.new(current_user).path_for(@folder.node_id),
                                                 primary: true)
         use_upload_return("welcome_#{track}", url: welcome_done_path(track:, project: @project.slug))
       end
-      rules = Maker::FilingRules.for(current_user)
-      @shelves = NAMED_EXTS.index_with { |ext| rules.fetch(ext, Maker::ProjectFolders::OTHER) }
+      rules = FilingRules.for(current_user)
+      @shelves = NAMED_EXTS.index_with { |ext| rules.fetch(ext, ProjectFolders::OTHER) }
     end
 
     private

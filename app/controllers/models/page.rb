@@ -52,7 +52,7 @@ module Models
       #
       # A MODEL WITH NO FOLDER FALLS BACK TO ITS ATTACHMENTS, AND THE PANEL IS A LIE WITHOUT IT. This
       # walked `folder_node_id`'s subtree and answered `[]` otherwise -- so a model holding live
-      # attachments and no folder rendered "Files (0) / No files yet." Maker::ModelIntake makes that
+      # attachments and no folder rendered "Files (0) / No files yet." ModelIntake makes that
       # the ordinary case rather than an edge: a ONE-FILE auto model is keyed on a FILE node, so it
       # has no folder by construction, and roughly half of what the sweep creates is one of those.
       # It was reachable before the sweep too -- `ensure_library_folder!` is best-effort at import
@@ -93,15 +93,15 @@ module Models
       # (The pane, when it shows a file instead of Details, asks FileViewer#current_thumbnail for that
       # ONE file, the file page's own door — never this map, so this argument is unchanged by it.)
       gallery = Array(@by_role["image"]).filter_map do |a|
-        a.node_id unless Maker::FileAttachment.inline_image?(@page_nodes[a.node_id]&.name.to_s)
+        a.node_id unless FileAttachment.inline_image?(@page_nodes[a.node_id]&.name.to_s)
       end
-      @covers = Maker::Previews::ThumbnailMap.for(current_user, ([ @model.cover_node_id ] + gallery).compact.uniq)
+      @covers = Previews::ThumbnailMap.for(current_user, ([ @model.cover_node_id ] + gallery).compact.uniq)
       # The model's browser-viewable 3D files, in position order, for the hero's "View in 3D"
       # switcher. Default selection = the cover file if it's viewable, else the first one.
       #
       # FILTERED BY EXTENSION, NOT BY ROLE, and the two are genuinely different questions: `.fcstd`
       # is `cad_source` and IS viewable, `.f3d`/`.sldprt` are `cad_source` and are not, and `.svg` is
-      # `vector` and is deliberately left out (§14d — Maker::FileAttachment::VIEWABLE_3D_EXTS says
+      # `vector` and is deliberately left out (§14d — FileAttachment::VIEWABLE_3D_EXTS says
       # why for each). This read the SAME literal `%w[stl 3mf obj]` that FilesController carried
       # until 2026-09-06; one constant now, so the file page and this page cannot drift about which
       # of a model's files open in the viewer.
@@ -118,16 +118,16 @@ module Models
       @viewable_3d = @attachments.filter_map do |a|
         node = @page_nodes[a.node_id]
         ext = File.extname(node.name).downcase.delete(".")
-        next unless Maker::FileAttachment::VIEWABLE_3D_EXTS.include?(ext)
+        next unless FileAttachment::VIEWABLE_3D_EXTS.include?(ext)
         { node_id: a.node_id, name: node.name, format: ext,
-          manifest: Maker::ThreeMfManifest.for(user: current_user, node:) }
+          manifest: ThreeMfManifest.for(user: current_user, node:) }
       end
       @viewable_3d_default = @viewable_3d.find { |f| f[:node_id] == @model.cover_node_id } || @viewable_3d.first
       @print_runs = @model.print_runs.reorder(printed_on: :desc, id: :desc).to_a
-      @printers, @materials = Maker::PrintRun.composer_choices(current_user)
+      @printers, @materials = PrintRun.composer_choices(current_user)
       # THE "IN PROJECTS" ROW (2026-10-21, attach-a-model spec), Details' like the rest of this list —
       # the folder strip renders the same partial off the same object, so the two offer the same projects.
-      @project_choices = Maker::ModelProjectChoices.for(current_user, @model)
+      @project_choices = ModelProjectChoices.for(current_user, @model)
     end
 
     # Fetch the whole present subtree under a folder node (BFS — one query per depth level, not per
@@ -143,7 +143,7 @@ module Models
 
     # THE FOLDER'S SHAPE, THE MODEL'S FILES. Walking the subtree gives the nesting an imported zip
     # had; `@attachments` says which of those files the model actually claims, and since 2026-09-02
-    # those are NOT the same set — Maker::ModelIntake stopped giving a folder model every file
+    # those are NOT the same set — ModelIntake stopped giving a folder model every file
     # beneath it (§14k), so the unfiltered walk went on listing the .dxf drawings the catalog had
     # just let go, under a heading counting them.
     #

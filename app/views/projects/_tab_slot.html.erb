@@ -17,7 +17,7 @@
      data-key="<%= key %>" data-kind="tab" data-name="<%= name %>">
   <span class="panel-strip-handle" title="Drag to move" aria-hidden="true">⋮⋮</span>
   <span class="tab-slot-label">Tab</span>
-  <input type="text" class="tab-name" maxlength="<%= Maker::ProjectKind::TAB_NAME_MAX %>" value="<%= name %>"
+  <input type="text" class="tab-name" maxlength="<%= ProjectKind::TAB_NAME_MAX %>" value="<%= name %>"
          placeholder="Name this tab" aria-label="Tab name" data-action="input->layout-editor#tabName">
   <span class="muted tab-slot-count" data-layout-editor-target="tabCount"></span>
   <button type="button" class="linkbtn small" data-action="layout-editor#up" aria-label="Move this tab up">▲</button>

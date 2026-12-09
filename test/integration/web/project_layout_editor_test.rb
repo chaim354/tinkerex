@@ -17,7 +17,7 @@ module Web
       @user = User.create!(email: "editor-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Desk Lamp")
+      @project = @user.projects.create!(name: "Desk Lamp")
       @folder = project_folder_rows!(@user, @project)
       @models = dir!("models", @folder.node_id)
       file!("base.stl", @models.node_id)
@@ -25,7 +25,7 @@ module Web
 
     def dir!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "dir", parent_node_id: parent, mtime: 1, size: 0)
     def file!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "file", parent_node_id: parent, mtime: 1, size: 3)
-    def models_key = Maker::ProjectKind.folder_key(@models.node_id)
+    def models_key = ProjectKind.folder_key(@models.node_id)
     def order = @project.panel_layout(folders: [ [ @models.node_id, false ] ]).order
 
     # --- the edit page ---------------------------------------------------------------------------
@@ -88,7 +88,7 @@ module Web
         assert_select "button[data-action='layout-editor#view']", count: 0
         assert_select "button[data-action='layout-editor#toggleHidden']", 1
         assert_select "button[data-action='layout-editor#width'][data-width=half].active", 1
-        assert_select "details.panel-strip-edit input[maxlength=?]", Maker::ProjectKind::TITLE_MAX.to_s
+        assert_select "details.panel-strip-edit input[maxlength=?]", ProjectKind::TITLE_MAX.to_s
       end
       assert_select "div.panel-slot[data-key=publish] .panel-strip button[data-action='layout-editor#up']", count: 0
       # NO HANDLE ON PUBLISH (spec decision 11): nothing to grab, so the controller's filter is the
@@ -152,13 +152,13 @@ module Web
     # A PANEL STAYS FULL WHILE IT HOLDS A REPOSITORY (2026-11-19; the Shop manual spec §4): a
     # folder panel that is a working tree, and Files while the project's folder is one, because the
     # card and the browser are where half a column stops being usable. Through the real listing — a
-    # `.git` directory node is what makes a folder a working tree (Maker::ProjectFolderListing) — so a
+    # `.git` directory node is what makes a folder a working tree (ProjectFolderListing) — so a
     # caller that forgot to hand the layout `root_repo:` goes red here and not only in the unit test.
     test "a panel holding a repository is full by default, and a plain one beside it half" do
       firmware = dir!("firmware", @folder.node_id)
       dir!(".git", firmware.node_id)
       file!("main.c", firmware.node_id)
-      firmware_key = Maker::ProjectKind.folder_key(firmware.node_id)
+      firmware_key = ProjectKind.folder_key(firmware.node_id)
 
       get project_path(@project)
       assert_select "div.panel-slot.panel--full > turbo-frame.panel-frame > section.folder-panel[id=?]", firmware_key, 1
@@ -206,7 +206,7 @@ module Web
 
     test "the edit page and the doors are the owner's alone" do
       other = User.create!(email: "other-#{SecureRandom.hex(4)}@example.com", password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_projects.create!(name: "Theirs")
+      theirs = other.projects.create!(name: "Theirs")
 
       get edit_layout_project_path(theirs)
       assert_response :not_found

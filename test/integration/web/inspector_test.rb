@@ -29,8 +29,8 @@ module Web
     end
 
     test "the inspector is one file's panel: name, Open, Download, facts, projects, notes" do
-      project = @user.maker_projects.create!(name: "Shop Stool")
-      @user.maker_notes.create!(node_id: @file.node_id, body: "Cut at 80%.")
+      project = @user.projects.create!(name: "Shop Stool")
+      @user.notes.create!(node_id: @file.node_id, body: "Cut at 80%.")
 
       get inspector_file_path(@file.node_id)
       assert_response :success
@@ -111,13 +111,13 @@ module Web
     # one row per (user, node, kind), so a count cannot exceed 1 whatever this door does.
     test "a failed render stays failed: opening the panel twice never re-enqueues it" do
       @file.update_columns(content_hash: "h-leg")
-      row = @user.maker_previews.create!(
+      row = @user.previews.create!(
         node_id: @file.node_id, kind: "thumbnail", version_id: "h-leg", status: "failed",
         error: "render failed",
-        renderer_revision: Maker::Previews::Enqueue.revision_for_name(@file.name, "thumbnail")
+        renderer_revision: Previews::Enqueue.revision_for_name(@file.name, "thumbnail")
       )
 
-      assert_no_enqueued_jobs(only: Maker::GeneratePreviewJob) do
+      assert_no_enqueued_jobs(only: GeneratePreviewJob) do
         2.times do
           get inspector_file_path(@file.node_id)
           assert_response :success
@@ -129,17 +129,17 @@ module Web
     end
 
     test "attaching from the inspector lands back in the Library with the file selected" do
-      project = @user.maker_projects.create!(name: "Shop Stool")
+      project = @user.projects.create!(name: "Shop Stool")
       post attachments_path, params: { node_id: @file.node_id, project_id: project.slug,
                                        return_to: "library" }
       assert_redirected_to files_path(folder: @dir.node_id, selected: @file.node_id)
     end
 
-    # A FIRST ATTACH MOVES THE FILE INTO THE PROJECT'S FOLDER (Maker::AttachToProject), so "the
-    # file's folder" is the one it is in AFTER the move — Maker::MoveNode reloads the node it was
+    # A FIRST ATTACH MOVES THE FILE INTO THE PROJECT'S FOLDER (AttachToProject), so "the
+    # file's folder" is the one it is in AFTER the move — MoveNode reloads the node it was
     # handed. Landing in the folder it left would select a file that listing no longer holds.
     test "an attach that moves the file lands in the folder it moved to, still selected" do
-      project = @user.maker_projects.create!(name: "Shop Stool")
+      project = @user.projects.create!(name: "Shop Stool")
       create_node!(@user, node_id: "n-real", name: "seat.lbrn2", kind: "file", mtime: 1, size: 1)
 
       post attachments_path, params: { node_id: "n-real", project_id: project.slug,
@@ -155,7 +155,7 @@ module Web
     # rather than dropping the prompt. Fixture: attach_auto_move_test.rb's seed_collision, built the
     # same way.
     test "an attach from the inspector that collides falls back to the file page's prompt" do
-      project = @user.maker_projects.create!(name: "Shop Stool")
+      project = @user.projects.create!(name: "Shop Stool")
       create_node!(@user, node_id: "n-real", name: "seat.lbrn2", kind: "file", mtime: 1, size: 1)
       folder = project.ensure_library_folder!(@user)
       create_node!(@user, node_id: "n-taken", name: "seat.lbrn2", kind: "file", mtime: 1, size: 1,
@@ -172,7 +172,7 @@ module Web
     # A NODE THAT VANISHED BEFORE THE ATTACH: back to the Library, never the project's picker —
     # the inspector was opened from the Library, and that page always renders.
     test "a not-found attach from the inspector returns to the Library" do
-      project = @user.maker_projects.create!(name: "Shop Stool")
+      project = @user.projects.create!(name: "Shop Stool")
       post attachments_path, params: { node_id: "gone", project_id: project.slug,
                                        return_to: "library" }
       assert_redirected_to files_path

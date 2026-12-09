@@ -17,7 +17,7 @@ module Public
 
     def show
       @owner = owner!
-      scope = @owner.maker_projects.publicly_listed
+      scope = @owner.projects.publicly_listed
       # THE COUNT IS A SECOND QUERY BOUGHT ON PURPOSE: the head says "N public projects" and that N
       # is the TOTAL, not the size of this page — a maker's page stuck at "60 public projects"
       # forever would be lying about the library it exists to advertise. One COUNT is constant in
@@ -33,7 +33,7 @@ module Public
       # 1), so an empty maker still renders "No public projects yet."
       raise ActiveRecord::RecordNotFound if @page > @pages
 
-      # `:file_attachments` IS LOAD-BEARING (stage 4, S4-5): Maker::Project#cover_node_id falls back
+      # `:file_attachments` IS LOAD-BEARING (stage 4, S4-5): Project#cover_node_id falls back
       # to #derived_cover_node_id, which reads them, so without it the cover slot is a query per
       # card — MEASURED at 8 small / 20 large against a constant 6, by "public users#show does not
       # grow with the number of projects" in page_query_budget_test.rb.
@@ -44,7 +44,7 @@ module Public
       # already set `user` on every row, so `includes(:user)` preloads nothing and dropping it moved
       # neither number (6/6 either way, mutation-checked). An eager load that buys nothing is the
       # same thing Public::ExploreController's comment refuses. If this list is ever rebuilt from
-      # `Maker::Project.where(user: @owner)` the inverse goes with it and this becomes a query per
+      # `Project.where(user: @owner)` the inverse goes with it and this becomes a query per
       # card — which that budget is what would say.
       #
       # OFFSET PAGING, AND IT IS ENOUGH HERE: the list is one owner's, ordered by a column the owner
@@ -73,8 +73,8 @@ module Public
       # folder and unattached — which the project page's hero refuses through `permits?`. The card
       # asks the same rule, once for the page: `permitted_cover_ids` is `claimed?` batched, constant
       # in the number of projects, and a project it omits renders the placeholder.
-      @cover_ids = Maker::PublicProject.permitted_cover_ids(@owner, @projects)
-      @covers = Maker::Previews::ThumbnailMap.for(@owner, @cover_ids.values.uniq)
+      @cover_ids = PublicProject.permitted_cover_ids(@owner, @projects)
+      @covers = Previews::ThumbnailMap.for(@owner, @cover_ids.values.uniq)
     end
 
     private

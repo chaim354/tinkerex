@@ -25,13 +25,13 @@ module InventoryLedger
     # per-row query — @ledger is already loaded above.
     running = @item.quantity_cached
     @balances = @ledger.each_with_object({}) { |t, h| h[t.id] = running; running -= t.delta }
-    @projects = current_user.maker_projects.where.not(status: "archived").order(:name).pluck(:name, :id)
+    @projects = current_user.projects.where.not(status: "archived").order(:name).pluck(:name, :id)
   end
 
   # 404 for a foreign or nonexistent id, never another user's data — current_user-scoped find,
   # the same pattern every other web controller in this app uses (§14d).
   def find_item
-    @item = current_user.maker_inventory_items.find(params[:id])
+    @item = current_user.inventory_items.find(params[:id])
   end
 
   def signed(delta)

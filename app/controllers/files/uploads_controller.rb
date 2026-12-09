@@ -58,7 +58,7 @@ module Files
       #
       # Same pairing as Tools::AddonsController#parse_files and LibraryFoldersController#create:
       # syntax first, then the library's own reserved namespace. See Library::ReservedNames.
-      unless Maker::MoveNode.valid_leaf_name?(name) && !Library::ReservedNames.reserved?(name)
+      unless MoveNode.valid_leaf_name?(name) && !Library::ReservedNames.reserved?(name)
         return render json: { error: "#{name.inspect} is not a valid file name" },
                       status: :unprocessable_entity
       end
@@ -100,7 +100,7 @@ module Files
       notice = nil
       if result.info
         # The ONE stat-then-enqueue, the same one UploadBatch calls for FilesController#create (F-S21-2).
-        Maker::Addons::LibraryOutput.enqueue_preview(current_user, result.info.node_id, result.info.name)
+        Addons::LibraryOutput.enqueue_preview(current_user, result.info.node_id, result.info.name)
         notice = project_intake_notice(intake_project_folder(result.info.node_id), result.info.name)
       end
       render json: { version_id: result.version_id, seq: result.seq, notice: }

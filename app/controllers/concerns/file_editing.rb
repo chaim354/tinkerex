@@ -26,7 +26,7 @@ module FileEditing
   # no history. Reading it is the common case; a writable editor with no undo is a worse offer than
   # showing it.
   #
-  # `EXTENSIONS`, NOT A `text?` SUBSET, and the two questions are different: `Maker::FileAttachment
+  # `EXTENSIONS`, NOT A `text?` SUBSET, and the two questions are different: `FileAttachment
   # .text?` asks "can this be displayed as text" and governs the VIEWER, which is unchanged. This
   # asks "is losing the previous contents of this acceptable", which only the maker's own prose is.
   # An extensionless text file is read-only outside a repo for the same reason.
@@ -41,13 +41,13 @@ module FileEditing
   end
 
   # THE SANDBOX DOOR'S URL FOR AN HTML FILE THAT HAS CONTENT, nil for anything else (2026-11-19,
-  # embedded files; Maker::HtmlSandbox). A fresh token per render, so an open page outlives it only
-  # by Maker::HtmlSandbox::TTL. The file's own NAME is the path, which is what makes the page's
+  # embedded files; HtmlSandbox). A fresh token per render, so an open page outlives it only
+  # by HtmlSandbox::TTL. The file's own NAME is the path, which is what makes the page's
   # relative links resolve inside its folder.
   def html_frame_url_for(node, info)
-    return nil unless info&.content_token && Maker::FileAttachment.html?(node.name)
+    return nil unless info&.content_token && FileAttachment.html?(node.name)
 
-    sandbox_path(Maker::HtmlSandbox.token_for(owner: current_user, node:), node.name)
+    sandbox_path(HtmlSandbox.token_for(owner: current_user, node:), node.name)
   end
 
   def editable_without_history?(node, repo_root)
@@ -57,7 +57,7 @@ module FileEditing
   end
 
   def editable?(node)
-    return false unless Maker::FileAttachment.text?(node.name)
+    return false unless FileAttachment.text?(node.name)
 
     size = FileLayer.current.stat(current_user, node_id: node.node_id)&.size
     size.present? && size <= EDITABLE_MAX_BYTES

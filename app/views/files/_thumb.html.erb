@@ -5,10 +5,10 @@
   the <img> once ready, or a static badge on unsupported/failed. Sizing comes from the ancestor
   container (table.files .thumb vs .files-grid .thumb), so this markup is size-agnostic.
 
-  Locals: `thumb` (a Maker::Preview or nil), `ext_label` (String), `url` (String or nil), `photo`
+  Locals: `thumb` (a Preview or nil), `ext_label` (String), `url` (String or nil), `photo`
   (Boolean, default false).
 
-  `photo` CROPS A CAMERA FORMAT TO FILL ITS STAGE (`.thumb.photo`, Maker::FileAttachment.photo?;
+  `photo` CROPS A CAMERA FORMAT TO FILL ITS STAGE (`.thumb.photo`, FileAttachment.photo?;
   structural redesign slice 3). It defaults to FALSE so every caller that does not ask — the public
   surfaces among them — renders exactly as before. The class sits on the span, which the poll
   never replaces (thumbs_controller swaps its children only), so it survives the render landing.
@@ -29,7 +29,7 @@
   and inspector) or only ever shows images, and gets the ring as before.
 %>
 <% failed = thumb&.failed? %>
-<% never = thumb.nil? && name.present? && Maker::Previews::Registry.for_filename(name).blank? %>
+<% never = thumb.nil? && name.present? && Previews::Registry.for_filename(name).blank? %>
 <span class="thumb<%= " photo" if photo %><%= " thumb-failed" if failed %>" data-thumbs-target="thumb">
   <% if thumb&.showable? %>
     <img src="<%= url %>" alt="" loading="lazy">

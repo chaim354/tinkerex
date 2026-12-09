@@ -60,7 +60,7 @@ class AccentSpendTest < ApplicationSystemTestCase
     # area moved it to a tab of its own.)
     # An admin, so Settings → Users is on a page this guard measures (2026-10-21).
     @user.update!(handle: "bench", admin: true)
-    @project = @user.maker_projects.create!(name: "Desk Lamp")
+    @project = @user.projects.create!(name: "Desk Lamp")
     # THE BUILD LOG IS THE POINT OF THIS FIXTURE. Each entry renders its own `upload_control`, so
     # the runaway the spec measured (ten on one page, seven of them the same "Upload & attach")
     # only reproduces on a project that has entries. One entry would prove the rule; three prove it
@@ -70,7 +70,7 @@ class AccentSpendTest < ApplicationSystemTestCase
     # page this guard measures. The strip carries Edit, Delete and "Log a print" and spends none of
     # them: the folder's one action is still the top bar's Upload.
     @model_folder = FileLayer.current.mkdir(@user, parent_node_id: nil, name: "bracket")
-    @user.maker_models.create!(title: "Wall Bracket", folder_node_id: @model_folder.node_id)
+    @user.models.create!(title: "Wall Bracket", folder_node_id: @model_folder.node_id)
   end
 
   teardown do

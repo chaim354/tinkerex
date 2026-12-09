@@ -2,8 +2,8 @@ require "test_helper"
 
 module Web
   # Inventory on the web (stage 2, S2-3): the table, the item page, and Adjust posting through
-  # Maker::InventoryTransaction.apply! — the ledger's one door. No FileLayer/library involvement
-  # anywhere here (unlike files_*_test.rb): these controllers read and write Maker::* rows only.
+  # InventoryTransaction.apply! — the ledger's one door. No FileLayer/library involvement
+  # anywhere here (unlike files_*_test.rb): these controllers read and write * rows only.
   class InventoryTest < ActionDispatch::IntegrationTest
     PASSWORD = "correct horse battery staple".freeze
 
@@ -14,11 +14,11 @@ module Web
     end
 
     def item!(name, **attrs)
-      @user.maker_inventory_items.create!(name:, unit: "each", **attrs)
+      @user.inventory_items.create!(name:, unit: "each", **attrs)
     end
 
     def post!(item, delta, reason:, project_id: nil)
-      Maker::InventoryTransaction.apply!(item:, user: @user, delta:, reason:, project_id:)
+      InventoryTransaction.apply!(item:, user: @user, delta:, reason:, project_id:)
     end
 
     def other_user!
@@ -29,8 +29,8 @@ module Web
     # --- index -----------------------------------------------------------------------------
 
     test "index lists items with their facts and links each row" do
-      location = @user.maker_locations.create!(name: "Bin A1")
-      supplier = @user.maker_suppliers.create!(name: "McMaster")
+      location = @user.locations.create!(name: "Bin A1")
+      supplier = @user.suppliers.create!(name: "McMaster")
       a = item!("M3×8 screw", min_quantity: 50, location:, supplier:)
       post!(a, 12, reason: "initial")
       item!("Nylon washer")
@@ -123,9 +123,9 @@ module Web
     # --- item page: facts, composer, ledger -------------------------------------------------
 
     test "the item page shows the strip, the composer and the ledger with balances" do
-      project = @user.maker_projects.create!(name: "Desk Lamp")
-      location = @user.maker_locations.create!(name: "Bin A1")
-      supplier = @user.maker_suppliers.create!(name: "McMaster")
+      project = @user.projects.create!(name: "Desk Lamp")
+      location = @user.locations.create!(name: "Bin A1")
+      supplier = @user.suppliers.create!(name: "McMaster")
       item = item!("M3×8 screw", part_number: "91290A115", category: "Fasteners",
                    min_quantity: 50, unit_cost: 0.25, location:, supplier:)
       post!(item, 50, reason: "initial")
@@ -186,7 +186,7 @@ module Web
         { user_id: @user.id, inventory_item_id: item.id, delta: 1, reason: "restocked",
           created_at: Time.current + i.seconds }
       end
-      Maker::InventoryTransaction.insert_all(rows)
+      InventoryTransaction.insert_all(rows)
       item.rebuild_quantity_cached!
 
       get inventory_item_path(item)
@@ -203,7 +203,7 @@ module Web
     # --- adjust ------------------------------------------------------------------------------
 
     test "adjust posts through apply! and redirects with the reason's own word and the balance" do
-      project = @user.maker_projects.create!(name: "Desk Lamp")
+      project = @user.projects.create!(name: "Desk Lamp")
       item = item!("Screws", min_quantity: 1)
       post!(item, 12, reason: "initial")
 
@@ -249,7 +249,7 @@ module Web
     # and is not zero, so a zero-check alone let it into an immutable ledger (review, 2026-09-04):
     # the row stored Infinity, the cached balance did not move, and the documented repair
     # (rebuild_quantity_cached!) wrote Infinity back. NaN reached the DB as NULL and 500ed. The
-    # refusal is Maker::InventoryTransaction's now, so this door shows the model's own message.
+    # refusal is InventoryTransaction's now, so this door shows the model's own message.
     test "adjust refuses a non-finite or out-of-column delta, at both doors" do
       item = item!("Screws")
       post!(item, 12, reason: "initial")
@@ -263,17 +263,17 @@ module Web
       end
       assert_equal 12, item.reload.quantity_cached
 
-      assert_no_difference -> { Maker::InventoryTransaction.count } do
+      assert_no_difference -> { InventoryTransaction.count } do
         post inventory_items_path, params: { inventory_item: { name: "Bad start", initial_quantity: "Infinity" } }
       end
-      bad_start = @user.maker_inventory_items.find_by!(name: "Bad start")
+      bad_start = @user.inventory_items.find_by!(name: "Bad start")
       assert_redirected_to inventory_item_path(bad_start)   # the item stands; only the amount is dropped
       assert_equal 0, bad_start.quantity_cached
     end
 
     test "adjust drops a foreign project id but still posts" do
       theirs = other_user!
-      foreign_project = theirs.maker_projects.create!(name: "Not yours")
+      foreign_project = theirs.projects.create!(name: "Not yours")
       item = item!("Screws")
       post!(item, 12, reason: "initial")
 
@@ -290,9 +290,9 @@ module Web
     # to drop it) renders as "—", never as that project's name and link. insert_all plants the row
     # the way the old door left it, beneath every validation, so this pins the PAGE on its own.
     test "the ledger never names another tenant's project, even on a row already written with one" do
-      foreign = other_user!.maker_projects.create!(name: "Their Secret Lamp")
+      foreign = other_user!.projects.create!(name: "Their Secret Lamp")
       item = item!("Screws")
-      Maker::InventoryTransaction.insert_all([ { user_id: @user.id, inventory_item_id: item.id, delta: 5,
+      InventoryTransaction.insert_all([ { user_id: @user.id, inventory_item_id: item.id, delta: 5,
                                                  reason: "restocked", project_id: foreign.id, created_at: Time.current } ])
       item.rebuild_quantity_cached!
 
@@ -339,7 +339,7 @@ module Web
       assert_response :success
       assert_select "input[name='inventory_item[name]']"
       assert_select "select[name='inventory_item[unit]']" do
-        Maker::InventoryItem::UNITS.each { |u| assert_select "option[value=?]", u }
+        InventoryItem::UNITS.each { |u| assert_select "option[value=?]", u }
       end
       assert_select "select[name='inventory_item[location_id]']"
       assert_select "select[name='inventory_item[supplier_id]']"
@@ -358,7 +358,7 @@ module Web
         name: "PETG black", unit: "kg", min_quantity: "1", initial_quantity: "2.5", category: "Filament"
       } }
 
-      item = @user.maker_inventory_items.find_by!(name: "PETG black")
+      item = @user.inventory_items.find_by!(name: "PETG black")
       assert_redirected_to inventory_item_path(item)
       assert_equal 1, item.transactions.count
       txn = item.transactions.first
@@ -372,7 +372,7 @@ module Web
         name: "PLA white", unit: "kg", min_quantity: "1"
       } }
 
-      item = @user.maker_inventory_items.find_by!(name: "PLA white")
+      item = @user.inventory_items.find_by!(name: "PLA white")
       assert_equal 0, item.transactions.count
       assert_equal 0, item.quantity_cached.to_i
     end
@@ -393,7 +393,7 @@ module Web
 
     test "a foreign location is refused on create, and the form re-renders with the model's error" do
       theirs = other_user!
-      their_location = theirs.maker_locations.create!(name: "Their shelf")
+      their_location = theirs.locations.create!(name: "Their shelf")
 
       post inventory_items_path, params: { inventory_item: {
         name: "Bad", unit: "each", min_quantity: "0", location_id: their_location.id
@@ -401,12 +401,12 @@ module Web
 
       assert_response :unprocessable_entity
       assert_select ".form-errors", text: /location/i
-      assert_nil @user.maker_inventory_items.find_by(name: "Bad")
+      assert_nil @user.inventory_items.find_by(name: "Bad")
     end
 
     test "a foreign supplier is refused on update, and the form re-renders with the model's error" do
       theirs = other_user!
-      their_supplier = theirs.maker_suppliers.create!(name: "Their supplier")
+      their_supplier = theirs.suppliers.create!(name: "Their supplier")
       item = item!("Widget")
 
       patch inventory_item_path(item), params: { inventory_item: { supplier_id: their_supplier.id } }
@@ -421,26 +421,26 @@ module Web
     test "destroy releases BOM lines and deletes the ledger" do
       item = item!("Bolt")
       post!(item, 5, reason: "initial")
-      project = @user.maker_projects.create!(name: "Desk Lamp")
-      bom = @user.maker_boms.create!(project:, name: "Main BOM", revision: 1)
+      project = @user.projects.create!(name: "Desk Lamp")
+      bom = @user.boms.create!(project:, name: "Main BOM", revision: 1)
       line = bom.lines.create!(user: @user, inventory_item: item, quantity: 2, unit: "each")
 
       delete inventory_item_path(item)
 
       assert_redirected_to inventory_items_path
       assert_match(/Deleted Bolt/, flash[:notice])
-      assert_nil Maker::InventoryItem.find_by(id: item.id)
+      assert_nil InventoryItem.find_by(id: item.id)
       line.reload
       assert_equal "Bolt", line.part_name
       assert_nil line.inventory_item_id
-      assert_equal 0, Maker::InventoryTransaction.where(inventory_item_id: item.id).count
+      assert_equal 0, InventoryTransaction.where(inventory_item_id: item.id).count
     end
 
     # --- tenancy -------------------------------------------------------------------------------
 
     test "a foreign item 404s on show, edit, adjust and destroy" do
       theirs = other_user!
-      foreign = theirs.maker_inventory_items.create!(name: "Theirs", unit: "each")
+      foreign = theirs.inventory_items.create!(name: "Theirs", unit: "each")
 
       get inventory_item_path(foreign)
       assert_response :not_found
@@ -495,7 +495,7 @@ module Web
     end
 
     # A SEARCH INSIDE A TAG WAS A 500, reachable by searching and then pressing a tag chip, which
-    # carries the search along. `tagged_with` joins maker_tags, which has a `name` column of its
+    # carries the search along. `tagged_with` joins tags, which has a `name` column of its
     # own, and the search clause named the item's columns bare: "ambiguous column name: name".
     test "a search inside a tag narrows by both, instead of raising" do
       both = item!("M3 bolt", tag_list: "m3")
@@ -528,7 +528,7 @@ module Web
     end
 
     test "searching or re-sorting from the toolbar keeps every filter the page is showing" do
-      supplier = @user.maker_suppliers.create!(name: "McMaster")
+      supplier = @user.suppliers.create!(name: "McMaster")
       item!("M3 bolt", category: "Fasteners", tag_list: "m3", supplier:)
 
       get inventory_items_path(q: "bolt", category: "Fasteners", tag: "m3", supplier: supplier.id, sort: "quantity", dir: "desc")
@@ -571,7 +571,7 @@ module Web
     # row has always had them; a tag, a supplier and a location compose with everything; the
     # search and the sort ride along on all of them.
     test "each chip changes its own filter and carries the rest" do
-      supplier = @user.maker_suppliers.create!(name: "McMaster")
+      supplier = @user.suppliers.create!(name: "McMaster")
       item!("M3 bolt", category: "Fasteners", tag_list: "m3", supplier:)
       item!("Resistor", category: "Electronics", tag_list: "smd", supplier:)
       rest = { q: "o", sort: "updated", dir: "desc", supplier: supplier.id }

@@ -46,7 +46,7 @@
 
     THE REASON GIVES THE DIRECTION (UX audit 2026-11-01, E4). Consumed takes the amount away and
     Restocked adds it; Adjusted takes a signed correction. Initial is not offered: an item's first
-    stock is its creation's (the new-item form). Maker::InventoryTransaction.delta_for signs it. %>
+    stock is its creation's (the new-item form). InventoryTransaction.delta_for signs it. %>
 <details class="composer adjust" open>
   <summary class="btn small">Adjust stock</summary>
   <%= form_with url: adjust_inventory_item_path(@item), scope: :transaction, method: :post, class: "adjust-form" do |f| %>
@@ -61,7 +61,7 @@
       </label>
       <label>
         <span>Reason</span>
-        <%= f.select :reason, Maker::InventoryTransaction::ADJUST_REASONS.map { |r| [ Maker::InventoryTransaction.reason_label(r), r ] },
+        <%= f.select :reason, InventoryTransaction::ADJUST_REASONS.map { |r| [ InventoryTransaction.reason_label(r), r ] },
                      selected: @adjust[:reason] %>
       </label>
       <label>

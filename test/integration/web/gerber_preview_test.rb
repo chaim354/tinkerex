@@ -8,7 +8,7 @@ module Web
   # Gerber is a file like any other there and the board renders only on its own file page.
   #
   # SHARE IS PINNED FOR THE WHOLE FILE, and unlike kicanvas_preview_test.rb that is not optional
-  # scope. A `.gbrjob` is READ ON THE SERVER — `Maker::GerberSets.job_layer_names` opens it through
+  # scope. A `.gbrjob` is READ ON THE SERVER — `GerberSets.job_layer_names` opens it through
   # the port to learn which layers the export claims — so a fixture built with bare `nodes.create!`
   # has nothing behind it on s3 (the stub bucket holds no object) or chunk_remote (no version), and
   # the job branch would fall back to the directory on every leg for a reason that has nothing to do
@@ -62,7 +62,7 @@ module Web
     end
 
     # THE POSTER IS THE SERVER-RENDERED THUMBNAIL SINCE 2026-09-07 — tracespace's own picture under
-    # node (Maker::Previews::Gerber), so the resting page, the grid cell and the launched viewer are
+    # node (Previews::Gerber), so the resting page, the grid cell and the launched viewer are
     # one render. Before this the branch's own header said "Gerbers have no thumbnail" and the
     # poster was a sentence and a Download button.
     #
@@ -73,7 +73,7 @@ module Web
     test "a ready thumbnail becomes the Gerber viewer's poster" do
       node = write_gerber!(name: "board.gtl")
       token = FileLayer.current.stat(@user, node_id: node.node_id).content_token
-      preview = Maker::Previews::Enqueue.call(user: @user, node_id: node.node_id,
+      preview = Previews::Enqueue.call(user: @user, node_id: node.node_id,
                                               name: "board.gtl", version_id: token, kind: "thumbnail")
       preview.update!(status: "ready")
       preview.asset.attach(io: StringIO.new("\x89PNG\r\n\x1A\n".b), filename: "t.png",
@@ -91,7 +91,7 @@ module Web
     test "a pending thumbnail leaves the poster as it was" do
       node = write_gerber!(name: "pending.gtl")
       token = FileLayer.current.stat(@user, node_id: node.node_id).content_token
-      Maker::Previews::Enqueue.call(user: @user, node_id: node.node_id, name: "pending.gtl",
+      Previews::Enqueue.call(user: @user, node_id: node.node_id, name: "pending.gtl",
                                     version_id: token, kind: "thumbnail")
 
       get file_path(node.node_id)
@@ -227,7 +227,7 @@ module Web
     # Fabrication panel that grouped them into inline viewers is gone, and this is the test that
     # says so — a panel quietly re-added under any name mounts `data-controller="gerber"`.
     test "the project page mounts no board viewer and lists a folder's Gerbers as files" do
-      project = @user.maker_projects.create!(name: "Driver")
+      project = @user.projects.create!(name: "Driver")
       folder = make_project_folder!(@user, project)
       dir = gerber_dir!(name: "pcb", parent_node_id: folder.node_id)
       set = write_gerber_set!(parent_node_id: dir.node_id)
@@ -249,7 +249,7 @@ module Web
     # naming the bytes. What stays true is that a board on a project page costs no visitor a parse
     # they did not ask for, which is why the Fabrication panel went in the first place.
     test "the public page mounts no board viewer and links each layer to its own page" do
-      project = @user.maker_projects.create!(name: "Driver", visibility: "public")
+      project = @user.projects.create!(name: "Driver", visibility: "public")
       folder = make_project_folder!(@user, project)
       dir = gerber_dir!(name: "pcb", parent_node_id: folder.node_id)
       set = write_gerber_set!(parent_node_id: dir.node_id)
@@ -265,7 +265,7 @@ module Web
       # further on, exactly as the Photos panel's pictures have been since S4-5. The Download cell
       # this test has always asserted belongs to the LIST view, which is one of the three the maker
       # picks per folder, so it is asserted there rather than deleted.
-      project.update!(panels: { "views" => { Maker::ProjectKind.folder_key(dir.node_id) => "list" } })
+      project.update!(panels: { "views" => { ProjectKind.folder_key(dir.node_id) => "list" } })
 
       get public_project_path("gerber", project.slug)
       assert_select "a[href=?]", public_file_path("gerber", project.slug, set[:gtl].node_id, download: 1)

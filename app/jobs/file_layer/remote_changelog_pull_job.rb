@@ -23,13 +23,13 @@ module FileLayer
   # matching library_scan/project_folder_intake, whose own reasoning lives beside their schedule
   # lines rather than in their job files.
   class RemoteChangelogPullJob < ApplicationJob
-    # Matches Library::ScanJob / Maker::ProjectIntakeJob: a periodic per-user sweep is background
+    # Matches Library::ScanJob / ProjectIntakeJob: a periodic per-user sweep is background
     # work, not something a request is waiting on.
     queue_as :background
 
     # The user can be deleted between .pull_all!'s fan-out and this running. Nothing to pull and
     # nothing wrong -- discard rather than record a failure (GeneratePreviewJob sets the precedent;
-    # Library::ScanJob and Maker::ProjectIntakeJob both follow it).
+    # Library::ScanJob and ProjectIntakeJob both follow it).
     discard_on ActiveRecord::RecordNotFound
 
     # ONE PULL PER USER AT A TIME, same shape and same reasoning as ScanJob's / ProjectIntakeJob's:
@@ -88,7 +88,7 @@ module FileLayer
     # eventual FileLayer::FetchError (raised later, inside that user's own #perform) cannot prevent
     # another user's job from ever being enqueued or run -- there is no shared loop for it to break.
     #
-    # THE GATE IS HERE, NOT IN #perform -- Library::ScanJob's and Maker::ProjectIntakeJob's own
+    # THE GATE IS HERE, NOT IN #perform -- Library::ScanJob's and ProjectIntakeJob's own
     # argument: .pull_all! is a SCHEDULE (recurring.yml fires it in every deployment, chunk_remote
     # or not), so declining to enqueue is a real answer to "should this run at all"; #perform is a
     # COMMAND, where a `return unless` would make an explicit call silently do nothing.

@@ -4,7 +4,7 @@ module Web
   # The model catalog after PR 3 (spec §8): a Files-style toolbar on the index with the status
   # filters as chips, a card with no status badge (2026-10-20), button actions on the model page, a print
   # composer that opens on demand, and a drop-zone import field. (The model catalog's shelves page
-  # moved to Settings in slice 5 and was retired on 2026-10-20 for Maker::ModelIntake::SHELVES.)
+  # moved to Settings in slice 5 and was retired on 2026-10-20 for ModelIntake::SHELVES.)
   #
   # The index is the Library's 3D models view at /files/models since slice 5; the model page is
   # asserted over a FOLDERLESS model, the kind that keeps it (a folder model redirects to its strip —
@@ -17,7 +17,7 @@ module Web
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
       @user.nodes.create!(node_id: "n-benchy", name: "benchy.stl", kind: "file", mtime: 1_000_000_000, size: 10)
-      @model = @user.maker_models.create!(title: "Benchy", print_status: "printed")
+      @model = @user.models.create!(title: "Benchy", print_status: "printed")
       @model.file_attachments.create!(user: @user, node_id: "n-benchy", role: "model")
     end
 
@@ -37,7 +37,7 @@ module Web
     # THE VIEW'S OWN SEARCH USES THE FILES IDIOM (LOWER, ESCAPE), because /search's "See all" lands
     # here with the same query: a `%` that previewed one model there must find the same one here.
     test "?q= is case-insensitive and treats % and _ as literals" do
-      literal = @user.maker_models.create!(title: "100% infill test")
+      literal = @user.models.create!(title: "100% infill test")
       get files_models_path(q: "100%")
       assert_select "a[href=?]", model_path(literal)
       assert_select "a[href=?]", model_path(@model), false
@@ -58,7 +58,7 @@ module Web
     # NO EMOJI IN THE INTERFACE (slice 5 retired the cube placeholders): an empty cover is the 3D models
     # icon, on the view's card and on the page's hero alike.
     test "an empty cover is the 3D models icon on the card and on the model page" do
-      bare = @user.maker_models.create!(title: "Bare")
+      bare = @user.models.create!(title: "Bare")
       get files_models_path
       assert_select ".model-card[href=?] .project-thumb-empty[aria-hidden='true'] svg.rail-icon", model_path(bare)
       get model_path(bare)

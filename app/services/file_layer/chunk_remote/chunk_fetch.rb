@@ -41,7 +41,7 @@ module FileLayer
       # signature, a full disk, a blip), never evidence about whether the file this chunk belongs
       # to exists, so it is never NotFound. Content-Type is deliberately generic -- object storage
       # does not interpret it, and this module has no business knowing what the maker layer decided
-      # to store (`Maker::Addons::LibraryOutput`'s own header: bytes are ROUTED, never inspected).
+      # to store (`Addons::LibraryOutput`'s own header: bytes are ROUTED, never inspected).
       def self.put(url, bytes)
         uri = URI.parse(url)
         req = Net::HTTP::Put.new(uri)

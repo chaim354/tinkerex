@@ -1,6 +1,6 @@
 <%# locals: (model:, choices:) %>
 <%# A MODEL'S PROJECTS (2026-10-21; docs/superpowers/specs/2026-10-20-attach-model-to-project-design.md):
-    files/_attach's chips-and-dropdown, for a whole model. `choices` is Maker::ModelProjectChoices.
+    files/_attach's chips-and-dropdown, for a whole model. `choices` is ModelProjectChoices.
     Attach posts to Models::ProjectsController#create and comes back here; × is its #destroy. The
     located project's chip has no ×: the model is in that project by where it is. %>
 <% if choices.located || choices.linked.any? || choices.available.any? %>

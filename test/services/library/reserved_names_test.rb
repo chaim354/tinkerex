@@ -89,7 +89,7 @@ module Library
       end
     end
 
-    # Callers hand this a LEAF (they run Maker::MoveNode.valid_leaf_name? first, which is what makes
+    # Callers hand this a LEAF (they run MoveNode.valid_leaf_name? first, which is what makes
     # "no separator" true). It is still asked about non-strings because a door's input is JSON a
     # bundle sent, and a nil there must be a plain false rather than a NoMethodError 500.
     test "a non-string is not reserved rather than an exception" do

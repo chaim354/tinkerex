@@ -110,7 +110,7 @@ module Library
 
     # THE ONE SKIP THAT KEEPS ITS ENTRY, and the reason it is not a fifth skip-list wedge: an
     # OBSERVED node pairs normally, so nothing here manufactures a ghost. The marker dir is what
-    # makes a working tree detectable (Maker::AttachToProject's :in_working_tree); what is declined
+    # makes a working tree detectable (AttachToProject's :in_working_tree); what is declined
     # is the DESCENT. Library::RepoMetadata carries the argument.
     test ".git is observed as ONE dir entry and never descended into" do
       write!("firmware/.git/objects/ab/cdef", "a loose object")

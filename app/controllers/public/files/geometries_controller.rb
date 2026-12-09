@@ -8,7 +8,7 @@ module Public
       # (§14h), so a stranger reloading a broken file would enqueue a doomed render per poll. The
       # enqueue lives on the page render (Public::Files::ViewState) instead, with `retry_failed: false` so it fires once per
       # (content, renderer build) and once per STALLED_AFTER for a lost job — the same split
-      # `Maker::Previews::ThumbnailMap`'s required `backfill:` flag draws between `FilesController#index`
+      # `Previews::ThumbnailMap`'s required `backfill:` flag draws between `FilesController#index`
       # (self-heals) and `::Files::ThumbnailsController#index` (polled every 2 s, must not write).
       #
       # `head :not_found` RATHER THAN THE PAGE'S 404, and rescued LOCALLY for ::Files::GeometriesController#show's
@@ -19,7 +19,7 @@ module Public
         token = FileLayer.current.stat(pub.owner, node_id: node.node_id)&.content_token
         return render json: { status: "pending" } if token.nil?
 
-        preview = Maker::Previews::Enqueue.current_preview(user: pub.owner, node_id: node.node_id,
+        preview = Previews::Enqueue.current_preview(user: pub.owner, node_id: node.node_id,
                                                            name: node.name, version_id: token,
                                                            kind: "geometry")
         # NO ROW YET IS `pending`, TRUTHFULLY: the page render that sent this poller here enqueued one.

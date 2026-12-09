@@ -15,7 +15,7 @@ module Web
       @user = User.create!(email: "ps-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Rig")
+      @project = @user.projects.create!(name: "Rig")
       folder = project_folder_rows!(@user, @project)
       # DISK ORDER IS cnc, docs, laser. The grouped arrangement reads docs, cnc, laser, so the
       # order assertions below differ from what an ungrouped page would show.
@@ -24,13 +24,13 @@ module Web
         @user.nodes.create!(node_id: "f-#{name}", name: "#{name}.txt", kind: "file", parent_node_id: "d-#{name}",
                             size: 10, mtime: 1_000_000_000)
       end
-      @group = @user.maker_shelf_groups.create!(name: "Fabrication", position: 0)
-      @user.maker_shelves.create!(name: "laser", shelf_group: @group)
-      @user.maker_shelves.create!(name: "cnc", shelf_group: @group)
-      @user.maker_shelves.create!(name: "docs")
+      @group = @user.shelf_groups.create!(name: "Fabrication", position: 0)
+      @user.shelves.create!(name: "laser", shelf_group: @group)
+      @user.shelves.create!(name: "cnc", shelf_group: @group)
+      @user.shelves.create!(name: "docs")
     end
 
-    def folder_key(node_id) = Maker::ProjectKind.folder_key(node_id)
+    def folder_key(node_id) = ProjectKind.folder_key(node_id)
 
     # One grid's children, in order: a heading reads `head:<text>`, a folder panel its folder's
     # name, anything else its section's id — so the sibling order is what the assertion compares.
@@ -67,7 +67,7 @@ module Web
     end
 
     test "a shelf's default view is the folder panel's view" do
-      @user.maker_shelves.find_by!(name: "docs").update!(default_view: "list")
+      @user.shelves.find_by!(name: "docs").update!(default_view: "list")
 
       get project_path(@project)
 
@@ -83,7 +83,7 @@ module Web
     end
 
     test "a view chosen on the project outranks the shelf's default" do
-      @user.maker_shelves.find_by!(name: "docs").update!(default_view: "list")
+      @user.shelves.find_by!(name: "docs").update!(default_view: "list")
       @project.update!(panels: { "views" => { folder_key("d-docs") => "tiles" } })
 
       get project_path(@project)
@@ -108,7 +108,7 @@ module Web
     end
 
     # THE VISITOR'S PAGE DRAWS THEM TOO, through the same projects/_panel_groups partial and the
-    # OWNER's shelves (Maker::PublicProject builds its listing for the owner).
+    # OWNER's shelves (PublicProject builds its listing for the owner).
     test "the public page heads the group the same way" do
       @user.update!(handle: "ps-#{SecureRandom.hex(4)}")
       @project.update!(visibility: "public")

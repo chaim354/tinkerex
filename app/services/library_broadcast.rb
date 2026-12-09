@@ -3,7 +3,7 @@
 # THE ONE PLACE THE MAKER LAYER ASKS FOR A COALESCED CHANGE BROADCAST, and the only host file
 # outside the engine that names Sync::LibraryChannel.
 #
-# Maker::ProjectIntake wraps its moves in a batch so that filing N files emits ONE nudge instead of
+# ProjectIntake wraps its moves in a batch so that filing N files emits ONE nudge instead of
 # N (its own header measures why: on chunk each move is a Sync::Mutation.apply, and per-operation
 # broadcasts are what LibraryChannel's contract exists to prevent). It called the channel directly
 # and was on ArchitectureInvariantsTest's exception list for it.
@@ -20,7 +20,7 @@
 #     two backends -- what changed is that it is no longer the whole story.
 #   - chunk_remote has no engine in-process (Arc A made that true) but DOES have a changelog, on
 #     another machine, reached over HTTP. So the per-call cost this file exists to coalesce is real
-#     there too: left alone, an eager Maker::ProjectIntake sweep pays one changelog PULL per
+#     there too: left alone, an eager ProjectIntake sweep pays one changelog PULL per
 #     mutation on top of the mutation's own request -- two WAN round trips per file.
 #     `FileLayer::ChunkRemote#batch` is that backend's own coalescing (see its comment for the
 #     mechanism, which deliberately mirrors Sync::LibraryChannel.batch's thread-local shape), and

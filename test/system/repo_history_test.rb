@@ -39,7 +39,7 @@ class RepoHistoryTest < ApplicationSystemTestCase
   # characters, so `find(".history-row", text: "c0")` can match the OTHER row whenever its abbrev
   # happens to contain "c0" — a test that fails once a month for a reason nobody can reproduce.
   def history_oids(root, rel)
-    Maker::Git::History.new(Maker::Git::LocalRepo.open(@user, root)).for_path(rel).entries.map(&:oid)
+    Git::History.new(Git::LocalRepo.open(@user, root)).for_path(rel).entries.map(&:oid)
   end
 
   # Feeds `history_controller#render` a response directly. THE STATES BELOW ARE ONES THIS
@@ -129,7 +129,7 @@ class RepoHistoryTest < ApplicationSystemTestCase
   # free — it replaces the working copy and the page reload takes the editor's unsaved text — so
   # answering it No must leave the bytes, the commit box and the page exactly as they were. The
   # pending-edit count is the server's own witness that no POST arrived, since a restore that ran
-  # records a Maker::RepoEdit even when nothing on screen changes.
+  # records a RepoEdit even when nothing on screen changes.
   #
   # MUTATION-CHECKED (2026-11-02): with the `window.confirm` guard deleted from
   # history_controller.js#restore, `dismiss_confirm` finds no dialog and this goes RED
@@ -149,7 +149,7 @@ class RepoHistoryTest < ApplicationSystemTestCase
     assert_no_selector ".flash-notice", text: "Restored"
     assert_selector ".history-row", count: 2 # the panel is still the panel, not a reloaded page
     assert_equal before, File.read(path)
-    assert_equal 0, Maker::RepoEdit.where(user: @user).count, "a restore was recorded"
+    assert_equal 0, RepoEdit.where(user: @user).count, "a restore was recorded"
     assert_no_console_errors
   end
 

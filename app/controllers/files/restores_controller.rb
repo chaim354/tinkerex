@@ -24,17 +24,17 @@ module Files
       # assumed: `LocalRepo#refusal` below asks the same capability FIRST and returns before touching
       # `workdir`, so deleting this block answers 422 either way, in the COMMIT box's words. What
       # this states is the product rule, at the door it belongs to, naming the verb the maker used.
-      # (The line that genuinely must not move is `Maker::Git::History.new`, which dereferences
+      # (The line that genuinely must not move is `Git::History.new`, which dereferences
       # `local.rugged` in its constructor -- hence the refusal check strictly before it.)
       unless FileLayer.current.capabilities.local_worktree?
         return render_save_error(:unprocessable_entity, "Restoring needs a library on a local filesystem.")
       end
 
-      local = Maker::Git::LocalRepo.open(current_user, root)
+      local = Git::LocalRepo.open(current_user, root)
       return render_save_error(:unprocessable_entity, local.refusal) if local.refusal
 
       rel = repo_relative_path(node, root)
-      content = rel && Maker::Git::History.new(local).blob_at(params[:oid], rel)
+      content = rel && Git::History.new(local).blob_at(params[:oid], rel)
       return head :not_found if content.nil?
 
       if content.bytesize > EDITABLE_MAX_BYTES
@@ -51,9 +51,9 @@ module Files
       # THE SAME DOOR THE EDITOR'S SAVE USES, with `replace: true`, which REUSES the node -- a
       # delete-then-create passes any bytes-oriented test while orphaning every attachment, BOM line
       # and tag pointing at it (§14a).
-      Maker::Addons::LibraryOutput.write_bytes!(current_user, parent_node_id: node.parent_node_id,
+      Addons::LibraryOutput.write_bytes!(current_user, parent_node_id: node.parent_node_id,
                                                 name: node.name, bytes: content, replace: true)
-      Maker::RepoEdit.record!(user: current_user, repo_root_node_id: root.node_id, node_id: node.node_id)
+      RepoEdit.record!(user: current_user, repo_root_node_id: root.node_id, node_id: node.node_id)
       redirect_to file_path(node.node_id), notice: "Restored #{node.name}. Review it in the commit box."
     rescue FileLayer::FetchError
       render_save_error(:service_unavailable, UNREACHABLE)

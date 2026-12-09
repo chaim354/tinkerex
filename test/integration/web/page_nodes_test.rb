@@ -12,7 +12,7 @@ module Web
   # ENTIRE Files listing inside a frame headed "Instructions", with a "File not found." flash; and
   # the hero spun forever, because /files/thumbnails omits a row-less node from its JSON, so
   # thumbs_controller's `if (!entry) continue` runs 40 times and gives up (the exact permanent
-  # spinner Maker::Previews::ThumbnailMap's backfill exists to prevent).
+  # spinner Previews::ThumbnailMap's backfill exists to prevent).
   #
   # THE OTHER HALF IS WHAT MUST NOT BE "SIMPLIFIED" INTO IT: liveness reads `user.nodes.present`,
   # never the port. `ThumbnailMap.for` rescues FetchError to {}, so a page deriving liveness from
@@ -56,7 +56,7 @@ module Web
     # ------------------------------------------------------------------ models#show
 
     test "a tombstoned image attachment paints no gallery img" do
-      model = @user.maker_models.create!(title: "Case", slug: "case")
+      model = @user.models.create!(title: "Case", slug: "case")
       live  = file!("m-img-live", "front.png")
       dead  = file!("m-img-dead", "back.png")
       model.file_attachments.create!(user: @user, node_id: live, role: "image", position: 0)
@@ -76,7 +76,7 @@ module Web
     end
 
     test "a tombstoned instructions attachment paints no iframe" do
-      model = @user.maker_models.create!(title: "Rig", slug: "rig")
+      model = @user.models.create!(title: "Rig", slug: "rig")
       dead = file!("m-pdf-dead", "manual.pdf")
       model.file_attachments.create!(user: @user, node_id: dead, role: "instructions")
       tombstone!(dead)
@@ -90,7 +90,7 @@ module Web
 
     test "a tombstoned cover falls back to the empty hero rather than a forever spinner" do
       dead = file!("m-cover-dead", "hero.stl")
-      model = @user.maker_models.create!(title: "Shown", slug: "shown", cover_node_id: dead)
+      model = @user.models.create!(title: "Shown", slug: "shown", cover_node_id: dead)
       model.file_attachments.create!(user: @user, node_id: dead, role: "model")
       tombstone!(dead)
 
@@ -105,7 +105,7 @@ module Web
     end
 
     test "the models page says how many attachments are gone rather than hiding them silently" do
-      model = @user.maker_models.create!(title: "Bench", slug: "bench")
+      model = @user.models.create!(title: "Bench", slug: "bench")
       model.file_attachments.create!(user: @user, node_id: file!("m-live", "jig.stl"), role: "model")
       ghost_attachment!(model, user: @user, node_id: "m-gone", role: "model", label: "ghost.stl")
 
@@ -123,14 +123,14 @@ module Web
     # here at all, because there is no second call to merge with.
     test "models#show enqueues for the cover alone, not for every attachment" do
       cover = file!("cov", "hero.stl")
-      model = @user.maker_models.create!(title: "Budget", slug: "budget", cover_node_id: cover)
+      model = @user.models.create!(title: "Budget", slug: "budget", cover_node_id: cover)
       model.file_attachments.create!(user: @user, node_id: cover, role: "model", position: 0)
       %w[a b c].each_with_index do |s, i|
         model.file_attachments.create!(user: @user, node_id: file!("extra-#{s}", "part-#{s}.stl"),
                                        role: "model", position: i + 1)
       end
 
-      assert_enqueued_jobs 1, only: Maker::GeneratePreviewJob do
+      assert_enqueued_jobs 1, only: GeneratePreviewJob do
         get model_path(model)
       end
       assert_response :success
@@ -139,7 +139,7 @@ module Web
     # ------------------------------------------------------------------ projects#show
 
     test "a tombstoned build-log photo stays hidden" do
-      project = @user.maker_projects.create!(name: "Bench")
+      project = @user.projects.create!(name: "Bench")
       entry = project.build_log_entries.create!(user: @user, body: "day one", logged_at: Time.current)
       live = file!("e-live", "progress.png")
       dead = file!("e-dead", "oops.png")
@@ -157,14 +157,14 @@ module Web
     # surfaces and must resolve from the single merged ThumbnailMap — the union is deduped, so it
     # enqueues once.
     test "a node on both surfaces resolves from the one map" do
-      project = @user.maker_projects.create!(name: "Shared")
+      project = @user.projects.create!(name: "Shared")
       node = file!("both", "shared.stl")
       @user.nodes.find_by!(node_id: node).update!(parent_node_id: project_folder_rows!(@user, project).node_id)
       project.file_attachments.create!(user: @user, node_id: node, role: "model")
       entry = project.build_log_entries.create!(user: @user, body: "same file", logged_at: Time.current)
       entry.file_attachments.create!(user: @user, node_id: node, role: "image")
 
-      assert_enqueued_jobs 1, only: Maker::GeneratePreviewJob do
+      assert_enqueued_jobs 1, only: GeneratePreviewJob do
         get project_path(project)
       end
       assert_response :success
@@ -178,7 +178,7 @@ module Web
     # page hide every attachment and report "1 attached file no longer in your library" — a lie,
     # told by the one degradation path the maker layer exists to be independent of.
     test "a FetchError from the port still renders every attachment" do
-      project = @user.maker_projects.create!(name: "Unmounted")
+      project = @user.projects.create!(name: "Unmounted")
       bracket = file!("nas-1", "bracket.stl")
       @user.nodes.find_by!(node_id: bracket).update!(parent_node_id: project_folder_rows!(@user, project).node_id)
       project.file_attachments.create!(user: @user, node_id: bracket, role: "model")

@@ -43,7 +43,7 @@ module Tinkerex
     LIBRARY_TARGET = "/library".freeze
     # `bin/rails generate sidecar` inserts at these; they instruct a repo tool, not an installer.
     MARKERS = Tinkerex::Sidecars::MARKERS.values.filter_map { |file, text| text if file == :compose }.freeze
-    # The addon bundle server's key (Maker::Addons::Source); a sidecar's is Services.env_key_for.
+    # The addon bundle server's key (Addons::Source); a sidecar's is Services.env_key_for.
     ADDON_SOURCE_KEY = "ADDON_SOURCE_URL".freeze
 
     KEY = /\A(?<indent> *)(?<key>[A-Za-z0-9_.-]+):(?=\s|\z)/
@@ -198,7 +198,7 @@ module Tinkerex
         host = url_host(value)
         next unless host && host != APP && services.key?(host)
 
-        [ key, host ] if key == ADDON_SOURCE_KEY || key == Maker::Addons::Services.env_key_for(host)
+        [ key, host ] if key == ADDON_SOURCE_KEY || key == Addons::Services.env_key_for(host)
       end
       tools = reached.map(&:last).uniq
       unknown = services.keys - [ APP ] - COMPANIONS - tools

@@ -38,9 +38,9 @@ module Web
       assert_select "h1", "Projects"
       assert_select ".empty"
 
-      user.maker_projects.create!(name: "Desk Lamp", status: "active")
-      user.maker_projects.create!(name: "Bench Jig", status: "paused")
-      user.maker_projects.create!(name: "Old Rig", status: "archived")
+      user.projects.create!(name: "Desk Lamp", status: "active")
+      user.projects.create!(name: "Bench Jig", status: "paused")
+      user.projects.create!(name: "Old Rig", status: "archived")
       get projects_path
 
       # One grid, no per-status sections.
@@ -61,7 +61,7 @@ module Web
     test "an index card badges its status beside its link, one badge per card" do
       user = sign_in
       { "Desk Lamp" => "active", "Bench Jig" => "paused", "Old Clock" => "done", "Someday" => "planning" }
-        .each { |name, status| user.maker_projects.create!(name:, status:) }
+        .each { |name, status| user.projects.create!(name:, status:) }
 
       get projects_path
 
@@ -80,8 +80,8 @@ module Web
     # alone — the seeded audit showed "New" beside a Done.
     test "a discovered project reads New only while it is still new" do
       user = sign_in
-      fresh = user.maker_projects.create!(name: "Fresh", status: "planning")
-      moved = user.maker_projects.create!(name: "Moved On", status: "done")
+      fresh = user.projects.create!(name: "Fresh", status: "planning")
+      moved = user.projects.create!(name: "Moved On", status: "done")
       [ fresh, moved ].each { |p| p.update_columns(discovered_at: 1.hour.ago) }
 
       get projects_path
@@ -96,7 +96,7 @@ module Web
     # glyph the 📦 it replaced stood for. Scoped to the grid — the shell is not this test's business.
     test "a project with no cover shows the projects icon, never an emoji" do
       user = sign_in
-      user.maker_projects.create!(name: "Bare")
+      user.projects.create!(name: "Bare")
 
       get projects_path
 
@@ -105,9 +105,9 @@ module Web
     end
 
     test "index shows only the current user's projects" do
-      sign_in("a@example.com").maker_projects.create!(name: "Mine")
+      sign_in("a@example.com").projects.create!(name: "Mine")
       other = User.create!(email: "b@example.com", password: PASSWORD, confirmed_at: Time.current)
-      other.maker_projects.create!(name: "Theirs")
+      other.projects.create!(name: "Theirs")
       get projects_path
       assert_select ".project-name", text: "Mine"
       assert_select ".project-name", text: "Theirs", count: 0
@@ -121,10 +121,10 @@ module Web
       assert_response :success
       assert_select "form"
 
-      assert_difference "Maker::Project.count", 1 do
+      assert_difference "Project.count", 1 do
         post projects_path, params: { project: { name: "Smart Lamp", status: "active", description: "RGB" } }
       end
-      project = Maker::Project.order(:created_at).last
+      project = Project.order(:created_at).last
       assert_redirected_to project_path(project)
       assert_equal "smart-lamp", project.slug
       follow_redirect!
@@ -132,21 +132,20 @@ module Web
     end
 
     test "the new-project form submits params under the key the controller requires" do
-      # Regression: form_with model: @project on a NAMESPACED model (Maker::Project) scopes fields
-      # to `maker_project[...]`, but ProjectsController#create does params.require(:project). The
+      # Regression: form_with model: @project on a NAMESPACED model (Project) scopes fields
+      # to `project[...]`, but ProjectsController#create does params.require(:project). The
       # rendered form and the controller must agree, or every create/edit through the UI fails.
       # (The other create test POSTs `project:` directly, so it never exercised the real form.)
       sign_in
       get new_project_path
       assert_response :success
       assert_select "form input[name=?]", "project[name]"
-      assert_select "form input[name=?]", "maker_project[name]", count: 0
     end
 
     test "creating through the actual rendered form params succeeds" do
       sign_in
       # Mirror what the browser sends: exactly the fields the form renders, by name.
-      assert_difference "Maker::Project.count", 1 do
+      assert_difference "Project.count", 1 do
         post projects_path, params: { "project" => { "name" => "Via Form", "status" => "planning", "description" => "" } }
       end
     end
@@ -154,7 +153,7 @@ module Web
     test "creating a project ensures a Projects/<slug> library folder and stores its node_id" do
       user = sign_in
       post projects_path, params: { project: { name: "Desk Lamp", status: "planning" } }
-      project = user.maker_projects.order(:created_at).last
+      project = user.projects.order(:created_at).last
       assert project.folder_node_id.present?, "the project's folder node_id must be stored"
       folder = user.nodes.present.find_by!(node_id: project.folder_node_id)
       assert_equal "dir", folder.kind
@@ -168,17 +167,17 @@ module Web
       def broken.capabilities = Object.new.tap { |c| def c.port_writable? = true }
       def broken.mkdir(*) = raise(FileLayer::FetchError, "down")
       FileLayer.current = broken
-      assert_difference "Maker::Project.count", 1 do
+      assert_difference "Project.count", 1 do
         post projects_path, params: { project: { name: "Lamp", status: "planning" } }
       end
-      assert_nil user.maker_projects.order(:created_at).last.folder_node_id
+      assert_nil user.projects.order(:created_at).last.folder_node_id
     ensure
       FileLayer.reset!
     end
 
     test "create with a blank name re-renders the form with an error" do
       sign_in
-      assert_no_difference "Maker::Project.count" do
+      assert_no_difference "Project.count" do
         post projects_path, params: { project: { name: "" } }
       end
       assert_response :unprocessable_entity
@@ -189,7 +188,7 @@ module Web
 
     test "show renders the project header and description" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Desk Lamp", status: "active",
+      project = user.projects.create!(name: "Desk Lamp", status: "active",
                                             description: "A nice lamp")
       get project_path(project)
       assert_response :success
@@ -200,7 +199,7 @@ module Web
     test "show 404s for another user's project" do
       sign_in("a@example.com")
       other = User.create!(email: "b@example.com", password: PASSWORD, confirmed_at: Time.current)
-      p = other.maker_projects.create!(name: "Theirs")
+      p = other.projects.create!(name: "Theirs")
       get project_path(p)   # slug-based path; a's scope has no such slug
       assert_response :not_found
     end
@@ -211,7 +210,7 @@ module Web
     # never be turned off through the form.
     test "the form offers the sweep switch and the controller reads it" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Sweepable")
+      project = user.projects.create!(name: "Sweepable")
       get edit_project_path(project)
       assert_select "form.project-form input[name=?][type=checkbox]", "project[autofile]"
       assert_select "form.project-form input[name=?][type=hidden][value=?]", "project[autofile]", "0"
@@ -222,7 +221,7 @@ module Web
 
     test "edit + update changes fields" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Old", status: "planning")
+      project = user.projects.create!(name: "Old", status: "planning")
       get edit_project_path(project)
       assert_response :success
       patch project_path(project), params: { project: { name: "New", status: "paused" } }
@@ -234,8 +233,8 @@ module Web
 
     test "destroy archives (soft) rather than deleting" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Done Build", status: "active")
-      assert_no_difference "Maker::Project.count" do
+      project = user.projects.create!(name: "Done Build", status: "active")
+      assert_no_difference "Project.count" do
         delete project_path(project)
       end
       assert_equal "archived", project.reload.status
@@ -247,7 +246,7 @@ module Web
     test "cover_node_id prefers image, then model, then first attachment, else nil" do
       user = sign_in
       %w[m1 i1 src m2].each { |id| user.nodes.create!(node_id: id, name: "#{id}.bin", kind: "file") }
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       assert_nil project.cover_node_id
 
       project.file_attachments.create!(user:, node_id: "m1", role: "model", position: 0)
@@ -262,7 +261,7 @@ module Web
 
     test "a project card shows a cover cell when it has an attachment" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp", status: "active")
+      project = user.projects.create!(name: "Lamp", status: "active")
       user.nodes.create!(node_id: "c1", name: "cover.png", kind: "file")
       project.file_attachments.create!(user:, node_id: "c1", role: "image")
 
@@ -274,8 +273,8 @@ module Web
 
     test "the archived view lists archived projects and links back" do
       user = sign_in
-      user.maker_projects.create!(name: "Desk Lamp", status: "active")
-      user.maker_projects.create!(name: "Old Rig", status: "archived")
+      user.projects.create!(name: "Desk Lamp", status: "active")
+      user.projects.create!(name: "Old Rig", status: "archived")
 
       get projects_path(archived: 1)
       assert_response :success
@@ -293,8 +292,8 @@ module Web
     # see this; only checking the actual container structure can.
     test "each archived card owns its own unarchive button" do
       user = sign_in
-      old_rig = user.maker_projects.create!(name: "Old Rig", status: "archived")
-      older_rig = user.maker_projects.create!(name: "Older Rig", status: "archived")
+      old_rig = user.projects.create!(name: "Old Rig", status: "archived")
+      older_rig = user.projects.create!(name: "Older Rig", status: "archived")
 
       get projects_path(archived: 1)
 
@@ -316,11 +315,11 @@ module Web
 
     test "the default index links to the archived view when there are archived projects" do
       user = sign_in
-      user.maker_projects.create!(name: "Old Rig", status: "archived")
+      user.projects.create!(name: "Old Rig", status: "archived")
       get projects_path
       assert_select ".archived-note a", text: "1 archived project"
 
-      user.maker_projects.create!(name: "Older Rig", status: "archived")
+      user.projects.create!(name: "Older Rig", status: "archived")
       get projects_path
       assert_select ".archived-note a", text: "2 archived projects"
     end
@@ -328,7 +327,7 @@ module Web
     # Step 0(b): with nothing archived there is nothing to say, so the note must not render at all.
     test "the archived note is absent when nothing is archived" do
       user = sign_in
-      user.maker_projects.create!(name: "Desk Lamp", status: "active")
+      user.projects.create!(name: "Desk Lamp", status: "active")
       get projects_path
       assert_select ".archived-note", count: 0
     end
@@ -336,8 +335,8 @@ module Web
     # Step 0(a): `.present?` would have made "0" truthy and served the ARCHIVED view here.
     test "archived=0 shows the live list, not the archive" do
       user = sign_in
-      user.maker_projects.create!(name: "Desk Lamp", status: "active")
-      user.maker_projects.create!(name: "Old Rig", status: "archived")
+      user.projects.create!(name: "Desk Lamp", status: "active")
+      user.projects.create!(name: "Old Rig", status: "archived")
 
       get projects_path(archived: 0)
       assert_select "h1", "Projects"
@@ -347,7 +346,7 @@ module Web
 
     test "unarchive returns a project to the live list" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Old Rig", status: "archived",
+      project = user.projects.create!(name: "Old Rig", status: "archived",
                                             archived_at: Time.current)
 
       patch unarchive_project_path(project)
@@ -367,7 +366,7 @@ module Web
     test "unarchive cannot reach another user's project" do
       sign_in("a@example.com")
       other = User.create!(email: "b@example.com", password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_projects.create!(name: "Theirs", status: "archived")
+      theirs = other.projects.create!(name: "Theirs", status: "archived")
 
       patch unarchive_project_path(theirs)
       assert_response :not_found
@@ -382,7 +381,7 @@ module Web
     # the one status that carries no badge at all.
     test "the detail page shows no status badge for a project in the default status" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Desk Lamp", status: "planning")
+      project = user.projects.create!(name: "Desk Lamp", status: "planning")
       get project_path(project)
       assert_response :success
       assert_select "h1", "Desk Lamp"
@@ -392,7 +391,7 @@ module Web
 
     test "the detail page badges an archived project" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Old Rig", status: "archived")
+      project = user.projects.create!(name: "Old Rig", status: "archived")
       get project_path(project)
       assert_select ".badge.status-archived", text: "Archived"
     end
@@ -400,7 +399,7 @@ module Web
     # STORY 1.2 / 1.6: "no status field on the form, so planning/active/paused/done are
     # unreachable — share: all 9 projects read planning". ASSERT THE RENDERED FIELD NAME, which is
     # §14d's twice-shipped `scope:` bug: a nested-hash POST bypasses the form entirely and cannot
-    # see `maker_project[status]`.
+    # see `project[status]`.
     test "the project form offers a status select carrying the four live statuses" do
       sign_in
       get new_project_path
@@ -409,7 +408,6 @@ module Web
       assert_select "form.project-form select[name='project[status]'] option[value=?]", "done"
       assert_select "form.project-form select[name='project[status]'] option[value=?]", "archived",
                     count: 0
-      assert_select "select[name=?]", "maker_project[status]", count: 0
     end
 
     # ARCHIVING IS A BUTTON, AND THE SELECT MUST NOT BECOME A SECOND WAY OUT OF IT. With `archived`
@@ -418,7 +416,7 @@ module Web
     # the project while leaving archived_at set.
     test "an archived project's form has no status select, and saving it leaves the status alone" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Old Rig", status: "archived",
+      project = user.projects.create!(name: "Old Rig", status: "archived",
                                             archived_at: Time.current)
 
       get edit_project_path(project)
@@ -434,7 +432,7 @@ module Web
     # the door behind it.
     test "a hand-posted archived status is dropped rather than applied" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Desk Lamp", status: "active")
+      project = user.projects.create!(name: "Desk Lamp", status: "active")
 
       patch project_path(project), params: { project: { name: "Desk Lamp", status: "archived" } }
 
@@ -464,7 +462,7 @@ module Web
 
       post projects_path, params: { project: { name: "No Folder" } }
 
-      assert_predicate Maker::Project.find_by(slug: "no-folder"), :present?
+      assert_predicate Project.find_by(slug: "no-folder"), :present?
       assert_equal "Created No Folder.", flash[:notice]
       assert_match(/library could not be reached/i, flash[:alert].to_s)
       refute_match(/FileLayer|Error/, flash[:alert].to_s + flash[:notice].to_s)
@@ -481,7 +479,7 @@ module Web
 
     test "an archived project's Details tab offers unarchive, not archive" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Old Rig", status: "archived")
+      project = user.projects.create!(name: "Old Rig", status: "archived")
 
       get edit_project_path(project)
       assert_response :success
@@ -492,7 +490,7 @@ module Web
 
     test "a live project's Details tab offers archive, not unarchive" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Desk Lamp", status: "active")
+      project = user.projects.create!(name: "Desk Lamp", status: "active")
 
       get edit_project_path(project)
       assert_select ".danger-zone form[action=?] input[name=_method][value=delete]", project_path(project), 1
@@ -502,7 +500,7 @@ module Web
 
     test "the Details tab wears the edit area's head with its own tab current, over fields the controller permits" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Desk Lamp")
+      project = user.projects.create!(name: "Desk Lamp")
 
       get edit_project_path(project)
 
@@ -521,7 +519,7 @@ module Web
     # the field empty, and an empty h1 (or "Edit  — Tinkerex") would read as the project's name.
     test "a refused Details save keeps the saved name in the head" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Desk Lamp")
+      project = user.projects.create!(name: "Desk Lamp")
 
       patch project_path(project), params: { project: { name: "" } }
 
@@ -536,9 +534,9 @@ module Web
     # unattended sweep, which is the only way discovery runs on share/s3.
     test "an auto-created project wears a New badge until its owner opens it" do
       user = sign_in
-      auto = user.maker_projects.create!(name: "Tray")
+      auto = user.projects.create!(name: "Tray")
       auto.update_columns(discovered_at: 1.hour.ago)
-      user.maker_projects.create!(name: "By Hand")
+      user.projects.create!(name: "By Hand")
 
       get projects_path
       assert_select ".project-tile .badge.project-new", count: 1
@@ -556,7 +554,7 @@ module Web
     # stayed green.
     test "opening a project does not touch updated_at" do
       user = sign_in
-      project = travel_to(3.days.ago) { user.maker_projects.create!(name: "Tray") }
+      project = travel_to(3.days.ago) { user.projects.create!(name: "Tray") }
       before = project.reload.updated_at
 
       get project_path(project)
@@ -567,17 +565,17 @@ module Web
 
     test "the status is badged on the page unless it is the default" do
       user = sign_in
-      get project_path(user.maker_projects.create!(name: "A", status: "planning"))
+      get project_path(user.projects.create!(name: "A", status: "planning"))
       assert_select ".page-title .badge", text: "Planning", count: 0
 
-      get project_path(user.maker_projects.create!(name: "B", status: "done"))
+      get project_path(user.projects.create!(name: "B", status: "done"))
       assert_select ".page-title .badge.status-done", text: "Done"
     end
 
     # STORY 1.6: "Archive doubles as the undocumented 'not a project' dismissal."
     test "a discovered project offers Stop treating this folder as a project, and it archives with its own sentence" do
       user = sign_in
-      auto = user.maker_projects.create!(name: "Tray")
+      auto = user.projects.create!(name: "Tray")
       auto.update_columns(discovered_at: 1.hour.ago)
 
       get edit_project_path(auto)
@@ -592,7 +590,7 @@ module Web
 
     test "a hand-made project offers Archive only, with the plain confirm" do
       user = sign_in
-      project = user.maker_projects.create!(name: "By Hand")
+      project = user.projects.create!(name: "By Hand")
 
       get edit_project_path(project)
       assert_select "form[action=?]", project_path(project, dismiss: 1), count: 0
@@ -604,7 +602,7 @@ module Web
 
     # --- a folder that is in the trash is never re-minted (stage 4, S4-6; decision 2) -----------
     #
-    # ONE TEST PER DOOR that calls Maker::Project#ensure_library_folder!, because "it returns nil
+    # ONE TEST PER DOOR that calls Project#ensure_library_folder!, because "it returns nil
     # now" is a claim about the model and each of these is a claim about a REQUEST (§15: drive the
     # real request). Deleting a project's folder in Finder is the maker's own act; a new empty
     # `Projects/<slug>` appearing behind their back on the next page view was the surprise, and
@@ -622,7 +620,7 @@ module Web
     # A project whose folder the maker deleted in Finder: the bytes are gone from the share and the
     # scan has tombstoned the row, while `Projects/` itself is untouched and writable.
     def folder_in_the_trash!(user, project)
-      projects = create_node!(user, node_id: "d-projects", name: Maker::ProjectFolders::ROOT,
+      projects = create_node!(user, node_id: "d-projects", name: ProjectFolders::ROOT,
                               kind: "dir", mtime: 1, size: 0)
       folder = create_node!(user, node_id: "d-folder", name: project.slug, kind: "dir",
                             parent_node_id: projects.node_id, mtime: 1, size: 0)
@@ -634,7 +632,7 @@ module Web
 
     test "the project page says the folder is in the trash, and mints nothing" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Tray")
+      project = user.projects.create!(name: "Tray")
       folder = folder_in_the_trash!(user, project)
       before = user.nodes.count
 
@@ -656,7 +654,7 @@ module Web
 
     test "an attach into that project attaches the row and leaves the bytes where they are" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Tray")
+      project = user.projects.create!(name: "Tray")
       folder_in_the_trash!(user, project)
       node = create_node!(user, node_id: "n-loose", name: "loose.stl", kind: "file",
                           mtime: 1_000_000_000, size: 10)
@@ -672,7 +670,7 @@ module Web
 
     test "unarchiving from the detail page restores the project" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Old Rig", status: "archived",
+      project = user.projects.create!(name: "Old Rig", status: "archived",
                                             archived_at: Time.current)
 
       get project_path(project)
@@ -685,7 +683,7 @@ module Web
     # (§14d) rather than through a nested-hash POST, which would pass whatever the form emitted.
     test "the edit form offers the project type under the name the controller permits" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Desk Lamp")
+      project = user.projects.create!(name: "Desk Lamp")
 
       get edit_project_path(project)
 
@@ -699,7 +697,7 @@ module Web
     # default and saying what it is. ASSERTED ON THE RENDERED FIELD NAME (§14d), then posted under it.
     test "the edit page sets the project's version stacks, defaulting to the account's" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       get edit_project_path(project)
       assert_select "form.project-form select[name=?]", "project[stack_versions]" do
         assert_select "option[value='']", text: "Use my default (On)"
@@ -723,7 +721,7 @@ module Web
 
     test "saving the type changes the page's panels" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Desk Lamp")
+      project = user.projects.create!(name: "Desk Lamp")
       # A BOM LINE, so the panel would render if the type left it visible: an empty BOM is absent on
       # its own since slice 6, and the count of 0 below would pass over nothing.
       project.boms.create!(user:).lines.create!(user:, part_name: "M3 screw", quantity: 4, unit: "each")
@@ -741,9 +739,9 @@ module Web
     # default — a chip for "everything nobody typed" filters nothing.
     test "the index filters by kind, with chips for the kinds this user actually has" do
       user = sign_in
-      user.maker_projects.create!(name: "Cut Box", kind: "laser")
-      user.maker_projects.create!(name: "Bracket", kind: "print")
-      user.maker_projects.create!(name: "Untyped")
+      user.projects.create!(name: "Cut Box", kind: "laser")
+      user.projects.create!(name: "Bracket", kind: "print")
+      user.projects.create!(name: "Untyped")
 
       get projects_path
       assert_select ".projects-toolbar a.chip", text: "Laser cutting"
@@ -761,7 +759,7 @@ module Web
     # retyping the last laser project — showed the empty state with no "All types" chip.
     test "a kind filter with no matching project still renders the chip that clears it" do
       user = sign_in
-      user.maker_projects.create!(name: "Untyped")
+      user.projects.create!(name: "Untyped")
 
       get projects_path(kind: "laser")
 
@@ -771,7 +769,7 @@ module Web
 
     test "an unknown kind filters nothing rather than emptying the page" do
       user = sign_in
-      user.maker_projects.create!(name: "Cut Box", kind: "laser")
+      user.projects.create!(name: "Cut Box", kind: "laser")
 
       get projects_path(kind: "wormhole")
 
@@ -782,8 +780,8 @@ module Web
     # than no field, and badging a default is noise).
     test "a card badges its kind, and an untyped project's card carries none" do
       user = sign_in
-      user.maker_projects.create!(name: "Cut Box", kind: "laser")
-      user.maker_projects.create!(name: "Untyped")
+      user.projects.create!(name: "Cut Box", kind: "laser")
+      user.projects.create!(name: "Untyped")
 
       get projects_path
 

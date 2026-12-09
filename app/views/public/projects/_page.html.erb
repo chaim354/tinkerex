@@ -2,7 +2,7 @@
   ONE PUBLISHED PROJECT'S PAGE BODY (stage 3, S3-4; extracted stage 4, S4-4). Two callers render
   it: public/projects/show.html.erb (the visitor's page) and projects/previews/show.html.erb (the
   OWNER's preview of it, behind a banner, at any visibility — spec §7). Extracted rather than
-  copied for the reason Maker::ProjectPhotos was: two surfaces claiming to show "what a visitor
+  copied for the reason ProjectPhotos was: two surfaces claiming to show "what a visitor
   sees" that are two templates are a pair that drifts, and the drift is invisible until a maker
   publishes something the preview never showed them.
 
@@ -11,7 +11,7 @@
   under ProjectsController without a branch. Its `content_for` blocks stayed behind in show.html.erb
   on purpose: the noindex meta and the Atom <link> are the PUBLIC page's head, not the preview's.
 
-  Local: pub (Maker::PublicProject).
+  Local: pub (PublicProject).
 %>
 <% project = pub.project %>
 <nav class="breadcrumb" aria-label="Project path">
@@ -68,10 +68,10 @@
 
       `bundle.any?` IS THE ONLY CONDITION AND NO PANEL GATE JOINS IT (hardening, 2026-09-08;
       tinkerex#283). The three other side documents are gated on the panel they belong to; this one
-      has no panel to be hidden by, because `attachments` is in Maker::ProjectKind::ALWAYS and no
+      has no panel to be hidden by, because `attachments` is in ProjectKind::ALWAYS and no
       override may hide the folder. So the empty test covers the one case that exists -- a folder
       with nothing to zip -- and a second condition here would be a branch nothing can take (the
-      argument in full at Maker::PublicProject#bundle_files). The BOM inside the zip IS gated: the
+      argument in full at PublicProject#bundle_files). The BOM inside the zip IS gated: the
       manifest's `bom_csv_url` is null when that panel is hidden and the script skips it. %>
   <% bundle = pub.bundle_files %>
   <% if bundle.any? %>
@@ -119,7 +119,7 @@
   <div class="project-hero">
     <%= link_to pub.view_url_for(cover.node_id) do %>
       <%# `inline_image?`, NOT the role (tinkerex#285): the same split projects/_hero makes. %>
-      <% if Maker::FileAttachment.inline_image?(cover.name) %>
+      <% if FileAttachment.inline_image?(cover.name) %>
         <%= image_tag pub.file_url_for(cover.node_id), class: "project-hero-img", alt: cover.name %>
       <% else %>
         <% cover_thumb = pub.thumbs.thumb(cover.node_id) %>
@@ -144,7 +144,7 @@
 <%#
   THE PANELS, IN THE OWNER'S OWN ORDER (stage 4, S4-7; story 6.5). The visitor sees the page the
   maker arranged: a panel they hid is hidden here too, and a panel they moved is moved here too --
-  one layout, read off the project through Maker::PublicProject#visible_panels, so the maker's page
+  one layout, read off the project through PublicProject#visible_panels, so the maker's page
   and a visitor's cannot disagree about what is hidden.
 
   THE MAP IS THE WHOLE DEFINITION OF "HAS A PUBLIC FACE". `tasks`, `sheets` and `publish` are

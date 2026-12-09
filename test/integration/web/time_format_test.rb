@@ -74,7 +74,7 @@ module Web
     # makes them agree.
     test "a file's mtime and a note written in the same minute read the same minute" do
       node = create_node!(@user, node_id: "f-same", name: "bracket.stl", kind: "file", mtime: NANOS)
-      @user.maker_notes.create!(node_id: node.node_id, body: "printed at 0.2", created_at: INSTANT)
+      @user.notes.create!(node_id: node.node_id, body: "printed at 0.2", created_at: INSTANT)
 
       with_process_zone("Asia/Tokyo") { get_in_new_york file_path(node.node_id) }
 
@@ -95,7 +95,7 @@ module Web
     end
 
     test "the build log prints each entry's time" do
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       project.build_log_entries.create!(user: @user, body: "Cut the panels", logged_at: INSTANT)
 
       get_in_new_york project_path(project)
@@ -118,8 +118,8 @@ module Web
     end
 
     test "the inventory ledger prints each change's time" do
-      item = @user.maker_inventory_items.create!(name: "M3 screw", unit: "each")
-      Maker::InventoryTransaction.apply!(item:, user: @user, delta: 40, reason: "restocked")
+      item = @user.inventory_items.create!(name: "M3 screw", unit: "each")
+      InventoryTransaction.apply!(item:, user: @user, delta: 40, reason: "restocked")
       item.transactions.update_all(created_at: INSTANT)
 
       get_in_new_york inventory_item_path(item)

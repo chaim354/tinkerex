@@ -30,8 +30,8 @@ class DemoResetTest < ActiveSupport::TestCase
     @port.write(@user, name: "Welcome.md", io: StringIO.new("defaced\n"))
     loose = @port.write(@user, name: "loose.stl", io: StringIO.new("solid loose\nendsolid loose\n"))
 
-    @user.maker_projects.create!(name: "Graffiti", folder_node_id: graffiti.node_id)
-    @user.maker_notes.create!(node_id: loose.node_id, body: "left by a visitor")
+    @user.projects.create!(name: "Graffiti", folder_node_id: graffiti.node_id)
+    @user.notes.create!(node_id: loose.node_id, body: "left by a visitor")
     Device.register!(user: @user, name: "visitor laptop")
     ready_preview!(@user, @user.nodes.find_by!(node_id: loose.node_id))
   end
@@ -66,9 +66,9 @@ class DemoResetTest < ActiveSupport::TestCase
     # way to skip the destroy and still finish is to move the old row aside — which is caught here,
     # by the visitor's device still being enrolled.
     assert_empty Device.where(user_id: old_id), "a device the old account enrolled survived the reset"
-    assert_empty Maker::Note.where(user_id: old_id)
-    assert_empty Maker::Preview.where(user_id: old_id)
-    assert_empty Maker::Project.where(user_id: old_id)
+    assert_empty Note.where(user_id: old_id)
+    assert_empty Preview.where(user_id: old_id)
+    assert_empty Project.where(user_id: old_id)
     assert_empty Node.where(user_id: old_id)
     refute User.exists?(old_id), "the old row survived"
 
@@ -92,9 +92,9 @@ class DemoResetTest < ActiveSupport::TestCase
     fresh = reset!
 
     # The seed's two project folders, each discovered, and nothing else.
-    assert_equal [ "Desk Lamp", "catan" ], fresh.maker_projects.pluck(:name).sort
+    assert_equal [ "Desk Lamp", "catan" ], fresh.projects.pluck(:name).sort
     folder = fresh.nodes.present.find_by!(storage_path: FOLDER)
-    project = fresh.maker_projects.find_by!(name: "Desk Lamp")
+    project = fresh.projects.find_by!(name: "Desk Lamp")
     assert_equal "Desk Lamp", project.name
     assert_equal folder.node_id, project.folder_node_id
     assert project.discovered_at.present?, "the project was not made by discovery"
@@ -115,7 +115,7 @@ class DemoResetTest < ActiveSupport::TestCase
     # The thumbnails the upload door would have queued. A port write is not an upload and the scan
     # sees these files as unchanged, so without the reset asking, the demo would never get a picture.
     stl = fresh.nodes.present.find_by!(storage_path: "#{FOLDER}/models/base.stl")
-    preview = fresh.maker_previews.find_by(node_id: stl.node_id, kind: "thumbnail")
+    preview = fresh.previews.find_by(node_id: stl.node_id, kind: "thumbnail")
     assert preview, "no thumbnail was queued for the seed's STL"
     assert_equal stl.content_hash, preview.version_id
   end
@@ -123,7 +123,7 @@ class DemoResetTest < ActiveSupport::TestCase
   test "a second reset lands on the same state" do
     first = reset!
     first_paths = library_paths(first)
-    first_projects = first.maker_projects.pluck(:name).sort
+    first_projects = first.projects.pluck(:name).sort
 
     second = reset!(first)
 
@@ -132,7 +132,7 @@ class DemoResetTest < ActiveSupport::TestCase
     assert_equal "demo", second.handle
     assert_equal first_paths, library_paths(second)
     assert_equal seed_paths, library_paths(second)
-    assert_equal first_projects, second.maker_projects.pluck(:name).sort
+    assert_equal first_projects, second.projects.pluck(:name).sort
     assert_empty trash_entries
   end
 
@@ -229,7 +229,7 @@ class DemoResetTest < ActiveSupport::TestCase
   test "every name in the shipped seed is one the doors accept" do
     names = Tinkerex::DemoReset.seed_entries(SEED_DIR).flat_map { |rel, _path| rel.split("/") }.uniq
     assert_operator names.size, :>, 20, "the scan found too few names; did SEED_DIR move?"
-    refused = names.reject { |n| Maker::MoveNode.valid_leaf_name?(n) && !Library::ReservedNames.reserved?(n) }
+    refused = names.reject { |n| MoveNode.valid_leaf_name?(n) && !Library::ReservedNames.reserved?(n) }
     assert_empty refused, "the reset or the doors would refuse these seed names: #{refused.inspect}"
   end
 end

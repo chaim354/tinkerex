@@ -7,11 +7,11 @@
   it and the typed values in their fields.
 
   Locals:
-    project   — the Maker::Project the form posts against
+    project   — the Project the form posts against
     items     — [[name, id], …] for the stock select
     suppliers — [[name, id], …] for the supplier select
   Optional (a refusal):
-    draft     — the refused Maker::BomLine (unsaved), whose attributes refill the fields
+    draft     — the refused BomLine (unsaved), whose attributes refill the fields
     kind      — the target radio that was chosen ("stock" | "file" | "text")
     file_name — the chosen file's name, the chooser's label
     error     — the sentence the door refused with
@@ -43,7 +43,7 @@
       </label>
       <label class="field">
         <span>Unit</span>
-        <%= f.select :unit, Maker::BomLine::UNITS, selected: draft&.read_attribute(:unit) %>
+        <%= f.select :unit, BomLine::UNITS, selected: draft&.read_attribute(:unit) %>
       </label>
     </div>
 

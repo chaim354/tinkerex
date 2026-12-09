@@ -3,8 +3,8 @@
   — a version already taken, a tag that is not there — comes back through Projects::ComposerRefusal
   as this partial again: open, the error inside it, the version, the tag and the notes as typed.
 
-  Locals: project, repos ([[dir name, dir node_id, [tag names]]], Maker::ReleaseTags' shape — [] for
-  the free-text field). Optional (a refusal): draft (the refused Maker::Release, or one built from the
+  Locals: project, repos ([[dir name, dir node_id, [tag names]]], ReleaseTags' shape — [] for
+  the free-text field). Optional (a refusal): draft (the refused Release, or one built from the
   posted values), tag (the tag field's posted value, the picker's "<repo node_id>:<tag>" encoding
   included), error, open.
 
@@ -18,7 +18,7 @@
   the params — Projects::ReleasesController requires :release (CLAUDE.md §14d's form-scope rule).
   A fresh composer's object is a new, empty Release, never an ivar the builder could fall back to.
 %>
-<% draft = local_assigns[:draft] || Maker::Release.new %>
+<% draft = local_assigns[:draft] || Release.new %>
 <% tag = local_assigns[:tag] %>
 <% error = local_assigns[:error] %>
 <details class="composer release-add" id="release-composer" <%= "open" if local_assigns[:open] %>>

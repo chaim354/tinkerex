@@ -2,7 +2,7 @@
 # tying together a build log, attached design files, and tasks.
 #
 # Maker data is backend-neutral: it does not live in the file library, so the file backend being
-# unreachable degrades design-file THUMBNAILS (see Maker::Previews::ThumbnailMap) but never the
+# unreachable degrades design-file THUMBNAILS (see Previews::ThumbnailMap) but never the
 # page. This controller stays on the maker side of the FileLayer port — it only READS file
 # metadata (never writes/moves/deletes bytes), so none of the §10 tripwire surfaces are touched.
 class ProjectsController < ApplicationController
@@ -28,7 +28,7 @@ class ProjectsController < ApplicationController
   include PageNodes
 
   # "status" IS ONLY A STABLE BASE: SQL sorts the column alphabetically, and the view re-sorts that
-  # page into lifecycle order (ProjectsHelper#projects_in_order, over Maker::Project::STATUSES), so
+  # page into lifecycle order (ProjectsHelper#projects_in_order, over Project::STATUSES), so
   # what the maker sees under "Status" is Planning → Active → Paused → Done, not Active → Done → …
   SORTS = { "recent" => { updated_at: :desc }, "name" => { name: :asc },
             "status" => { status: :asc, name: :asc } }.freeze
@@ -70,15 +70,15 @@ class ProjectsController < ApplicationController
     # `?kind=` (stage 4, S4-7): the same whitelist-and-filter shape `@tag` uses one line up, over a
     # closed vocabulary rather than the user's own rows -- `presence_in` is what makes an unknown
     # value read as "no filter" rather than as an empty page.
-    @kind = params[:kind].presence_in(Maker::Project::KINDS)
-    scope = current_user.maker_projects.includes(:file_attachments)
+    @kind = params[:kind].presence_in(Project::KINDS)
+    scope = current_user.projects.includes(:file_attachments)
     scope = scope.tagged_with(@tag) if @tag
     scope = scope.where(kind: @kind) if @kind
     if @q
-      # `maker_projects.name`, NOT A BARE `name`: `tagged_with` above joins maker_tags, which has a
+      # `projects.name`, NOT A BARE `name`: `tagged_with` above joins tags, which has a
       # `name` too, so `?q=` with `?tag=` was an "ambiguous column name" 500.
-      scope = scope.where("LOWER(maker_projects.name) LIKE ? ESCAPE '\\'",
-                          "%#{Maker::Project.sanitize_sql_like(@q.downcase)}%")
+      scope = scope.where("LOWER(projects.name) LIKE ? ESCAPE '\\'",
+                          "%#{Project.sanitize_sql_like(@q.downcase)}%")
     end
     # `?sort=` (UI-cohesion slice 4): this page was the one list page with NO sort at all, always
     # ordered by `updated_at: :desc`. Same `SORTS.fetch` idiom as ModelsController, including the
@@ -89,11 +89,11 @@ class ProjectsController < ApplicationController
     archived, live = all.partition { |p| p.status == "archived" }
     @projects = @archived_view ? archived : live
     @archived_count = archived.size
-    @covers = Maker::Previews::ThumbnailMap.for(current_user, @projects.filter_map(&:cover_node_id))
+    @covers = Previews::ThumbnailMap.for(current_user, @projects.filter_map(&:cover_node_id))
     # Tags in use across the user's projects, for the filter chips below the toolbar -- ONE query,
     # not one per candidate tag. Mirrors InventoryItemsController#index's @item_tags.
-    @project_tags = current_user.maker_tags.joins(:taggings)
-                                .where(maker_taggings: { taggable_type: "Maker::Project" })
+    @project_tags = current_user.tags.joins(:taggings)
+                                .where(taggings: { taggable_type: "Project" })
                                 .distinct.order(:name).pluck(:name)
     # THE KINDS THIS USER ACTUALLY HAS, for the filter chips -- ONE query, constant in N, and the
     # same "only when there is something to filter by" rule @project_tags follows. `other` is
@@ -101,12 +101,12 @@ class ProjectsController < ApplicationController
     # nothing useful (S4-6's own rule: badging a default is noise). Asked of the user's own
     # projects rather than of `scope`, or filtering by one kind would leave one chip and no way
     # back.
-    @project_kinds = current_user.maker_projects.distinct.order(:kind).pluck(:kind) - [ "other" ]
+    @project_kinds = current_user.projects.distinct.order(:kind).pluck(:kind) - [ "other" ]
   end
 
   def show
     # FIRST OPEN (stage 4, S4-6; stories 1.1 and 4.4). Stamped once, here, because this action is
-    # already scoped to `current_user.maker_projects` — the owner is the only person who can reach
+    # already scoped to `current_user.projects` — the owner is the only person who can reach
     # it, so there is no "whose view was this" to ask. Paired with `discovered_at`, it is the "New"
     # badge: the app made this and I have not looked at it yet.
     #
@@ -137,7 +137,7 @@ class ProjectsController < ApplicationController
     end
 
     # THE FOLDER IS WHAT THE PANEL SHOWS; @attachments stay the file→project RELATION (detach,
-    # cover, addon origin, the missing count). Maker::ProjectFolderListing reads folder_node_id and
+    # cover, addon origin, the missing count). ProjectFolderListing reads folder_node_id and
     # never mints a folder — the ensure above is the one writer, and it runs first. An attachment
     # whose node lives outside the project's folder is not drawn on this page (the "Linked from
     # elsewhere" group left on 2026-11-19).
@@ -147,7 +147,7 @@ class ProjectsController < ApplicationController
     # tree that names them exists. It used to be the first thing #show did; it is still read before
     # every load that a hidden panel skips (@bom/@releases/@connections below), which is the
     # property that mattered about being early — being FIRST was never the point.
-    @listing = Maker::ProjectFolderListing.new(current_user, @project)
+    @listing = ProjectFolderListing.new(current_user, @project)
     # Upload targets the project's folder (spec §6). A folder in the trash or unreachable this render
     # gives no destination, and the top bar asks with the chooser rather than guess the root.
     # PRIMARY ON THE PAGE, QUIET IN THE EDITOR (2026-10-26, the edit area): edit mode is the edit
@@ -159,8 +159,8 @@ class ProjectsController < ApplicationController
 
     # THE PAGE'S PANEL LIST (stage 4, S4-7; story 6.5): this project's kind's preset with its own
     # overrides on top, over a vocabulary that now includes this folder's own depth-one subfolders
-    # (Maker::ProjectKind's header). Two columns off the row `set_project` already loaded, plus
-    # `panel_folders` — the tree above plus ONE shelves query (2026-10-20, Maker::Shelves.by_name),
+    # (ProjectKind's header). Two columns off the row `set_project` already loaded, plus
+    # `panel_folders` — the tree above plus ONE shelves query (2026-10-20, Shelves.by_name),
     # memoised on the listing and constant in the number of folders.
     # CONTENT BLOCKS (2026-09-09; spec §2). ONE query, and ONE read: the layout's `blocks:` pairs
     # and the index the partials render from come from the same array, so a block created between
@@ -181,8 +181,8 @@ class ProjectsController < ApplicationController
     # and no fixed label to fall back on, and "Text block" alone on eight of them names none of
     # them. The heading, where there is one, is the only thing that tells two apart at a glance.
     # Off the walk, never `tree`: no row may load before #shown! below has been called.
-    @panel_labels = Maker::Project::PANEL_LABELS.merge(
-      @listing.panel_folder_names.to_h { |id, name| [ Maker::ProjectKind.folder_key(id), name ] }
+    @panel_labels = Project::PANEL_LABELS.merge(
+      @listing.panel_folder_names.to_h { |id, name| [ ProjectKind.folder_key(id), name ] }
     ).merge(@blocks.to_h { |b| [ b.layout_key, helpers.block_label(b) ] })
 
     # EDIT MODE (2026-09-09, the page editor; spec §5). `editing` arrives only as the DEFAULT of the
@@ -203,7 +203,7 @@ class ProjectsController < ApplicationController
       asked = params[:panel].to_s
       @panel_key = @panel_layout.order.find { |k| k == asked }
       wanted = params[:view].to_s
-      raise ActiveRecord::RecordNotFound unless @panel_key && Maker::ProjectKind.offered_views(@panel_key).include?(wanted)
+      raise ActiveRecord::RecordNotFound unless @panel_key && ProjectKind.offered_views(@panel_key).include?(wanted)
 
       @panel_layout = @panel_layout.with(views: @panel_layout.views.merge(@panel_key => wanted))
     end
@@ -241,7 +241,7 @@ class ProjectsController < ApplicationController
     # TOMBSTONES rather than destroys (deliberately — it is what makes a NAS reorganisation
     # survivable), so no `dependent:` callback fires and nothing swept these.
     #
-    # HIDING IS THE INSTANT HALF; DESTROYING IS `Maker::AttachmentReaper`'s AND IT WAITS. A
+    # HIDING IS THE INSTANT HALF; DESTROYING IS `AttachmentReaper`'s AND IT WAITS. A
     # tombstone is one undo away from returning with the SAME node_id, and the attachment is keyed
     # on that id — so destroying inside the undo window would turn "restore from Trash" into
     # "restore, then re-file this into every project by hand". Hiding is reversible, so it is
@@ -251,7 +251,7 @@ class ProjectsController < ApplicationController
     # that id", i.e. tombstoned or hard-gone, which is exactly the set that should not render.
     # ONE index and ONE ThumbnailMap over the page's whole union (PageNodes) — the attachment tiles
     # and the build-log photos ask the same two questions of the same rows, and asking twice cost a
-    # duplicated `nodes` query, a second `stat_all` and a second `maker_previews` read — FOUR fewer
+    # duplicated `nodes` query, a second `stat_all` and a second `previews` read — FOUR fewer
     # STATEMENTS per render, measured on chunk (19 → 15 on one attachment plus one build-log photo).
     # Three THINGS, four STATEMENTS: chunk's `stat_all` is two statements, not one (`nodes` +
     # `versions` — §14a pins the count as constant-in-N rather than a literal, and records that
@@ -277,7 +277,7 @@ class ProjectsController < ApplicationController
     # joins the page's ONE PageNodes union instead of costing its own query -- the same argument
     # this method already makes for entry_photo_ids two lines up. @bom_lines holds every line (the
     # rollup wants all of them); @bom_lines_shown is the panel's capped slice, sliced IN RUBY so the
-    # rollup and the cap can never disagree about which lines exist. Maker::Project#current_bom is
+    # rollup and the cap can never disagree about which lines exist. Project#current_bom is
     # the one definition of "latest revision" -- Projects::BomLinesController and
     # Projects::BomsController both call it too rather than repeating the ORDER clause.
     #
@@ -288,19 +288,19 @@ class ProjectsController < ApplicationController
     # the page's ONE PageNodes union below, but ONLY so projects/_bom_lines can resolve a file
     # line's node — nothing else on the page reads a BOM node id out of that union, so an empty
     # list narrows it and changes no other panel. `@tasks` and `@sheets` are counted by the STATS
-    # LINE and `@entries` is read by Maker::ProjectPhotos through entry_photo_ids, so skipping any
+    # LINE and `@entries` is read by ProjectPhotos through entry_photo_ids, so skipping any
     # of those three would change a surface other than its own panel.
     bom_shown = @panel_layout.visible?("bom")
     @bom = bom_shown ? @project.current_bom : nil
     @bom_lines = @bom ? @bom.lines.includes(:inventory_item, :supplier).to_a : []
     @bom_lines_shown = @bom_lines.first(Projects::BomLinesController::PANEL_CAP)
-    @bom_rollup = Maker::BomRollup.new(@bom_lines)
-    @items = bom_shown ? current_user.maker_inventory_items.order(:name).pluck(:name, :id) : []
-    @suppliers = bom_shown ? current_user.maker_suppliers.order(:name).pluck(:name, :id) : []
+    @bom_rollup = BomRollup.new(@bom_lines)
+    @items = bom_shown ? current_user.inventory_items.order(:name).pluck(:name, :id) : []
+    @suppliers = bom_shown ? current_user.suppliers.order(:name).pluck(:name, :id) : []
     # THE COVER JOINS THE UNION (stage 4, S4-1): the hero renders it, and liveness is answered by
     # nodes.present like every other tile — a chosen cover is a raw column nothing validates (see
     # project_params), so a tombstoned cover renders NOTHING, not a poll cell that spins forever.
-    # Maker::Project#cover_node_id derives one from the attachments when none is chosen: a constant
+    # Project#cover_node_id derives one from the attachments when none is chosen: a constant
     # handful of queries regardless of N.
     cover_id = @project.cover_node_id
     # AN IMAGE BLOCK'S PICTURE JOINS THE UNION TOO (content blocks): the block renders NOTHING when
@@ -323,7 +323,7 @@ class ProjectsController < ApplicationController
     # FULL Dir objects (not @listing.repos, which flattens away `#files`/`#children` — exactly what
     # the card needs to find a README and resolve relative links).
     #
-    # ONE BATCHED QUERY FOR EVERY REPO ON THE PAGE, NEVER ONE PER REPO: Maker::RepoCard.for needs
+    # ONE BATCHED QUERY FOR EVERY REPO ON THE PAGE, NEVER ONE PER REPO: RepoCard.for needs
     # the repo dir's own Node (LocalRepo.open dereferences its storage_path through the port), and
     # @listing's Dir struct does not carry one. page_query_budget_test.rb's seed already grows the
     # NUMBER of repo? dirs with N (a `.git` marker per iteration, for its own unrelated nesting
@@ -338,13 +338,13 @@ class ProjectsController < ApplicationController
                              .where(node_id: repo_dirs.map(&:node_id) + [ @listing.folder_id ].compact, kind: "dir")
                              .index_by(&:node_id)
     @repo_cards = repo_dirs.index_by(&:node_id).transform_values do |dir|
-      Maker::RepoCard.for(user: current_user, dir:, root_node: repo_roots[dir.node_id],
+      RepoCard.for(user: current_user, dir:, root_node: repo_roots[dir.node_id],
                           listing: @listing, capabilities:)
     end
     # THE ROOT'S OWN CARD (stage 4, S4-1). A project whose folder IS the working tree had no card
     # and no Commits/History anywhere on its page — every real repository on the share deployment
     # is one (measured 2026-09-07). The root is a synthetic Dir: its files are the loose rows, its
-    # children the tree, its path the folder's — exactly what Maker::RepoCard reads to find a README
+    # children the tree, its path the folder's — exactly what RepoCard reads to find a README
     # and resolve its relative links. A plain folder's README used to render through the same reader
     # with no git facts; since 2026-11-05 the README is its own panel (projects/_readme) on every
     # project, repository or not, and the root card carries git facts alone.
@@ -352,22 +352,22 @@ class ProjectsController < ApplicationController
     @readme_source = nil
     # THE README IS READ ONLY WHEN ITS PANEL SHOWS (2026-11-05, live regions; spec §2) — a port read,
     # and a WAN one on chunk_remote, which the page used to pay whether or not anyone looked. READ
-    # HERE, RENDERED BELOW: `Maker::Readme.source` reads and parses, so the `image` regions' node ids
-    # can ride the page's ONE thumbnail query, and `Maker::Readme.render` runs after that query.
+    # HERE, RENDERED BELOW: `Readme.source` reads and parses, so the `image` regions' node ids
+    # can ride the page's ONE thumbnail query, and `Readme.render` runs after that query.
     readme_shown = @panel_layout.visible?("readme")
     if @listing.available?
       if @listing.root_repo?
-        root_dir = Maker::ProjectFolderListing::Dir.new(node_id: @listing.folder_id, name: @project.name,
+        root_dir = ProjectFolderListing::Dir.new(node_id: @listing.folder_id, name: @project.name,
                                                         path: @listing.path, repo?: true,
                                                         children: @listing.tree, files: @listing.loose)
         # `readme: false`: the root card keeps its git facts; the README is the panel's.
-        @root_card = Maker::RepoCard.for(user: current_user, dir: root_dir, root_node: repo_roots[@listing.folder_id],
+        @root_card = RepoCard.for(user: current_user, dir: root_dir, root_node: repo_roots[@listing.folder_id],
                                          listing: @listing, capabilities:, readme: false)
       end
-      @readme_source = Maker::Readme.source(user: current_user, rows: @listing.loose) if readme_shown
+      @readme_source = Readme.source(user: current_user, rows: @listing.loose) if readme_shown
     end
     # THE README THE EDITOR EDITS (stage 4, S4-4), resolved ONCE from the same rows both cards
-    # render — Maker::Readme.row_in is the one definition of the preference order, so the card that
+    # render — Readme.row_in is the one definition of the preference order, so the card that
     # shows a README and the door that saves it cannot disagree about which file that is. In memory
     # over @listing: no query, no port call.
     #
@@ -375,7 +375,7 @@ class ProjectsController < ApplicationController
     # the whole of story 5.3 for the 9 of 9 measured projects that have none. The size cap is read
     # from FilesController's constant rather than spelled again (git-editing.md: the SERVER is what
     # enforces it, and two copies of a number is how they drift).
-    @readme_row = @listing.available? ? Maker::Readme.row_in(@listing.loose) : nil
+    @readme_row = @listing.available? ? Readme.row_in(@listing.loose) : nil
     @readme_editable = @listing.available? &&
                        (@readme_row.nil? || @readme_row.node.size.to_i <= FilesController::EDITABLE_MAX_BYTES)
     # RELEASES (stage 3, S3-5). `includes(:files, :rich_text_notes)` because the panel reads both
@@ -405,9 +405,9 @@ class ProjectsController < ApplicationController
     @release_repos = releases_shown && capabilities.local_worktree? ? release_repo_tags(repo_dirs, repo_roots) : []
     # THE MODELS PANEL (2026-10-21; docs/superpowers/specs/2026-10-20-attach-model-to-project-design.md):
     # the models in this project's folder plus the ones attached from elsewhere, derived from rows
-    # that already exist (Maker::ProjectModels). Only when the panel shows.
+    # that already exist (ProjectModels). Only when the panel shows.
     @project_models = if @panel_layout.visible?("models")
-      Maker::ProjectModels.for(current_user, @project, attached_node_ids: @attachments.map(&:node_id))
+      ProjectModels.for(current_user, @project, attached_node_ids: @attachments.map(&:node_id))
     end
     # Dead ids never reach a list: @listing only ever holds live nodes, and @attachments has
     # already dropped anything @page_nodes could not find — `stat_all` would answer nothing for a
@@ -437,11 +437,11 @@ class ProjectsController < ApplicationController
                @shown_dir_ids.flat_map { |id| @listing.dir(id)&.files&.map(&:node_id) || [] }
     # PHOTOS (stage 4, S4-1): the public page's own definition, on the maker's page too, and ITS OWN
     # TERM IN THE UNION, which is why it is computed here, above it. The panel is always shown
-    # (Maker::ProjectKind::ALWAYS) and paints every image in the folder at any depth, a hidden
+    # (ProjectKind::ALWAYS) and paints every image in the folder at any depth, a hidden
     # panel's and a browsed repository's included, so `tile_ids` cannot stand in for it. Its entry
     # half is every live build-log photo, exactly what projects/_log_entry paints. In memory over
     # @listing, @entries and @page_nodes, all loaded above, so nothing here queries.
-    @photo_rows = Maker::ProjectPhotos.rows(listing: @listing, entries: @entries, page_nodes: @page_nodes)
+    @photo_rows = ProjectPhotos.rows(listing: @listing, entries: @entries, page_nodes: @page_nodes)
     # THE PICKERS' OWN ROWS, IN EDIT MODE ONLY (content blocks; spec §2): the image block's picker
     # and the page intro's cover picker both draw the FOLDER'S images as thumbnails. They need no
     # union term: they are exactly the folder half of @photo_rows, which the union already holds.
@@ -462,7 +462,7 @@ class ProjectsController < ApplicationController
     # The model cards' covers SECOND, after the recent row: BACKFILL_LIMIT is first-come, as above.
     model_cover_ids = @project_models ? @project_models.models.filter_map(&:cover_node_id) : []
     # THE README'S LIVE PICTURES (2026-11-05): an `image` region's node joins the union so its thumbnail is one query and one backfill with everything else this page paints.
-    @page_thumbs = Maker::Previews::ThumbnailMap.for(
+    @page_thumbs = Previews::ThumbnailMap.for(
       current_user, recent_ids + model_cover_ids + tile_ids + @photo_rows.map(&:node_id) + block_thumb_ids +
                     Array(@readme_source&.image_node_ids) + (@cover_node ? [ cover_id ] : [])
     )
@@ -478,19 +478,19 @@ class ProjectsController < ApplicationController
     # read, and after @tasks, which its `tasks` region reads. The context carries what this page loaded;
     # `bom_lines` is nil when the BOM panel is hidden, so a `bom` region loads the lines itself, once.
     @readme = if @readme_source
-      context = Maker::Readme::Live::Context.new(user: current_user, project: @project, listing: @listing,
+      context = Readme::Live::Context.new(user: current_user, project: @project, listing: @listing,
                                                  bom_lines: (bom_shown ? @bom_lines : nil), tasks: @tasks,
                                                  entries: @entries, thumbs: @page_thumbs)
-      Maker::Readme.render(@readme_source, base_path: @listing.path, index: @listing.path_index,
-                           link: Maker::RepoCard::DEFAULT_LINK,
+      Readme.render(@readme_source, base_path: @listing.path, index: @listing.path_index,
+                           link: RepoCard::DEFAULT_LINK,
                            image_link: helpers.maker_image_link(@listing, @page_thumbs), context:)
     end
-    # THE WIRING TABLE (stage 3, S3-3). ONE query -- Maker::Project#connections already orders by
+    # THE WIRING TABLE (stage 3, S3-3). ONE query -- Project#connections already orders by
     # position, like #sheets above, so no further .order() is needed here.
     #
     # SKIPPED WHEN HIDDEN (stage 4, S4-7) — one query, and projects/_wiring is its only reader.
     @connections = @panel_layout.visible?("wiring") ? @project.connections.to_a : []
-    # SAVED CALCULATIONS (2026-10-21). ONE query, oldest first (Maker::Project#calculations), skipped
+    # SAVED CALCULATIONS (2026-10-21). ONE query, oldest first (Project#calculations), skipped
     # when hidden like the wiring table above: projects/_calculations is its only reader, and the
     # stats line does not count them.
     @calculations = @panel_layout.visible?("calculations") ? @project.calculations.to_a : []
@@ -505,8 +505,8 @@ class ProjectsController < ApplicationController
     # url and the hint is gone by construction.
     @scan_started = params[:scanning] == "1"
     # WHICH ON-DEMAND PANELS LEAVE THE PAGE (structural redesign §6, slice 6), decided HERE and never
-    # in Maker::ProjectKind.layout_for: the layout is shared with the public page, its feed, its
-    # bundle and its BOM CSV (Maker::PublicProject#layout), which already omit an empty panel in
+    # in ProjectKind.layout_for: the layout is shared with the public page, its feed, its
+    # bundle and its BOM CSV (PublicProject#layout), which already omit an empty panel in
     # their own partials — and an empty BOM's header-only CSV is a different answer from a hidden
     # one's 404. Last, because every panel's data is loaded by now.
     #   A panel the maker HID stays hidden: the menu asks `visible?` first and the page loop draws
@@ -525,7 +525,7 @@ class ProjectsController < ApplicationController
       # "Also in this project" (the UX audit's C1): the hidden panels that hold rows, decided here
       # beside the on-demand panels (design-system.md rule 14). ProjectsHelper#project_hidden_rows
       # reads this, and computes it itself where nothing set it.
-      @hidden_rows = Maker::ProjectHiddenRows.for(project: @project, layout: @panel_layout, sheets: @sheets)
+      @hidden_rows = ProjectHiddenRows.for(project: @project, layout: @panel_layout, sheets: @sheets)
     end
     # `layout/panel` renders the one body and stops, a view switch made on the page renders that
     # panel as a stream (#switched_panel_streams), and a folder tile or path-bar link answers its
@@ -543,12 +543,12 @@ class ProjectsController < ApplicationController
   end
 
   def new
-    @project = current_user.maker_projects.new(status: "planning")
+    @project = current_user.projects.new(status: "planning")
   end
 
   def create
-    @project = current_user.maker_projects.new(project_params)
-    result = Maker::CreateProject.call(current_user, @project) if demo_may_publish?(@project)
+    @project = current_user.projects.new(project_params)
+    result = CreateProject.call(current_user, @project) if demo_may_publish?(@project)
     if result&.created?
       redirect_to project_path(@project), notice: result.notice, alert: result.alert
     else
@@ -561,7 +561,7 @@ class ProjectsController < ApplicationController
   # ASSIGN, THEN ASK, THEN SAVE -- `update` in two steps so the demo's refusal below sees the state
   # the save would leave and can stop it reaching the database. What `update` adds is a transaction
   # around the assignment, and assigning these attributes writes nothing (a tag list is held until
-  # after save, Maker::Taggable).
+  # after save, Taggable).
   def update
     @project.assign_attributes(project_params)
     # THE PUBLISHING TAB POSTS HERE TOO (stage 4, S4-4; its own page since 2026-10-26), and it is not
@@ -594,7 +594,7 @@ class ProjectsController < ApplicationController
   #
   # "STOP TREATING THIS FOLDER AS A PROJECT" (labelled "Not a project" until 2026-11-02) AND
   # "ARCHIVE" ARE ONE WRITE AND TWO SENTENCES (stage 4, S4-6; story 1.6).
-  # Archiving IS the dismissal mechanism — the claim lookup in Maker::ProjectDiscovery#adoptable is
+  # Archiving IS the dismissal mechanism — the claim lookup in ProjectDiscovery#adoptable is
   # unscoped, so an archived project keeps folder_node_id and the sweep passes over its folder
   # forever (docs/invariants/project-intake.md). That was true and undocumented; the maker had to
   # discover that "Archive" also meant "stop offering me this folder". A SECOND ROUTE performing
@@ -647,14 +647,14 @@ class ProjectsController < ApplicationController
   # THE PAGE-WIDE VIEW COOKIE IS GONE (2026-09-08, folder panels; spec decision 6). `project_view`
   # answered for every section at once, so a maker could not have their models as tiles and their
   # firmware checkout as the Finder browser; the view is now per PANEL and persisted in
-  # `panels["views"]` (Maker::Project::VIEWS, written by Projects::PanelsController#update's
+  # `panels["views"]` (Project::VIEWS, written by Projects::PanelsController#update's
   # `view[<key>]` branch and read through Layout#view_for). `?view=` on this action is inert, and
   # the cookie is simply never read again — nothing has to clear it.
 
-  # VERSION STACKS ON THIS PAGE (Shop manual spec §9): ONE Maker::VersionStacks result over every
+  # VERSION STACKS ON THIS PAGE (Shop manual spec §9): ONE VersionStacks result over every
   # file a STACKING panel draws as a tile or a row, and one query for it (the pull-outs; the rows are
   # the listing's own). A panel stacks when the project does (Layout#stacked?, which asks
-  # Maker::Project#stacking?: the project's own choice on its Edit page, else the owner's default in
+  # Project#stacking?: the project's own choice on its Edit page, else the owner's default in
   # Settings); a panel that draws no tiles (#dirs_without_tiles) gives nothing. Every folder beneath a stacking panel goes
   # in, opened or not, so a folder opened with `?at=` finds its stacks already made. Because only
   # stacking panels' files go in, a partial can ask `@stacks` about any row and get "not stacked"
@@ -668,7 +668,7 @@ class ProjectsController < ApplicationController
     skipped = no_tiles.flat_map(&:subtree_dir_ids).to_set
     owner = {}
     @listing.tree.each do |dir|
-      key = Maker::ProjectKind.folder_key(dir.node_id)
+      key = ProjectKind.folder_key(dir.node_id)
       next if skipped.include?(dir.node_id) || !@panel_layout.stacked?(key)
 
       stacking_dirs(dir, skipped).each { |id| owner[id] = key }
@@ -676,7 +676,7 @@ class ProjectsController < ApplicationController
     owner[@listing.folder_id] = "attachments" if @listing.folder_id && @panel_layout.stacked?("attachments")
     rows = @listing.all_rows.select { |row| owner.key?(row.node.parent_node_id) }
                    .reject { |row| row.node_id == @readme_row&.node_id }
-    @stacks = Maker::VersionStacks.for_records(current_user, rows.map(&:node))
+    @stacks = VersionStacks.for_records(current_user, rows.map(&:node))
     @stacked_backups = @listing.backups.select { |row| @stacks.stacked?(row.node_id) }
                                .group_by { |row| row.node.parent_node_id }
   end
@@ -688,16 +688,16 @@ class ProjectsController < ApplicationController
   end
 
   # Every repo? Dir anywhere in the tree, at any depth — mirrors
-  # Maker::ProjectFolderListing#flatten_dirs (private there, and rightly so: that walk is the
+  # ProjectFolderListing#flatten_dirs (private there, and rightly so: that walk is the
   # LISTING's business, this one is the CARD's). @listing.repos already flattens the same set, but
-  # throws away #files/#children into a bare node_id/name/path Repo struct; Maker::RepoCard needs
+  # throws away #files/#children into a bare node_id/name/path Repo struct; RepoCard needs
   # the full Dir to find a README among a repo's own root files.
   def collect_repo_dirs(dirs)
     dirs.flat_map { |d| (d.repo? ? [ d ] : []) + collect_repo_dirs(d.children) }
   end
 
   # { panel folder id => [dir ids from the panel's own folder down to the open one] }, for each
-  # panel whose `at` names a folder beneath it in the walk (Maker::ProjectFolderListing#walk_path),
+  # panel whose `at` names a folder beneath it in the walk (ProjectFolderListing#walk_path),
   # and nothing else: a stale, foreign or hand-made id, a file, a dot-dir, a non-String all leave
   # the panel at its own folder, never a 404 (spec §1). Off the walk, so it answers before the rows
   # load. The editor arranges panels and opens none.
@@ -730,7 +730,7 @@ class ProjectsController < ApplicationController
   # recent row and the version stacks keep it (spec §1).
   def untiled_panel_ids
     @listing.panel_folder_names.keys.select do |id|
-      key = Maker::ProjectKind.folder_key(id)
+      key = ProjectKind.folder_key(id)
       (!@editing && !@panel_layout.visible?(key)) || @panel_layout.view_for(key) == "browser"
     end
   end
@@ -779,7 +779,7 @@ class ProjectsController < ApplicationController
     return if @editing || !request.accepts.include?(Mime[:turbo_stream])
 
     key = @panel_layout.visible.find { |k| k == params[:panel] }
-    key if key && Maker::ProjectKind.offered_views(key).any?
+    key if key && ProjectKind.offered_views(key).any?
   end
 
   # THE PANEL THAT WAS SWITCHED, replaced by id: the Files panel's section by its layout key
@@ -809,7 +809,7 @@ class ProjectsController < ApplicationController
   #
   # RESCUED PER REPOSITORY, NOT AROUND THE LOOP: one unreadable working tree (a corrupt .git, a
   # file vanished under us) must cost its own tags, not every other repository's. `refusal` is
-  # asked FIRST, before rugged, which is the order every caller of Maker::Git::LocalRepo keeps --
+  # asked FIRST, before rugged, which is the order every caller of Git::LocalRepo keeps --
   # constructing anything past it dereferences the port's workdir on the way to libgit2, and a
   # locked repository is refused rather than opened (docs/invariants/git-editing.md).
   def release_repo_tags(dirs, roots)
@@ -818,7 +818,7 @@ class ProjectsController < ApplicationController
       next if root.nil?
 
       tags = begin
-        local = Maker::Git::LocalRepo.open(current_user, root)
+        local = Git::LocalRepo.open(current_user, root)
         local.refusal ? [] : local.tags.map(&:name)
       rescue StandardError => e
         Rails.logger.warn("[releases] tags unreadable for #{dir.name}: #{e.class} #{e.message}")
@@ -838,7 +838,7 @@ class ProjectsController < ApplicationController
   #
   # `cover_node_id` IS NOT VALIDATED AGAINST A LIVE NODE, deliberately. The chooser only offers the
   # user's own files, and a hand-posted id belonging to someone else is not a leak: every surface
-  # that renders a cover looks it up through `current_user` (`Maker::Previews::ThumbnailMap`), so a
+  # that renders a cover looks it up through `current_user` (`Previews::ThumbnailMap`), so a
   # foreign id resolves to nothing and the card falls back to its placeholder. Adding a validation
   # would buy a nicer error for a case nobody reaches through the UI, at the price of a query on
   # every project save.
@@ -848,13 +848,13 @@ class ProjectsController < ApplicationController
                                             :visibility, :license, :autofile, :kind, :stack_versions)
     attrs[:cover_node_id] = nil if params[:project][:cover_clear] == "1"
     # "USE MY DEFAULT" IS BLANK AND MUST STORE NULL, never false (projects/_form, 2026-11-24): NULL is
-    # what makes the project follow its owner's Settings (Maker::Project#stacking?). ActiveRecord
+    # what makes the project follow its owner's Settings (Project#stacking?). ActiveRecord
     # casts "" to nil for a boolean already; this says so rather than relying on it silently.
     attrs[:stack_versions] = attrs[:stack_versions].presence if attrs.key?(:stack_versions)
     # ARCHIVING IS A BUTTON, NOT A FORM VALUE (stage 4, S4-6). The form's own select never offers
     # `archived`, and #destroy is the door that archives, with the sentence that says what that
     # did; a hand-posted value would archive from the edit form and say only "saved". (The stamp is
-    # no longer the reason: Maker::Project derives archived_at from the status for every writer.)
+    # no longer the reason: Project derives archived_at from the status for every writer.)
     # Stripped rather than un-permitted, because the other four values are legitimate.
     attrs.delete(:status) if attrs[:status] == "archived"
     attrs
@@ -863,7 +863,7 @@ class ProjectsController < ApplicationController
   # WHAT A VISIBILITY CHANGE ACTUALLY DID, IN THE MAKER'S TERMS (stage 4, S4-4; story 5.2). "Project
   # updated." (now "Saved NAME.") was the whole feedback for publishing until now — no URL, and no word about the fact
   # that EVERY visible file in the project's folder — and every file attached to the project or its
-  # build log, wherever it lives — became downloadable (Maker::PublicProject#permits?). A maker
+  # build log, wherever it lives — became downloadable (PublicProject#permits?). A maker
   # cannot consent to what nobody told them.
   #
   # `saved_change_to_visibility?` RATHER THAN `published?`: the sentence is about the CHANGE, so a

@@ -3,18 +3,18 @@
   from drifting about what a project looks like. Every link is public: the project page, the
   maker's page, and each tag's /explore filter.
 
-  Locals: project (Maker::Project, publicly listed), thumb (Maker::Preview or nil).
+  Locals: project (Project, publicly listed), thumb (Preview or nil).
 %>
 <article class="grid-card project-card">
   <%#
-    THE COVER (stage 4, S4-5; story 5.7). `thumb` is a Maker::Preview or nil — the private
+    THE COVER (stage 4, S4-5; story 5.7). `thumb` is a Preview or nil — the private
     projects/_card's shape, minus the poll: /files/thumbnails is session-authed, so a visitor's
     spinner has nothing that could ever resolve it. A card with no cover node gets the same neutral
     placeholder the private card uses (the rail's projects icon — no emoji in the interface), never
     a forever-spinner.
 
     `thumb` IS ALLOWED TO BE nil AND /explore ALWAYS PASSES nil (this slice's Amendment 9).
-    Maker::Previews::ThumbnailMap is PER-USER, so a cross-user list would cost three statements per
+    Previews::ThumbnailMap is PER-USER, so a cross-user list would cost three statements per
     distinct maker — measured by page_query_budget_test.rb, whose explore seed mints one owner per
     project because that is what /explore is. This is ONE condition (does this card have a ready
     cover thumbnail?) answered from whatever each caller actually holds, not two answers to one
@@ -25,9 +25,9 @@
   <%= link_to public_project_path(project.user.handle, project.slug), class: "card-cover", aria: { label: project.name } do %>
     <%# THE PUBLIC PREVIEW ROUTE, NEVER `url_for(thumb.asset)` (hardening, 2026-09-08;
         tinkerex#278). A blob URL is unauthenticated and never expires, so this card's cover kept
-        answering after its project went private — the route asks `Maker::PublicProject#deliverable!`
+        answering after its project went private — the route asks `PublicProject#deliverable!`
         per request instead and redirects to a service URL that lives five minutes. `thumb` is a
-        Maker::Preview, which carries the `node_id` the route needs, so no extra local. NO `k`
+        Preview, which carries the `node_id` the route needs, so no extra local. NO `k`
         TOKEN: a card only ever renders for a `publicly_listed` project, and an unlisted one is
         excluded from both lists by the scope above this partial. %>
     <% if thumb&.showable? %>

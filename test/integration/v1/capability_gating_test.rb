@@ -99,9 +99,9 @@ module V1
     # --- ungated on purpose (§14a) -----------------------------------------------------------
 
     test "the maker layer is NOT gated" do
-      get "/v1/maker/projects", headers: auth
+      get "/v1/projects", headers: auth
       assert_response :success
-      get "/v1/maker/items", headers: auth
+      get "/v1/items", headers: auth
       assert_response :success
       # `/v1/search` was asserted here too and is GONE, not broken: it is Sync::Search, drawn by
       # the engine, so it left this app with everything else the engine served. Its own suite in
@@ -119,7 +119,7 @@ module V1
       assert_response :created
       token = JSON.parse(response.body)["device_token"]
 
-      get "/v1/maker/projects", headers: { "Authorization" => "Bearer #{token}" }
+      get "/v1/projects", headers: { "Authorization" => "Bearer #{token}" }
       assert_response :success, "a token minted on a share backend must open the maker layer"
     end
   end

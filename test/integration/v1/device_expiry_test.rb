@@ -18,7 +18,7 @@ module V1
     teardown { @prior_idle.nil? ? ENV.delete("DEVICE_IDLE_DAYS") : ENV["DEVICE_IDLE_DAYS"] = @prior_idle }
 
     def call_api
-      get "/v1/maker/projects", headers: { "Authorization" => "Bearer #{@device.plaintext_token}" }
+      get "/v1/projects", headers: { "Authorization" => "Bearer #{@device.plaintext_token}" }
       response
     end
 

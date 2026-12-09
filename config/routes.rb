@@ -17,7 +17,7 @@ Rails.application.routes.draw do
   # both Lexxy editors run attachments-off, so nothing in this app calls it. Re-enabling it should
   # be a deliberate act.
   #
-  # DRAWN HERE, NOT VIA draw_routes = false: Maker::Preview uses has_one_attached :asset served with
+  # DRAWN HERE, NOT VIA draw_routes = false: Preview uses has_one_attached :asset served with
   # url_for, so the blob routes must survive. An app-drawn route DOES win over the engine's — this
   # was verified by driving a real request, because `recognize_path` reports the engine's route for
   # a proc endpoint (it carries no controller/action) and is the wrong instrument for the check.
@@ -42,7 +42,7 @@ Rails.application.routes.draw do
 
 # --- An HTML file from the library, served to RUN (2026-11-19, embedded files) ---
 # SandboxController: a signed token instead of the session, an enforcing CSP `sandbox` policy on every
-# response, and `*path` resolved inside the HTML file's own folder (Maker::HtmlSandbox). `format:
+# response, and `*path` resolved inside the HTML file's own folder (HtmlSandbox). `format:
 # false` so `app.min.js` is a path, never a `js` format sliced off `app.min`.
 get "sandbox/:token/*path", to: "sandbox#show", as: :sandbox, format: false
 
@@ -106,7 +106,7 @@ root to: "home#index"
   # /files/design. Declared before `resources :files` for the same reason, and CONSTRAINED to the
   # places' keys, derived rather than listed, so no other word is taken from files#show's namespace.
   get "files/:place", to: "files/places#index", as: :files_place,
-                      constraints: { place: Regexp.union(Maker::FilePlaces::KEYS) }
+                      constraints: { place: Regexp.union(FilePlaces::KEYS) }
   resources :files, only: %i[index create show update destroy] do
     collection do
       # The two-phase presigned upload (chunk_remote), Files::UploadsController#create and #update.
@@ -227,7 +227,7 @@ root to: "home#index"
 
   # --- Pull a file out of its version stack, and put it back (Shop manual spec §9; keyed by node_id,
   # session auth). The node_id shape of the three above: POST pulls out, DELETE puts back
-  # (Files::StackExclusionsController, over Maker::StackExclusion).
+  # (Files::StackExclusionsController, over StackExclusion).
   post   "files/:node_id/stack_exclusion", to: "files/stack_exclusions#create", as: :file_stack_exclusion
   delete "files/:node_id/stack_exclusion", to: "files/stack_exclusions#destroy"
 
@@ -236,7 +236,7 @@ root to: "home#index"
   resources :pins, only: %i[create destroy]
 
   # --- Maker: Projects (server-rendered web UI, session auth) ---
-  # The maker product hub. Uses Maker::* models directly (NOT the device-token /v1/maker API).
+  # The maker product hub. Uses * models directly (NOT the device-token /v1 API).
   resources :projects do
     # Return an archived project to the live list. A member PATCH rather than an update to a
     # `status` field: the web form no longer exposes status at all (spec decision #1).
@@ -266,7 +266,7 @@ root to: "home#index"
       # SCOPED TO THE PROJECT, and still its own door now that general ones exist: this one can only
       # ever move a file into the named project's own folder, which is the whole of the conflict
       # prompt's job. The general doors are the files member routes PATCH /files/:id/rename and
-      # PATCH /files/:id/move (F) — both Maker::MoveNode and both FILE-ONLY: a folder is refused
+      # PATCH /files/:id/move (F) — both MoveNode and both FILE-ONLY: a folder is refused
       # until Share#move rewrites a subtree's paths, FileRenaming::FOLDERS_NOT_YET says why.
       # `on: :collection` keeps it nested despite `shallow: true`.
       post :relocate, on: :collection, to: "attachment_relocations#create"
@@ -279,7 +279,7 @@ root to: "home#index"
     # THE BILL OF MATERIALS (stage 2, S2-4). ONE bom per project on the web -- the latest revision,
     # created lazily by the first line's POST and never by a GET. Lines are shallow like tasks;
     # `consume` posts a `consumed` transaction against the project through
-    # Maker::InventoryTransaction.apply!, the ledger's one door.
+    # InventoryTransaction.apply!, the ledger's one door.
     # THE WIRING TABLE (stage 3, S3-3): connections between two labelled ends, with a wire and a
     # note, in order. Shallow like tasks; edited inline on the project page, rendered read-only
     # on the public page later (S3-4).
@@ -324,7 +324,7 @@ root to: "home#index"
     end
     # THE README, AS A DOOR RATHER THAN A FILE (stage 4, S4-4; spec §2 D3). SINGULAR: a project has
     # one README and the door takes NO node id — it resolves the row from the project's own listing
-    # (Maker::Readme.row_in), which is what confines the git-editing exception to documentation
+    # (Readme.row_in), which is what confines the git-editing exception to documentation
     # (docs/invariants/git-editing.md). `update` only: creating README.md is still an update to
     # "the project's README", and deleting one is the Files page's delete like any other file.
     resource :readme, only: :update, module: :projects
@@ -363,7 +363,7 @@ root to: "home#index"
   # --- PUBLISHING (stage 3, S3-4). SESSIONLESS: every controller here stands on
   # Public::BaseController < ActionController::Base, never ApplicationController (the seam guard in
   # test/architecture_invariants_test.rb and CLAUDE.md §14d say why). `k` is an unlisted project's
-  # token, carried as a query param by every link the page renders (Maker::PublicProject#link_params).
+  # token, carried as a query param by every link the page renders (PublicProject#link_params).
   # `format: false` on the file route: KiCanvas keys on the URL's extension, so the optional
   # `*filename` glob carries the real name and `.kicad_sch` must not be parsed as a format. ---
   scope module: :public, as: :public do
@@ -416,7 +416,7 @@ root to: "home#index"
   # A curated view over library files at Models/<slug>/. `create` is the JSON import endpoint the
   # importer Stimulus controller calls; there is no plain-HTML create (import IS the new flow).
   # Since slice 5 `index` 301s to the Library's 3D models view (`files/models`, above `resources
-  # :files`) and `show` 302s to a model's folder when it shows the model strip (Maker::ModelFolder).
+  # :files`) and `show` 302s to a model's folder when it shows the model strip (ModelFolder).
   # THESE THREE ARE DECLARED BEFORE THEIR PARENT `resources`, AND THE ORDER IS LOAD-BEARING.
   # `/models/shelves` and `/inventory/suppliers` are static segments under a resourceful path, so a
   # parent declared first matches them as `models#show id=shelves` and `inventory_items#show
@@ -426,7 +426,7 @@ root to: "home#index"
   # /models/shelves WAS THE PAGE FROM 2026-09-10 TO SLICE 5 — a maker's bookmarks and anything that
   # linked it keep working. Declared before `resources :models`, or it matches models#show id=shelves.
   # It lands on `settings/shelves`, which since 2026-10-20 is the Shelves page for project folders
-  # (the model catalog's shelves it once served are Maker::ModelIntake::SHELVES, fixed in code).
+  # (the model catalog's shelves it once served are ModelIntake::SHELVES, fixed in code).
   # THE REVERSE REDIRECT IS GONE AND MUST STAY GONE: the 2026-09-10 move left
   # `settings/shelves → /models/shelves` here, and anywhere above the namespace it matches before
   # the page does — /settings/shelves 301s to /models/shelves, which 301s back, forever.
@@ -462,7 +462,7 @@ root to: "home#index"
   # --- Inventory (stage 2, S2-3): the web half of the maker inventory the v1 API already serves.
   # `path: "inventory"` keeps the URL singular while the helpers stay inventory_item(s)_path; the
   # Adjust door is a member POST named like the API's (`adjust`), and both go through
-  # Maker::InventoryTransaction.apply! -- the ledger has no update or destroy route on purpose. ---
+  # InventoryTransaction.apply! -- the ledger has no update or destroy route on purpose. ---
   resources :inventory_items, path: "inventory" do
     post :adjust, on: :member, to: "inventory_items/adjustments#create"
   end
@@ -477,7 +477,7 @@ root to: "home#index"
 
 
   # --- Tags and search (stage 2, S2-5). One results page for everything, driven from the top bar;
-  # a page per tag. A tag name is whatever Maker::Tag normalized (stripped, downcased) and may hold
+  # a page per tag. A tag name is whatever Tag normalized (stripped, downcased) and may hold
   # a dot, so the segment constraint is "anything but a slash". ---
   get "search", to: "search#index", as: :search
   get "tags/:name", to: "tags#show", as: :tag, constraints: { name: %r{[^/]+} }
@@ -494,7 +494,7 @@ root to: "home#index"
     # THE SHELVES (2026-10-20): the folders the intake sweep files into inside each project, one
     # card each with its extensions, its default view and its group. This page WAS Filing
     # (/settings/filing, which now redirects here); the model catalog's old shelves page that held
-    # this path became Maker::ModelIntake::SHELVES, fixed in code. /models/shelves still lands here.
+    # this path became ModelIntake::SHELVES, fixed in code. /models/shelves still lands here.
     resources :shelves, only: %i[index create update destroy]
     resources :shelf_groups, only: %i[create update destroy], path: "shelf-groups"
     get "filing", to: redirect("/settings/shelves")
@@ -558,7 +558,7 @@ root to: "home#index"
   # THE MATERIAL ESTIMATE (2026-11-22; spec 2026-11-22-material-estimate-design.md), a BUILT-IN tool
   # with a page of its own. Two-segment `/tools/*` routes, so ABOVE `tools/:key` for the reason that
   # block states: below it, "material" is read as an addon key. The key is reserved in
-  # Maker::Addons::Registry::RESERVED_KEYS, so no addon can be shadowed by these silently.
+  # Addons::Registry::RESERVED_KEYS, so no addon can be shadowed by these silently.
   get  "tools/material",         to: "tools/materials#show",    as: :tools_material
   post "tools/material",         to: "tools/materials#create"
   post "tools/material/measure", to: "tools/material_measurements#create", as: :tools_material_measure
@@ -571,7 +571,7 @@ root to: "home#index"
   post "tools/:key/pin", to: "tools/pins#create", as: :tools_pin
   delete "tools/:key/pin", to: "tools/pins#destroy"
 
-  # The params behind ANY addon state, as a download. ONE route for every addon: `Maker::AddonState`
+  # The params behind ANY addon state, as a download. ONE route for every addon: `AddonState`
   # is addon-agnostic (`data` IS each addon's own shape), so there is nothing per-addon to branch on.
   # Declared at top level so the helper reads like its `tools_addon_*` siblings below.
   #
@@ -623,7 +623,7 @@ root to: "home#index"
        as: :tools_addon_service, format: false
   post "tools/:key/service/:service/*path", to: "tools/addon_services#create", format: false
 
-  # An addon's own saved states (Maker::AddonState rows), as JSON — a bundle has no database access
+  # An addon's own saved states (AddonState rows), as JSON — a bundle has no database access
   # of its own, so this is how it lists a user's prior saves. Scoped BOTH by addon_key and by
   # current_user in the controller — a DATA-SCOPING rule, not a boundary between one addon and
   # another's saved work (a bundle can call another addon's own /tools/<other-key>/states directly,
@@ -696,7 +696,9 @@ root to: "home#index"
     # Direct add-a-device for an already-authenticated device (keeps its Bearer-authed path).
     resources :devices, only: [ :create ]
 
-    namespace :maker do
+    # Drawn twice, below: at /v1/<resource>, and again under /v1 + /maker, where these
+    # endpoints lived while the app's models sat in a Maker namespace.
+    maker_api = lambda do
       resources :items, only: %i[index show create update destroy] do
         resources :file_attachments, only: %i[create destroy], shallow: true
         resources :taggings, only: %i[create destroy], shallow: true
@@ -732,5 +734,11 @@ root to: "home#index"
         resources :bom_lines, only: %i[index create update destroy], shallow: true
       end
     end
+
+    maker_api.call
+    # The old paths, kept because an installed desktop client cannot be upgraded in step with the
+    # server it talks to. Same controllers, old helper names (v1_maker_*). Remove once a client
+    # release that uses /v1/<resource> has shipped.
+    scope(path: "maker", as: :maker) { maker_api.call }
   end
 end

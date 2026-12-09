@@ -1,5 +1,5 @@
 # The port's Delivery consumed in ONE place: Files::BlobsController#show (session, any live node of the
-# user) and Public::FilesController#show (no session, a node Maker::PublicProject permits). Three
+# user) and Public::FilesController#show (no session, a node PublicProject permits). Three
 # mechanisms, never a constructed path (CLAUDE.md §14a); inline only for the browser-safe image
 # and video types and PDF, attachment for everything else and for ?download=1.
 #
@@ -19,7 +19,7 @@ module FileDelivery
   extend ActiveSupport::Concern
 
   # Content types safe to render inline in the app origin: raster images, and the two video
-  # containers the file page plays (`Maker::FileAttachment::INLINE_VIDEO_EXTS`; Marcel answers
+  # containers the file page plays (`FileAttachment::INLINE_VIDEO_EXTS`; Marcel answers
   # `video/mp4` for `.m4v` too). A browser decodes either kind as media and never runs it as page
   # script. Deliberately NO image/svg+xml (SVG can carry <script>) and NO text/html, which would be
   # stored XSS.

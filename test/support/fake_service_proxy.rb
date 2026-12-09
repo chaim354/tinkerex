@@ -1,5 +1,5 @@
-# Test double for Maker::Addons::ServiceProxy, mirroring test/support/fake_addon_source.rb. Injected
-# via `Maker::Addons::ServiceProxy.stub = FakeServiceProxy.new`; reset in teardown. This is the seam
+# Test double for Addons::ServiceProxy, mirroring test/support/fake_addon_source.rb. Injected
+# via `Addons::ServiceProxy.stub = FakeServiceProxy.new`; reset in teardown. This is the seam
 # the controller test uses instead of stubbing Net::HTTP globally (this repo has no `Object#stub` —
 # minitest 6 dropped minitest/mock; test/test_helper.rb:147).
 #
@@ -20,17 +20,17 @@ class FakeServiceProxy
   end
 
   def ok(full_url, body:, content_type: "application/octet-stream", status: 200)
-    @responses[full_url] = Maker::Addons::ServiceProxy::Response.new(status: status, content_type: content_type, body: body)
+    @responses[full_url] = Addons::ServiceProxy::Response.new(status: status, content_type: content_type, body: body)
   end
 
   # Mirrors the real signature INCLUDING its default, so a caller that passes no read_timeout is
   # recorded with the same 30 s the real proxy would have used — a fake that recorded `nil` there
   # would make "the default was applied" and "the argument was dropped" look identical (§14e).
   def call(method:, url:, path:, params: {},
-           read_timeout: Maker::Addons::ServiceProxy::READ_TIMEOUT)
+           read_timeout: Addons::ServiceProxy::READ_TIMEOUT)
     @calls << Call.new(method: method, url: url, path: path, params: params,
                        read_timeout: read_timeout)
     key = "#{url.to_s.chomp('/')}/#{path}"
-    @responses.fetch(key) { raise Maker::Addons::ServiceProxy::Error, "no stub registered for #{key}" }
+    @responses.fetch(key) { raise Addons::ServiceProxy::Error, "no stub registered for #{key}" }
   end
 end

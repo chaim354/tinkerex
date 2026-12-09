@@ -17,7 +17,7 @@ class MakerClassifyRolesTaskTest < ActiveSupport::TestCase
   test "the operator's run classifies now what the daily sweep would, and says how many" do
     user = User.create!(email: "classify-task-#{SecureRandom.hex(4)}@example.com")
     user.nodes.create!(node_id: "gerber", name: "top.gbr", kind: "file", mtime: 1, size: 1)
-    att = user.maker_projects.create!(name: "Board").file_attachments
+    att = user.projects.create!(name: "Board").file_attachments
               .create!(user:, node_id: "gerber", role: "other")
 
     out, = capture_io { @task.invoke }

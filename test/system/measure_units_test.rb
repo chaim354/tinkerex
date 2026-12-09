@@ -195,9 +195,9 @@ class MeasureUnitsTest < ApplicationSystemTestCase
     # why a system test cannot wait for the job.
     def render_geometry!(node_id, filename)
       token = FileLayer.current.stat(@user, node_id: node_id).content_token
-      preview = Maker::Previews::Enqueue.call(user: @user, node_id: node_id, name: filename,
+      preview = Previews::Enqueue.call(user: @user, node_id: node_id, name: filename,
                                               version_id: token, kind: "geometry")
-      Maker::GeneratePreviewJob.perform_now(preview.id, filename: filename)
+      GeneratePreviewJob.perform_now(preview.id, filename: filename)
       assert_equal "ready", preview.reload.status, "the geometry payload must be ready to measure"
     end
 end

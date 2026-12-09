@@ -9,8 +9,8 @@ module Web
     setup do
       @user = sign_in_web!(User.create!(email: "amp-#{SecureRandom.hex(4)}@example.com",
                                         password: WEB_PASSWORD, confirmed_at: Time.current))
-      @project = @user.maker_projects.create!(name: "Desk Lamp")
-      @model = @user.maker_models.create!(title: "Shade", origin: "import")
+      @project = @user.projects.create!(name: "Desk Lamp")
+      @model = @user.models.create!(title: "Shade", origin: "import")
       file("n-stl", "shade.stl")
       file("n-pdf", "howto.pdf")
       %w[n-stl n-pdf].each { |id| @model.file_attachments.create!(user: @user, node_id: id, role: "other") }
@@ -53,7 +53,7 @@ module Web
     end
 
     test "a model with no live files is refused" do
-      empty = @user.maker_models.create!(title: "Empty", origin: "import")
+      empty = @user.models.create!(title: "Empty", origin: "import")
 
       post model_projects_path(empty), params: { project_id: @project.slug }
 
@@ -65,7 +65,7 @@ module Web
     # refusal is the dismissal's, not the empty-model one's.
     test "a model removed from the catalog is refused and attaches nothing" do
       file("n-gear", "gear.stl")
-      gear = @user.maker_models.create!(title: "Gear", origin: "auto", auto_node_id: "n-gear", dismissed_at: Time.current)
+      gear = @user.models.create!(title: "Gear", origin: "auto", auto_node_id: "n-gear", dismissed_at: Time.current)
       gear.file_attachments.create!(user: @user, node_id: "n-gear", role: "model")
 
       post model_projects_path(gear), params: { project_id: @project.slug }
@@ -87,9 +87,9 @@ module Web
     test "detach removes only this project's rows for this model's files" do
       file("n-own", "own.txt")
       @project.file_attachments.create!(user: @user, node_id: "n-own", role: "other")
-      other = @user.maker_projects.create!(name: "Other")
-      Maker::AttachToProject.new(user: @user, project: @project).attach_model(@model)
-      Maker::AttachToProject.new(user: @user, project: other).attach_model(@model)
+      other = @user.projects.create!(name: "Other")
+      AttachToProject.new(user: @user, project: @project).attach_model(@model)
+      AttachToProject.new(user: @user, project: other).attach_model(@model)
 
       delete model_project_path(@model, @project)
 
@@ -104,12 +104,12 @@ module Web
     # PINS `attachable_type` IN #destroy. Ids are per-table, so a project and a model sharing one is
     # ordinary; forcing it here makes the case deterministic rather than an accident of fixture order.
     test "detach leaves the model's own rows alone when a project shares the model's id" do
-      twin_id = [ Maker::Project.maximum(:id), Maker::Model.maximum(:id) ].max + 1
-      twin = @user.maker_projects.create!(name: "Twin").tap { |p| p.update_column(:id, twin_id) }
-      model = @user.maker_models.create!(title: "Twin Shade", origin: "import").tap { |m| m.update_column(:id, twin_id) }
+      twin_id = [ Project.maximum(:id), Model.maximum(:id) ].max + 1
+      twin = @user.projects.create!(name: "Twin").tap { |p| p.update_column(:id, twin_id) }
+      model = @user.models.create!(title: "Twin Shade", origin: "import").tap { |m| m.update_column(:id, twin_id) }
       file("n-twin", "twin.stl")
       model.file_attachments.create!(user: @user, node_id: "n-twin", role: "model")
-      Maker::AttachToProject.new(user: @user, project: twin).attach_model(model)
+      AttachToProject.new(user: @user, project: twin).attach_model(model)
       assert_equal twin.id, model.id
 
       delete model_project_path(model, twin)
@@ -118,16 +118,16 @@ module Web
       assert_equal %w[n-twin], model.file_attachments.reload.pluck(:node_id)
     end
 
-    # A SHARED FILE IS ITS OWNER'S LINK (Maker::AttachToProject.owners_by_node, the Models panel's
+    # A SHARED FILE IS ITS OWNER'S LINK (AttachToProject.owners_by_node, the Models panel's
     # rule). @model is the older row on n-stl, so the project's n-stl row is @model's card; detaching
     # the newer model must not take it. Mutation-checked: #destroy over ALL of the model's node ids
     # leaves only n-pdf here, and this goes red.
     test "detach leaves a shared file's row to the older model that owns it" do
       file("n-arm", "arm.stl")
-      newer = @user.maker_models.create!(title: "Arm", origin: "import")
+      newer = @user.models.create!(title: "Arm", origin: "import")
       %w[n-stl n-arm].each { |id| newer.file_attachments.create!(user: @user, node_id: id, role: "model") }
-      Maker::AttachToProject.new(user: @user, project: @project).attach_model(@model)
-      Maker::AttachToProject.new(user: @user, project: @project).attach_model(newer)
+      AttachToProject.new(user: @user, project: @project).attach_model(@model)
+      AttachToProject.new(user: @user, project: @project).attach_model(newer)
       assert_equal %w[n-arm n-pdf n-stl], node_ids
 
       delete model_project_path(newer, @project)
@@ -146,8 +146,8 @@ module Web
     test "another user's model or project is a 404 and attaches nothing" do
       stranger = User.create!(email: "amp-stranger-#{SecureRandom.hex(4)}@example.com",
                               password: WEB_PASSWORD, confirmed_at: Time.current)
-      their_model = stranger.maker_models.create!(title: "Theirs", origin: "import")
-      their_project = stranger.maker_projects.create!(name: "Theirs")
+      their_model = stranger.models.create!(title: "Theirs", origin: "import")
+      their_project = stranger.projects.create!(name: "Theirs")
 
       post model_projects_path(their_model), params: { project_id: @project.slug }
       assert_response :not_found
@@ -160,8 +160,8 @@ module Web
     end
 
     test "the picker lists catalogued models matching the title, each attaching to this project" do
-      base = @user.maker_models.create!(title: "Lamp Base", origin: "import")
-      @user.maker_models.create!(title: "Lamp Arm", origin: "auto", auto_node_id: "n-arm", dismissed_at: Time.current)
+      base = @user.models.create!(title: "Lamp Base", origin: "import")
+      @user.models.create!(title: "Lamp Arm", origin: "auto", auto_node_id: "n-arm", dismissed_at: Time.current)
 
       get new_project_model_path(@project, q: "LAMP")
 
@@ -173,16 +173,16 @@ module Web
       assert_select "form[action=?] input[name='return_to'][value='project']", model_projects_path(base)
     end
 
-    # HOLLOW IS Maker::Model#hollow? — an auto model with no file rows — and the picker filters it
+    # HOLLOW IS Model#hollow? — an auto model with no file rows — and the picker filters it
     # in SQL, BEFORE the limit: RECENT_LIMIT of them, all newer than Shade, would otherwise fill the
     # no-query page and push every real model off it. An auto model WITH a file row is listed.
     test "the picker leaves out hollow models before its limit, so they cannot crowd real ones off" do
       @model.update_column(:updated_at, 1.day.ago)
       Projects::ModelsController::RECENT_LIMIT.times do |i|
-        @user.maker_models.create!(title: "Hollow #{i}", origin: "auto", auto_node_id: "d-hollow-#{i}")
+        @user.models.create!(title: "Hollow #{i}", origin: "auto", auto_node_id: "d-hollow-#{i}")
       end
       file("n-gear", "gear.stl")
-      gear = @user.maker_models.create!(title: "Gear", origin: "auto", auto_node_id: "n-gear")
+      gear = @user.models.create!(title: "Gear", origin: "auto", auto_node_id: "n-gear")
       gear.file_attachments.create!(user: @user, node_id: "n-gear", role: "model")
 
       get new_project_model_path(@project)
@@ -203,8 +203,8 @@ module Web
     # `%` AND `_` ARE LITERALS IN A TITLE: without `ESCAPE '\'` SQLite matches sanitize_sql_like's
     # backslash literally and "50%" finds nothing at all (the share leg is SQLite).
     test "the picker matches LIKE wildcards in a query literally" do
-      @user.maker_models.create!(title: "50% Shade", origin: "import")
-      @user.maker_models.create!(title: "500 Shade", origin: "import")
+      @user.models.create!(title: "50% Shade", origin: "import")
+      @user.models.create!(title: "500 Shade", origin: "import")
 
       get new_project_model_path(@project, q: "50%")
 

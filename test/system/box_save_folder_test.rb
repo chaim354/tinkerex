@@ -34,7 +34,7 @@ class BoxSaveFolderTest < ApplicationSystemTestCase
     ENV["ADDON_SOURCE_PATH"] = Rails.root.join("test/fixtures/addons").to_s
     FakeBoxesSidecar.install!
     @user = sign_in_as "boxsave@example.com"
-    Maker::LibraryFolder.ensure_path!(@user, [ "Projects", "harbor" ])
+    LibraryFolder.ensure_path!(@user, [ "Projects", "harbor" ])
   end
 
   teardown do

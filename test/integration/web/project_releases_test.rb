@@ -21,10 +21,10 @@ module Web
       @user = User.create!(email: "release-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Desk Lamp")
+      @project = @user.projects.create!(name: "Desk Lamp")
       @folder = project_folder_rows!(@user, @project)
-      @user.nodes.find_by!(node_id: @folder.parent_node_id).update!(storage_path: Maker::ProjectFolders::ROOT)
-      @folder.update!(storage_path: File.join(Maker::ProjectFolders::ROOT, @project.slug))
+      @user.nodes.find_by!(node_id: @folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
+      @folder.update!(storage_path: File.join(ProjectFolders::ROOT, @project.slug))
       @root.join(@folder.storage_path).mkpath
     end
 
@@ -143,10 +143,10 @@ module Web
       @project.boms.create!(user: @user, revision: 1)
       @project.boms.create!(user: @user, revision: 2)
 
-      assert_difference "Maker::Release.count", 1 do
+      assert_difference "Release.count", 1 do
         create_release!(notes: "<div>First cut.</div>")
       end
-      release = Maker::Release.order(:id).last
+      release = Release.order(:id).last
       assert_equal "v1.0.0", release.version
       assert_equal 2, release.files.count
       assert_equal 2, release.bom_revision
@@ -191,7 +191,7 @@ module Web
       # EXACTLY WHAT THE SELECT POSTS: the encoded option value, with no `release[repo_node_id]`
       # beside it. This is the controller's split under test, not a hand-separated pair.
       create_release!(git_tag: "#{firmware.node_id}:v0.1.0")
-      release = Maker::Release.order(:id).last
+      release = Release.order(:id).last
 
       assert_equal "v0.1.0", release.git_tag
       assert_equal firmware.node_id, release.repo_node_id
@@ -213,7 +213,7 @@ module Web
       firmware = repo_node!("firmware")
 
       create_release!(git_tag: "v0.1.0", repo_node_id: firmware.node_id)
-      release = Maker::Release.order(:id).last
+      release = Release.order(:id).last
 
       assert_equal "v0.1.0", release.git_tag
       assert_equal firmware.node_id, release.repo_node_id
@@ -224,13 +224,13 @@ module Web
       seed!({ "README.md" => "# Desk Lamp\n" }, repo: "firmware", tags: %w[v0.1.0])
       firmware = repo_node!("firmware")
 
-      assert_no_difference "Maker::Release.count" do
+      assert_no_difference "Release.count" do
         create_release!(git_tag: "#{firmware.node_id}:v9.9.9")
       end
       error = refusal
       assert_match(/Release not added/, error)
       assert_match(/v9\.9\.9/, error)
-      # THE PICKER COMES BACK (Maker::ReleaseTags, the page's own options), not a free-text field,
+      # THE PICKER COMES BACK (ReleaseTags, the page's own options), not a free-text field,
       # and the version as typed.
       assert_select "#release-composer select[name=?] option[value=?]", "release[git_tag]", "#{firmware.node_id}:v0.1.0"
       assert_select "#release-composer input[name=?][value=?]", "release[version]", "v1.0.0"
@@ -250,7 +250,7 @@ module Web
       seed!({ "README.md" => "# Desk Lamp\n" })
 
       create_release!(git_tag: "v1.0.0-rc1")
-      release = Maker::Release.order(:id).last
+      release = Release.order(:id).last
 
       assert_equal "v1.0.0-rc1", release.git_tag
       assert_nil release.git_oid
@@ -267,7 +267,7 @@ module Web
       seed!({ "README.md" => "# Desk Lamp\n" })
       create_release!
 
-      assert_no_difference "Maker::Release.count" do
+      assert_no_difference "Release.count" do
         create_release!
       end
       error = refusal
@@ -295,7 +295,7 @@ module Web
     test "a blank version is refused" do
       seed!({ "README.md" => "# Desk Lamp\n" })
 
-      assert_no_difference "Maker::Release.count" do
+      assert_no_difference "Release.count" do
         create_release!(version: "")
       end
       assert_match(/Release not added/, refusal)
@@ -343,7 +343,7 @@ module Web
     # row forever (`files_truncated` is a column). The snapshot's cap is injected at 1 -- building
     # five thousand files is not a test -- through the constant the default kwarg reads.
     def with_snapshot_cap(cap)
-      klass = Maker::ReleaseSnapshot
+      klass = ReleaseSnapshot
       original = klass::FILE_CAP
       klass.send(:remove_const, :FILE_CAP)
       klass.const_set(:FILE_CAP, cap)
@@ -359,7 +359,7 @@ module Web
       with_snapshot_cap(1) { create_release! }
 
       assert_equal "Added release v1.0.0 with 1 file (first 1 of a larger folder).", flash[:notice]
-      release = Maker::Release.order(:id).last
+      release = Release.order(:id).last
       assert_equal true, release.files_truncated
 
       follow_redirect!
@@ -375,10 +375,10 @@ module Web
     test "destroy removes the release and its file rows, and touches no bytes" do
       seed!({ "README.md" => "# Desk Lamp\n", "models/base.stl" => "solid base\n" })
       create_release!
-      release = Maker::Release.order(:id).last
+      release = Release.order(:id).last
 
-      assert_difference "Maker::ReleaseFile.count", -2 do
-        assert_difference "Maker::Release.count", -1 do
+      assert_difference "ReleaseFile.count", -2 do
+        assert_difference "Release.count", -1 do
           delete release_path(release)
         end
       end
@@ -389,13 +389,13 @@ module Web
 
     test "a foreign release cannot be destroyed and a foreign project cannot be released" do
       other = other_user!
-      foreign = other.maker_projects.create!(name: "Theirs")
+      foreign = other.projects.create!(name: "Theirs")
       foreign_release = foreign.releases.create!(user: other, version: "v1", published_at: Time.current)
 
       delete release_path(foreign_release)
       assert_response :not_found
 
-      assert_no_difference "Maker::Release.count" do
+      assert_no_difference "Release.count" do
         post project_releases_path(foreign), params: { release: { version: "v2" } }
       end
       assert_response :not_found
@@ -422,7 +422,7 @@ module Web
       @project.file_attachments.find_by(node_id: moved.node_id)&.destroy!
       moved.update!(parent_node_id: nil)
       # AND ONE FILE THAT MOVED ON, so the PUBLIC rendering of "changed since" is pinned too: the
-      # two panels share Maker::ReleaseFile#state_against, but sharing a definition does not test
+      # two panels share ReleaseFile#state_against, but sharing a definition does not test
       # the call (S3-5's review found the public calls covered by no assertion). On share the token
       # is the catalog's content_hash, so rewriting it is what the port then reports.
       node!("README.md").update_column(:content_hash, "h-moved-on")

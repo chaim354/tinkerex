@@ -5,7 +5,7 @@ module Public
   #
   # THE SAME DELIVERY SWITCH AS THE PRIVATE PAGE (`FileDelivery`, CLAUDE.md §14a's three
   # mechanisms), pointed at a node THE PROJECT PERMITS rather than one the session owns. The
-  # permission is `Maker::PublicProject#deliverable!` — the same object the page asked, which is
+  # permission is `PublicProject#deliverable!` — the same object the page asked, which is
   # what stops a link on the page from 404ing and, more importantly, stops this route from
   # delivering something the page would never have linked.
   #

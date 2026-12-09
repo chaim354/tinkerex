@@ -3,7 +3,7 @@
 module McpServer
   # THE ONE PLACE A ROW IS SHAPED FOR AN LLM (spec §3). Names and paths over bare ids where a name
   # exists, ISO-8601 UTC times, floats for the decimal columns, nothing a model has to join by hand.
-  # Every method takes what it renders already LOADED -- `tree:` is the one Maker::LibraryTree the
+  # Every method takes what it renders already LOADED -- `tree:` is the one LibraryTree the
   # tool built, `open_tasks:` a count the tool grouped, `project:` the project a task's caller
   # already holds -- so rendering N rows adds no query (test/integration/mcp/query_budget_test.rb).
   module Render
@@ -21,14 +21,14 @@ module McpServer
     end
 
     # nil when the project has no folder yet, or its folder is in the trash (a broken chain):
-    # Maker::Project#ensure_library_folder!'s "nil is part of the contract".
+    # Project#ensure_library_folder!'s "nil is part of the contract".
     def folder_path(p, tree) = p.folder_node_id.presence && tree.path_for(p.folder_node_id)
 
     # `project:` defaults to the task's own taskable, evaluated only when not given, so a caller
     # holding the project passes it and pays no query; ListTasks preloads taskable instead.
     def task(t, project: t.taskable)
       { id: t.id, title: t.title, status: t.status, notes: t.notes, position: t.position,
-        project: (project.slug if project.is_a?(Maker::Project)),
+        project: (project.slug if project.is_a?(Project)),
         completed_at: time(t.completed_at), updated_at: time(t.updated_at) }
     end
 
@@ -69,7 +69,7 @@ module McpServer
     # `path:` is computed by the caller (LibraryPath), who knows the folder it listed.
     def node(n, path:)
       { name: n.name, kind: n.kind, path: path, node_id: n.node_id, size: n.size, modified_at: mtime(n.mtime),
-        text: n.file? && Maker::FileAttachment.text?(n.name) }
+        text: n.file? && FileAttachment.text?(n.name) }
     end
   end
 end

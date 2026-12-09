@@ -14,9 +14,9 @@ module Web
     end
 
     test "the page groups by kind, each with a count and links" do
-      project = @user.maker_projects.create!(name: "Desk Lamp", tag_list: "laser")
-      model = @user.maker_models.create!(title: "Bracket", tag_list: "laser")
-      item = @user.maker_inventory_items.create!(name: "M3 bolt", unit: "each", tag_list: "laser")
+      project = @user.projects.create!(name: "Desk Lamp", tag_list: "laser")
+      model = @user.models.create!(title: "Bracket", tag_list: "laser")
+      item = @user.inventory_items.create!(name: "M3 bolt", unit: "each", tag_list: "laser")
 
       get tag_path("laser")
       assert_response :success
@@ -35,17 +35,17 @@ module Web
       assert_select ".result-group--inventory_item .result-row a[href=?]", inventory_item_path(item), text: "M3 bolt"
     end
 
-    # A MODEL ROW NAMES ITS FOLDER, A ONE-FILE MODEL'S TOO (Maker::Model.placements). This page read
+    # A MODEL ROW NAMES ITS FOLDER, A ONE-FILE MODEL'S TOO (Model.placements). This page read
     # `folder_node_id` alone, which a one-file model does not have: the rows the folder exists to
     # tell apart (one design catalogued from three files) were the ones that named nothing. Bare
     # catalog rows, no port, as search_folders_test.rb.
     test "a model row names the folder it sits in, a one-file model's too" do
       @user.nodes.create!(node_id: "d-models", name: "Models", kind: "dir")
       @user.nodes.create!(node_id: "d-kit", name: "kit", kind: "dir", parent_node_id: "d-models")
-      kit = @user.maker_models.create!(title: "Kit", folder_node_id: "d-kit", tag_list: "laser")
+      kit = @user.models.create!(title: "Kit", folder_node_id: "d-kit", tag_list: "laser")
       @user.nodes.create!(node_id: "n-clip", name: "clip.stl", kind: "file", parent_node_id: "d-models")
-      clip = @user.maker_models.create!(title: "Clip", origin: "auto", auto_node_id: "n-clip", tag_list: "laser")
-      bare = @user.maker_models.create!(title: "Bare", tag_list: "laser")
+      clip = @user.models.create!(title: "Clip", origin: "auto", auto_node_id: "n-clip", tag_list: "laser")
+      bare = @user.models.create!(title: "Bare", tag_list: "laser")
 
       get tag_path("laser")
       assert_response :success
@@ -63,8 +63,8 @@ module Web
     # both start from `catalogued`; this page did not, so a dismissed model stayed listed under its
     # tag and counted in the heading, and "See all" led to a view that did not show it.
     test "a dismissed model is not listed under its tag, nor counted" do
-      kept = @user.maker_models.create!(title: "Bracket", tag_list: "laser")
-      gone = @user.maker_models.create!(title: "Old bracket", tag_list: "laser", dismissed_at: Time.current)
+      kept = @user.models.create!(title: "Bracket", tag_list: "laser")
+      gone = @user.models.create!(title: "Old bracket", tag_list: "laser", dismissed_at: Time.current)
 
       get tag_path("laser")
 
@@ -75,7 +75,7 @@ module Web
     end
 
     test "a name is normalized: /tags/LASER finds laser" do
-      project = @user.maker_projects.create!(name: "Desk Lamp", tag_list: "laser")
+      project = @user.projects.create!(name: "Desk Lamp", tag_list: "laser")
       get tag_path("LASER")
       assert_response :success
       assert_select ".tag-chip", text: "laser"
@@ -90,14 +90,14 @@ module Web
     test "another user's tag 404s" do
       theirs = User.create!(email: "tags-other-#{SecureRandom.hex(4)}@example.com",
                             confirmed_at: Time.current, omniauth_signup: true)
-      theirs.maker_projects.create!(name: "Theirs", tag_list: "secret")
+      theirs.projects.create!(name: "Theirs", tag_list: "secret")
 
       get tag_path("secret")
       assert_response :not_found
     end
 
     test "a dotted name routes" do
-      project = @user.maker_projects.create!(name: "Board", tag_list: "v2.1")
+      project = @user.projects.create!(name: "Board", tag_list: "v2.1")
       get tag_path("v2.1")
       assert_response :success
       assert_select ".tag-chip", text: "v2.1"
@@ -105,7 +105,7 @@ module Web
     end
 
     test "a group past the cap shows the true total and a See all link into that kind's own index" do
-      (TagsController::GROUP_CAP + 1).times { |i| @user.maker_projects.create!(name: "P#{i}", tag_list: "laser") }
+      (TagsController::GROUP_CAP + 1).times { |i| @user.projects.create!(name: "P#{i}", tag_list: "laser") }
 
       get tag_path("laser")
       assert_response :success
@@ -118,7 +118,7 @@ module Web
     # The models group's "See all" lands on the Library's 3D models view (slice 5), filtered by the tag;
     # /models itself only 301s there now, which would cost the click a redirect.
     test "the models group's See all lands on the 3D models view, filtered by the tag" do
-      (TagsController::GROUP_CAP + 1).times { |i| @user.maker_models.create!(title: "M#{i}", tag_list: "laser") }
+      (TagsController::GROUP_CAP + 1).times { |i| @user.models.create!(title: "M#{i}", tag_list: "laser") }
 
       get tag_path("laser")
       assert_response :success
@@ -127,7 +127,7 @@ module Web
     end
 
     test "a tag nobody wears any more (all taggings removed) shows the empty state, not a 404" do
-      project = @user.maker_projects.create!(name: "Desk Lamp", tag_list: "laser")
+      project = @user.projects.create!(name: "Desk Lamp", tag_list: "laser")
       project.update!(tag_list: "")
       assert_empty project.reload.tags
 
@@ -141,7 +141,7 @@ module Web
 
     # THE CRUMB GOES SOMEWHERE (UX audit D11): the tag list is Settings › Tags.
     test "the Tags crumb links the tag list" do
-      @user.maker_projects.create!(name: "Desk Lamp", tag_list: "laser")
+      @user.projects.create!(name: "Desk Lamp", tag_list: "laser")
       get tag_path("laser")
       assert_select "nav.breadcrumb a[href=?]", settings_tags_path, text: "Tags"
     end

@@ -7,7 +7,7 @@
   <dt>Name</dt><dd><%= info.name %></dd>
   <dt>Size</dt><dd><%= info.content_token ? number_to_human_size(info.size) : "—" %></dd>
   <%# THE DRAWING'S SIZE IN BOTH UNITS (2026-11-22; spec 2026-11-22-material-estimate-design.md), for
-      the four flat formats the server measures. `dimensions` is a Maker::Previews::Dimensions::Facts
+      the four flat formats the server measures. `dimensions` is a Previews::Dimensions::Facts
       or nil (FilesHelper#file_dimensions), and nil renders NO row: a dash would claim the file has no
       size, when the page only does not know it. A multi-page LightBurn or MillMage file gets a line
       per page, the saved page marked as the recipe panel's Pages table marks it. %>
@@ -28,7 +28,7 @@
       (UX audit D4, 2026-11-02). FilesHelper#file_type_label takes the FileInfo as it is. %>
   <dt>Type</dt><dd><%= file_type_label(info) %></dd>
   <%# WHICH saved item, and WHICH revision of it — the button above says only "Edit in X". The
-      revision number is the state's own counter (Maker::AddonState#revision, 1 for a state that has
+      revision number is the state's own counter (AddonState#revision, 1 for a state that has
       never been revised), NOT a library version: on share and s3 there are no Version rows at all,
       so this row is the one piece of history those deployments can show. %>
   <% if addon_origin %>

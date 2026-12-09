@@ -17,7 +17,7 @@
   <% end %>
 <% else %>
   <p class="welcome-empty">No files yet. Anything you put in
-    <code><%= Maker::ProjectFolders::ROOT %>/<%= @project.slug %></code> is filed into this project.</p>
+    <code><%= ProjectFolders::ROOT %>/<%= @project.slug %></code> is filed into this project.</p>
 <% end %>
 <div class="welcome-nav">
   <%# `.btn-name` because the label interpolates a name (design-system.md rule 11: `.btn` is nowrap). %>

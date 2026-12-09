@@ -340,7 +340,7 @@ module FileLayer
     # Create ONE directory `name` under `parent_node_id` (nil = library root). Reuses write's exact
     # guards — leaf!/observable!/resolve_inside! — because a mkdir that skips them re-opens the
     # scan-wedge bug class this file documents (a live node at a path no scan can pair). Idempotent:
-    # a live dir already at this rel is returned, not duplicated (Maker::LibraryFolder walks paths
+    # a live dir already at this rel is returned, not duplicated (LibraryFolder walks paths
     # and calls this repeatedly). The real directory is created on disk, so the next scan RECONCILES
     # the dir node by storage_path — that is what makes an EMPTY project folder survive, unlike a
     # bare dir-node insert (which the v1 mkdir 501 warns the scan would undo).
@@ -442,7 +442,7 @@ module FileLayer
       # tombstones too (it must — see Subtree), and rewriting one it did not make breaks it: a SCAN
       # tombstone (removed in Finder, path kept, bytes gone) becomes a trash tombstone listed with a
       # Restore that can never work, and an older trash tombstone has its "Deleted" date re-stamped,
-      # restarting Maker::DeadNodes' grace. AND IT WAS CAPTURED BEFORE THE RENAME, never re-read
+      # restarting DeadNodes' grace. AND IT WAS CAPTURED BEFORE THE RENAME, never re-read
       # here: nothing serializes a scan against a port write, so a scan landing in between sees the
       # folder vanished and scan-tombstones what just moved, and a re-read of `present` would skip
       # those rows — bytes in `.trash`, rows never listed there. s3's phase 3 does the same.
@@ -504,8 +504,8 @@ module FileLayer
       # adapter_mutation_contract.rb (the "onto its own current name is not a collision" one), run
       # against this adapter UNMODIFIED per the contract's own rule that a no-op move must stay
       # legal on every backend — this adapter had never made that exclusion. Not reachable from
-      # either production caller today (Maker::AttachToProject#move short-circuits on
-      # `:already_there` before calling in; Maker::ProjectIntake#place only ever targets a
+      # either production caller today (AttachToProject#move short-circuits on
+      # `:already_there` before calling in; ProjectIntake#place only ever targets a
       # project's ROOT, never its own destination folder) — latent, not live, but a port verb
       # should not depend on its callers to avoid its own gaps.
       raise UnsupportedOperation, "#{rel.inspect} already exists" if dest != src && File.exist?(dest)
@@ -800,7 +800,7 @@ module FileLayer
       # name. The MARKER is refused too, though it IS observed, and that is deliberate rather than
       # over-reach: nothing here mints a `.git`, the real one arrives on disk from git itself, and a
       # hand-made one would silently switch off the intake sweep for that whole folder
-      # (Maker::AttachToProject's :in_working_tree reads exactly this marker). `marker_prefix` is
+      # (AttachToProject's :in_working_tree reads exactly this marker). `marker_prefix` is
       # non-nil AT or BENEATH the marker, which is why one term covers both halves and no new
       # predicate is needed (Library::RepoMetadata.internal? is the strictly-beneath question, and
       # the observers', not this one's).

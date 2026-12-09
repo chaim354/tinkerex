@@ -37,7 +37,7 @@ module Web
     end
 
     def public_project!(name, at:, visibility: "public", owner: @ada)
-      project = owner.maker_projects.create!(name:, visibility:, status: "active")
+      project = owner.projects.create!(name:, visibility:, status: "active")
       project.update_column(:updated_at, at)
       project.reload
     end

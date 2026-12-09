@@ -18,17 +18,17 @@ module Welcome
       # 3D models yet. The upload's filing sweep already moved it under models/ before the redirect
       # here, which is the order model-intake.md requires; Files::UnpackedFoldersController#create enqueues the
       # same job for the same reason. One per user, duplicates discarded, so a reload costs nothing.
-      Maker::ModelIntakeJob.perform_later(user_id: current_user.id) if track == "models"
+      ModelIntakeJob.perform_later(user_id: current_user.id) if track == "models"
       @groups = landed_groups
       ids = @groups.values.flatten.map(&:node_id)
-      @covers = Maker::Previews::ThumbnailMap.for(current_user, ids)
+      @covers = Previews::ThumbnailMap.for(current_user, ids)
       @addon_origins = addon_origins_for(ids)
     end
 
     private
 
     # WHAT LANDED, grouped by the folder each file sits in. The project's ATTACHMENTS, because the
-    # upload's filing sweep attaches before it moves (Maker::ProjectIntake), so an attachment is
+    # upload's filing sweep attaches before it moves (ProjectIntake), so an attachment is
     # exactly "a file this project holds", filed or not. A nil key is the project folder itself (a
     # README is never filed); it sorts first. Two queries, whatever the count.
     def landed_groups

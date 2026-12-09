@@ -1,5 +1,5 @@
 <%# scope: :inventory_item — WITHOUT it, form_with derives the param key from the model class, and
-    a NAMESPACED model (Maker::InventoryItem) yields `maker_inventory_item[...]`, which
+    a NAMESPACED model (InventoryItem) yields `inventory_item[...]`, which
     InventoryItemsController's params.require(:inventory_item) rejects — every create/edit through
     the form would silently fail. Same trap projects/_form.html.erb records (CLAUDE.md §14d). %>
 <%= form_with model: item, scope: :inventory_item,
@@ -28,7 +28,7 @@
 
   <label class="field">
     <span>Unit</span>
-    <%= f.select :unit, Maker::InventoryItem::UNITS %>
+    <%= f.select :unit, InventoryItem::UNITS %>
   </label>
 
   <label class="field">
@@ -45,7 +45,7 @@
   <%# AN EMPTY DROPDOWN SAYS WHERE ITS CHOICES COME FROM (UX audit 2026-11-01, E5): a maker with no
       locations or suppliers met a blank select and nothing pointing at the page that fills it.
       The hint sits outside the label's text so the select's accessible name stays "Location". %>
-  <% locations = current_user.maker_locations.order(:name).pluck(:name, :id) %>
+  <% locations = current_user.locations.order(:name).pluck(:name, :id) %>
   <div class="field">
     <label for="inventory_item_location_id">Location</label>
     <%= f.select :location_id, locations, include_blank: true %>
@@ -54,7 +54,7 @@
     <% end %>
   </div>
 
-  <% suppliers = current_user.maker_suppliers.order(:name).pluck(:name, :id) %>
+  <% suppliers = current_user.suppliers.order(:name).pluck(:name, :id) %>
   <div class="field">
     <label for="inventory_item_supplier_id">Supplier</label>
     <%= f.select :supplier_id, suppliers, include_blank: true %>

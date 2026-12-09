@@ -27,7 +27,7 @@ module FileLayer
 
         assert_equal [ "n1", "a.stl", "file", 42 ], [ info.node_id, info.name, info.kind, info.size ]
         assert_equal "v-7", info.content_token,
-                     "content_token must be the version id, as Chunk's is -- maker_previews keys on it"
+                     "content_token must be the version id, as Chunk's is -- previews keys on it"
         assert_equal 1_700_000_000_000_000_000, info.mtime
       end
 

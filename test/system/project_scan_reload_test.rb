@@ -87,7 +87,7 @@ class ProjectScanReloadTest < ApplicationSystemTestCase
   setup do
     @root = use_fresh_share_library!
     @user = sign_in_as("scanreload@example.com")
-    @project = @user.maker_projects.create!(name: "Desk Lamp")
+    @project = @user.projects.create!(name: "Desk Lamp")
   end
 
   teardown do

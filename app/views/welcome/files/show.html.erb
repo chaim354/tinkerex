@@ -19,7 +19,7 @@
 <% else %>
   <%# TWO CASES, SPLIT AS THE PROJECT PAGE SPLITS THEM (projects/_attachments): with no
       folder_node_id the mint failed and is retried on every visit; with one, the folder is in the
-      trash or gone, and Maker::Project#ensure_library_folder! never re-mints it, so promising it
+      trash or gone, and Project#ensure_library_folder! never re-mints it, so promising it
       would be made again would be false. %>
   <div class="welcome-folder-pending flash-alert" role="alert">
     <% if @project.folder_node_id.present? %>

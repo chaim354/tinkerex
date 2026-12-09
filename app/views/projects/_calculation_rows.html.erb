@@ -34,7 +34,7 @@
               <%= form_with model: calculation, scope: :calculation, url: calculation_path(calculation), method: :patch,
                             class: "calculation-rename-form" do |f| %>
                 <%= f.text_field :label, value: calculation.label, id: "calculation-label-#{calculation.id}", "aria-label": "Label",
-                                 required: true, maxlength: Maker::Calculation::LABEL_MAX, autocomplete: "off" %>
+                                 required: true, maxlength: Calculation::LABEL_MAX, autocomplete: "off" %>
                 <%= f.submit "Save", class: "btn small", name: nil %>
               <% end %>
             </details>

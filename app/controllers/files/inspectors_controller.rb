@@ -30,7 +30,7 @@ module Files
       token = @info&.content_token
       @thumbnail = token && current_thumbnail(@node, token)
       @attached_projects, @projects = attach_choices_for(@node)
-      @note_count = current_user.maker_notes.where(node_id: @node.node_id).count
+      @note_count = current_user.notes.where(node_id: @node.node_id).count
       @addon_origins = addon_origins_for([ @node.node_id ])
       @library_path = library_path_for(@node)
       # RENAME OR MOVE IS NOT OFFERED INSIDE A GIT WORKING TREE (F) — FilesController#show's walk, asked here too, so

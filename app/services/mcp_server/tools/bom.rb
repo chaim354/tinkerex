@@ -2,15 +2,15 @@
 
 module McpServer
   module Tools
-    # THE BILL OF MATERIALS: read one with its rollup (Maker::BomRollup, over lines loaded WITH their
+    # THE BILL OF MATERIALS: read one with its rollup (BomRollup, over lines loaded WITH their
     # items so it issues no query), add a line, change a line. A line's target rules are the
-    # model's (Maker::BomLine#exactly_one_target), answered in its own words.
+    # model's (BomLine#exactly_one_target), answered in its own words.
     module Bom
       def self.all = [ GetBom, AddBomLine, UpdateBomLine ]
 
       LINE_FIELDS = {
         quantity: { type: "number", exclusiveMinimum: 0 },
-        unit: { type: "string", enum: Maker::BomLine::UNITS },
+        unit: { type: "string", enum: BomLine::UNITS },
         reference: { type: "string", maxLength: 100 },
         notes: { type: "string" },
         part_name: { type: "string", maxLength: 200, description: "A free-text part, for a line with no inventory item." },
@@ -34,8 +34,8 @@ module McpServer
         def self.perform(user, project:, bom_id: nil)
           p = project!(user, project)
           boms = p.boms.order(:id).to_a
-          counts = Maker::BomLine.where(bom_id: boms.map(&:id)).group(:bom_id).count
-          # Maker::Project#current_bom, not an order of this tool's own: "the BOM" has one definition.
+          counts = BomLine.where(bom_id: boms.map(&:id)).group(:bom_id).count
+          # Project#current_bom, not an order of this tool's own: "the BOM" has one definition.
           bom = bom_id ? boms.find { |b| b.id == bom_id } : p.current_bom
           raise NotFound, "No BOM with id #{bom_id} on project #{p.slug.inspect}." if bom_id && bom.nil?
 
@@ -43,7 +43,7 @@ module McpServer
           return answer.merge(bom: nil) if bom.nil?
 
           lines = bom.lines.includes(:inventory_item, :supplier).to_a
-          rollup = Maker::BomRollup.new(lines)
+          rollup = BomRollup.new(lines)
           answer.merge(bom: Render.bom(bom, lines: lines.size).merge(
             lines: lines.map { |l| Render.line(l) },
             short: rollup.short.map do |s|
@@ -70,7 +70,7 @@ module McpServer
         # not leave that empty BOM behind -- a refused call changes nothing (spec §7).
         def self.perform(user, project:, bom_id: nil, **fields)
           p = project!(user, project)
-          Maker::Bom.transaction do
+          ::Bom.transaction do
             bom =
               if bom_id
                 p.boms.find_by(id: bom_id) || raise(NotFound, "No BOM with id #{bom_id} on project #{p.slug.inspect}.")

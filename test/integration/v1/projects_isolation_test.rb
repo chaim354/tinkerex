@@ -1,0 +1,38 @@
+require "test_helper"
+
+module V1
+  # Belt-and-suspenders: every project resource must 404 (never leak) across users.
+  class ProjectsIsolationTest < ActionDispatch::IntegrationTest
+    def register(email)
+      bootstrap_token(email: email, device_name: "d")
+    end
+    def auth(token) = { "Authorization" => "Bearer #{token}" }
+
+    setup do
+      @a = register("a-piso@example.com")
+      @b = register("b-piso@example.com")
+      post "/v1/projects", params: { project: { name: "A's project" } }, as: :json, headers: auth(@a)
+      @project = JSON.parse(response.body)["id"]
+      post "/v1/projects/#{@project}/build_log_entries",
+           params: { build_log_entry: { body: "A's log" } }, as: :json, headers: auth(@a)
+      @entry = JSON.parse(response.body)["id"]
+    end
+
+    test "B cannot read, update, or delete A's project or its children" do
+      get    "/v1/projects/#{@project}", headers: auth(@b);                          assert_response :not_found
+      patch  "/v1/projects/#{@project}", params: { project: { name: "hax" } }, as: :json, headers: auth(@b)
+      assert_response :not_found
+      delete "/v1/projects/#{@project}", headers: auth(@b);                          assert_response :not_found
+      get    "/v1/projects/#{@project}/build_log_entries", headers: auth(@b);        assert_response :not_found
+      delete "/v1/build_log_entries/#{@entry}", headers: auth(@b);                   assert_response :not_found
+      post   "/v1/projects/#{@project}/file_attachments",
+             params: { file_attachment: { node_id: "n" } }, as: :json, headers: auth(@b)
+      assert_response :not_found
+    end
+
+    test "B's project index is empty" do
+      get "/v1/projects", headers: auth(@b)
+      assert_equal [], JSON.parse(response.body)["projects"]
+    end
+  end
+end

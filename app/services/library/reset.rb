@@ -18,7 +18,7 @@ module Library
   # the claim that keeps its folder dismissed. Pins, notes and attachments on a kept folder stay with
   # it (the sidebar already skips a pin whose folder is a tombstone, so restoring the folder restores
   # the pin). A folder the new library does not have stays a tombstone: the state of a project whose
-  # folder was deleted on disk, which the app already answers (Maker::Project#ensure_library_folder!
+  # folder was deleted on disk, which the app already answers (Project#ensure_library_folder!
   # never re-mints one) -- where a nulled pointer would have MINTED a fresh `Projects/<slug>` on the
   # next upload. A folder with no path to match (a TRASH tombstone, whose bytes sit in the OLD
   # folder's .trash) is forgotten as before. Every other pointer into a forgotten node is nulled.
@@ -28,7 +28,7 @@ module Library
   #     no target and `exactly_one_target` locks the row (§14d, InventoryItem#release_bom_lines);
   #   - AUTO models are destroyed, dismissed ones too: a dismissal names a node_id this deletes and
   #     no later scan can mint again, so there is nothing left for it to keep dismissed. Their print
-  #     runs and taggings go with them (Maker::Model's own `dependent:`s);
+  #     runs and taggings go with them (Model's own `dependent:`s);
   #   - release files and image blocks keep their dangling ids: a release file is history by design
   #     (it renders "gone"), and an image block requires its id and already hides when it resolves
   #     to nothing (projects/_block_panel).
@@ -49,32 +49,32 @@ module Library
         release_bom_lines!
         # FIRST, so the folders they name are not kept: an auto model is the catalog's own, not the
         # maker's, and the next sweep rebuilds it.
-        models = @user.maker_models.where(origin: "auto").to_a.each(&:destroy!).size
+        models = @user.models.where(origin: "auto").to_a.each(&:destroy!).size
         kept = kept_folders
-        attachments = @user.maker_file_attachments.where.not(node_id: kept).delete_all
-        @user.maker_file_links.where.not(from_node_id: kept).or(@user.maker_file_links.where.not(to_node_id: kept))
+        attachments = @user.file_attachments.where.not(node_id: kept).delete_all
+        @user.file_links.where.not(from_node_id: kept).or(@user.file_links.where.not(to_node_id: kept))
              .delete_all
-        @user.maker_pins.where.not(node_id: kept).delete_all
-        @user.maker_stack_exclusions.where.not(node_id: kept).delete_all
-        @user.maker_repo_edits.where.not(node_id: kept).delete_all
-        Maker::AddonFile.where(addon_state_id: @user.maker_addon_states.select(:id)).where.not(node_id: kept)
+        @user.pins.where.not(node_id: kept).delete_all
+        @user.stack_exclusions.where.not(node_id: kept).delete_all
+        @user.repo_edits.where.not(node_id: kept).delete_all
+        AddonFile.where(addon_state_id: @user.addon_states.select(:id)).where.not(node_id: kept)
                         .delete_all
-        @user.maker_notes.where.not(node_id: kept).find_each(&:destroy!)
+        @user.notes.where.not(node_id: kept).find_each(&:destroy!)
         previews = 0
-        @user.maker_previews.where.not(node_id: kept).find_each { |preview| preview.destroy!; previews += 1 }
+        @user.previews.where.not(node_id: kept).find_each { |preview| preview.destroy!; previews += 1 }
         # Only import rows are left, and nothing but the intake writes `auto_node_id`, so that column
         # is already nil here; nulling it anyway cannot collide with the partial unique index, which
         # covers non-NULL values only.
-        @user.maker_models.update_all(cover_node_id: nil, auto_node_id: nil)
-        @user.maker_models.where.not(folder_node_id: kept).update_all(folder_node_id: nil)
-        @user.maker_projects.update_all(cover_node_id: nil)
-        @user.maker_projects.where.not(folder_node_id: kept).update_all(folder_node_id: nil)
-        @user.maker_releases.where.not(repo_node_id: kept).update_all(repo_node_id: nil)
-        @user.maker_items.update_all(primary_node_id: nil)
+        @user.models.update_all(cover_node_id: nil, auto_node_id: nil)
+        @user.models.where.not(folder_node_id: kept).update_all(folder_node_id: nil)
+        @user.projects.update_all(cover_node_id: nil)
+        @user.projects.where.not(folder_node_id: kept).update_all(folder_node_id: nil)
+        @user.releases.where.not(repo_node_id: kept).update_all(repo_node_id: nil)
+        @user.items.update_all(primary_node_id: nil)
         nodes = @user.nodes.where.not(node_id: kept).delete_all
         # SCAN tombstones: deleted, path kept, no trash entry, and no parent -- the parent row is gone,
         # and the revive recomputes it from the path. `updated_at` now, so the reapers' grace window
-        # (Maker::DeadNodes) starts at the reset, as it does for any tombstone.
+        # (DeadNodes) starts at the reset, as it does for any tombstone.
         @user.nodes.where(node_id: kept).update_all(deleted: true, trash_root_node_id: nil, parent_node_id: nil,
                                                     updated_at: Time.current)
         @user.update_columns(library_scanned_at: nil, library_scan_refusal: nil)
@@ -89,9 +89,9 @@ module Library
     # The folders the maker's own surviving records live in, that a later scan can find again: a
     # DIRECTORY with a path. Asked after the auto models are gone.
     def kept_folders
-      ids = @user.maker_projects.where.not(folder_node_id: [ nil, "" ]).pluck(:folder_node_id) +
-            @user.maker_models.where.not(folder_node_id: [ nil, "" ]).pluck(:folder_node_id) +
-            @user.maker_releases.where.not(repo_node_id: [ nil, "" ]).pluck(:repo_node_id)
+      ids = @user.projects.where.not(folder_node_id: [ nil, "" ]).pluck(:folder_node_id) +
+            @user.models.where.not(folder_node_id: [ nil, "" ]).pluck(:folder_node_id) +
+            @user.releases.where.not(repo_node_id: [ nil, "" ]).pluck(:repo_node_id)
       return [] if ids.empty?
 
       @user.nodes.where(node_id: ids.uniq, kind: "dir").where.not(storage_path: [ nil, "" ]).pluck(:node_id)
@@ -101,7 +101,7 @@ module Library
     # that also names an item or a part already has one, and a second would fail
     # `exactly_one_target` just as surely as none. Blank counts as absent, as `present?` does there.
     def release_bom_lines!
-      lines = @user.maker_bom_lines.where.not(node_id: [ nil, "" ]).to_a
+      lines = @user.bom_lines.where.not(node_id: [ nil, "" ]).to_a
       return if lines.empty?
 
       names = @user.nodes.where(node_id: lines.map(&:node_id)).pluck(:node_id, :name).to_h

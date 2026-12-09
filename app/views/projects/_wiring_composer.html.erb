@@ -4,7 +4,7 @@
   and what was typed in each field. The maker's page draws it in the panel's head; the public page
   renders projects/_wiring with `editable: false` and never reaches it.
 
-  Locals: project. Optional (a refusal): draft (the refused Maker::Connection), error, open.
+  Locals: project. Optional (a refusal): draft (the refused Connection), error, open.
 
   scope: :connection -- this form has no model object, so scope: is what names the params at all;
   Projects::ConnectionsController#create requires :connection, which scope: here produces (CLAUDE.md

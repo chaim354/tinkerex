@@ -93,7 +93,7 @@ module ActiveSupport
     # UnboundMethod and `define_method` takes one directly, so the ensure reinstalls the exact
     # original implementation rather than hoping something else is underneath it.
     def without_svg_rasterizer
-      mod = Maker::Previews::SvgRasterizer.singleton_class
+      mod = Previews::SvgRasterizer.singleton_class
       original = mod.instance_method(:available?)
       mod.define_method(:available?) { false }
       yield
@@ -168,7 +168,7 @@ module ActiveSupport
     end
 
     # A PROJECT FOLDER WITHOUT THE PORT. Writes the two dir ROWS (`Projects/`, `Projects/<slug>`)
-    # and points folder_node_id at the second, so Maker::Project#ensure_library_folder! -- which the
+    # and points folder_node_id at the second, so Project#ensure_library_folder! -- which the
     # project page calls best-effort before it lists the folder its top-bar Upload saves into --
     # finds a live dir and returns WITHOUT a mkdir. That is what lets a test about what a page READS
     # from a folder run
@@ -177,8 +177,8 @@ module ActiveSupport
     # sync-server library per email (eleven and two errors respectively, 2026-09-04). A test that
     # goes on to upload or move BYTES still needs use_fresh_share_library! and create_node!.
     def project_folder_rows!(user, project)
-      projects = user.nodes.find_by(name: Maker::ProjectFolders::ROOT, kind: "dir", parent_node_id: nil, deleted: false) ||
-                 user.nodes.create!(node_id: SecureRandom.uuid, name: Maker::ProjectFolders::ROOT, kind: "dir",
+      projects = user.nodes.find_by(name: ProjectFolders::ROOT, kind: "dir", parent_node_id: nil, deleted: false) ||
+                 user.nodes.create!(node_id: SecureRandom.uuid, name: ProjectFolders::ROOT, kind: "dir",
                                     mtime: 1, size: 0)
       folder = user.nodes.create!(node_id: SecureRandom.uuid, name: project.slug, kind: "dir",
                                   parent_node_id: projects.node_id, mtime: 1, size: 0)
@@ -251,7 +251,7 @@ module ActiveSupport
     # without first knowing which id to name.
     #
     # HOOKS ActiveRecord::Relation#create_or_find_by! ITSELF, ONE CALL FRAME OUTSIDE it — NOT
-    # Maker::FileAttachment#save!, which was tried first and is WRONG for this specific method, in
+    # FileAttachment#save!, which was tried first and is WRONG for this specific method, in
     # a way worth recording so nobody reaches for it again. create_or_find_by! wraps its own create
     # attempt in `transaction(requires_new: true)` — a SAVEPOINT — so a write performed from
     # INSIDE that call frame (which is all a #save! hook can reach, since save! only runs once
@@ -266,7 +266,7 @@ module ActiveSupport
     # request's ambient transaction, if any, in production) — one level UP from the savepoint
     # create_or_find_by! is about to open — so it is untouched when that savepoint rolls back.
     #
-    # GATED ON `klass == Maker::FileAttachment` because Relation#create_or_find_by! is shared by
+    # GATED ON `klass == FileAttachment` because Relation#create_or_find_by! is shared by
     # EVERY model in the app (Devise's own queries included) — patched globally for the duration of
     # the block, but inert everywhere else. GATED ON firing ONCE so create_or_find_by!'s OWN
     # internal create attempt (a DIFFERENT method, create!, so it does not re-enter this hook
@@ -277,7 +277,7 @@ module ActiveSupport
     # subtlety that cost as much debugging as the first. create_or_find_by! is defined DIRECTLY on
     # Relation (verified: Relation.instance_method(:create_or_find_by!).owner ==
     # ActiveRecord::Relation), not inherited from an included module, so remove_method does not
-    # "uncover" an ancestor implementation the way it would for e.g. Maker::FileAttachment#save!
+    # "uncover" an ancestor implementation the way it would for e.g. FileAttachment#save!
     # (see project_intake_test.rb's race test) — it deletes the method OUTRIGHT. The very next
     # unrelated create_or_find_by! call anywhere in the process then hit Ruby's method_missing on
     # Relation, which delegates to the model class, which (Querying) delegates back to `all.
@@ -293,7 +293,7 @@ module ActiveSupport
       raced = false
       original = ActiveRecord::Relation.instance_method(:create_or_find_by!)
       ActiveRecord::Relation.define_method(:create_or_find_by!) do |attributes, &block|
-        if !raced && klass == Maker::FileAttachment
+        if !raced && klass == FileAttachment
           raced = true
           create!(attributes.merge(role:))
         end
@@ -305,7 +305,7 @@ module ActiveSupport
     end
 
     # AN ATTACHMENT WHOSE NODE HAS GONE: the state Library::Reset leaves, or a hard-deleted node
-    # before Maker::AttachmentReaper's grace window ends. Maker::FileAttachment refuses to CREATE a
+    # before AttachmentReaper's grace window ends. FileAttachment refuses to CREATE a
     # row naming a node the user does not have (pentest I2c), so a test reaches this state the way
     # the app does: the node exists, the row is written, then the node goes.
     def ghost_attachment!(attachable, user:, node_id:, **attrs)

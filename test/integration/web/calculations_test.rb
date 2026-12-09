@@ -12,7 +12,7 @@ module Web
     setup do
       @user = make_owner!(handle: "calc-#{SecureRandom.hex(3)}")
       sign_in_as(@user)
-      @project = @user.maker_projects.create!(name: "Desk Lamp")
+      @project = @user.projects.create!(name: "Desk Lamp")
     end
 
     def calculation!(project = @project, **attrs)
@@ -49,11 +49,11 @@ module Web
     end
 
     test "the page's own project is preselected; a foreign or junk id preselects nothing" do
-      @user.maker_projects.create!(name: "Bench")
+      @user.projects.create!(name: "Bench")
       get new_calculation_path(project_id: @project.id)
       assert_select "select[name='calculation[project_id]'] option[selected][value=?]", @project.id.to_s, 1
 
-      theirs = other_user!.maker_projects.create!(name: "Theirs")
+      theirs = other_user!.projects.create!(name: "Theirs")
       get new_calculation_path(project_id: theirs.id)
       assert_select "select[name='calculation[project_id]'] option[selected]", 0
       assert_select "select[name='calculation[project_id]'] option", text: "Theirs", count: 0
@@ -64,7 +64,7 @@ module Web
     end
 
     test "archived projects are left out of the choice, except the one whose page this is" do
-      archived = @user.maker_projects.create!(name: "Old rig", status: "archived")
+      archived = @user.projects.create!(name: "Old rig", status: "archived")
       get new_calculation_path
       assert_select "select option", text: "Old rig", count: 0
       assert_select "select option", text: "Desk Lamp", count: 1
@@ -110,7 +110,7 @@ module Web
     end
 
     test "a refused save answers 422 with the reason, keeps the maker's choice and label, and blanks the hidden four" do
-      assert_no_difference -> { Maker::Calculation.count } do
+      assert_no_difference -> { Calculation.count } do
         post calculations_path, params: save_params(label: "Arm", unit: "kg"), as: :turbo_stream
       end
       assert_response :unprocessable_entity
@@ -134,8 +134,8 @@ module Web
     end
 
     test "another user's project cannot be saved to" do
-      theirs = other_user!.maker_projects.create!(name: "Theirs")
-      assert_no_difference -> { Maker::Calculation.count } do
+      theirs = other_user!.projects.create!(name: "Theirs")
+      assert_no_difference -> { Calculation.count } do
         post calculations_path, params: save_params(project_id: theirs.id), as: :turbo_stream
       end
       assert_response :unprocessable_entity
@@ -152,7 +152,7 @@ module Web
       delete destroy_user_session_path
       get new_calculation_path
       assert_redirected_to new_user_session_path
-      assert_no_difference -> { Maker::Calculation.count } do
+      assert_no_difference -> { Calculation.count } do
         post calculations_path, params: save_params
       end
       assert_redirected_to new_user_session_path
@@ -217,7 +217,7 @@ module Web
 
     test "another user's calculation is a 404 to rename or delete" do
       other = other_user!
-      theirs = other.maker_projects.create!(name: "Theirs")
+      theirs = other.projects.create!(name: "Theirs")
       calc = calculation!(theirs)
       patch calculation_path(calc), params: { calculation: { label: "mine now" } }
       assert_response :not_found

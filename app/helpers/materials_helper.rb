@@ -4,7 +4,7 @@ module MaterialsHelper
   SQ_IN_PER_SQ_FT = 144
 
   def material_area_text(mm2)
-    in2 = mm2 / (Maker::Previews::Dimensions::MM_PER_INCH**2)
+    in2 = mm2 / (Previews::Dimensions::MM_PER_INCH**2)
     text = "#{material_number(mm2 / 100.0)} cm² · #{material_number(in2)} in²"
     in2 >= SQ_IN_PER_SQ_FT ? "#{text} (#{material_number(in2 / SQ_IN_PER_SQ_FT, 2)} ft²)" : text
   end
@@ -18,7 +18,7 @@ module MaterialsHelper
   def material_stock_text(stock) = "#{recipe_num(stock.width)} × #{recipe_num(stock.height)} #{stock.unit}"
 
   def material_inches(width, height)
-    [ width, height ].map { |mm| format("%.2f", mm / Maker::Previews::Dimensions::MM_PER_INCH) }.join(" × ")
+    [ width, height ].map { |mm| format("%.2f", mm / Previews::Dimensions::MM_PER_INCH) }.join(" × ")
   end
 
   # A label that fits inside its part on the drawing, as [text, font size in mm], or nil when the

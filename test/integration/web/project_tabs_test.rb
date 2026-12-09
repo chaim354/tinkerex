@@ -13,12 +13,12 @@ module Web
       @user = User.create!(email: "tabs-#{SecureRandom.hex(4)}@example.com", password: PASSWORD, confirmed_at: Time.current,
                            handle: "tabs#{SecureRandom.hex(3)}")
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Desk Lamp", description: "A lamp.", visibility: "public")
+      @project = @user.projects.create!(name: "Desk Lamp", description: "A lamp.", visibility: "public")
       @folder = project_folder_rows!(@user, @project)
       @project.tasks.create!(user: @user, title: "Print the shade")
     end
 
-    def tk(hex) = Maker::ProjectKind.tab_key(hex)
+    def tk(hex) = ProjectKind.tab_key(hex)
 
     def tabbed!
       @project.update!(panels: { "order" => [ "attachments", "photos", tk(TAB_A), "build_log", "tasks", tk(TAB_B), "bom", "publish" ],
@@ -145,10 +145,10 @@ module Web
     test "the editor renders a separator slot per tab with its name, Add tab, the cap, and the tab template" do
       tabbed!
       get edit_layout_project_path(@project)
-      assert_select "div.layout-editor[data-layout-editor-tab-cap-value=?]", Maker::ProjectKind::TAB_CAP.to_s, 1
+      assert_select "div.layout-editor[data-layout-editor-tab-cap-value=?]", ProjectKind::TAB_CAP.to_s, 1
       assert_select "div.project-panels.layout-editing > div.panel-slot.panel-slot--tab[data-key=?][data-kind=tab][data-name=Build]", tk(TAB_A) do
         assert_select "span.panel-strip-handle", 1
-        assert_select "input.tab-name[value=Build][maxlength=?]", Maker::ProjectKind::TAB_NAME_MAX.to_s
+        assert_select "input.tab-name[value=Build][maxlength=?]", ProjectKind::TAB_NAME_MAX.to_s
         assert_select "button[data-action='layout-editor#deleteTab']", text: "Delete"
       end
       assert_select "button[data-action='layout-editor#addTab']:not([disabled])", text: "Add tab"

@@ -1,7 +1,7 @@
 require "test_helper"
 
 # FilesController#preview_kind — which preview a filename gets, and above all that its `:text` set
-# is DERIVED from Maker::FileAttachment's one vocabulary rather than being a second extension list
+# is DERIVED from FileAttachment's one vocabulary rather than being a second extension list
 # beside it (§14d). Until 2026-08-25 it carried its own inline list of 26 extensions; the frozen
 # literal below is what keeps that list from coming back.
 #
@@ -53,7 +53,7 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
 
   # THE `:video` BRANCH (2026-11-20). Until it existed these three fell through to `:other` and a
   # Download button — no renderer claims them, so not even a thumbnail. `.mov` keeps that answer on
-  # purpose (Maker::FileAttachment::INLINE_VIDEO_EXTS says why).
+  # purpose (FileAttachment::INLINE_VIDEO_EXTS says why).
   test "a video the browser plays gets the player, and a .mov keeps the download" do
     %w[build.mp4 clip.m4v demo.webm CAPS.MP4].each { |name| assert_equal :video, kind(name), name }
     assert_equal :other, kind("IMG_0001.mov")
@@ -72,7 +72,7 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
   end
 
   # THE FOUR THE ENGINE READS AND THIS APP STILL DOES NOT OFFER, each for its own stated reason
-  # (Maker::FileAttachment::VIEWABLE_3D_EXTS names all four). `.svg` is the one that matters most:
+  # (FileAttachment::VIEWABLE_3D_EXTS names all four). `.svg` is the one that matters most:
   # it IS importable, and `:measure` returning first is what keeps the Measure view its page — so
   # this asserts the ORDER as much as the list.
   test "the formats deliberately left out of the viewer keep the pages they had" do
@@ -87,8 +87,8 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
   # `cad/` beside the `.f3d` it sits next to; making it a `model` would MOVE it on the user's NAS.
   test "viewing a FreeCAD project in 3D did not move its role or its folder" do
     assert_equal :model3d, kind("body.fcstd")
-    assert_equal "cad_source", Maker::FileAttachment.role_for("body.fcstd")
-    assert_equal "cad", Maker::ProjectFolders.default_folder_for("body.fcstd")
+    assert_equal "cad_source", FileAttachment.role_for("body.fcstd")
+    assert_equal "cad", ProjectFolders.default_folder_for("body.fcstd")
   end
 
   # THE `:gerber` BRANCH (tracespace). Every one of these is plain ASCII and `.gbrjob` is JSON, so
@@ -108,7 +108,7 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
   # `pcb` extension to `ROLE_BY_EXT` must need no edit to `FilesController`. The size floor keeps it
   # from going vacuous if the role were ever emptied (§14e).
   test "every extension with the pcb role reaches the gerber branch" do
-    exts = Maker::FileAttachment::ROLE_BY_EXT.select { |_ext, role| role == "pcb" }.keys
+    exts = FileAttachment::ROLE_BY_EXT.select { |_ext, role| role == "pcb" }.keys
     assert_operator exts.size, :>, 20, "the sweep needs a subject"
     assert_equal exts.sort, FilesController::GERBER_EXTS.sort
     exts.each { |ext| assert_equal :gerber, kind("board.#{ext}"), ext }
@@ -126,11 +126,11 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
   # a second, unrelated fact that this slice deliberately changed. Both halves are kept separately,
   # so neither is lost the next time one moves.
   test "the pcb role is not a text role" do
-    assert_not_includes Maker::FileAttachment::TEXT_ROLES, "pcb"
-    assert_not Maker::FileAttachment.text?("board.gtl")
-    assert_not_equal Maker::Previews::TextThumb, Maker::Previews::Registry.for("gtl"),
+    assert_not_includes FileAttachment::TEXT_ROLES, "pcb"
+    assert_not FileAttachment.text?("board.gtl")
+    assert_not_equal Previews::TextThumb, Previews::Registry.for("gtl"),
                      "a source thumbnail of a Gerber layer is a picture of its ASCII, not its board"
-    assert_equal Maker::Previews::Gerber, Maker::Previews::Registry.for("gtl")
+    assert_equal Previews::Gerber, Previews::Registry.for("gtl")
   end
 
   # A GERBER LAYER'S PAGE IS STILL THE VIEWER, NOT THE THUMBNAIL, AND THE ORDER IS WHAT SAYS SO.
@@ -139,19 +139,19 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
   # the same "a poster, not a replacement" relationship `:model3d` has with `stl`/`3mf`/`obj`.
   test "a Gerber layer keeps the :gerber page now that it also has a thumbnail" do
     assert_equal :gerber, kind("top.gtl")
-    assert_not_nil Maker::Previews::Registry.for("gtl"), "…and the grid cell is no longer blank"
+    assert_not_nil Previews::Registry.for("gtl"), "…and the grid cell is no longer blank"
   end
 
-  # A ZIP REACHES `:thumbnail` BY NAME, AND THE BOARD BRANCH IS A READ. `Maker::Previews::GerberZip`
+  # A ZIP REACHES `:thumbnail` BY NAME, AND THE BOARD BRANCH IS A READ. `Previews::GerberZip`
   # claims `zip`, so `preview_kind` — which is NAME-ONLY for the whole vocabulary — now answers
   # `:thumbnail` for every zip. That is not the page a Gerber export gets: `FilePreview#viewer_for`
-  # answers `:gerber` for both file pages after `Maker::GerberArchive` has actually looked inside,
+  # answers `:gerber` for both file pages after `GerberArchive` has actually looked inside,
   # which is the one preview kind decided by content. A zip of firmware keeps the name-only answer,
   # and its preview row terminates `unsupported` after one bounded read.
   test "a zip previews as :thumbnail by name, and only a read makes it a board" do
     assert_equal :thumbnail, kind("firmware.zip")
     assert_equal :thumbnail, kind("Gerber_board.zip")
-    assert_equal Maker::Previews::GerberZip, Maker::Previews::Registry.for("zip")
+    assert_equal Previews::GerberZip, Previews::Registry.for("zip")
   end
 
   # `Makefile` WAS THE SECOND CASE HERE AND HAD TO MOVE, which is worth recording rather than
@@ -217,23 +217,23 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
   # asserted-in-a-comment — moving `scad` into ROLE_BY_EXT as `code` would turn both lines red and
   # WOULD need one.
   test "viewing scad as text did not move its role or its folder" do
-    assert_equal "cad_source", Maker::FileAttachment.role_for("bracket.scad")
-    assert_equal "cad", Maker::ProjectFolders.default_folder_for("bracket.scad")
+    assert_equal "cad_source", FileAttachment.role_for("bracket.scad")
+    assert_equal "cad", ProjectFolders.default_folder_for("bracket.scad")
   end
 
   # EVERY ENTRY MUST BE DOING WORK. An extension whose role is already a text role reaches the
   # branch without this constant, so listing it here changes nothing and hides the fact that the
   # ROLE TABLE is what covers it — the beginning of the second list this whole collapse removed.
   test "TEXT_EXTS names nothing the role table already covers" do
-    redundant = Maker::FileAttachment::TEXT_EXTS.select do |ext|
-      Maker::FileAttachment::TEXT_ROLES.include?(Maker::FileAttachment::ROLE_BY_EXT[ext])
+    redundant = FileAttachment::TEXT_EXTS.select do |ext|
+      FileAttachment::TEXT_ROLES.include?(FileAttachment::ROLE_BY_EXT[ext])
     end
     assert_empty redundant,
                  "these reach :text through their ROLE already; drop them from TEXT_EXTS"
   end
 
   # THE CROSS-LAYER CLAIM, AND THE BUG EVERY OTHER TEST IN THIS FILE SAT BESIDE WITHOUT SEEING.
-  # `preview_kind` was collapsed onto the one vocabulary on 2026-08-25. `Maker::Previews::Registry`
+  # `preview_kind` was collapsed onto the one vocabulary on 2026-08-25. `Previews::Registry`
   # was NOT — it went on hand-listing four text extensions (txt md markdown json) — so 33 of the 37
   # extensions this file asserts are `:text` had NO GRID THUMBNAIL: `Enqueue.call` returns nil for
   # a name no renderer claims, so no row is ever created and the cell stays blank forever.
@@ -246,11 +246,11 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
   # THE SIZE FLOOR IS LOAD-BEARING. Without it a derivation that collapsed to `[]` satisfies this
   # sweep perfectly — §14e's vacuous-guard shape, which this repo has shipped twice.
   test "every filename that previews as :text also has a thumbnail renderer" do
-    exts = Maker::FileAttachment::TEXT_EXTENSIONS
+    exts = FileAttachment::TEXT_EXTENSIONS
     assert_operator exts.size, :>, 50, "the sweep needs a subject"
     exts.each do |ext|
       assert_equal :text, kind("file.#{ext}"), ext
-      assert_not_nil Maker::Previews::Registry.for(ext),
+      assert_not_nil Previews::Registry.for(ext),
                      ".#{ext} previews as text but nothing renders it — a blank cell in the grid"
     end
   end
@@ -283,7 +283,7 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
   # `Registry.for_filename` reintroduces for these names unless it asks about basenames too.
   test "extensionless text files also resolve to a thumbnail renderer" do
     %w[LICENSE Makefile README .gitignore].each do |name|
-      assert_equal Maker::Previews::TextThumb, Maker::Previews::Registry.for_filename(name), name
+      assert_equal Previews::TextThumb, Previews::Registry.for_filename(name), name
     end
   end
 
@@ -291,8 +291,8 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
   # door holds a filename; teaching the extension door to also answer for "LICENSE" would let a
   # caller holding a genuine extension match a basename by coincidence.
   test "the raw extension door does not answer for a basename" do
-    assert_nil Maker::Previews::Registry.for("license")
-    assert_nil Maker::Previews::Registry.for("makefile")
+    assert_nil Previews::Registry.for("license")
+    assert_nil Previews::Registry.for("makefile")
   end
 
   # THE ROLE IS DELIBERATELY UNCHANGED, so these files do not MOVE on the user's NAS. Same split
@@ -307,8 +307,8 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
   # different test entirely, by making `Registry.for("license")` resolve. Recorded because a
   # mutation that cannot express the defect proves nothing about the guard.
   test "previewing an extensionless text file did not move its role or its folder" do
-    assert_equal "other", Maker::FileAttachment.role_for("LICENSE")
-    assert_equal "other", Maker::ProjectFolders.default_folder_for("LICENSE")
+    assert_equal "other", FileAttachment.role_for("LICENSE")
+    assert_equal "other", ProjectFolders.default_folder_for("LICENSE")
   end
 
   # THE DERIVATION ASSERTED AS A PROPERTY: every extension whose role is a text role must actually
@@ -325,8 +325,8 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
   # WHAT THIS TEST ALONE CATCHES is the ordering conflict: wiring `svg` into `code` fails here and
   # NOWHERE else in this file — the branch test above asks for :measure and still gets it.
   test "every extension with a text role reaches the text branch" do
-    exts = Maker::FileAttachment::ROLE_BY_EXT
-             .select { |_ext, role| Maker::FileAttachment::TEXT_ROLES.include?(role) }.keys
+    exts = FileAttachment::ROLE_BY_EXT
+             .select { |_ext, role| FileAttachment::TEXT_ROLES.include?(role) }.keys
     assert_operator exts.size, :>, 20, "the sweep needs a subject"
     exts.each { |ext| assert_equal :text, kind("file.#{ext}"), ext }
   end

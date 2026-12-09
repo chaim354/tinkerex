@@ -3,7 +3,7 @@
 module McpServer
   module Tools
     # INVENTORY: the items, their ledger, and the one way the balance moves --
-    # Maker::InventoryTransaction.apply!, exactly as v1's adjust and the web's composer post it.
+    # InventoryTransaction.apply!, exactly as v1's adjust and the web's composer post it.
     module Inventory
       def self.all = [ ListInventory, GetInventoryItem, CreateInventoryItem, UpdateInventoryItem, AdjustInventory ]
 
@@ -14,7 +14,7 @@ module McpServer
       FIELDS = {
         part_number: { type: "string", maxLength: 100 },
         category: { type: "string", maxLength: 100 },
-        unit: { type: "string", enum: Maker::InventoryItem::UNITS },
+        unit: { type: "string", enum: InventoryItem::UNITS },
         min_quantity: { type: "number", minimum: 0 },
         unit_cost: { type: "number", minimum: 0 },
         location_id: { type: "integer" },
@@ -38,11 +38,11 @@ module McpServer
         reads!
 
         def self.perform(user, q: nil, low_stock: nil, location_id: nil)
-          scope = user.maker_inventory_items.includes(:location, :supplier).order(:name, :id)
+          scope = user.inventory_items.includes(:location, :supplier).order(:name, :id)
           scope = scope.low_stock if low_stock
           scope = scope.where(location_id: location_id) if location_id
           if q.present?
-            pattern = like(Maker::InventoryItem, q)
+            pattern = like(InventoryItem, q)
             scope = scope.where("LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(part_number, '')) LIKE ? ESCAPE '\\'",
                                 pattern, pattern)
           end
@@ -69,7 +69,7 @@ module McpServer
       class CreateInventoryItem < McpServer::Tool
         tool_name "create_inventory_item"
         description "Add an inventory item. quantity is the opening stock, posted to the ledger as " \
-                    "initial stock. unit is one of #{Maker::InventoryItem::UNITS.join(", ")} (default each)."
+                    "initial stock. unit is one of #{InventoryItem::UNITS.join(", ")} (default each)."
         input_schema(
           properties: { name: { type: "string", minLength: 1, maxLength: 200 }, quantity: { type: "number" } }.merge(FIELDS),
           required: %w[name], additionalProperties: false
@@ -77,9 +77,9 @@ module McpServer
         writes!
 
         def self.perform(user, name:, quantity: nil, **fields)
-          i = user.maker_inventory_items.create!({ name: name }.merge(fields))
+          i = user.inventory_items.create!({ name: name }.merge(fields))
           if quantity && !quantity.zero?
-            Maker::InventoryTransaction.apply!(item: i, user: user, delta: quantity, reason: "initial")
+            InventoryTransaction.apply!(item: i, user: user, delta: quantity, reason: "initial")
             i.reload
           end
           { item: Render.item(i, full: true) }
@@ -106,13 +106,13 @@ module McpServer
       class AdjustInventory < McpServer::Tool
         tool_name "adjust_inventory"
         description "Move an item's balance by a signed delta (negative takes stock out), posting a " \
-                    "ledger row. reason is one of #{Maker::InventoryTransaction::REASONS.join(", ")} " \
+                    "ledger row. reason is one of #{InventoryTransaction::REASONS.join(", ")} " \
                     "(default adjusted); project is a slug the row is attributed to."
         input_schema(
           properties: {
             id: { type: "integer" },
             delta: { type: "number" },
-            reason: { type: "string", enum: Maker::InventoryTransaction::REASONS },
+            reason: { type: "string", enum: InventoryTransaction::REASONS },
             note: { type: "string" },
             project: { type: "string", description: "A project slug." }
           },
@@ -125,7 +125,7 @@ module McpServer
           raise Refused, "delta must not be zero." if delta.zero?
 
           project_id = project && project!(user, project).id
-          txn = Maker::InventoryTransaction.apply!(item: i, user: user, delta: delta, reason: reason,
+          txn = InventoryTransaction.apply!(item: i, user: user, delta: delta, reason: reason,
                                                    project_id: project_id, note: note)
           { item: Render.item(i.reload, full: true), transaction: Render.transaction(txn) }
         end

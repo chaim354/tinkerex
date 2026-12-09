@@ -1281,7 +1281,7 @@ module FileLayer
 
     # AN OLDER TOMBSTONE KEEPS ITS OWN DATE. The cascade re-stamped `updated_at` on every row the walk
     # returned, so a file deleted days earlier inside the folder changed its "Deleted" date in the
-    # trash and restarted Maker::DeadNodes' grace window. The times are three DAYS apart, never
+    # trash and restarted DeadNodes' grace window. The times are three DAYS apart, never
     # compared at `.to_i` (§15), so a regression misses by days rather than by nothing.
     test "a folder delete does not re-stamp an older tombstone" do
       dir_id = make_dir(name: "F")

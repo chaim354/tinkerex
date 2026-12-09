@@ -15,7 +15,7 @@ module FileLayer
     # needs a new endpoint, that is a signal the port grew a shape the sync protocol does not have —
     # stop and reconsider rather than adding one.
     #
-    # Net::HTTP from stdlib, matching Maker::Addons::ServiceProxy rather than introducing a client
+    # Net::HTTP from stdlib, matching Addons::ServiceProxy rather than introducing a client
     # gem: §9 keeps dependencies permissive and few, and this needs nothing Faraday would add.
     class Transport
       OPEN_TIMEOUT = 5

@@ -12,7 +12,7 @@
 
 <%# THE STATUS BADGE ONLY WHEN IT IS NEWS (UX audit 2026-11-01, E2): every model the sweep finds
     starts at the column's default, so "Want to print" sat on all of them. A status somebody, or a
-    logged print, set is shown; the word is always Maker::Model::PRINT_STATUS_LABELS'. %>
+    logged print, set is shown; the word is always Model::PRINT_STATUS_LABELS'. %>
 <div class="page-head">
   <div>
     <h1><%= @model.title %></h1>
@@ -53,7 +53,7 @@
           accident otherwise has no thread to pull. It counts ATTACHMENTS, which is a different
           question from the heading above (that one counts what is in Models/<slug>/ on disk); a
           file can be missing here and present there, and vice versa. It clears itself when
-          Maker::AttachmentReaper destroys the rows after the undo window. %>
+          AttachmentReaper destroys the rows after the undo window. %>
       <% if @missing_attachment_count.positive? %>
         <p class="muted attachments-missing">
           <%= pluralize(@missing_attachment_count, "attached file") %> no longer in your library.
@@ -70,7 +70,7 @@
     danger link with its consequence beside it, the shape of the project's Danger zone line.
 
     THE BUTTON MUST SAY WHAT THE CONTROLLER WILL ACTUALLY DO. An auto model is DISMISSED, not
-    destroyed -- the row survives so Maker::ModelIntake does not recreate it on the next sweep
+    destroyed -- the row survives so ModelIntake does not recreate it on the next sweep
     -- so a button reading "Delete" over a confirm promising deletion describes the other
     branch of models#destroy. Both halves already keep the files; what differs is the row. The
     Library's model strip (files/_model_strip) carries the same two branches in the same words

@@ -56,7 +56,7 @@ module Projects
     # Photos go to the library ROOT (v1 scope — spec Out of scope). The attach runs inside the
     # per-file block, so each photo that lands is attached and a refused one attaches nothing.
     def create
-      entry = current_user.maker_build_log_entries.find(params[:build_log_entry_id])
+      entry = current_user.build_log_entries.find(params[:build_log_entry_id])
       files = Array(params.require(:file))
 
       written, refused, errors = write_batch(files, parent_node_id: nil) do |info|

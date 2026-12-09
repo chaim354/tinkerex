@@ -92,8 +92,8 @@ module Mcp
     end
 
     test "search answers files, folders, projects and inventory in one call, with paths" do
-      @user.maker_projects.create!(name: "Lamp stand")
-      @user.maker_inventory_items.create!(name: "Lamp cord")
+      @user.projects.create!(name: "Lamp stand")
+      @user.inventory_items.create!(name: "Lamp cord")
       out = mcp_structured(@token, "search", { q: "LAMP" })
       assert_equal [ "Projects/lamp" ], out["folders"].map { |f| f["path"] }
       assert_equal [], out["files"]

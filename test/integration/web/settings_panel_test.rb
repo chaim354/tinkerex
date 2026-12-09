@@ -45,14 +45,14 @@ module Web
       # (that is what keeps a stale render off the page), so the row has to be keyed to whatever
       # the port reports right now rather than to a literal.
       token = FileLayer.current.stat(user, node_id: node.node_id).content_token
-      user.maker_previews.create!(node_id: node.node_id, version_id: token, kind: "thumbnail",
+      user.previews.create!(node_id: node.node_id, version_id: token, kind: "thumbnail",
                                   status: "ready", metadata:)
       node
     end
 
     test "a MillMage file gets the CNC panel, with its tooling" do
       user = sign_in
-      meta = Maker::Previews::MageMetadata.parse(
+      meta = Previews::MageMetadata.parse(
         File.binread(Rails.root.join("test/fixtures/files/real-export.mage"))
       )
       node = node_with_metadata(user, "pocket.mage", meta)
@@ -71,7 +71,7 @@ module Web
 
     test "a LightBurn file still gets the laser panel" do
       user = sign_in("panel2@example.com")
-      meta = Maker::Previews::LbrnMetadata.parse(
+      meta = Previews::LbrnMetadata.parse(
         File.binread(Rails.root.join("test/fixtures/files/laser-settings.lbrn2"))
       )
       node = node_with_metadata(user, "cut.lbrn2", meta)
@@ -155,7 +155,7 @@ module Web
     # one coordinate space, so a size over all of them measures nothing anyone will cut.
     test "a multi-page LightBurn file lists each page with its own size instead of one job size" do
       user = sign_in("pages@example.com")
-      meta = Maker::Previews::LbrnMetadata.parse(File.binread(Rails.root.join("test/fixtures/files/pages.lbrn2")))
+      meta = Previews::LbrnMetadata.parse(File.binread(Rails.root.join("test/fixtures/files/pages.lbrn2")))
       node = node_with_metadata(user, "pages.lbrn2", meta)
 
       get file_path(node.node_id)
@@ -169,7 +169,7 @@ module Web
 
     test "a multi-page MillMage file lists its pages the same way" do
       user = sign_in("mage-pages@example.com")
-      meta = Maker::Previews::MageMetadata.parse(File.binread(Rails.root.join("test/fixtures/files/pages.mage")))
+      meta = Previews::MageMetadata.parse(File.binread(Rails.root.join("test/fixtures/files/pages.mage")))
       node = node_with_metadata(user, "pages.mage", meta)
 
       get file_path(node.node_id)

@@ -115,8 +115,8 @@ module Web
       prior = ENV["ADDON_SOURCE_PATH"]
       ENV["ADDON_SOURCE_PATH"] = Rails.root.join("test/fixtures/addons").to_s
       calls = 0
-      real = Maker::Addons::Registry.method(:manifests)
-      replacing(Maker::Addons::Registry, :manifests, -> { calls += 1; real.call }) do
+      real = Addons::Registry.method(:manifests)
+      replacing(Addons::Registry, :manifests, -> { calls += 1; real.call }) do
         get files_path
         get projects_path
         assert_equal 0, calls, "a page render read the addon registry #{calls} time(s)"

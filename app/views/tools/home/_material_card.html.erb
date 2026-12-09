@@ -4,7 +4,7 @@
     No Open button (2026-11-23, the owner's call): the card is the way in, as every other card is.
     `.tool-card`, never `.addon-card`, for the reason tools/home/_calculator_card gives. %>
 <%= tag.div class: "tool-card", id: "material",
-            data: tool_menu_data(Maker::ToolPins::MATERIAL, "Material estimate") do %>
+            data: tool_menu_data(ToolPins::MATERIAL, "Material estimate") do %>
   <span class="addon-card-head">
     <span class="addon-icon" aria-hidden="true"><%= rail_icon(:tools) %></span>
     <%= link_to "Material estimate", tools_material_path, class: "addon-title addon-card-link", id: "tool-title-material" %>

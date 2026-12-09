@@ -102,14 +102,21 @@ SQL
   # resolves to, and a catalog restored without them resolves every file to nothing.
   echo "    chunk bytes (files)      $(tar -tzf "$ARCHIVE" | awk '!/\/$/ && !/^\.\/db-snapshot\//' | wc -l | tr -d ' ')"
 else
-  sqlite3 "$PRIMARY" <<'SQL' | sed 's/^/    /'
+  # A database from before 2026-12-09 holds these three tables under a `maker_` prefix (the
+  # DropMakerPrefix migration). This script also runs against a box that has not been deployed
+  # since, so it counts whichever spelling the snapshot has. The table list is captured first
+  # rather than piped into `grep -q`: under `pipefail` a grep that exits early on a match can
+  # fail the pipeline.
+  P=""
+  case " $(echo $(sqlite3 "$PRIMARY" .tables)) " in *" projects "*) ;; *) P=maker_ ;; esac
+  sqlite3 "$PRIMARY" <<SQL | sed 's/^/    /'
 .mode list
 .separator '  '
 SELECT 'users', count(*) FROM users
 UNION ALL SELECT 'nodes', count(*) FROM nodes
-UNION ALL SELECT 'maker_projects', count(*) FROM maker_projects
-UNION ALL SELECT 'maker_models', count(*) FROM maker_models
-UNION ALL SELECT 'maker_previews', count(*) FROM maker_previews
+UNION ALL SELECT 'projects', count(*) FROM ${P}projects
+UNION ALL SELECT 'models', count(*) FROM ${P}models
+UNION ALL SELECT 'previews', count(*) FROM ${P}previews
 UNION ALL SELECT 'blobs (rows)', count(*) FROM active_storage_blobs;
 SQL
   echo "    blobs (files)            $(tar -tzf "$ARCHIVE" | awk '!/\/$/ && !/^\.\/db-snapshot\//' | wc -l | tr -d ' ')"

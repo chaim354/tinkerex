@@ -19,7 +19,7 @@ module Web
       @root = use_fresh_share_library!
       @user = make_owner!(handle: "maker-#{SecureRandom.hex(3)}")
       sign_in_as(@user)
-      @project = @user.maker_projects.create!(name: "PC Case")
+      @project = @user.projects.create!(name: "PC Case")
       @folder = make_project_folder!(@user, @project)
       @viewer_dir = make_dir!(@user, "viewer", @folder)
       @html = file!("case.html", @viewer_dir, VIEWER)
@@ -43,7 +43,7 @@ module Web
       sandbox = frame["sandbox"].to_s.split
       assert_includes sandbox, "allow-scripts"
       assert_not_includes sandbox, "allow-same-origin", "the frame must never get this app's origin back"
-      assert_equal Maker::HtmlSandbox::PERMISSIONS, frame["sandbox"], "the attribute and the header grant the same"
+      assert_equal HtmlSandbox::PERMISSIONS, frame["sandbox"], "the attribute and the header grant the same"
       assert frame["src"].start_with?("/sandbox/"), frame["src"]
       frame["src"]
     end

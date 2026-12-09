@@ -1,7 +1,7 @@
 # THE EAGER NUDGE (Task 11). A file uploaded into a project's folder attaches and files itself NOW
 # rather than at the next sweep, which would read as broken — the same "the nudge is the fast path
 # and the poll is the correctness fallback" shape the sync engine already uses (§12 step 1). The
-# periodic Maker::ProjectIntake run is what makes it correct; this is what makes it feel instant.
+# periodic ProjectIntake run is what makes it correct; this is what makes it feel instant.
 #
 # A CONCERN, NOT A SECOND COPY, and that is a decision worth recording rather than defaulting to —
 # CLAUDE.md's own tally of the port_writable? branch is the precedent this follows: "a NEW [inline
@@ -14,16 +14,16 @@
 # StandardError is right here and wrong in the service — is exactly the kind of drift this codebase
 # keeps paying for and keeps writing down when it finds it again. (The upload doors' preview
 # enqueue was duplicated that way, a private copy per controller, until F-S21-2 sent both through
-# Maker::Addons::LibraryOutput.enqueue_preview.)
+# Addons::LibraryOutput.enqueue_preview.)
 #
 # BEST-EFFORT, AND RESCUED WIDELY — StandardError, not a named list — FOR THE SAME REASON in every
 # controller that includes this: the write it follows has ALREADY SUCCEEDED (bytes in the store,
 # node exists), so a failure here must never turn a successful upload into an error the user sees.
 # StandardError IS RIGHT HERE, WHERE IT WOULD BE WRONG INSIDE THE SERVICE: this rescue exists to
 # protect a response that has already succeeded, not to make a policy decision about what a failure
-# means, and unlike Maker::ProjectIntake — which has already narrowed every condition it
+# means, and unlike ProjectIntake — which has already narrowed every condition it
 # understands into named rescues (FileLayer::FetchError, FileLayer::NotFound,
-# FileLayer::UnsupportedOperation, Maker::MoveNode::Collision/InvalidName) — a controller has no
+# FileLayer::UnsupportedOperation, MoveNode::Collision/InvalidName) — a controller has no
 # such catalog to narrow against. A bug here (a typo'd method, a nil that should not be nil) is
 # exactly as unanticipated as a FileLayer outage, and both must fail the SAME way: log and let the
 # upload the user actually asked for stand.
@@ -33,13 +33,13 @@
 # that route. A controller that makes its own explicit `file_attachments.create!` for a file landing
 # in a project folder must make it BEFORE this call. The sweep's own attach is an
 # `insert_all(unique_by:)` that silently skips a row already there. Reversed, the bare `create!`
-# lands second, hits index_maker_file_attachments_uniqueness the ordinary way, and raises
+# lands second, hits index_file_attachments_uniqueness the ordinary way, and raises
 # ActiveRecord::RecordNotUnique on every upload.
 #
 # THE RETURN VALUE USED TO BE THROWN AWAY BY EVERY CALLER, AND THAT WAS A REAL REGRESSION, NOT A
-# HARMLESS ONE. #intake_project_folder answers exactly what Maker::ProjectIntake.for_node answers —
+# HARMLESS ONE. #intake_project_folder answers exactly what ProjectIntake.for_node answers —
 # nil (the node is not under any project folder this user owns) or a Result (see
-# Maker::ProjectIntake::Result) — with ONE addition: a rescued failure ALSO answers nil, explicitly,
+# ProjectIntake::Result) — with ONE addition: a rescued failure ALSO answers nil, explicitly,
 # so "something went wrong in here" reads to a caller exactly like "there was nothing to report",
 # never like a Result it could misread. That nil-or-Result contract is what makes
 # #left_unfiled_by_conflict? below safe to call on whatever this method hands back, unconditionally.
@@ -56,7 +56,7 @@
 # THE RETURN VALUE IS NOW READ FOR WHAT THE SWEEP FILED AS WELL AS FOR WHAT IT COULD NOT (stage 4,
 # S4-2; stories 1.5, 4.1): #filed_sentence names the file and the folder off Result#plan, so an
 # upload no longer lands on a page that visibly sorted itself while the flash said nothing.
-# AND THE CONFLICT'S FOLDER COMES OFF THAT FILE'S OWN Maker::ProjectIntake::Filing rather than
+# AND THE CONFLICT'S FOLDER COMES OFF THAT FILE'S OWN ProjectIntake::Filing rather than
 # being re-derived here — see #conflict_folder for the one file whose destination the name alone
 # cannot answer.
 module ProjectFolderIntake
@@ -65,7 +65,7 @@ module ProjectFolderIntake
   private
 
   # `node&.file?` — NOT a bare truthiness check on `node` — because a node_id names a `file` for
-  # every caller today, but Maker::ProjectIntake sweeps directories via #subtree_files and would
+  # every caller today, but ProjectIntake sweeps directories via #subtree_files and would
   # simply find nothing to do for one; the guard is here so a future caller of any upload door
   # cannot turn this into a wasted (or surprising) sweep by handing it a directory's node_id.
   # `current_user.nodes.present`, matching every other lookup in these controllers, so a node
@@ -76,7 +76,7 @@ module ProjectFolderIntake
   # one controller now, and a literal name here would be quietly wrong in every caller but the one
   # it was written for, which is exactly the kind of small lie a shared concern must not tell.
   #
-  # RETURNS nil OR A Maker::ProjectIntake::Result — NEVER ANYTHING ELSE. The `if node&.file?` guard
+  # RETURNS nil OR A ProjectIntake::Result — NEVER ANYTHING ELSE. The `if node&.file?` guard
   # already answers nil when there is no node to sweep; the explicit `nil` in the rescue clause is
   # what keeps a rescued failure in that same, safe shape. Without it this method would return
   # whatever Rails.logger.warn happens to return (Ruby's Logger#add always answers `true`, so
@@ -84,7 +84,7 @@ module ProjectFolderIntake
   # spelling it out means that safety does not quietly depend on Logger's own return value forever.
   def intake_project_folder(node_id)
     node = current_user.nodes.present.find_by(node_id:)
-    Maker::ProjectIntake.for_node(user: current_user, node:) if node&.file?
+    ProjectIntake.for_node(user: current_user, node:) if node&.file?
   rescue StandardError => e
     Rails.logger.warn("#{self.class.name}#intake_project_folder(#{node_id}): #{e.class}: #{e.message}")
     nil
@@ -96,8 +96,8 @@ module ProjectFolderIntake
   # has run (see the header above for why that question used to go unanswered). Asked as "is there
   # a folder to name", so this answer and the folder #conflict_folder names come off ONE row.
   #
-  # MATCHES ON NAME, BECAUSE NAME IS WHAT A Filing CARRIES. Maker::ProjectIntake#place records
-  # `node.name` on the row (see #skip in app/services/maker/project_intake.rb) — never a node_id —
+  # MATCHES ON NAME, BECAUSE NAME IS WHAT A Filing CARRIES. ProjectIntake#place records
+  # `node.name` on the row (see #skip in app/services/project_intake.rb) — never a node_id —
   # so a caller here is asking the most precise question this data can honestly answer, not an
   # approximation of a more precise one that exists somewhere and was left out.
   #
@@ -112,7 +112,7 @@ module ProjectFolderIntake
   # second, unrelated same-named file already sitting loose in that same project) still reports
   # something TRUE about the project — a file by this name did fail to file — not something false.
   def left_unfiled_by_conflict?(intake_result, name)
-    return false unless intake_result.is_a?(Maker::ProjectIntake::Result)
+    return false unless intake_result.is_a?(ProjectIntake::Result)
 
     !intake_result.conflict_folder(name).nil?
   end
@@ -125,7 +125,7 @@ module ProjectFolderIntake
   # than to a branch).
   #
   # WORDED AS SUCCESS, NOT AS A FAILURE — because it is one: the file WAS uploaded and IS attached
-  # to the project, exactly as durable as the file that DID get filed (Maker::AttachToProject's
+  # to the project, exactly as durable as the file that DID get filed (AttachToProject's
   # rule: attach is durable, filing is best-effort). "but" introduces where it landed, not an
   # apology for what went wrong.
   def project_intake_notice(intake_result, filename)
@@ -144,7 +144,7 @@ module ProjectFolderIntake
   # suites assert in full.
   #
   # ONE SWEEP COVERS THE WHOLE BATCH, which is why there is a single `intake_result` here rather
-  # than one per file: Maker::ProjectIntake.for_node sweeps the project's OWN ROOT, not the node it
+  # than one per file: ProjectIntake.for_node sweeps the project's OWN ROOT, not the node it
   # is handed, so one call after the last write files everything that landed. #filed_sentence
   # already summarises a set ("Filed 4 files into design/, images/."); it was written for addon
   # saves, which have always written several files at once.
@@ -196,7 +196,7 @@ module ProjectFolderIntake
     filed ? "#{lead}. #{filed}" : "#{lead}."
   end
 
-  # THE FOLDER THE SWEEP ACTUALLY TRIED, off the conflict's own Filing — Maker::ProjectIntake#place
+  # THE FOLDER THE SWEEP ACTUALLY TRIED, off the conflict's own Filing — ProjectIntake#place
   # records it on the row as it collides, and nothing here re-derives it.
   #
   # NO FALLBACK, AND THAT IS THE POINT (F-S06-1). Re-deriving the folder from the file's NAME is
@@ -220,7 +220,7 @@ module ProjectFolderIntake
   # is ActiveSupport's; the pluralisation is spelled out because `pluralize` is a VIEW helper and
   # this is a controller concern.
   def filed_sentence(intake_result, filename)
-    return nil unless intake_result.is_a?(Maker::ProjectIntake::Result)
+    return nil unless intake_result.is_a?(ProjectIntake::Result)
 
     plan = intake_result.plan
     return nil if plan.empty?

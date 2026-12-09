@@ -1,9 +1,9 @@
 # Project-folder intake
 
-> CLAUDE.md §14f's area file. Read before touching `app/services/maker/project_intake.rb`,
-> `app/services/maker/project_discovery.rb`, `app/services/maker/attach_to_project.rb`,
-> `app/services/maker/project_folders.rb`, `app/services/maker/project_folder_listing.rb`,
-> `app/jobs/maker/project_intake_job.rb`, `app/jobs/maker/project_discovery_job.rb`, or
+> CLAUDE.md §14f's area file. Read before touching `app/services/project_intake.rb`,
+> `app/services/project_discovery.rb`, `app/services/attach_to_project.rb`,
+> `app/services/project_folders.rb`, `app/services/project_folder_listing.rb`,
+> `app/jobs/project_intake_job.rb`, `app/jobs/project_discovery_job.rb`, or
 > `Library::ScanJob`'s post-reconcile sequence. The arc that produced it — measurements, what each
 > guard caught, what was deliberately left out — is in `docs/STATUS.md`.
 
@@ -12,8 +12,8 @@
 - **STATELESS — POSITION IS THE MARKER, EXACTLY THE PRINCIPLE THE FILING SWEEP BELOW ALREADY
   APPLIES ONE DIRECTORY LEVEL DOWN.** Any live directory directly under `Projects/` that no
   project claims becomes a project. No watermark, no `adopted` column, no first-run exemption —
-  `Maker::ProjectDiscovery.adoptable` reads `nodes` fresh on every run, and the only record of
-  "already handled" is a `maker_projects` row whose `folder_node_id` names that folder. A "seen"
+  `ProjectDiscovery.adoptable` reads `nodes` fresh on every run, and the only record of
+  "already handled" is a `projects` row whose `folder_node_id` names that folder. A "seen"
   column would be a second source of truth for the same fact, and the two would drift the day
   anything writes to only one of them.
 
@@ -32,12 +32,12 @@
   work are different things, and only the second would be the second source of truth.
 
 - **THE CLAIM LOOKUP IS UNSCOPED, AND THAT IS THE ENTIRE DISMISSAL MECHANISM.** `adoptable` reads
-  `user.maker_projects.where.not(folder_node_id: nil)` with no `archived_at` filter, so an archived
+  `user.projects.where.not(folder_node_id: nil)` with no `archived_at` filter, so an archived
   project keeps its `folder_node_id` and the sweep passes over its folder forever. Filtering
   archived rows out of the sweep's own lookup is exactly how a dismissed thing comes back —
   `docs/invariants/model-intake.md` records the identical mistake for the `catalogued` scope on
-  `Maker::Model`. **The row is the memory.** Stated plainly, because it is easy to miss the other
-  way: `V1::Maker::ProjectsController#destroy` calls `destroy!` — a hard delete — so a device
+  `Model`. **The row is the memory.** Stated plainly, because it is easy to miss the other
+  way: `V1::ProjectsController#destroy` calls `destroy!` — a hard delete — so a device
   deleting a project whose folder still exists on disk gets that project BACK on the next sweep;
   the folder was never the thing that got deleted. The web UI is unaffected —
   `ProjectsController#destroy` calls `archive!`, which only touches `status`/`archived_at`, so the
@@ -60,7 +60,7 @@
   `Projects::AttachmentRelocationsController#create` once shipped ("the endpoint created `Projects/<slug>`
   as a side effect of being POSTed to"), now at library-sweep scale, on every user, every run.
 
-- **`Maker::Project#ensure_library_folder!` MINTS ONLY WHEN `folder_node_id` IS NIL, AND A
+- **`Project#ensure_library_folder!` MINTS ONLY WHEN `folder_node_id` IS NIL, AND A
   TOMBSTONED FOLDER IS NEVER SILENTLY RE-MINTED — FOR ANY PROJECT, NOT ONLY AN ADOPTED ONE**
   (stage 4, S4-6, decision 2). It used to re-mint whenever the column named a missing or tombstoned
   node, so deleting a project's folder in Finder — **the maker's own act** — was answered by a new
@@ -70,8 +70,8 @@
   additionally put a SECOND folder somewhere the maker never chose. **NIL IS PART OF THE CONTRACT,
   NOT A FAILURE**, and every caller answers it rather than raising: the Files panel renders "This
   project's folder is in the trash or was removed" with a link to Trash,
-  `Maker::AttachToProject#move` returns `:unavailable` and leaves the bytes where they are, and
-  `Maker::ProjectFolderListing` answers `available? == false`, so `ProjectsController#show` gives
+  `AttachToProject#move` returns `:unavailable` and leaves the bytes where they are, and
+  `ProjectFolderListing` answers `available? == false`, so `ProjectsController#show` gives
   the top bar no destination and its Upload asks with the folder chooser rather than guess the
   root. (`Projects::UploadsController#upload_parent` was a fourth answer, landing the file at the
   library root, until F-S21-1 retired that controller's project-level route.) A project whose
@@ -90,7 +90,7 @@
   ITS NODE on purpose (§14b — the marker is the evidence a directory is a working tree), so a repo
   checked out at the `Projects/` root would become a project literally titled `.git`.
 
-- **`Maker::ProjectDiscovery.adoptable_name?` IS THE ONE DEFINITION OF THAT NAME RULE, AND IT HAS
+- **`ProjectDiscovery.adoptable_name?` IS THE ONE DEFINITION OF THAT NAME RULE, AND IT HAS
   THREE CALLERS SINCE STAGE 4, S4-6.** The sweep's own `adoptable`,
   `Projects::AdoptionsController#refusal_for` (the second door, below) and the folder view's menu
   gate in `app/views/files/index.html.erb` (the control that opens that door) all ask it. A door or
@@ -99,14 +99,14 @@
   BLANK name too, and that arm is the door's, not the sweep's:** `Node` validates `name` presence so
   `adoptable` can never see one, but the door hands it whatever a row holds — and
   `nil.to_s.start_with?(".")` is FALSE, so the dot rule alone answers "yes, adoptable" for nil and
-  mints a project that then fails `Maker::Project`'s own presence validation, a `RecordInvalid` at
+  mints a project that then fails `Project`'s own presence validation, a `RecordInvalid` at
   the user instead of a sentence.
 
 - **A SECOND DOOR: `Projects::AdoptionsController` ADOPTS ONE FOLDER, ANYWHERE IN THE LIBRARY — AND
-  IT IS A DOOR, NEVER A SWEEP** (stage 4, S4-6; spec decision D1). It writes ONE `maker_projects`
+  IT IS A DOOR, NEVER A SWEEP** (stage 4, S4-6; spec decision D1). It writes ONE `projects`
   row whose `folder_node_id` points at a live directory node, and nothing else: no mkdir, no move,
   no rename, and `Projects/` is never minted as a side effect. It shares this sweep's name rule
-  (`adoptable_name?`) and its can't-fail slug (`Maker::Project.available_slug`) rather than spelling
+  (`adoptable_name?`) and its can't-fail slug (`Project.available_slug`) rather than spelling
   either, and **it never calls the port and never calls `ensure_library_folder!`** — which is what
   makes its whole test file rows-only and identical on all three CI legs. It refuses eight ways,
   cheapest first, each naming the ACTION that would work instead of merely the failure: no
@@ -143,9 +143,9 @@
   `Projects` itself (the built-in `*`), so a model catalog that reached the folder before discovery
   made the WHOLE FOLDER one model, permanently — and **no ordering could close that**: discovery
   is CAPPED (`MAX_PROJECTS`) even inside `Library::ScanJob`'s own sequence, and on `chunk_remote`
-  discovery and the catalog are independent schedules. `Maker::ModelIntake.claimed_folders` closes
+  discovery and the catalog are independent schedules. `ModelIntake.claimed_folders` closes
   it instead, by asking discovery for **every folder it owns BY POSITION** —
-  `Maker::ProjectDiscovery.positional_claims`, public and UNCAPPED, with `adoptable` defined as it
+  `ProjectDiscovery.positional_claims`, public and UNCAPPED, with `adoptable` defined as it
   minus what is already claimed — so a folder discovery has not reached is claimed all the same.
   **Any rule that decides what discovery will EVER adopt belongs in `positional_claims`**, never
   only in `adoptable` and never as a path test in the catalog, so the catalog follows it. Pinned in
@@ -155,7 +155,7 @@
   assertion that used to stand on the ordering, moved there because no ordering can fail it any
   more. `Library::ScanJob#perform` sequences `discover_projects` →
   `intake_project_folders` → `intake_models` inline, all via `perform_now`, inside one call. There
-  is no scan to sequence inside on `chunk_remote`, so `Maker::ProjectDiscoveryJob#chain_intake`
+  is no scan to sequence inside on `chunk_remote`, so `ProjectDiscoveryJob#chain_intake`
   enqueues the intake itself once a run has created something — **gated off scannable backends**,
   because a second, unsequenced filer there is the identical scan-overlap hazard the Filing section
   below already records (a move racing the Scanner's own observations).
@@ -168,7 +168,7 @@
   "filing before adopting hands the whole folder to the model catalog, permanently", and since
   F-S07-1 a folder discovery has not adopted yet is claimed by position (the bullet above), so it is
   never one model whichever runs first. **It calls the JOB with `perform_now`, not
-  `Maker::ProjectDiscovery` directly** — the idiom `Library::ScanJob` already uses, and for the same
+  `ProjectDiscovery` directly** — the idiom `Library::ScanJob` already uses, and for the same
   two reasons: the job is the only place a run is LOGGED, and `#chain_intake` is what sweeps a
   project this call has just created (`.for_project` below it sweeps THAT project only). **`perform_now`
   creates no job row, so `limits_concurrency` does not engage here** (the bullet at the end of this
@@ -180,7 +180,7 @@
   rather than letting `created` read as "that was all of them" and sending a maker looking for
   folders the cap deferred.
 
-- **THE SWEEP NEVER CALLS THE PORT.** `ProjectDiscovery.for_user` writes `maker_projects` rows and
+- **THE SWEEP NEVER CALLS THE PORT.** `ProjectDiscovery.for_user` writes `projects` rows and
   nothing else — no mkdir, no move, no bytes — which is what makes it identical on all three
   backends and testable without a library on disk.
 
@@ -199,7 +199,7 @@
   run adopts 100% of what is sitting under `Projects/`, so a percentage would be guarding against
   success. This bullet used to read "ONE CAP, NOT TWO — AND WHOEVER ADDS A NUDGE OWES THE SECOND",
   on the grounds that nothing here had an entry point inside a browser request the way
-  `Maker::ProjectIntake`'s eager nudge does. **Stage 4, S4-6 added one:**
+  `ProjectIntake`'s eager nudge does. **Stage 4, S4-6 added one:**
   `Projects::ScansController#pull_and_file` runs a sweep synchronously inside a POST on
   `chunk_remote`. That door is where the second, smaller ceiling belongs — what bounds an unattended
   run is the wrong number for one that happens between a click and a redirect, and fifty adoptions
@@ -208,17 +208,17 @@
   negative — it reaches `candidates.first(-5)` and raises "negative array size" from inside a
   recurring job, far from the typo that caused it.
 
-- **THE SLUG IS `Maker::Project.available_slug`, NOT `#ensure_slug`.** A sweep cannot surface a
+- **THE SLUG IS `Project.available_slug`, NOT `#ensure_slug`.** A sweep cannot surface a
   validation error to anyone, and `#ensure_slug` can raise two different ways here: two discovered
   folders slugifying to the same value (`Desk Lamp` beside a hand-made `desk-lamp`), and any
   PURELY NON-LATIN name, which `slugify`'s `gsub(/[^a-z0-9]+/, "-")` reduces to `""` —
   `プロジェクト`, `Проект`, `模型` all blank out and then fail `validates :slug, presence: true`.
-  `available_slug` gives discovery the same can't-fail treatment `Maker::Model#ensure_slug` already
+  `available_slug` gives discovery the same can't-fail treatment `Model#ensure_slug` already
   gives catalogued models: fall back to `"project"`, then append `-2`, `-3`, … until one is free.
   `#ensure_slug` itself stays untouched on purpose — a human typing a duplicate name into the web
   form SHOULD be told; only the sweep gets the import treatment.
 
-- **`Maker::ProjectIntake#place` RESOLVES ITS DESTINATION UNDER THE PROJECT'S FOLDER NODE, NEVER A
+- **`ProjectIntake#place` RESOLVES ITS DESTINATION UNDER THE PROJECT'S FOLDER NODE, NEVER A
   PATH REBUILT FROM THE SLUG.** A discovered project's folder is named whatever the user actually
   named it (`Projects/Desk Lamp`, slug `desk-lamp`) — folder name and slug agree only while
   `ensure_library_folder!` is the sole writer of `folder_node_id`, and discovery makes "the name is
@@ -228,7 +228,7 @@
   `folder_node_id` instead is also what keeps `#place` agreeing with `.destination_for`'s
   prediction of the same category folder — the two cannot be allowed to disagree about where a
   file is going. The same hazard is reachable without discovery at all: the v1 API permits `:slug`
-  directly (`V1::Maker::ProjectsController`), so a device can rename a project's slug after its
+  directly (`V1::ProjectsController`), so a device can rename a project's slug after its
   folder was already minted under the old one.
 
 - **`limits_concurrency` ON `ProjectDiscoveryJob` COVERS THE `sweep_all!` PATH ONLY —
@@ -250,14 +250,14 @@
 ## Filing
 
 - **THE FOLDER NAMES COME FROM THE USER'S OWN FILING RULES (stage 3, S3-1), SEEDED FROM THE THIRTEEN
-  ROLES PLUS THE KEYS THE VOCABULARY CANNOT CARRY — NOT FROM `Maker::ProjectFolders::ROLE_FOLDERS`
+  ROLES PLUS THE KEYS THE VOCABULARY CANNOT CARRY — NOT FROM `ProjectFolders::ROLE_FOLDERS`
   DIRECTLY ANY MORE.**
-  `Maker::ProjectFolders.folder_for(user, name)` reads `Maker::FilingRules.for(user)`: one row per
-  extension, seeded once from `ROLE_FOLDERS` over `Maker::FileAttachment::ROLE_BY_EXT` on a user's
+  `ProjectFolders.folder_for(user, name)` reads `FilingRules.for(user)`: one row per
+  extension, seeded once from `ROLE_FOLDERS` over `FileAttachment::ROLE_BY_EXT` on a user's
   first read and edited from then on as the chips of the Shelves page (`/settings/shelves`, which
-  was Filing until 2026-10-20; each shelf is a `Maker::Shelf` row joined to its rules by folder
-  name and made on read by `Maker::Shelves.ensure!`). Since stage 4, S4-2 (`cnc_design` was
-  the thirteenth role) the seed ALSO writes one row per `Maker::FilingRules::BEYOND_ROLE_BY_EXT`
+  was Filing until 2026-10-20; each shelf is a `Shelf` row joined to its rules by folder
+  name and made on read by `Shelves.ensure!`). Since stage 4, S4-2 (`cnc_design` was
+  the thirteenth role) the seed ALSO writes one row per `FilingRules::BEYOND_ROLE_BY_EXT`
   entry — today `kicad_sch`/`kicad_pcb` → `pcb`, a literal folder because there is no role to look one
   up by — so the count a test asserts is `ROLE_BY_EXT.size + BEYOND_ROLE_BY_EXT.size`, never the first
   alone. `seed!`'s `exists?` guard stays a whole-batch guard: an existing user's new keys arrive by
@@ -268,40 +268,40 @@
   ask `FilingRules.for` the very map it is about to build) and for any caller with no user in hand.
   An extension with no rule files into `"other"`, a per-user, expected answer now rather than the
   loud `KeyError` an unmapped ROLE still gets (`default_folder_for`'s own `fetch` has no default,
-  on purpose — see `Maker::ProjectFolders`'s header for the full argument for why these are not
+  on purpose — see `ProjectFolders`'s header for the full argument for why these are not
   the same shape).
-  **`#place` DOES NOT CALL `Maker::ProjectFolders.folder_for` AT ALL, AND THAT OMISSION IS
-  LOAD-BEARING.** That method pays `Maker::FilingRules.for`'s `exists?` + `pluck` pair on EVERY
+  **`#place` DOES NOT CALL `ProjectFolders.folder_for` AT ALL, AND THAT OMISSION IS
+  LOAD-BEARING.** That method pays `FilingRules.for`'s `exists?` + `pluck` pair on EVERY
   call, so using it inside `#file_all`'s per-file loop would be a query pair per file across a run
   bounded at `MAX_MOVES` (500) — the identical per-file cost this file's own "the memo is per
   parent, not per node" bullet already warns about for `AttachToProject#refusal_for`, one layer up.
-  `ProjectIntake` instead keeps its own `@filing_rules` memo (`Maker::FilingRules.for(@user)`, read
+  `ProjectIntake` instead keeps its own `@filing_rules` memo (`FilingRules.for(@user)`, read
   ONCE for the whole sweep) and a private `#folder_for(name)` reading it directly — one query pair
   per PROJECT's sweep (a `ProjectIntake` instance is itself scoped to one project; see
   `.for_user`'s per-project loop), not one for a user's whole multi-project run and not one per
   file. `.destination_for` — a class method with no instance to memo on, called once per
-  addon-output file rather than per sweep-file — still calls `Maker::ProjectFolders.folder_for`
+  addon-output file rather than per sweep-file — still calls `ProjectFolders.folder_for`
   directly; its own call volume is bounded by one addon save's output count, never by the
   library's whole inbox, so it does not need the same memo.
-  **`Maker::LooseFilingNotes` IS A THIRD READER OF THE SAME HASH, FOR THE PAGE (2026-11-02, the UX
+  **`LooseFilingNotes` IS A THIRD READER OF THE SAME HASH, FOR THE PAGE (2026-11-02, the UX
   audit's C3).** The Files panel's Loose group promised "filed on the next sweep" over a file the
   pass refuses every time (its category folder already holds that name: `:conflict`), so each
   loose row now says so itself — "design/x.svg already exists — rename one to file it" — and the
   panel's caption promises the next scan only while some row has no such note, and never under a
-  working tree or an `autofile`-off project. It fetches `Maker::FilingRules.for` ONCE per render and
-  asks the hash per name with `Maker::ProjectFolders.ext_of`, exactly as `#place`'s private
+  working tree or an `autofile`-off project. It fetches `FilingRules.for` ONCE per render and
+  asks the hash per name with `ProjectFolders.ext_of`, exactly as `#place`'s private
   `#folder_for` does, and looks for the occupant in the listing's own tree, so it costs one query
   pair whatever the folder holds. It is a PREDICTION and writes nothing: a `.zip` is skipped (where
   a board files is a content question, `#board_folder_for`), and a destination past the listing's
   FILE_CAP is not seen — both fail toward the plain caption, never toward a wrong sentence.
 
-- **THE PAGE LISTS THE FOLDER AND NEVER FILES OR MINTS IT.** `Maker::ProjectFolderListing` reads
+- **THE PAGE LISTS THE FOLDER AND NEVER FILES OR MINTS IT.** `ProjectFolderListing` reads
   `folder_node_id`, answers liveness through the LibraryTree, and creates nothing; the one writer of the FOLDER
   on `projects#show` is the pre-existing best-effort `ensure_library_folder!`, which runs before the
   listing. The top bar's Upload saves into the LISTING's folder (`FolderDestination`, set only when
   `available?`), never into what the ensure returned, so the page shows and uploads into one
   folder. A file inside the folder with no attachment row is still listed — the folder is the
-  relation the panel shows; `maker_file_attachments` stays the relation detach, cover and addon
+  relation the panel shows; `file_attachments` stays the relation detach, cover and addon
   origin read. **The Files panel's "Recently changed" row (slice 6) reads
   `ProjectFolderListing#recent_files`**: ONE query over the subtree `files_in` already scopes,
   newest `updated_at` first, `[]` when the folder is unavailable, and like the rest of the listing
@@ -351,9 +351,9 @@
 
 - **A README AT THE PROJECT ROOT IS ATTACHED AND NEVER FILED — `:project_readme`, the fourth
   refusal (stage 3, S3-4).** It is the project's own description and the public page renders it
-  from the root (`Maker::PublicProject#readme` reads `listing.loose`); measured on the dev
+  from the root (`PublicProject#readme` reads `listing.loose`); measured on the dev
   library, the sweep moved a freshly written README.md into `docs/` and the public page showed
-  nothing. Keyed on the NAME (`Maker::Readme::NAMES`), never the extension — `notes.md` beside it
+  nothing. Keyed on the NAME (`Readme::NAMES`), never the extension — `notes.md` beside it
   is still filed. SCOPED with `within_own_folder:` like `:attached_elsewhere`, for the mirror
   reason: the sweep asks whether a file already at this root should be filed; the relocate door is
   a user moving a README in from elsewhere, and refusing there would strand it outside the folder.
@@ -361,7 +361,7 @@
   **THE PAGE AGREES (2026-11-02, the UX audit's C3):** the README the project page's card renders
   is not listed under the Files panel's Loose group — Loose is "what the next pass will file", and
   this file never is — while a second README-named file at the root stays listed, its row saying
-  it stays (`Maker::LooseFilingNotes`). Guard: `project_repo_card_test.rb`.
+  it stays (`LooseFilingNotes`). Guard: `project_repo_card_test.rb`.
 
 - **ROOT = INBOX, PLUS WHAT `other/` NO LONGER HOLDS — AND IT IS STATELESS.** Files at a project
   folder's own root are filed; anything in any other subfolder — including one filed "wrong" by
@@ -369,13 +369,13 @@
   marker. Re-filing a subfolder would fight the user every 15 minutes, and on chunk each round of
   that fight is a changelog entry broadcast to every device.
   **`other/` is the one exception, on the owner's word (2026-10-20):** a file DIRECTLY in the
-  project's `other/` (`Maker::ProjectFolders::OTHER`) whose extension has a rule naming another
+  project's `other/` (`ProjectFolders::OTHER`) whose extension has a rule naming another
   folder is re-sorted into it. `other/` is the sweep's own answer for "no rule for this", so such a
   file is the app's earlier "don't know", not the maker's filing — catan's three `.mage` files went
   into `other/` on 2026-09-06, the day before `.mage` got `cnc/`, and stayed there. What triggers it
   is a rule APPEARING (a vocabulary widening's migration, or an Add on the Shelves page), so the
   periodic sweep catches it; no nudge does, because no file arrival signals a rule change. Three
-  things not to undo: **`Maker::ProjectIntake.resortable?` decides by NAME alone** and is the ONE
+  things not to undo: **`ProjectIntake.resortable?` decides by NAME alone** and is the ONE
   predicate both `#call`'s selection and `.inbox_count` (both caps' count) use, so a cap counts
   exactly what the run files — and counting every file in `other/` instead would make a library
   full of unrecognised files refuse every run; **direct children only**, since a folder the maker
@@ -387,13 +387,13 @@
 - **A SWEEP OVER `nodes`, NOT A HOOK PER DOOR — because there are SEVEN doors and no
   funnel.** `FilesController#create` (share/s3), `Files::UploadsController#update` (chunk),
   `Library::Reconciler` (the scan), a device push landing on the sync server,
-  `Maker::Addons::LibraryOutput`, `Maker::MoveNode`, and a trash restore can all land a
+  `Addons::LibraryOutput`, `MoveNode`, and a trash restore can all land a
   file under `Projects/<slug>/`. Hooking each is seven sites that must agree, and an
   EIGHTH would silently skip the rule — this repo's recorded failure shape (the five
   `port_writable?` copies, the Scanner's skip-list blind spot). Reading `nodes` — the
   catalog all three backends populate — covers every door, present and future, without
   touching any of them.
-- **THE CHANGELOG PULL'S NUDGE TAKES LIVE FILE ARRIVALS ONLY, ASKS `maker_projects` ONCE PER PULL,
+- **THE CHANGELOG PULL'S NUDGE TAKES LIVE FILE ARRIVALS ONLY, ASKS `projects` ONCE PER PULL,
   AND IS DELIBERATELY NOT FED BY `full_resync`** (§12.10). `ChunkRemote::ChangelogSync#call` is
   where this app learns about a node another device pushed, so it nudges once per pull. A
   **directory** has nothing to file and a **tombstone** is a removal — neither is an arrival. The
@@ -402,7 +402,7 @@
   **entire tree**, so every file there would look like an arrival. Mutation-checked in
   `changelog_sync_test.rb`.
 - **ADDS NO NEW COPY OF THE `port_writable?` BRANCH — the count named in §14d stays
-  five.** Moves run through `Maker::MoveNode`, mkdirs through `Maker::LibraryFolder`; both
+  five.** Moves run through `MoveNode`, mkdirs through `LibraryFolder`; both
   already branch correctly for the deployment, so `ProjectIntake` itself never asks the
   question.
 - **READS `folder_node_id`, NEVER CALLS `Project#ensure_library_folder!`.** Calling the
@@ -410,7 +410,7 @@
   as a side effect of merely looking — the same bug
   `Projects::AttachmentRelocationsController#create` once shipped, now at library-sweep scale. A
   project with no folder is simply not swept (`status: :no_folder`).
-- **ASKS `Maker::AttachToProject#refusal_for` BEFORE EVERY MOVE — which is why that
+- **ASKS `AttachToProject#refusal_for` BEFORE EVERY MOVE — which is why that
   method is public.** Its three rules (`:not_a_file`, `:model_bundle`,
   `:attached_elsewhere`) are policy about where a file may go, not a suggestion; skipping
   them is exactly how the relocate door once silently pulled a file out of a model's bundle
@@ -432,7 +432,7 @@
   about where the file currently sits and has no equivalent argument for relaxing.
 - **TWO COLLISION CHECKS, AGAINST TWO DIFFERENT FOLDERS, AND THE GAP BETWEEN THEM WAS A REAL BUG.**
   A door's own check (`refuse_taken_names!`) asks about the folder the user **picked** and is
-  terminal ("pick another name" → **422** `unsupported_operation`). `Maker::ProjectIntake
+  terminal ("pick another name" → **422** `unsupported_operation`). `ProjectIntake
   .destination_for` asks about the **category folder** the sweep will file into, and is answerable
   ("overwrite?" → **409** `would_replace`). A re-save goes straight through the gap: the first copy
   has already been filed, so the picked folder is vacant, the door accepts, and the sweep cannot
@@ -441,14 +441,14 @@
   to tell "never succeeds on retry" from "say yes and it will", or it offers an Overwrite button for
   a save that can never take one. `destination_for` **creates nothing** — looking up a category
   folder must not mkdir it (the relocate door's recorded bug) — and takes its name from
-  `Maker::ProjectFolders.folder_for(user, name)`, reading the SAME per-user filing rules `#place`'s
+  `ProjectFolders.folder_for(user, name)`, reading the SAME per-user filing rules `#place`'s
   own memoized lookup reads a moment later, so prediction and behaviour cannot disagree as long as
   the user's rules have not changed in between. **The 422 has ONE exemption, and only one:** an addon save carrying
   `state_id` may land on a node that saved item itself produced, in either check (§14c's own-file
   rule). Naming the state is the consent; "the destination is taken" is still terminal for every
   collision with a file this save did not write.
 - **THE SWEEP DECIDES BY NAME, WITH ONE CONTENT EXCEPTION, AND IT LIVES IN `#place` ALONE (stage 4,
-  S4-2; story 2.8).** A `.zip` that `Maker::GerberArchive.for(user:, node:)` recognises as a board
+  S4-2; story 2.8).** A `.zip` that `GerberArchive.for(user:, node:)` recognises as a board
   files where this maker files a Gerber *layer* (`filing_rules["gbr"]`, else `ROLE_FOLDERS["pcb"]`),
   not into `archives/` — the zip IS a layer set in a wrapper, so it is the same question, not a new
   kind of rule. Bounded three ways before any read: `archive?` is name-only so nothing but a `.zip`
@@ -476,7 +476,7 @@
   behind a plausible answer. **Nothing here is called `conflicts`** — that is one of
   `architecture_invariants_test.rb`'s `ENGINE_ASSOCIATIONS`, matched as a bare ident, and the seam
   guard takes no allowlist.
-- **`maker_projects.autofile` IS A STATEMENT ABOUT DIRECTORIES, NOT ABOUT KNOWING (stage 4, S4-2;
+- **`projects.autofile` IS A STATEMENT ABOUT DIRECTORIES, NOT ABOUT KNOWING (stage 4, S4-2;
   story 4.3).** Off, `#call` still **attaches** everything it finds and files nothing — the same
   durable/best-effort split `@move` already encodes for the cap. Read in `#call`, the one method
   every entry point funnels through (`.for_user` loops `.for_project`, `.for_node` calls
@@ -521,7 +521,7 @@
   OUTPUT SAVED OUTSIDE EVERY PROJECT FOLDER ATTACHES TO NONE — ON PURPOSE.**
   `attach_addon_files_to_current_project` went with the current project and nothing replaced it:
   `Tools::AddonsController#create` attaches nothing itself. Output saved anywhere inside a project
-  folder is filed and attached by `Maker::ProjectIntake.for_node`, reached through the save door's
+  folder is filed and attached by `ProjectIntake.for_node`, reached through the save door's
   eager nudge above (`.owning_project` walks up from the output's parent, so a subfolder counts;
   `#call` attaches the whole subtree and files only the root). Output saved outside every project
   folder belongs to no project, and that is the answer, not a gap — where the file landed is the
@@ -537,7 +537,7 @@
   still reads true): `Share#download`'s `ENOENT` maps to `NotFound`, and `FilesController`
   renders that as a TERMINAL 404. Running the intake inline in `Library::ScanJob`, right
   after `observer.call`, makes the overlap impossible instead of merely unlikely — the
-  reason `Maker::ProjectIntakeJob`'s own schedule declines on scannable backends (next
+  reason `ProjectIntakeJob`'s own schedule declines on scannable backends (next
   bullet).
 - **AN INTERACTIVE SCAN DOOR MUST NOT FILE ON A SCANNABLE BACKEND — IT ENQUEUES AND STOPS.**
   `Projects::ScansController` (the project page's "Rescan library" button — it read "Scan folder"

@@ -1,5 +1,5 @@
 <%# scope: :project — WITHOUT it, form_with derives the param key from the model class, and a
-    NAMESPACED model (Maker::Project) yields `maker_project[...]`, which ProjectsController's
+    NAMESPACED model (Project) yields `project[...]`, which ProjectsController's
     params.require(:project) rejects → every create/edit through the form silently fails.
 
     `dirty-form` ASKS BEFORE TYPED INPUT IS LEFT BEHIND (2026-11-02, the UX audit's B1): Done, Cancel,
@@ -44,7 +44,7 @@
     <label class="field">
       <span>Status</span>
       <%= f.select :status,
-                   options_for_select((Maker::Project::STATUSES - [ "archived" ]).map { |s| [ s.humanize, s ] },
+                   options_for_select((Project::STATUSES - [ "archived" ]).map { |s| [ s.humanize, s ] },
                                       project.status) %>
     </label>
   <% end %>
@@ -67,13 +67,13 @@
 
     `f.select` UNDER THE FORM'S `scope: :project` IS WHAT MAKES THE NAME `project[kind]`, which is
     the key ProjectsController#project_params permits — a namespaced model would otherwise scope to
-    `maker_project[...]` and every save would silently drop the type (§14d). Asserted on the
+    `project[...]` and every save would silently drop the type (§14d). Asserted on the
     RENDERED field name in projects_flow_test.rb, not through a nested-hash POST.
   %>
   <label class="field">
     <span>Type</span>
     <%= f.select :kind,
-                 options_for_select(Maker::Project::KINDS.map { |k| [ Maker::ProjectKind.label(k), k ] },
+                 options_for_select(Project::KINDS.map { |k| [ ProjectKind.label(k), k ] },
                                     project.kind) %>
     <span class="field-hint muted">Presets which panels this project's page shows, and which kind
       of file it uses as the cover when you have not chosen one.</span>
@@ -86,7 +86,7 @@
       #update. %>
 
   <%#
-    THE COVER IMAGE, choosable here rather than only inferred. `Maker::Project#cover_node_id` falls
+    THE COVER IMAGE, choosable here rather than only inferred. `Project#cover_node_id` falls
     back to the derived pick (first image, else first model, else first attachment) whenever the
     column is blank, so a project nobody has chosen one for looks exactly as it always did — this
     field only makes the choice expressible.
@@ -149,7 +149,7 @@
 
   <%#
     VERSION STACKS (2026-11-24): this project's own choice, or the account's default from Settings
-    (Maker::Project#stacking? reads the column, then the owner's). A SELECT, NOT A CHECKBOX, because
+    (Project#stacking? reads the column, then the owner's). A SELECT, NOT A CHECKBOX, because
     "follow my default" is a third answer a box cannot give: its value is blank, which the boolean
     column stores as NULL (ProjectsController#project_params). The default's option names what the
     default is now, so the choice reads the same as the page it changes.

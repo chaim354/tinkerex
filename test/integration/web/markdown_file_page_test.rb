@@ -2,7 +2,7 @@ require "test_helper"
 
 module Web
   # A MARKDOWN FILE PAGE OFFERS A RENDERED VIEW (2026-11-02, the UX audit's D8). FilesController#show
-  # reads the file once through the port and renders it with Maker::MarkdownFile — the README panel's
+  # reads the file once through the port and renders it with MarkdownFile — the README panel's
   # renderer and its two link arms — behind a Rendered / Source toggle, Rendered pressed. Every other
   # text file, and a Markdown file that cannot be rendered, gets the source view alone.
   #
@@ -103,7 +103,7 @@ module Web
       assert_select ".markdown-rendered a[href=?]", file_path(@base.node_id), text: "deep"
     end
 
-    # THE README PANEL'S RULE (Maker::Markdown): a README is the maker's prose, never trusted markup.
+    # THE README PANEL'S RULE (Markdown): a README is the maker's prose, never trusted markup.
     # A script goes WITH its text, an event handler goes, and the words around them stay.
     test "raw HTML is stripped the way the README panel strips it" do
       get file_path(@readme.node_id)
@@ -128,7 +128,7 @@ module Web
     # THE CATALOG'S SIZE GATES THE READ, the README panel's rule: past the limit the port is never
     # asked, and the source view stands alone under a sentence saying why.
     test "a Markdown file over the limit is never read; the source view says why" do
-      @readme.update_column(:size, Maker::MarkdownFile::LIMIT + 1)
+      @readme.update_column(:size, MarkdownFile::LIMIT + 1)
       replacing(FileLayer.current, :read, ->(*) { raise "the port must not be read past the limit" }) do
         get file_path(@readme.node_id)
       end
@@ -142,9 +142,9 @@ module Web
     # THE CATALOG CAN LAG THE STORE (a share file grown since the last scan), so the bytes are measured
     # too: a file the catalog calls small and the disk holds past the limit is read, and not rendered.
     test "a Markdown file the catalog calls small but whose bytes are over the limit is not rendered" do
-      body = "# Grown\n\n#{'x' * Maker::MarkdownFile::LIMIT}\n"
+      body = "# Grown\n\n#{'x' * MarkdownFile::LIMIT}\n"
       @root.join(@readme.storage_path).binwrite(body)
-      assert_operator @readme.reload.size, :<=, Maker::MarkdownFile::LIMIT, "the catalog must say small here"
+      assert_operator @readme.reload.size, :<=, MarkdownFile::LIMIT, "the catalog must say small here"
 
       get file_path(@readme.node_id)
       assert_response :success

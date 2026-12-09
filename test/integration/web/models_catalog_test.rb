@@ -1,7 +1,7 @@
 require "test_helper"
 
 module Web
-  # Task 6: deleting an AUTO model dismisses it (Maker::ModelIntake recreates any auto row whose
+  # Task 6: deleting an AUTO model dismisses it (ModelIntake recreates any auto row whose
   # node still holds a model file, so a destroy would just come back on the next sweep -- §14f's
   # fight-the-user shape); an IMPORTED model still destroys, because nothing recreates it. And an
   # auto model with no attachments (an emptied folder) is HIDDEN on the 3D models view (the index
@@ -11,7 +11,7 @@ module Web
     PASSWORD = "password123".freeze
 
     # A hermetic library for this suite: once a model has an attachment its `cover_node_id` is
-    # non-nil, and the 3D models view then resolves it through `Maker::Previews::ThumbnailMap` ->
+    # non-nil, and the 3D models view then resolves it through `Previews::ThumbnailMap` ->
     # `FileLayer.current.stat_all`. Running on the ambient backend would mean a live sync server
     # on the chunk_remote CI leg (or real Aws calls on s3) for a suite that is about dismissal and
     # hiding, not which backend holds the bytes -- same reasoning and same helper as
@@ -34,7 +34,7 @@ module Web
     def sign_in_as(user) = sign_in_web!(user, password: PASSWORD)
 
     test "deleting an auto model dismisses it and says so" do
-      model = @user.maker_models.create!(title: "Enclosure", origin: "auto", auto_node_id: "d-enc")
+      model = @user.models.create!(title: "Enclosure", origin: "auto", auto_node_id: "d-enc")
 
       delete model_path(model)
 
@@ -44,21 +44,21 @@ module Web
     end
 
     test "deleting an imported model still destroys it" do
-      model = @user.maker_models.create!(title: "Imported")
+      model = @user.models.create!(title: "Imported")
 
       delete model_path(model)
 
-      assert_nil Maker::Model.find_by(id: model.id)
+      assert_nil Model.find_by(id: model.id)
     end
 
     # A ONE-FILE AUTO MODEL HAS NO FOLDER BY CONSTRUCTION -- it is keyed on a FILE node -- and the
     # Files panel used to walk folder_node_id's subtree and answer "No files yet." for it, while
-    # holding a live attachment. Roughly half of what Maker::ModelIntake creates is one of those.
+    # holding a live attachment. Roughly half of what ModelIntake creates is one of those.
     # Found by opening the page: every other assertion here reads a tree a fixture's FOLDER
     # produced, so none of them could see a model with no folder at all.
     test "a model with no folder lists its attachments instead of claiming it has none" do
       @user.nodes.create!(node_id: "f-solo", name: "benchy.stl", kind: "file", mtime: 1, size: 1)
-      model = @user.maker_models.create!(title: "benchy", origin: "auto", auto_node_id: "f-solo")
+      model = @user.models.create!(title: "benchy", origin: "auto", auto_node_id: "f-solo")
       model.file_attachments.create!(user: @user, node_id: "f-solo", role: "model")
 
       get model_path(model)
@@ -74,7 +74,7 @@ module Web
     test "a dead attachment does not come back through the no-folder fallback" do
       @user.nodes.create!(node_id: "f-dead", name: "gone.stl", kind: "file", mtime: 1, size: 1,
                           deleted: true)
-      model = @user.maker_models.create!(title: "ghost", origin: "auto", auto_node_id: "f-dead")
+      model = @user.models.create!(title: "ghost", origin: "auto", auto_node_id: "f-dead")
       model.file_attachments.create!(user: @user, node_id: "f-dead", role: "model")
 
       get model_path(model)
@@ -84,7 +84,7 @@ module Web
     end
 
     test "the index hides a dismissed model" do
-      model = @user.maker_models.create!(title: "Gone", origin: "auto", auto_node_id: "d-x",
+      model = @user.models.create!(title: "Gone", origin: "auto", auto_node_id: "d-x",
                                          dismissed_at: Time.current)
       # NOT empty on purpose -- a dismissed auto model with no attachments would also be caught by
       # the emptied-model filter below, confounding this test with that one (mutation-checked:
@@ -104,7 +104,7 @@ module Web
     # whatever title and tags the user gave it, and comes back when a file does. Dismissal must not
     # be reused here -- it is permanent, so a folder that refilled would stay gone.
     test "the index hides an auto model with no attachments and shows it again when files return" do
-      model = @user.maker_models.create!(title: "Emptied", origin: "auto", auto_node_id: "d-e")
+      model = @user.models.create!(title: "Emptied", origin: "auto", auto_node_id: "d-e")
 
       get files_models_path
       assert_select ".model-name", text: "Emptied", count: 0
@@ -119,7 +119,7 @@ module Web
     # destroys an imported one; a single "Delete … (files are kept)" confirm describes only the
     # second, and told a user their model was being deleted when the row was about to survive.
     test "the auto model's own page offers Remove from catalog, not Delete" do
-      model = @user.maker_models.create!(title: "Enclosure", origin: "auto", auto_node_id: "d-b")
+      model = @user.models.create!(title: "Enclosure", origin: "auto", auto_node_id: "d-b")
       ghost_attachment!(model, user: @user, node_id: "f-2", role: "model")
 
       get model_path(model)
@@ -130,7 +130,7 @@ module Web
     end
 
     test "an imported model's page still offers Delete" do
-      model = @user.maker_models.create!(title: "Imported")
+      model = @user.models.create!(title: "Imported")
 
       get model_path(model)
 
@@ -139,7 +139,7 @@ module Web
     end
 
     test "an imported model with no attachments still shows" do
-      @user.maker_models.create!(title: "Fresh import")
+      @user.models.create!(title: "Fresh import")
       get files_models_path
       assert_select ".model-name", text: "Fresh import", count: 1
     end

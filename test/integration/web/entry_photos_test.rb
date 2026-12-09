@@ -2,7 +2,7 @@ require "test_helper"
 
 module Web
   # Inline photos on a build-log entry: attach an EXISTING image node to the entry, or remove the
-  # reference. No byte writes — a Maker::FileAttachment pointing at a library node.
+  # reference. No byte writes — a FileAttachment pointing at a library node.
   #
   # #destroy had NO test at all, which for a mutating action that takes an :id is the shape most
   # likely to hide a missing ownership scope.
@@ -13,7 +13,7 @@ module Web
       @user = User.create!(email: "logger@example.com", password: PASSWORD,
                            confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Logged", status: "active")
+      @project = @user.projects.create!(name: "Logged", status: "active")
       @entry = @project.build_log_entries.create!(user: @user, body: "step one",
                                                   logged_at: Time.current)
       @user.nodes.create!(node_id: "photo1", name: "photo1.png", kind: "file", size: 1,
@@ -25,7 +25,7 @@ module Web
     end
 
     test "attaching an existing image node to an entry" do
-      assert_difference "Maker::FileAttachment.count", 1 do
+      assert_difference "FileAttachment.count", 1 do
         attach!
       end
       assert_redirected_to project_path(@project)
@@ -33,7 +33,7 @@ module Web
     end
 
     test "attaching a node that is not in the library is refused" do
-      assert_no_difference "Maker::FileAttachment.count" do
+      assert_no_difference "FileAttachment.count" do
         attach!("nope")
       end
       assert_redirected_to project_path(@project)
@@ -51,7 +51,7 @@ module Web
       attach!
       att = @entry.file_attachments.last
 
-      assert_difference "Maker::FileAttachment.count", -1 do
+      assert_difference "FileAttachment.count", -1 do
         delete entry_photo_path(att)
       end
       assert_redirected_to project_path(@project)
@@ -75,7 +75,7 @@ module Web
       delete destroy_user_session_path
       sign_in_web!(other, password: PASSWORD)
 
-      assert_no_difference "Maker::FileAttachment.count" do
+      assert_no_difference "FileAttachment.count" do
         post entry_photos_path(@entry), params: { node_id: "theirs" }
       end
       assert_not response.successful?
@@ -89,10 +89,10 @@ module Web
       other = User.create!(email: "intruder2@example.com", password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(other, password: PASSWORD)
 
-      assert_no_difference "Maker::FileAttachment.count" do
+      assert_no_difference "FileAttachment.count" do
         delete entry_photo_path(att)
       end
-      assert Maker::FileAttachment.exists?(att.id)
+      assert FileAttachment.exists?(att.id)
     end
   end
 end

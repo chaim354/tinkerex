@@ -8,8 +8,8 @@ module Web
     setup do
       @user = sign_in_web!(User.create!(email: "mpr-#{SecureRandom.hex(4)}@example.com",
                                         password: WEB_PASSWORD, confirmed_at: Time.current))
-      @lamp = @user.maker_projects.create!(name: "Lamp")
-      @desk = @user.maker_projects.create!(name: "Desk")
+      @lamp = @user.projects.create!(name: "Lamp")
+      @desk = @user.projects.create!(name: "Desk")
     end
 
     teardown { FileLayer.reset! }
@@ -17,7 +17,7 @@ module Web
     def model_with_file(title, parent:, folder: nil)
       file = @user.nodes.create!(node_id: "n-#{SecureRandom.hex(4)}", name: "#{title.downcase}.stl", kind: "file",
                                  parent_node_id: parent, mtime: 1, size: 1)
-      @user.maker_models.create!(title:, origin: "auto", auto_node_id: folder || file.node_id,
+      @user.models.create!(title:, origin: "auto", auto_node_id: folder || file.node_id,
                                  folder_node_id: folder).tap do |m|
         m.file_attachments.create!(user: @user, node_id: file.node_id, role: "model")
       end
@@ -26,7 +26,7 @@ module Web
     test "a model's folder strip lists its projects with Detach and offers the rest" do
       @user.nodes.create!(node_id: "d-shade", name: "shade", kind: "dir", mtime: 1, size: 0)
       shade = model_with_file("Shade", parent: "d-shade", folder: "d-shade")
-      Maker::AttachToProject.new(user: @user, project: @lamp).attach_model(shade)
+      AttachToProject.new(user: @user, project: @lamp).attach_model(shade)
 
       get files_path(folder: "d-shade")
 

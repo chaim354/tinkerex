@@ -94,7 +94,7 @@ module FileLayer
 
         # THE DEVICE-PUSH FAST PATH, RESTORED HERE RATHER THAN AT A COMMIT.
         #
-        # CLAUDE.md §12.10 recorded `Maker::ProjectIntakeJob.nudge` as live, correct and CALLERLESS:
+        # CLAUDE.md §12.10 recorded `ProjectIntakeJob.nudge` as live, correct and CALLERLESS:
         # PR #135 gave it an enqueue-with-delay shape, `984a3dc` moved its caller behind the sync
         # engine's `Sync::Hooks` seam, and the engine then left this repo -- so nothing reached it
         # and a file arriving through a device mount waited up to 15 minutes for the periodic sweep.
@@ -123,7 +123,7 @@ module FileLayer
       def nudge_project_intake
         return if @nudge_parents.empty?
 
-        Maker::ProjectIntakeJob.nudge_parents(user: @user, parent_node_ids: @nudge_parents.to_a)
+        ProjectIntakeJob.nudge_parents(user: @user, parent_node_ids: @nudge_parents.to_a)
       end
 
       def cursor = @user.remote_sync_cursor

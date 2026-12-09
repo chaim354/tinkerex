@@ -159,12 +159,12 @@ module Tools
           state = addon_states.create!(name:, data:)
         end
         # THE CREATE BRANCH TAKES THIS LINE TOO, so a state's history is complete from its first
-        # save — revision 1 is the schema default on `maker_addon_states.revision`, and the
+        # save — revision 1 is the schema default on `addon_states.revision`, and the
         # migration's backfill wrote the same row for every state that predates this door. A
         # history that starts at 2 would make "restore the original" impossible for exactly the
         # designs a user has revised most.
         state.revisions.create!(revision: state.revision, data: state.data)
-        addon_files = Maker::Addons::LibraryOutput.write(
+        addon_files = Addons::LibraryOutput.write(
           user: current_user, state:, parent_node_id:,
           files: files.each_with_index.map do |f, i|
             # AN ALLOWLIST OF THE TWO KEYS LibraryOutput ACTUALLY READS, not a skip-list of the
@@ -206,7 +206,7 @@ module Tools
       # call-site rule binds a door that makes its OWN `file_attachments.create!` for these files —
       # that create! must come first, or it lands second on the sweep's identical row and raises
       # RecordNotUnique. This door made one until the current project's attach was retired, and makes
-      # none now. record_source_links writes `maker_file_links`, which the sweep never touches and
+      # none now. record_source_links writes `file_links`, which the sweep never touches and
       # which are keyed on node_id, which a filing move keeps — so either order is correct, and this
       # one means a link write that raises does so before the sweep has moved anything.
       intake_result = intake_project_folder(addon_files.first&.node_id)
@@ -262,7 +262,7 @@ module Tools
     # the root, exactly as step 3's `[nil]` does for an output saved there, rather than falling
     # through to wherever a newer output went.
     #
-    # THE FILE'S FOLDER MUST BE A LIVE DIR, asked of the request's own Maker::LibraryTree (one pluck,
+    # THE FILE'S FOLDER MUST BE A LIVE DIR, asked of the request's own LibraryTree (one pluck,
     # already built for the picker) rather than a second query. A live file under a tombstoned folder
     # is reachable on share and s3 between a NAS reorganisation and the scan that tombstones its
     # children; `owning_project_folder` answers nil for that broken chain, and `|| parent` would then
@@ -299,34 +299,34 @@ module Tools
     # ONE STATEMENT. `[user_id, addon_key]` drives the states, `[addon_state_id, node_id]` the files,
     # `[user_id, node_id]` both node lookups. The folder is a LEFT join so an output at the root is
     # still a row, and a dead folder disqualifies its output rather than answering a tombstone's id.
-    # `maker_addon_states.updated_at` orders the states because every save touches the state (create,
-    # or `revision + 1`). Within a state, `maker_addon_files.revision DESC` takes an output its LATEST
-    # save wrote over a row an earlier revision left behind (Maker::AddonState#files's order, spelled
+    # `addon_states.updated_at` orders the states because every save touches the state (create,
+    # or `revision + 1`). Within a state, `addon_files.revision DESC` takes an output its LATEST
+    # save wrote over a row an earlier revision left behind (AddonState#files's order, spelled
     # in SQL). A file row's `updated_at` could not stand in for it: one save writes its rows one after
     # another, so newest-first would reverse that save's own order.
     def latest_output_folder(states)
       states
-        .joins("INNER JOIN maker_addon_files ON maker_addon_files.addon_state_id = maker_addon_states.id")
-        .joins("INNER JOIN nodes outputs ON outputs.user_id = maker_addon_states.user_id " \
-               "AND outputs.node_id = maker_addon_files.node_id")
+        .joins("INNER JOIN addon_files ON addon_files.addon_state_id = addon_states.id")
+        .joins("INNER JOIN nodes outputs ON outputs.user_id = addon_states.user_id " \
+               "AND outputs.node_id = addon_files.node_id")
         .joins("LEFT JOIN nodes folders ON folders.user_id = outputs.user_id " \
                "AND folders.node_id = outputs.parent_node_id")
         .where("outputs.deleted = ? AND outputs.kind = ?", false, "file")
         .where("outputs.parent_node_id IS NULL OR (folders.deleted = ? AND folders.kind = ?)", false, "dir")
-        .order(Arel.sql("maker_addon_states.updated_at DESC, maker_addon_states.id DESC, " \
-                        "maker_addon_files.revision DESC, maker_addon_files.position ASC, maker_addon_files.id ASC"))
+        .order(Arel.sql("addon_states.updated_at DESC, addon_states.id DESC, " \
+                        "addon_files.revision DESC, addon_files.position ASC, addon_files.id ASC"))
         .limit(1)
         .pluck(Arel.sql("outputs.parent_node_id"))
     end
 
     # The nearest folder at-or-above `folder_id` that a project claims, or nil. The walk is the
-    # request's own Maker::LibraryTree (#show already builds it for the picker), so it costs one
+    # request's own LibraryTree (#show already builds it for the picker), so it costs one
     # pluck of the claimed folder ids and no query per level.
     def owning_project_folder(folder_id)
       chain = library_tree.ancestors_of(folder_id)
       return nil if chain.nil?
 
-      claimed = current_user.maker_projects.where.not(folder_node_id: nil).pluck(:folder_node_id).to_set
+      claimed = current_user.projects.where.not(folder_node_id: nil).pluck(:folder_node_id).to_set
       chain.compact.find { |id| claimed.include?(id) }
     end
 
@@ -387,9 +387,9 @@ module Tools
     # compatibility rule in docs/addon-api-v1.md §6. This is an addition.
     def addon_ctx
       {
-        apiVersion: Maker::Addons::Registry::API_VERSION,
-        hostLevel: Maker::Addons::Host::LEVEL,
-        capabilities: Maker::Addons::Host.capabilities,
+        apiVersion: Addons::Registry::API_VERSION,
+        hostLevel: Addons::Host::LEVEL,
+        capabilities: Addons::Host.capabilities,
         addon: { key: @addon.key },
         urls: {
           save: tools_addon_path(@addon.key),
@@ -466,14 +466,14 @@ module Tools
     # means ONE query for the whole save instead of one per file.
     #
     # A STALE ROW STILL COUNTS, and that is the rule rather than an exception to it. A state keeps
-    # the AddonFile row of an output a later revision stopped emitting — Maker::Addons::LibraryOutput
+    # the AddonFile row of an output a later revision stopped emitting — Addons::LibraryOutput
     # #upsert_file! leaves it alone on purpose (§14c: a save door must not delete user bytes) — so a
     # revision that re-emits that old name replaces the file this same box produced.
     #
     # `.present` MATTERS: a tombstoned output is not a destination anybody can collide with, and
     # #refuse_taken_names!'s own query scopes the same way, so the two cannot disagree about what is
     # there. The `current_user` scope is defence in depth — `state` was already resolved through
-    # `current_user.maker_addon_states` — kept because a node_id list is the one thing here that
+    # `current_user.addon_states` — kept because a node_id list is the one thing here that
     # came out of another table.
     def owned_destinations(state)
       return {} if state.nil?
@@ -487,7 +487,7 @@ module Tools
     end
 
     # THE LINEAGE OF A GENERATED FILE (stage 4, S4-8; story 3.2). Until now a tool's output knew
-    # which SAVED ITEM produced it (maker_addon_files) and nothing knew which of the maker's OWN
+    # which SAVED ITEM produced it (addon_files) and nothing knew which of the maker's OWN
     # files it was generated from — so a .scad and its 3MF sat in the library as strangers.
     #
     # ONE DOCUMENTED CONVENTION, PROBED RATHER THAN ASSUMED. `data` is opaque JSON this app stores
@@ -514,12 +514,12 @@ module Tools
       addon_files.each do |f|
         next if f.node_id == source_id
 
-        current_user.maker_file_links.create!(from_node_id: f.node_id, to_node_id: source_id,
+        current_user.file_links.create!(from_node_id: f.node_id, to_node_id: source_id,
                                               kind: "derived_from")
       rescue ActiveRecord::RecordNotUnique
         # A REVISION REWRITES THE SAME NODE (LibraryOutput#upsert_file!), so the second save of one
         # design meets its own link — the ORDINARY case, since this writer fires on every save.
-        # Maker::FileLink carries no uniqueness VALIDATION (only the index), so without this arm
+        # FileLink carries no uniqueness VALIDATION (only the index), so without this arm
         # that second save is a 500 on a request whose bytes already landed. The row already states
         # the fact; there is nothing to add and nothing to report. Rescued per file rather than
         # around the loop so one collision does not skip the outputs after it.
@@ -555,7 +555,7 @@ module Tools
     # `overwrite` can make somebody else's file the right thing to rewrite.
     #
     # THE EXEMPTION EXCLUDES ONE NODE, IT DOES NOT SKIP THE QUESTION — `except_node_id:` is the
-    # parameter Maker::MoveNode.collision? has always had for exactly this, and it was being passed
+    # parameter MoveNode.collision? has always had for exactly this, and it was being passed
     # nil. Skipping the query instead ("this state owns that (parent, name), so wave it through")
     # is not the same rule, and the difference is a live defect measured on chunk: two live
     # siblings sharing (parent, name) are reachable there, since Sync::Commit validates a manifest
@@ -587,7 +587,7 @@ module Tools
     # rule from living only in prose.
     def refuse_taken_names!(files, parent_node_id, owned)
       taken = files.map(&:name).select do |name|
-        Maker::MoveNode.collision?(current_user, parent_node_id:, name:,
+        MoveNode.collision?(current_user, parent_node_id:, name:,
                                    except_node_id: owned[[ parent_node_id, name ]])
       end
       return if taken.empty?
@@ -604,7 +604,7 @@ module Tools
     # PER FILE, NOT PER SAVE, because one save can collide on some outputs and not others: the
     # boxes addon emits `<base>.svg` and `<base>-plan.svg` together, and a re-save can find the
     # first name taken in its category folder and the second free. That is why
-    # Maker::Addons::LibraryOutput takes a per-file destination.
+    # Addons::LibraryOutput takes a per-file destination.
     #
     # TWO WAYS TO LAND ON A REPLACE, AND THE SECOND WAS FOUND BY MEASURING RATHER THAN BY READING:
     #
@@ -612,7 +612,7 @@ module Tools
     #      a folder this method resolves separately — there IS an occupant, so its parent is the
     #      category folder and it already exists. Nothing here mkdirs: a save that needs a folder
     #      made still lands at the picked folder and the sweep files it, exactly as before.
-    #   2. THE PICKED FOLDER ALREADY HOLDS THIS STATE'S OWN OUTPUT. Maker::ProjectIntake
+    #   2. THE PICKED FOLDER ALREADY HOLDS THIS STATE'S OWN OUTPUT. ProjectIntake
     #      .destination_for answers nil for anything that is not a project folder's own root, so the
     #      ordinary "re-save a box that lives in a plain library folder" — the mainline revision
     #      flow, and the dead end spec §1.3 is about — never reaches arm 1 at all. Without this arm
@@ -636,7 +636,7 @@ module Tools
     # `owned` IS REQUIRED HERE FOR THE SAME REASON — see #refuse_taken_names!'s note on the pair.
     def resolve_placements(files, parent_node_id, owned)
       files.map do |f|
-        dest = Maker::ProjectIntake.destination_for(user: current_user, parent_node_id:,
+        dest = ProjectIntake.destination_for(user: current_user, parent_node_id:,
                                                     name: f.name)
         occupied = dest&.occupied_by
         if occupied
@@ -729,9 +729,9 @@ module Tools
       # THE NAME CHECK, BACKEND-NEUTRAL AND BEFORE ANY WRITE. This used to be `f["name"].present?`,
       # which is not a filename check — it accepted "../../escape.txt", and on chunk (the main
       # deployment, and the one door with no name validation anywhere downstream) that produced a
-      # live node with that name, bound for every device's mount. See Maker::MoveNode.valid_leaf_name?
+      # live node with that name, bound for every device's mount. See MoveNode.valid_leaf_name?
       # for the full argument and why the guard belongs here rather than in the chunk adapter.
-      return nil unless parsed.all? { |f| Maker::MoveNode.valid_leaf_name?(f["name"]) }
+      return nil unless parsed.all? { |f| MoveNode.valid_leaf_name?(f["name"]) }
       # THE SECOND HALF OF THE SAME DOOR CHECK, and the two are always asked together: the line
       # above is SYNTAX ("is this a storable leaf at all"), this one is the library's own reserved
       # NAMESPACE. Identical asymmetry, identical reason it survived — share and s3 refuse these in

@@ -3,7 +3,7 @@
   block sits in the page's order exactly as a panel does and the slot around it needs to know
   nothing about which kind it holds.
 
-  MARKDOWN GOES THROUGH Maker::Markdown, WHICH SANITISES — the same renderer the README uses, so a
+  MARKDOWN GOES THROUGH Markdown, WHICH SANITISES — the same renderer the README uses, so a
   block can do what a README can do and nothing more. Nothing in `body` is trusted as HTML, on
   every render rather than once at Save: the column is a raw store a console can write.
 
@@ -14,7 +14,7 @@
   offers the picker), because that is where they can do something about it.
 
   Locals: key (the layout key, which is the section's id so the page head can anchor at it),
-  block (a Maker::ProjectBlock).
+  block (a ProjectBlock).
 %>
 <%# A FILE BLOCK FOLLOWS THE IMAGE BLOCK'S RULE (2026-11-19, embedded files): its node comes out of the
     same @page_nodes union, and a file that is not live renders no section at all. %>
@@ -47,7 +47,7 @@
       <figure class="block-figure" data-controller="thumbs" data-thumbs-url-value="<%= thumbnails_files_path %>">
         <%# `inline_image?`, NOT the role, and it is the hero's own split (tinkerex#285): a .heic is
             an image by role and a broken picture as raw bytes, so it takes the thumbnail branch. %>
-        <% if Maker::FileAttachment.inline_image?(node.name) %>
+        <% if FileAttachment.inline_image?(node.name) %>
           <%= link_to file_path(node.node_id), data: file_open_data do %>
             <%= image_tag blob_file_path(node.node_id), class: "block-image",
                           alt: block.caption.presence || node.name %>

@@ -120,7 +120,7 @@ module Web
     # The expensive refusals (an ancestor's claim, a working tree) stay in the controller; these
     # two are a string test and a nil test on a row the page already holds.
     test "the adopt item is absent for a dot-folder and for the Projects root" do
-      projects = @user.nodes.create!(node_id: "dir-projects", name: Maker::ProjectFolders::ROOT,
+      projects = @user.nodes.create!(node_id: "dir-projects", name: ProjectFolders::ROOT,
                                      kind: "dir")
       dot = @user.nodes.create!(node_id: "dir-dot", name: ".hidden", kind: "dir")
 
@@ -140,7 +140,7 @@ module Web
     # reader of this claim: an archived project still owns its folder, and the page saying nothing
     # about it is how a maker ends up with two projects for one folder.
     test "a folder a project already claims links to that project instead" do
-      project = @user.maker_projects.create!(name: "Cad Build")
+      project = @user.projects.create!(name: "Cad Build")
       project.update_column(:folder_node_id, "dir-cad")
 
       get files_path(folder: "dir-cad")
@@ -169,7 +169,7 @@ module Web
     test "on a non-scannable backend the folder menu holds the pin and only what the folder offers" do
       FileLayer.current = FileLayer::ChunkRemote.new
       @user.nodes.create!(node_id: "dir-dot2", name: ".config", kind: "dir")
-      @user.nodes.create!(node_id: "dir-projects2", name: Maker::ProjectFolders::ROOT, kind: "dir")
+      @user.nodes.create!(node_id: "dir-projects2", name: ProjectFolders::ROOT, kind: "dir")
 
       %w[dir-dot2 dir-projects2].each do |folder|
         get files_path(folder:)
@@ -199,7 +199,7 @@ module Web
     # CLAIMED folder as well as an adoptable one.
     test "a claimed folder still renders the menu on a non-scannable backend" do
       FileLayer.current = FileLayer::ChunkRemote.new
-      project = @user.maker_projects.create!(name: "Cad Build")
+      project = @user.projects.create!(name: "Cad Build")
       project.update_column(:folder_node_id, "dir-cad")
 
       get files_path(folder: "dir-cad")

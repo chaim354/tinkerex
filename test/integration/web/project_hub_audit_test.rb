@@ -21,14 +21,14 @@ module Web
     teardown { FileLayer.reset! }
 
     def laser_project!(**attrs)
-      @user.maker_projects.create!(name: "Catan", kind: "laser", **attrs)
+      @user.projects.create!(name: "Catan", kind: "laser", **attrs)
     end
 
     def seed_hidden_rows!(project)
       bom = project.boms.create!(user: @user)
       3.times { |i| bom.lines.create!(user: @user, part_name: "part #{i}", quantity: 1, unit: "each", position: i) }
       project.releases.create!(user: @user, version: "v1.0", published_at: Time.current)
-      project.sheets.create!(user: @user, name: "Cut list", position: 0, data: Maker::Sheet.blank_data)
+      project.sheets.create!(user: @user, name: "Cut list", position: 0, data: Sheet.blank_data)
     end
 
     # --- C1: what the preset hides is findable --------------------------------------------------
@@ -77,7 +77,7 @@ module Web
       assert_match(/1 of 1 task done/, css_select("p.project-stats").text.squish)
     end
 
-    # A PANEL THE MAKER HID IS THEIR CHOICE, MADE IN THE LAYOUT EDITOR (Maker::ProjectKind
+    # A PANEL THE MAKER HID IS THEIR CHOICE, MADE IN THE LAYOUT EDITOR (ProjectKind
     # .preset_hidden): it is not re-announced, and hiding it keeps costing no query
     # (page_query_budget_test.rb). MUTATION-CHECKED: deleting preset_hidden's `return [] if …`, so
     # it ignores the stored `hidden`, reddens this with `Expected exactly 0 elements matching
@@ -85,14 +85,14 @@ module Web
     test "a panel the maker hid is not listed, and neither is an empty preset-hidden one" do
       # A LASER project whose maker saved a layout hiding the BOM themselves: the same panel the
       # preset would hide, but answered, so the line is quiet.
-      mine = @user.maker_projects.create!(name: "Mine", kind: "laser", panels: { "hidden" => %w[bom] })
+      mine = @user.projects.create!(name: "Mine", kind: "laser", panels: { "hidden" => %w[bom] })
       project_folder_rows!(@user, mine)
       mine.boms.create!(user: @user).lines.create!(user: @user, part_name: "x", quantity: 1, unit: "each", position: 0)
 
       get project_path(mine)
       assert_select "p.project-also", 0
 
-      empty = @user.maker_projects.create!(name: "Empty Laser", kind: "laser")
+      empty = @user.projects.create!(name: "Empty Laser", kind: "laser")
       project_folder_rows!(@user, empty)
       get project_path(empty)
       assert_select "p.project-also", 0
@@ -114,7 +114,7 @@ module Web
     # with `Expected at least 1 element matching ".readme-panel .markdown img[src=\"/files/<id>/blob\"]`,
     # found 0.`
     test "a README picture loads from the blob route, and its link still opens the file page" do
-      project = @user.maker_projects.create!(name: "Desk Lamp")
+      project = @user.projects.create!(name: "Desk Lamp")
       project.ensure_library_folder!(@user)
       dir = @root.join("Projects", project.slug)
       FileUtils.mkdir_p(dir.join("docs"))
@@ -136,7 +136,7 @@ module Web
 
     # A text block resolves through the same two arms (ProjectsHelper#project_markdown).
     test "a text block's picture loads from the blob route too" do
-      project = @user.maker_projects.create!(name: "Desk Lamp")
+      project = @user.projects.create!(name: "Desk Lamp")
       folder = project_folder_rows!(@user, project)
       docs = @user.nodes.create!(node_id: SecureRandom.uuid, name: "docs", kind: "dir", parent_node_id: folder.node_id, mtime: 1, size: 0)
       plate = @user.nodes.create!(node_id: SecureRandom.uuid, name: "plate.svg", kind: "file", parent_node_id: docs.node_id, mtime: 1, size: 3)
@@ -148,14 +148,14 @@ module Web
 
     # --- C3: Loose says why a file stays ---------------------------------------------------------
 
-    # MUTATION-CHECKED: making Maker::LooseFilingNotes.for answer {} reddens this at the note:
+    # MUTATION-CHECKED: making LooseFilingNotes.for answer {} reddens this at the note:
     # `Expected at least 1 element matching ".attachments-panel .attachment-group .attachment-tile
     # .tile-note", found 0.` — and the caption it replaced comes back promising the next scan for a
     # file that can never be filed.
     test "a loose file whose destination is taken says so on its row, and the caption promises nothing for it" do
-      project = @user.maker_projects.create!(name: "Catan")
+      project = @user.projects.create!(name: "Catan")
       folder = project_folder_rows!(@user, project)
-      design = @user.nodes.create!(node_id: SecureRandom.uuid, name: Maker::ProjectFolders.folder_for(@user, "x.svg"),
+      design = @user.nodes.create!(node_id: SecureRandom.uuid, name: ProjectFolders.folder_for(@user, "x.svg"),
                                    kind: "dir", parent_node_id: folder.node_id, mtime: 1, size: 0)
       @user.nodes.create!(node_id: SecureRandom.uuid, name: "harbor.svg", kind: "file", parent_node_id: design.node_id, mtime: 1, size: 3)
       @user.nodes.create!(node_id: SecureRandom.uuid, name: "harbor.svg", kind: "file", parent_node_id: folder.node_id, mtime: 1, size: 3)
@@ -174,7 +174,7 @@ module Web
     end
 
     test "a project told not to file says so under Loose instead of promising a scan" do
-      project = @user.maker_projects.create!(name: "Quiet", autofile: false)
+      project = @user.projects.create!(name: "Quiet", autofile: false)
       folder = project_folder_rows!(@user, project)
       @user.nodes.create!(node_id: SecureRandom.uuid, name: "cut.svg", kind: "file", parent_node_id: folder.node_id, mtime: 1, size: 3)
 
@@ -186,7 +186,7 @@ module Web
     # --- C8: Detach says what it detached; build-log photos open -------------------------------------
 
     test "Detach names what it detached" do
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       elsewhere = @user.nodes.create!(node_id: SecureRandom.uuid, name: "bolt.stl", kind: "file", mtime: 1, size: 3)
       att = project.file_attachments.create!(user: @user, node_id: elsewhere.node_id, role: "model")
 
@@ -195,7 +195,7 @@ module Web
     end
 
     test "a build-log photo is a named link to its file" do
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       project_folder_rows!(@user, project)
       photo = @user.nodes.create!(node_id: SecureRandom.uuid, name: "glue-up.jpg", kind: "file", mtime: 1, size: 3)
       entry = project.build_log_entries.create!(user: @user, body: "Glued the base.")
@@ -209,17 +209,17 @@ module Web
 
     # --- C9: the two pickers ------------------------------------------------------------------
 
-    # MUTATION-CHECKED, twice: forcing Maker::AttachPicker's `moves` to false reddens the first
+    # MUTATION-CHECKED, twice: forcing AttachPicker's `moves` to false reddens the first
     # button assertion (`Expected: "Attach and move into Lamp"  Actual: "Attach"`), and dropping its
     # `!elsewhere.include?` term reddens the claimed row (`another project claims it. Expected:
     # "Attach"  Actual: "Attach and move into Lamp"`).
     test "the attach picker shows each file's folder and says when Attach moves it" do
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       folder = project_folder_rows!(@user, project)
       parts = @user.nodes.create!(node_id: SecureRandom.uuid, name: "parts", kind: "dir", mtime: 1, size: 0)
       loose = @user.nodes.create!(node_id: SecureRandom.uuid, name: "tetra.stl", kind: "file", parent_node_id: parts.node_id, mtime: 1, size: 3)
       inside = @user.nodes.create!(node_id: SecureRandom.uuid, name: "tetra.stl", kind: "file", parent_node_id: folder.node_id, mtime: 1, size: 3)
-      other = @user.maker_projects.create!(name: "Other")
+      other = @user.projects.create!(name: "Other")
       claimed = @user.nodes.create!(node_id: SecureRandom.uuid, name: "claimed.stl", kind: "file", parent_node_id: parts.node_id, mtime: 1, size: 3)
       other.file_attachments.create!(user: @user, node_id: claimed.node_id, role: "model")
 
@@ -239,10 +239,10 @@ module Web
     end
 
     test "the model picker shows each model's formats and folder, under crumbs" do
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       shelf = @user.nodes.create!(node_id: SecureRandom.uuid, name: "prints", kind: "dir", mtime: 1, size: 0)
       mesh = @user.nodes.create!(node_id: SecureRandom.uuid, name: "tetra.stl", kind: "file", parent_node_id: shelf.node_id, mtime: 1, size: 3)
-      model = @user.maker_models.create!(title: "tetra")
+      model = @user.models.create!(title: "tetra")
       model.file_attachments.create!(user: @user, node_id: mesh.node_id, role: "model")
 
       get new_project_model_path(project)
@@ -258,7 +258,7 @@ module Web
     # with `Expected exactly 1 element matching ".attachments-panel .view-toggle
     # button[aria-pressed=true]", found 0.`
     test "the view toggles expose aria-pressed, and Schematics has a panel head" do
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       folder = project_folder_rows!(@user, project)
       @user.nodes.create!(node_id: SecureRandom.uuid, name: "board.kicad_pcb", kind: "file", parent_node_id: folder.node_id, mtime: 1, size: 3)
 
@@ -270,7 +270,7 @@ module Web
 
     test "sort by status follows the lifecycle, and the tag row's All reads All tags" do
       { "Zed" => "planning", "Yak" => "done", "Xen" => "active", "Wok" => "paused" }
-        .each { |name, status| @user.maker_projects.create!(name:, status:, tag_list: "box") }
+        .each { |name, status| @user.projects.create!(name:, status:, tag_list: "box") }
 
       get projects_path(sort: "status")
       names = css_select(".project-tile .project-name").map { |e| e.text.strip }
@@ -280,7 +280,7 @@ module Web
     end
 
     test "the sheets composer has a labelled field and names its submit; a rename says so" do
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       get project_path(project, add: "sheets")
       assert_select ".sheets-panel .panel-head > details.composer.sheet-add > summary", text: "Add…"
       assert_select ".sheets-panel details.composer label.field input[name=?]", "sheet[name]"
@@ -301,7 +301,7 @@ module Web
     # body must carry neither ERB delimiter nor a section mark, the checks that test makes of every
     # page — one refusal per composer that can land there.
     test "a refused composer page leaks no template comment" do
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       project_folder_rows!(@user, project)
       refusals = {
         "wiring" => -> { post project_connections_path(project), params: { connection: { from_label: "A", to_label: "" } } },
@@ -324,7 +324,7 @@ module Web
     # MUTATION-CHECKED: `primary` back on the BOM's "Add line" reddens it: `?add=bom's composer
     # spends the accent. Expected: 0  Actual: 1`.
     test "no panel composer carries the accent" do
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       ProjectsController::ON_DEMAND.each do |key|
         get project_path(project, add: key)
         assert_select "details.composer .primary", 0, "?add=#{key}'s composer spends the accent"

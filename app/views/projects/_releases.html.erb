@@ -3,12 +3,12 @@
 
   A RELEASE RECORDS REFERENCES, NEVER BYTES (spec §3), so every Download here delivers the CURRENT
   file through the ordinary blob route -- and the row says so when the current file is no longer the
-  one the release captured. `state_against` (Maker::ReleaseFile) is the ONE definition of that
+  one the release captured. `state_against` (ReleaseFile) is the ONE definition of that
   comparison, shared with public/projects/_releases so the two pages cannot drift about it.
 
   Locals:
-    project        -- the Maker::Project the composer posts against
-    releases       -- Maker::Release, newest first (the association's own order), with :files and
+    project        -- the Project the composer posts against
+    releases       -- Release, newest first (the association's own order), with :files and
                       :rich_text_notes already loaded -- this partial issues no query of its own
     current_tokens -- node_id => FileInfo, from ONE FileLayer#stat_all over every file of every
                       release below (ProjectsController#show). An ABSENT KEY is the port's answer
@@ -99,7 +99,7 @@
                 <tr>
                   <%# THE PATH AS THE RELEASE SAW IT, never re-derived: a node's id survives a move
                       and its path does not, so rebuilding it would rewrite history every time a
-                      maker tidies up (Maker::ReleaseFile's own comment). `path` is nil-safe for a
+                      maker tidies up (ReleaseFile's own comment). `path` is nil-safe for a
                       row written before it existed. %>
                   <td class="col-path"><%= f.path.presence || f.name %></td>
                   <td class="col-size num"><%= f.size ? number_to_human_size(f.size) : "—" %></td>

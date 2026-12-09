@@ -19,10 +19,10 @@ module Web
       file!("n-stl", "bracket.stl")
       file!("n-pdf", "assembly.pdf")
       file!("n-src", "notes.txt")
-      @model = @user.maker_models.create!(title: "Wall Bracket", folder_node_id: "d-bracket")
+      @model = @user.models.create!(title: "Wall Bracket", folder_node_id: "d-bracket")
       attach!("n-stl", "model", 0)
       attach!("n-pdf", "instructions", 1)
-      attach!("n-src", Maker::FileAttachment.role_for("notes.txt"), 2)
+      attach!("n-src", FileAttachment.role_for("notes.txt"), 2)
     end
 
     def file!(node_id, name)

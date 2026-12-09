@@ -8,13 +8,13 @@ module Mcp
     setup do
       @token = bootstrap_token(email: "mcp-inventory@example.com", device_name: "assistant")
       @user = User.find_by!(email: "mcp-inventory@example.com")
-      @bench = @user.maker_locations.create!(name: "Bench")
-      @shop = @user.maker_suppliers.create!(name: "Shop")
+      @bench = @user.locations.create!(name: "Bench")
+      @shop = @user.suppliers.create!(name: "Shop")
     end
 
     def item!(name, qty: 0, **attrs)
-      item = @user.maker_inventory_items.create!({ name: name }.merge(attrs))
-      Maker::InventoryTransaction.apply!(item: item, user: @user, delta: qty, reason: "initial") if qty != 0
+      item = @user.inventory_items.create!({ name: name }.merge(attrs))
+      InventoryTransaction.apply!(item: item, user: @user, delta: qty, reason: "initial") if qty != 0
       item.reload
     end
 
@@ -36,7 +36,7 @@ module Mcp
 
     test "get_inventory_item answers the full row and its ledger newest first" do
       bolts = item!("M3 bolt", qty: 100, unit_cost: 0.05, notes: "zinc")
-      Maker::InventoryTransaction.apply!(item: bolts, user: @user, delta: -4, reason: "consumed")
+      InventoryTransaction.apply!(item: bolts, user: @user, delta: -4, reason: "consumed")
       out = mcp_structured(@token, "get_inventory_item", { id: bolts.id })
       assert_equal 96.0, out.dig("item", "quantity")
       assert_equal 0.05, out.dig("item", "unit_cost")
@@ -48,21 +48,21 @@ module Mcp
     test "create_inventory_item posts the opening quantity to the ledger as initial stock" do
       out = mcp_structured(@token, "create_inventory_item",
                            { name: "Nuts", quantity: 50, unit: "pack", min_quantity: 5, location_id: @bench.id })
-      item = @user.maker_inventory_items.find(out.dig("item", "id"))
+      item = @user.inventory_items.find(out.dig("item", "id"))
       assert_equal 50, item.quantity_cached
       assert_equal [ [ "initial", 50 ] ], item.transactions.map { |t| [ t.reason, t.delta.to_i ] }
       assert_equal "Bench", out.dig("item", "location")
 
       out = mcp_structured(@token, "create_inventory_item", { name: "Empty" })
-      assert_empty @user.maker_inventory_items.find(out.dig("item", "id")).transactions
+      assert_empty @user.inventory_items.find(out.dig("item", "id")).transactions
     end
 
     test "create_inventory_item refuses a foreign location in the model's words" do
       other = User.create!(email: "other-inv@example.com", confirmed_at: Time.current, omniauth_signup: true)
-      theirs = other.maker_locations.create!(name: "Theirs")
+      theirs = other.locations.create!(name: "Theirs")
       message = mcp_refusal(@token, "create_inventory_item", { name: "X", location_id: theirs.id })
       assert_match(/Location/i, message)
-      assert_nil @user.maker_inventory_items.find_by(name: "X")
+      assert_nil @user.inventory_items.find_by(name: "X")
     end
 
     test "update_inventory_item changes the given fields and never the balance" do
@@ -76,7 +76,7 @@ module Mcp
 
     test "adjust_inventory posts a signed ledger row naming the project" do
       bolts = item!("M3 bolt", qty: 100)
-      lamp = @user.maker_projects.create!(name: "Lamp")
+      lamp = @user.projects.create!(name: "Lamp")
       out = mcp_structured(@token, "adjust_inventory", { id: bolts.id, delta: -4, reason: "consumed", project: "lamp", note: "base" })
       assert_equal 96.0, out.dig("item", "quantity")
       txn = bolts.transactions.last

@@ -135,7 +135,7 @@ module Library
             # ENTRY, and the inversion is deliberate. `.trash`, the temp prefix and OsClutter all
             # skip the entry, so no node ever exists; a repo's `.git` dir IS observed and indexed,
             # because that node is the evidence a directory is a working tree and is what
-            # Maker::AttachToProject's :in_working_tree asks the database for. Skip it as well and
+            # AttachToProject's :in_working_tree asks the database for. Skip it as well and
             # the intake sweep goes back to filing a repo's root files away by category, which git
             # sees as a delete plus an untracked add.
             #

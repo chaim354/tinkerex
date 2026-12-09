@@ -47,9 +47,9 @@
           <%= rail_icon(:models) %><span class="rail-label">3D models</span>
         <% end %>
       </li>
-      <%# THE LASER, CNC AND DESIGN PLACES (2026-12-08; Maker::FilePlaces, in its order), each lit by
+      <%# THE LASER, CNC AND DESIGN PLACES (2026-12-08; FilePlaces, in its order), each lit by
           its own [:place, key]. Each has its own glyph, so it stays in the icon rail. %>
-      <% Maker::FilePlaces::ALL.each do |place| %>
+      <% FilePlaces::ALL.each do |place| %>
         <li>
           <%= link_to files_place_path(place), class: "rail-link rail-place", title: place.label,
                       "aria-current": sidebar_aria([ :place, place.key ]) do %>
@@ -77,7 +77,7 @@
           <%= rail_icon(:tools) %><span class="rail-label">Tools</span>
         <% end %>
       </li>
-      <%# THE PINNED TOOLS, under Tools in the order they were pinned (2026-10-22; Maker::ToolPins).
+      <%# THE PINNED TOOLS, under Tools in the order they were pinned (2026-10-22; ToolPins).
           Pinned and unpinned on its Tools card, by the card's own "Pin to sidebar" toggle or a right
           click, and unpinned here by a right click on the pinned link. They are read
           from the user row the request already loaded, so they cost the rail no query, and NEVER

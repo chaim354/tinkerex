@@ -33,7 +33,7 @@ module Public
         pub = public_project!
         node = pub.deliverable!(params[:id])
         token = FileLayer.current.stat(pub.owner, node_id: node.node_id)&.content_token
-        row = token && Maker::Previews::Enqueue.current_preview(user: pub.owner, node_id: node.node_id,
+        row = token && Previews::Enqueue.current_preview(user: pub.owner, node_id: node.node_id,
                                                                 name: node.name, version_id: token,
                                                                 kind: params[:kind])
         raise ActiveRecord::RecordNotFound unless row&.servable?

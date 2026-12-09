@@ -25,7 +25,7 @@ import JSZip from "jszip"
 //      clobber.
 const isClutter = (path) => path.split("/").some((seg) => seg.startsWith(".") || seg === "__MACOSX")
 
-// The extension, lower-cased and without the dot ("" for none) — Maker::FileAttachment.role_for's
+// The extension, lower-cased and without the dot ("" for none) — FileAttachment.role_for's
 // own reading (`File.extname(name).downcase.delete(".")`), so a page asking "is this a model?" and
 // the server asking the same question read the same three letters.
 export const extOf = (name) => {

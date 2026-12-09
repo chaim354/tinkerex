@@ -46,7 +46,7 @@ function dataUrlToBlob(dataUrl) {
 export default class extends Controller {
   static values = {
     url: String, format: String, lazy: Boolean,
-    // WHAT THE IMPORTER CANNOT KNOW, HANDED OVER BY THE SERVER (Maker::ThreeMfManifest): one
+    // WHAT THE IMPORTER CANNOT KNOW, HANDED OVER BY THE SERVER (ThreeMfManifest): one
     // "#RRGGBB"-or-null per imported mesh from the slicer's own metadata, and the millimetre factor
     // for a 3MF's declared `unit`. Empty and 1 for every other format, which is a no-op on both.
     colors: Array, unitFactor: { type: Number, default: 1 },
@@ -166,7 +166,7 @@ export default class extends Controller {
       // It was a cool blue-grey literal. The token is ONE value in both themes on purpose: it
       // clears 3:1 on --raised in Paper and in Graphite (application.css carries the numbers), so a
       // theme switch has only the background to repaint, and the STL and F3D thumbnails are drawn
-      // in the same material (Maker::Previews::Palette::MATERIAL, held equal to the token).
+      // in the same material (Previews::Palette::MATERIAL, held equal to the token).
       defaultColor: this.materialColor(OV),
       edgeSettings: new OV.EdgeSettings(false, new OV.RGBColor(0, 0, 0), 1),
       onModelLoaded: () => engine.settle.resolve(),
@@ -251,7 +251,7 @@ export default class extends Controller {
     this.focusViewer()
   }
 
-  // THE SLICER'S COLOURS, APPLIED BY IMPORT INDEX — Maker::ThreeMfManifest's header carries the
+  // THE SLICER'S COLOURS, APPLIED BY IMPORT INDEX — ThreeMfManifest's header carries the
   // whole argument. Matched on `userData.originalMeshInstance.id.meshIndex`, the engine's own
   // numbering of the meshes it imported, never by name: a Bambu `<object>` has no `name` attribute
   // at all (the name lives in model_settings.config), so a name match would apply nothing.
@@ -357,7 +357,7 @@ export default class extends Controller {
   // their importer", which is FALSE for 3MF and was measured to be false: three's 3MFLoader ignores
   // `<model unit>` entirely, so an Onshape export declaring `unit="meter"` and standing 1.9 m tall
   // read as "0 × 1 × 0.6 mm" — 1000x short, a number that disagrees with the user's own CAD. The
-  // factor therefore comes from the SERVER (Maker::ThreeMfManifest reads the attribute the importer
+  // factor therefore comes from the SERVER (ThreeMfManifest reads the attribute the importer
   // dropped) and is 1 for every other format, including the ones that really do convert. Round to
   // 0.1 for a readable size.
   showDims() {

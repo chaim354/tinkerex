@@ -6,12 +6,12 @@ module Projects
   #
   # THERE IS NO `update`. A release is a record of a moment (spec §2.3), so it is removed and remade
   # rather than edited -- an editable version or changelog would describe a snapshot that was never
-  # taken. `Maker::ReleaseSnapshot` is the ONE door that writes one, here and everywhere.
+  # taken. `ReleaseSnapshot` is the ONE door that writes one, here and everywhere.
   #
   # A REFUSAL KEEPS WHAT WAS TYPED (2026-11-02, the UX audit's B3): a version already taken or a tag
   # that is not there comes back as the open composer, its error inside it and the version, the tag
   # and the notes as posted (Projects::ComposerRefusal), 422 — where a redirect with an alert used
-  # to hand back an empty form under a toast. The picker is rebuilt by Maker::ReleaseTags, the same
+  # to hand back an empty form under a toast. The picker is rebuilt by ReleaseTags, the same
   # options the page offered, so the chosen tag is still chosen.
   class ReleasesController < ApplicationController
     include Projects::ComposerRefusal
@@ -28,29 +28,29 @@ module Projects
     # encoding is the PICKER's convenience, not the endpoint's shape, and a caller posting the pair
     # separately is asking a clearer question than one posting a string to be taken apart.
     def create
-      project = current_user.maker_projects.find_by!(slug: params[:project_id])
+      project = current_user.projects.find_by!(slug: params[:project_id])
       attrs = params.require(:release).permit(:version, :git_tag, :repo_node_id, :notes)
       git_tag, repo_node_id = split_tag(attrs[:git_tag], attrs[:repo_node_id])
-      result = Maker::ReleaseSnapshot.call(user: current_user, project:, version: attrs[:version],
+      result = ReleaseSnapshot.call(user: current_user, project:, version: attrs[:version],
                                            notes: attrs[:notes], git_tag:, repo_node_id:)
       redirect_to project_path(project), notice: created_notice(result, git_tag)
     rescue ActiveRecord::RecordInvalid => e
-      # The version's uniqueness and format live on Maker::Release, so this is where the maker is
+      # The version's uniqueness and format live on Release, so this is where the maker is
       # told "v1.0.0 is already a release of this project" rather than at a 500.
       refuse(project, attrs, "Release not added: #{e.record.errors.full_messages.to_sentence}.")
-    rescue Maker::ReleaseSnapshot::TagNotFound => e
+    rescue ReleaseSnapshot::TagNotFound => e
       # A REFUSED TAG LEAVES NOTHING BEHIND: the snapshot resolves the tag before it opens its
       # transaction, so there is no half-written release to clean up here.
       refuse(project, attrs, "Release not added: #{e.message}.")
     end
 
-    # SCOPED TO THIS USER'S OWN RELEASES, not a bare Maker::Release.find -- a foreign id 404s rather
+    # SCOPED TO THIS USER'S OWN RELEASES, not a bare Release.find -- a foreign id 404s rather
     # than letting one tenant delete another's row (CLAUDE.md §8).
     #
     # NO BYTES ARE TOUCHED, which is the whole point of a release recording references: destroying
     # one drops the rows that remembered a moment and leaves every file exactly where it is.
     def destroy
-      release = current_user.maker_releases.find(params[:id])
+      release = current_user.releases.find(params[:id])
       project = release.project
       version = release.version
       release.destroy!
@@ -64,9 +64,9 @@ module Projects
     # or the same text is in the field. A fresh, unsaved Release carries the version and the notes,
     # which is what lets the rich-text field re-render from the form's object.
     def refuse(project, attrs, error)
-      repos = Maker::ReleaseTags.for(user: current_user, capabilities:,
-                                     listing: Maker::ProjectFolderListing.new(current_user, project))
-      draft = Maker::Release.new(version: attrs[:version], notes: attrs[:notes])
+      repos = ReleaseTags.for(user: current_user, capabilities:,
+                                     listing: ProjectFolderListing.new(current_user, project))
+      draft = Release.new(version: attrs[:version], notes: attrs[:notes])
       refuse_in_composer(project, id: "release-composer", partial: "projects/release_composer",
                          locals: { project:, repos:, draft:, tag: attrs[:git_tag], error: },
                          title: "Add a release")

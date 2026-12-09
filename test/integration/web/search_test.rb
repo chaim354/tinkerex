@@ -22,13 +22,13 @@ module Web
 
     test "one query, five kinds: each group renders its matches with a working link" do
       file = @user.nodes.create!(node_id: "n-lamp-base", name: "lamp-base.stl", kind: "file")
-      by_name = @user.maker_projects.create!(name: "Desk Lamp")
-      by_description = @user.maker_projects.create!(name: "Workshop Overhaul",
+      by_name = @user.projects.create!(name: "Desk Lamp")
+      by_description = @user.projects.create!(name: "Workshop Overhaul",
                                                      description: "New lamp mounts for the bench.")
-      model = @user.maker_models.create!(title: "lamp-shade")
-      by_item_name = @user.maker_inventory_items.create!(name: "12 V lamp brick")
-      by_part_number = @user.maker_inventory_items.create!(name: "Bracket", part_number: "LAMP-42")
-      tag = @user.maker_tags.create!(name: "lamp")
+      model = @user.models.create!(title: "lamp-shade")
+      by_item_name = @user.inventory_items.create!(name: "12 V lamp brick")
+      by_part_number = @user.inventory_items.create!(name: "Bracket", part_number: "LAMP-42")
+      tag = @user.tags.create!(name: "lamp")
 
       get search_path(q: "lamp")
       assert_response :success
@@ -66,9 +66,9 @@ module Web
 
     test "five results per group, with a See all link to the rest" do
       7.times { |i| @user.nodes.create!(node_id: "many-file-#{i}", name: "widget-#{i}.stl", kind: "file") }
-      7.times { |i| @user.maker_models.create!(title: "widget-model-#{i}") }
-      7.times { |i| @user.maker_inventory_items.create!(name: "widget-item-#{i}") }
-      7.times { |i| @user.maker_projects.create!(name: "Widget Project #{i}") }
+      7.times { |i| @user.models.create!(title: "widget-model-#{i}") }
+      7.times { |i| @user.inventory_items.create!(name: "widget-item-#{i}") }
+      7.times { |i| @user.projects.create!(name: "Widget Project #{i}") }
 
       get search_path(q: "widget")
       assert_response :success
@@ -90,8 +90,8 @@ module Web
     # both edit the same two files); this is the narrowing test the plan puts here rather than in
     # project_page_test.rb, so it can only run once that commit lands.
     test "projects_path(q:) narrows the projects index" do
-      @user.maker_projects.create!(name: "Desk Lamp")
-      @user.maker_projects.create!(name: "Unrelated Bracket")
+      @user.projects.create!(name: "Desk Lamp")
+      @user.projects.create!(name: "Unrelated Bracket")
 
       get projects_path(q: "lamp")
       assert_response :success
@@ -175,10 +175,10 @@ module Web
     test "tenancy: another user's project, item and tag never appear" do
       other = User.create!(email: "other-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
-      other.maker_projects.create!(name: "Lamp From Someone Else")
-      other.maker_inventory_items.create!(name: "Other lamp item")
-      other.maker_tags.create!(name: "lamp")
-      @user.maker_projects.create!(name: "My Own Lamp Project")
+      other.projects.create!(name: "Lamp From Someone Else")
+      other.inventory_items.create!(name: "Other lamp item")
+      other.tags.create!(name: "lamp")
+      @user.projects.create!(name: "My Own Lamp Project")
 
       get search_path(q: "lamp")
       assert_select ".result-group--project a", text: "My Own Lamp Project"
@@ -195,8 +195,8 @@ module Web
     # `record_type` and `name = 'body'` itself, so there is no hand-written ON clause to drift.
     test "a note body is searchable and its row links to the file the note is on" do
       node = @user.nodes.create!(node_id: "n-noted", name: "shade.stl", kind: "file")
-      @user.maker_notes.create!(node_id: node.node_id, body: "<div>Cut this one on the LAMP jig.</div>")
-      @user.maker_notes.create!(node_id: node.node_id, body: "<div>Nothing to do with it.</div>")
+      @user.notes.create!(node_id: node.node_id, body: "<div>Cut this one on the LAMP jig.</div>")
+      @user.notes.create!(node_id: node.node_id, body: "<div>Nothing to do with it.</div>")
 
       get search_path(q: "lamp")
       assert_response :success
@@ -222,8 +222,8 @@ module Web
     # file-facing surface applies; without it the row renders a link to a dead /files/:id.
     test "a note on a tombstoned or absent file does not surface" do
       dead = @user.nodes.create!(node_id: "n-dead", name: "lamp-old.stl", kind: "file", deleted: true)
-      @user.maker_notes.create!(node_id: dead.node_id, body: "<div>lamp notes</div>")
-      @user.maker_notes.create!(node_id: "never-existed", body: "<div>lamp notes</div>")
+      @user.notes.create!(node_id: dead.node_id, body: "<div>lamp notes</div>")
+      @user.notes.create!(node_id: "never-existed", body: "<div>lamp notes</div>")
 
       get search_path(q: "lamp")
       assert_select ".result-group--note", count: 0
@@ -249,8 +249,8 @@ module Web
     # NOTHING; without the sanitizer `%` is a wildcard and the decoy matches. Two mutations, two reds.
     test "the two new groups escape LIKE metacharacters too" do
       node = @user.nodes.create!(node_id: "n-pct", name: "pct.stl", kind: "file")
-      @user.maker_notes.create!(node_id: node.node_id, body: "<div>done at 100% power</div>")
-      @user.maker_notes.create!(node_id: node.node_id, body: "<div>100-decoy</div>")
+      @user.notes.create!(node_id: node.node_id, body: "<div>done at 100% power</div>")
+      @user.notes.create!(node_id: node.node_id, body: "<div>100-decoy</div>")
       @user.nodes.create!(node_id: "d-pct", name: "100% jobs", kind: "dir")
       @user.nodes.create!(node_id: "d-decoy", name: "100-decoy", kind: "dir")
 
@@ -265,7 +265,7 @@ module Web
       other = User.create!(email: "other-#{SecureRandom.hex(4)}@example.com", password: PASSWORD,
                            confirmed_at: Time.current)
       node = other.nodes.create!(node_id: "n-theirs", name: "lamp.stl", kind: "file")
-      other.maker_notes.create!(node_id: node.node_id, body: "<div>their lamp note</div>")
+      other.notes.create!(node_id: node.node_id, body: "<div>their lamp note</div>")
       other.nodes.create!(node_id: "d-theirs", name: "lamps", kind: "dir")
 
       get search_path(q: "lamp")

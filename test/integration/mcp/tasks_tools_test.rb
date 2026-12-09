@@ -8,14 +8,14 @@ module Mcp
     setup do
       @token = bootstrap_token(email: "mcp-tasks@example.com", device_name: "assistant")
       @user = User.find_by!(email: "mcp-tasks@example.com")
-      @lamp = @user.maker_projects.create!(name: "Lamp")
-      @box = @user.maker_projects.create!(name: "Box")
+      @lamp = @user.projects.create!(name: "Lamp")
+      @box = @user.projects.create!(name: "Box")
     end
 
     test "list_tasks answers every project's tasks open first, or one project's, or one status" do
-      done = @user.maker_tasks.create!(taskable: @lamp, title: "Done", status: "done", position: 0)
-      open = @user.maker_tasks.create!(taskable: @lamp, title: "Open", position: 1)
-      boxed = @user.maker_tasks.create!(taskable: @box, title: "Boxed", position: 2)
+      done = @user.tasks.create!(taskable: @lamp, title: "Done", status: "done", position: 0)
+      open = @user.tasks.create!(taskable: @lamp, title: "Open", position: 1)
+      boxed = @user.tasks.create!(taskable: @box, title: "Boxed", position: 2)
 
       out = mcp_structured(@token, "list_tasks")
       # Open first (the CASE), then position: open (1) before boxed (2), done last whatever its position.
@@ -29,18 +29,18 @@ module Mcp
 
     test "create_task attaches to the project and a done status stamps completed_at" do
       out = mcp_structured(@token, "create_task", { project: "lamp", title: "Cut base", notes: "3 mm ply" })
-      task = @user.maker_tasks.find(out.dig("task", "id"))
+      task = @user.tasks.find(out.dig("task", "id"))
       assert_equal @lamp, task.taskable
       assert_equal "todo", task.status
       assert_nil task.completed_at
       assert_equal "lamp", out.dig("task", "project")
 
       out = mcp_structured(@token, "create_task", { project: "lamp", title: "Already done", status: "done" })
-      assert @user.maker_tasks.find(out.dig("task", "id")).completed_at.present?
+      assert @user.tasks.find(out.dig("task", "id")).completed_at.present?
     end
 
     test "update_task changes the given fields, and the stamp follows the status" do
-      task = @user.maker_tasks.create!(taskable: @lamp, title: "Cut")
+      task = @user.tasks.create!(taskable: @lamp, title: "Cut")
       out = mcp_structured(@token, "update_task", { id: task.id, status: "done" })
       assert_equal "done", out.dig("task", "status")
       stamp = task.reload.completed_at

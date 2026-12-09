@@ -14,7 +14,7 @@ import { Controller } from "@hotwired/stimulus"
 // 10 KB with a 400 before the app sees it, and a node id is 39 bytes once comma-joined and encoded,
 // so one request for a panel of 272 tiles (10,609 bytes, measured) failed on every poll and none of
 // its thumbnails ever arrived. Sharing the page's 300-tile budget between folders
-// (Maker::ProjectFolderListing) is what lets one panel hold that many. 100 is also under the
+// (ProjectFolderListing) is what lets one panel hold that many. 100 is also under the
 // endpoint's own `first(200)` bound, so no id in a batch goes unanswered.
 const BATCH = 100
 

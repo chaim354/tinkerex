@@ -7,7 +7,7 @@
   <span class="task-state task-state--<%= task.status %>" aria-hidden="true"></span>
   <span class="task-title"><%= task.title %></span>
   <div class="task-actions">
-    <% (Maker::Task::STATUSES - [ task.status ]).each do |to| %>
+    <% (Task::STATUSES - [ task.status ]).each do |to| %>
       <%= button_to to.capitalize, task_path(task), method: :patch,
                     params: { task: { status: to } }, class: "task-move" %>
     <% end %>

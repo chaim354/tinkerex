@@ -13,14 +13,14 @@ namespace :previews do
        "— missing, superseded content, or an older renderer (DRY_RUN=1 to report only)"
   task backfill_missing: :environment do
     dry = ENV["DRY_RUN"].present?
-    n = Maker::Previews::MissingBackfill.call(dry_run: dry)
+    n = Previews::MissingBackfill.call(dry_run: dry)
     puts "#{dry ? 'Would enqueue' : 'Enqueued'} #{n} preview(s) with no current render."
   end
 
   desc "Reap previews whose node no longer exists (DRY_RUN=1 to report only)"
   task reap_dead_nodes: :environment do
     dry = ENV["DRY_RUN"].present?
-    n = Maker::Previews::DeadNodeReaper.reap_all!(dry_run: dry)
+    n = Previews::DeadNodeReaper.reap_all!(dry_run: dry)
     puts "#{dry ? 'Would reap' : 'Reaped'} #{n} preview(s) whose node no longer exists."
   end
 end

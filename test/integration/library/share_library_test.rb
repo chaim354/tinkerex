@@ -33,7 +33,7 @@ module Library
       scan!
 
       node = @user.nodes.find_by!(storage_path: "stl/bracket.stl")
-      project = @user.maker_projects.create!(name: "Printer mods")
+      project = @user.projects.create!(name: "Printer mods")
       attachment = project.file_attachments.create!(user: @user, node_id: node.node_id,
                                                     role: "model")
 
@@ -118,14 +118,14 @@ module Library
     # attached to, deleted, and restored, and the attachment holds the same node_id throughout.
     #
     # The reads THROUGH `attachment.node_id` are what carry this test. The delete/undelete pair
-    # never touches Maker::FileAttachment at all — no code path here can rewrite it — so asserting
+    # never touches FileAttachment at all — no code path here can rewrite it — so asserting
     # its node_id is unchanged proves nothing on its own. What can fail is the NODE: undelete
     # reviving the tombstone rather than minting a new row is the whole promise, and the only way
     # to see it is to resolve the id the attachment has been holding since before the delete.
     test "upload, attach, delete to trash, undelete — the attachment survives all of it" do
       info = @adapter.write(@user, parent_node_id: nil, name: "bracket.stl",
                             io: StringIO.new("solid bracket"))
-      project = @user.maker_projects.create!(name: "Printer mods")
+      project = @user.projects.create!(name: "Printer mods")
       attachment = project.file_attachments.create!(user: @user, node_id: info.node_id,
                                                     role: "model")
       assert_equal "solid bracket", @adapter.read(@user, node_id: attachment.node_id)

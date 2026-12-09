@@ -49,110 +49,110 @@ class TenantCleanupTest < ActiveSupport::TestCase
       u.identities.create!(provider: "developer", uid: SecureRandom.hex(8))
     },
 
-    "maker_items" => ->(u) { u.maker_items.create!(title: "Bracket") },
-    "maker_models" => ->(u) { u.maker_models.create!(title: "Benchy") },
-    "maker_tags" => ->(u) { u.maker_tags.create!(name: "brackets") },
-    "maker_projects" => ->(u) { u.maker_projects.create!(name: "Lamp") },
-    "maker_locations" => ->(u) { u.maker_locations.create!(name: "Shelf A") },
-    "maker_suppliers" => ->(u) { u.maker_suppliers.create!(name: "Digikey") },
-    "maker_filing_rules" => ->(u) { u.maker_filing_rules.create!(ext: "stl", folder: "models") },
-    "maker_collections" => ->(u) { u.maker_collections.create!(name: "Favourites") },
-    "maker_shelf_groups" => ->(u) { u.maker_shelf_groups.create!(name: "Fabrication") },
-    "maker_shelves" => ->(u) { u.maker_shelves.create!(name: "renders") },
-    "maker_notes" => ->(u) { u.maker_notes.create!(node_id: SecureRandom.uuid, body: "note") },
+    "items" => ->(u) { u.items.create!(title: "Bracket") },
+    "models" => ->(u) { u.models.create!(title: "Benchy") },
+    "tags" => ->(u) { u.tags.create!(name: "brackets") },
+    "projects" => ->(u) { u.projects.create!(name: "Lamp") },
+    "locations" => ->(u) { u.locations.create!(name: "Shelf A") },
+    "suppliers" => ->(u) { u.suppliers.create!(name: "Digikey") },
+    "filing_rules" => ->(u) { u.filing_rules.create!(ext: "stl", folder: "models") },
+    "collections" => ->(u) { u.collections.create!(name: "Favourites") },
+    "shelf_groups" => ->(u) { u.shelf_groups.create!(name: "Fabrication") },
+    "shelves" => ->(u) { u.shelves.create!(name: "renders") },
+    "notes" => ->(u) { u.notes.create!(node_id: SecureRandom.uuid, body: "note") },
 
-    # Random ids and no `nodes` rows, exactly as the `maker_notes` builder does one line up: this
-    # test is about `dependent:`, not about the library, and Maker::FileLink deliberately refuses
+    # Random ids and no `nodes` rows, exactly as the `notes` builder does one line up: this
+    # test is about `dependent:`, not about the library, and FileLink deliberately refuses
     # neither an absent node nor another user's (ownership is the door's question, S4-8).
-    "maker_file_links" => ->(u) {
-      u.maker_file_links.create!(from_node_id: SecureRandom.uuid, to_node_id: SecureRandom.uuid,
+    "file_links" => ->(u) {
+      u.file_links.create!(from_node_id: SecureRandom.uuid, to_node_id: SecureRandom.uuid,
                                  kind: "derived_from")
     },
 
-    "maker_tasks" => ->(u) { u.maker_tasks.create!(title: "Sand it") },
+    "tasks" => ->(u) { u.tasks.create!(title: "Sand it") },
 
-    "maker_previews" => ->(u) {
-      u.maker_previews.create!(node_id: SecureRandom.uuid, kind: "thumbnail")
+    "previews" => ->(u) {
+      u.previews.create!(node_id: SecureRandom.uuid, kind: "thumbnail")
     },
 
-    "maker_addon_states" => ->(u) {
-      u.maker_addon_states.create!(addon_key: "boxes", name: "box-1", data: {})
+    "addon_states" => ->(u) {
+      u.addon_states.create!(addon_key: "boxes", name: "box-1", data: {})
     },
 
-    "maker_print_runs" => ->(u) {
-      u.maker_models.first.print_runs.create!(user: u, outcome: "success", printed_on: Date.current)
+    "print_runs" => ->(u) {
+      u.models.first.print_runs.create!(user: u, outcome: "success", printed_on: Date.current)
     },
 
-    "maker_taggings" => ->(u) {
-      u.maker_taggings.create!(tag: u.maker_tags.first, taggable: u.maker_items.first)
+    "taggings" => ->(u) {
+      u.taggings.create!(tag: u.tags.first, taggable: u.items.first)
     },
 
-    "maker_repo_edits" => ->(u) {
-      u.maker_repo_edits.create!(repo_root_node_id: SecureRandom.uuid, node_id: SecureRandom.uuid)
+    "repo_edits" => ->(u) {
+      u.repo_edits.create!(repo_root_node_id: SecureRandom.uuid, node_id: SecureRandom.uuid)
     },
 
-    "maker_file_attachments" => ->(u) {
+    "file_attachments" => ->(u) {
       node = u.nodes.create!(node_id: SecureRandom.uuid, name: "a.stl", kind: "file")
-      u.maker_file_attachments.create!(attachable: u.maker_items.first, node_id: node.node_id, role: "model")
+      u.file_attachments.create!(attachable: u.items.first, node_id: node.node_id, role: "model")
     },
 
-    "maker_collection_items" => ->(u) {
-      u.maker_collections.first.collection_items.create!(user: u, item: u.maker_items.first)
+    "collection_items" => ->(u) {
+      u.collections.first.collection_items.create!(user: u, item: u.items.first)
     },
 
-    "maker_build_log_entries" => ->(u) {
-      u.maker_projects.first.build_log_entries.create!(user: u, entry_type: "note",
+    "build_log_entries" => ->(u) {
+      u.projects.first.build_log_entries.create!(user: u, entry_type: "note",
                                                        body: "did a thing")
     },
 
-    "maker_sheets" => ->(u) {
-      u.maker_projects.first.sheets.create!(user: u, name: "Cut list")
+    "sheets" => ->(u) {
+      u.projects.first.sheets.create!(user: u, name: "Cut list")
     },
 
-    "maker_boms" => ->(u) { u.maker_projects.first.boms.create!(user: u) },
+    "boms" => ->(u) { u.projects.first.boms.create!(user: u) },
 
-    "maker_inventory_items" => ->(u) {
-      u.maker_inventory_items.create!(name: "M3 bolt", supplier: u.maker_suppliers.first,
-                                      location: u.maker_locations.first)
+    "inventory_items" => ->(u) {
+      u.inventory_items.create!(name: "M3 bolt", supplier: u.suppliers.first,
+                                      location: u.locations.first)
     },
 
-    "maker_inventory_transactions" => ->(u) {
-      u.maker_inventory_items.first.transactions.create!(user: u, delta: 5, reason: "adjusted")
+    "inventory_transactions" => ->(u) {
+      u.inventory_items.first.transactions.create!(user: u, delta: 5, reason: "adjusted")
     },
 
-    "maker_bom_lines" => ->(u) {
-      u.maker_boms.first.lines.create!(user: u, part_name: "M3 bolt", quantity: 4)
+    "bom_lines" => ->(u) {
+      u.boms.first.lines.create!(user: u, part_name: "M3 bolt", quantity: 4)
     },
 
-    "maker_calculations" => ->(u) {
-      u.maker_projects.first.calculations.create!(user: u, label: "Shelf depth", expression: "3 ft to mm",
+    "calculations" => ->(u) {
+      u.projects.first.calculations.create!(user: u, label: "Shelf depth", expression: "3 ft to mm",
                                                   result: 914.4, unit: "mm")
     },
 
-    "maker_connections" => ->(u) {
-      u.maker_projects.first.connections.create!(user: u, from_label: "Driver", to_label: "Motor")
+    "connections" => ->(u) {
+      u.projects.first.connections.create!(user: u, from_label: "Driver", to_label: "Motor")
     },
 
-    "maker_project_blocks" => ->(u) {
-      u.maker_project_blocks.create!(project: u.maker_projects.first, kind: "text", body: "x")
+    "project_blocks" => ->(u) {
+      u.project_blocks.create!(project: u.projects.first, kind: "text", body: "x")
     },
 
-    "maker_releases" => ->(u) {
-      u.maker_projects.first.releases.create!(user: u, version: "v0.1.0", published_at: Time.current)
+    "releases" => ->(u) {
+      u.projects.first.releases.create!(user: u, version: "v0.1.0", published_at: Time.current)
     },
 
-    "maker_release_files" => ->(u) {
-      u.maker_releases.first.files.create!(user: u, node_id: SecureRandom.uuid, name: "base.stl")
+    "release_files" => ->(u) {
+      u.releases.first.files.create!(user: u, node_id: SecureRandom.uuid, name: "base.stl")
     },
 
-    "maker_pins" => ->(u) {
+    "pins" => ->(u) {
       dir = u.nodes.create!(node_id: SecureRandom.uuid, name: "pinned", kind: "dir")
-      u.maker_pins.create!(node_id: dir.node_id)
+      u.pins.create!(node_id: dir.node_id)
     },
 
-    "maker_stack_exclusions" => ->(u) {
+    "stack_exclusions" => ->(u) {
       file = u.nodes.create!(node_id: SecureRandom.uuid, name: "box v1.svg", kind: "file")
-      Maker::StackExclusion.pull_out!(u, file.node_id)
+      StackExclusion.pull_out!(u, file.node_id)
     }
   }.freeze
 
@@ -160,15 +160,15 @@ class TenantCleanupTest < ActiveSupport::TestCase
   # run in dependency order rather than in TABLES order.
   BUILD_ORDER = %w[
     devices nodes remote_manifest_chunks user_identities
-    maker_items maker_models maker_tags maker_projects maker_locations maker_suppliers
-    maker_filing_rules
-    maker_collections maker_shelf_groups maker_shelves maker_notes maker_file_links maker_tasks
-    maker_previews
-    maker_addon_states
-    maker_print_runs maker_taggings maker_file_attachments maker_collection_items maker_repo_edits
-    maker_build_log_entries maker_sheets maker_boms maker_inventory_items
-    maker_inventory_transactions maker_bom_lines maker_connections maker_calculations maker_project_blocks
-    maker_releases maker_release_files maker_pins maker_stack_exclusions
+    items models tags projects locations suppliers
+    filing_rules
+    collections shelf_groups shelves notes file_links tasks
+    previews
+    addon_states
+    print_runs taggings file_attachments collection_items repo_edits
+    build_log_entries sheets boms inventory_items
+    inventory_transactions bom_lines connections calculations project_blocks
+    releases release_files pins stack_exclusions
   ].freeze
 
   def rows_for(user, table)
@@ -238,7 +238,7 @@ class TenantCleanupTest < ActiveSupport::TestCase
     kept = TABLES.reject { |t| rows_for(keeper, t) >= 1 }
     # THE MESSAGE DISTINGUISHES THE TWO CAUSES, because for one of them the obvious reading is
     # WRONG and expensive. A table with no builder never had a keeper row to lose, so it lands here
-    # looking exactly like cross-tenant data loss -- observed on maker_repo_edits (tinkerex#178),
+    # looking exactly like cross-tenant data loss -- observed on repo_edits (tinkerex#178),
     # where it read as a live tenancy bug and was in fact one missing `has_many`. The builder gap
     # has its own test above; this one is about destruction crossing a tenant boundary, and saying
     # so keeps the next reader from hunting a bug that is not there.

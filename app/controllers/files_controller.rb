@@ -106,7 +106,7 @@ class FilesController < ApplicationController
   # TIDINESS: `#preview_kind` names all three, constant lookup inside a MODULE METHOD is LEXICAL,
   # and left here they would resolve to `FilePreview::MEASURABLE_EXTS` and raise NameError the first
   # time a .lbrn2 page rendered. These names stay because they are cited from OUTSIDE this file —
-  # FilesHelper#kicad?, Maker::GerberArchive, Maker::PublicProject, and three test suites — and each
+  # FilesHelper#kicad?, GerberArchive, PublicProject, and three test suites — and each
   # is the SAME frozen array, never a second definition that could drift. `SAFE_INLINE_TYPES`
   # directly above makes the identical move for the identical reason;
   # architecture_invariants_test.rb asserts object IDENTITY on all four, so a re-literal here
@@ -172,7 +172,7 @@ class FilesController < ApplicationController
     # are never read. Read before either scope, because a stacked folder pages its FIGURES, which
     # changes what the folder query selects.
     @stacking = current_user.stack_versions
-    @stacks = Maker::VersionStacks::EMPTY
+    @stacks = VersionStacks::EMPTY
     # FLAT MODE. An extension filter is a question about the LIBRARY, not about a folder, so
     # ?folder= is ignored outright rather than intersected -- "show me every .stl" that quietly
     # meant "in this folder" would be the wrong answer to the only question the chips can ask.
@@ -218,7 +218,7 @@ class FilesController < ApplicationController
       # each folder's own, and the page holds every member of every stack it can show (for_nodes
       # groups only the ids it is given). Past FLAT_LIMIT a member may sit beyond the cut, and the
       # stack is then the members this page has, which the truncation banner already owns up to.
-      @stacks = Maker::VersionStacks.for_nodes(current_user, @nodes.select(&:file?).map(&:node_id)) if @stacking
+      @stacks = VersionStacks.for_nodes(current_user, @nodes.select(&:file?).map(&:node_id)) if @stacking
     else
       @folder = current_folder
       @crumbs = folder_crumbs(@folder)
@@ -228,8 +228,8 @@ class FilesController < ApplicationController
       # that would 302 straight back with "already a project", and the same row names the project
       # in that refusal if a stale page posts anyway.
       #
-      # UNSCOPED ON STATUS, like every other reader of this claim (Maker::ProjectDiscovery#adoptable,
-      # Maker::ModelIntake.claimed_folders): an ARCHIVED project still owns its folder, and a page
+      # UNSCOPED ON STATUS, like every other reader of this claim (ProjectDiscovery#adoptable,
+      # ModelIntake.claimed_folders): an ARCHIVED project still owns its folder, and a page
       # that pretended otherwise would offer to make a second project for it.
       #
       # THE COST IS NAMED RATHER THAN WAVED AT: this is the app's busiest page (§12.8 tracks its
@@ -237,12 +237,12 @@ class FilesController < ApplicationController
       # projects, of which the measured real library has nine. page_query_budget_test.rb's folder
       # view asserts constancy in N and now actually visits a folder, so a per-row version of this
       # could not hide.
-      @folder_project = @folder && current_user.maker_projects.find_by(folder_node_id: @folder.node_id)
+      @folder_project = @folder && current_user.projects.find_by(folder_node_id: @folder.node_id)
       # THE FOLDER'S 3D MODEL, IF IT IS ONE (structural redesign §5.4, slice 5): the model strip above
-      # the files. Maker::ModelFolder is the strip's one definition. A project's claim wins, so a
+      # the files. ModelFolder is the strip's one definition. A project's claim wins, so a
       # claimed folder never asks. Constant in N, beside @folder_project's lookup and for the same
       # reason.
-      @folder_model = (@folder && @folder_project.nil?) ? Maker::ModelFolder.model_in(current_user, @folder.node_id) : nil
+      @folder_model = (@folder && @folder_project.nil?) ? ModelFolder.model_in(current_user, @folder.node_id) : nil
       load_model_strip(@folder_model) if @folder_model
       # `.outside_repo_metadata` here for the same reason it is on the flat scope above, and on
       # the scope rather than the orders below so @child_count paginates what is actually shown.
@@ -253,7 +253,7 @@ class FilesController < ApplicationController
       # THE WHOLE FOLDER'S STACKS, never one page's: a stack whose members straddle a page edge
       # would otherwise be two stacks on two pages. in_folder reads the same live, visible files
       # this scope lists, in two queries whatever the folder's size.
-      @stacks = Maker::VersionStacks.in_folder(current_user, @folder&.node_id, show_hidden: @show_hidden) if @stacking
+      @stacks = VersionStacks.in_folder(current_user, @folder&.node_id, show_hidden: @show_hidden) if @stacking
       # A PAGED FOLDER PAGES FIGURES (spec §9): every member but one leaves the query, so the count,
       # the page count and the OFFSET all count what the page draws. The one that stays is the
       # member the name order puts first, so the stack stands where its first member would have
@@ -315,7 +315,7 @@ class FilesController < ApplicationController
     # (no stat for it) is drawn as its surviving files, never as a stack with a hole in it.
     @node_by_id = (@nodes + @stack_extra).index_by(&:node_id)
     @figures = @stacks.collapse(@nodes.map(&:node_id)).flat_map do |figure|
-      next [ figure ] unless figure.is_a?(Maker::VersionStacks::Stack)
+      next [ figure ] unless figure.is_a?(VersionStacks::Stack)
 
       live = figure.node_ids.select { |id| @node_by_id.key?(id) }
       live.size == figure.size ? [ figure ] : live
@@ -339,7 +339,7 @@ class FilesController < ApplicationController
     @folder_paths = @flat ? folder_paths_for(@nodes) : {}
     # Note counts for the badge — one grouped query, never N+1.
     shown_ids = @node_by_id.keys
-    @note_counts = current_user.maker_notes.where(node_id: shown_ids).group(:node_id).count
+    @note_counts = current_user.notes.where(node_id: shown_ids).group(:node_id).count
     # "Edit in <Addon>" for whichever of these files an addon produced. AFTER the select!/sort, so
     # it is asked about exactly the rows that will render, and — like @note_counts beside it — a
     # whole page at a time rather than per row (page_query_budget_test.rb asserts the constancy).
@@ -350,7 +350,7 @@ class FilesController < ApplicationController
     # controller held the only copy of both rules (the renderer-revision filter and the backfill),
     # which is exactly how those pages came to have neither. `@info_by_node` is passed in rather
     # than re-stat'd — on share a second stat_all is a filesystem stat per node, doubled.
-    @thumb_by_node = Maker::Previews::ThumbnailMap.from_info(current_user, shown_ids,
+    @thumb_by_node = Previews::ThumbnailMap.from_info(current_user, shown_ids,
                                                             @info_by_node, backfill: true)
     # The type filter's options — see #ext_facets. Library-wide in BOTH modes, deliberately: it is
     # the control for choosing a whole-library type view, so scoping it to the folder you happen to
@@ -379,7 +379,7 @@ class FilesController < ApplicationController
     @thumbnail = @viewer.thumbnail
     # ONE WALK, READ BY THE SURFACES THAT STILL NEED IT. It USED to read "editing appears exactly
     # where committing could"; since 2026-09-10 editing is WIDER than committing, so this answers
-    # the commit box and the pending count below, and Maker::TextSave decides the pending git edit
+    # the commit box and the pending count below, and TextSave decides the pending git edit
     # from the same value. Still one walk — what changed is that `@editable` stopped reading it.
     @repo_root = Library::WorkingTree.new(current_user).root_for(@node)
     # `@repo_root.present?` WAS A TERM HERE AND IS GONE (2026-09-10). The editor refused anything
@@ -387,7 +387,7 @@ class FilesController < ApplicationController
     # — `shared/_no_history_note`, rendered by files/viewers/_code — which is the same choice the
     # project README door already made (docs/invariants/git-editing.md, "The Markdown exception").
     # `@repo_root` still decides whether a save records a pending git edit, and still does so BY
-    # BEING NIL inside Maker::TextSave, so nothing here branches.
+    # BEING NIL inside TextSave, so nothing here branches.
     @editable  = editable_here?(@node, @kind, @repo_root)
     # THE WAY INTO THE COMMIT BOX. Without these two the box is reachable only by typing its URL --
     # which is exactly what shipped on 2026-08-28 and was found by a person using the app, not by
@@ -396,24 +396,24 @@ class FilesController < ApplicationController
     # backend without local_worktree the edit is still saved, it is just committed on the machine
     # that holds the repository.
     @committable_here = @repo_root.present? && FileLayer.current.capabilities.local_worktree?
-    @pending_count = @repo_root && Maker::RepoEdit.pending_for(current_user, @repo_root.node_id).count
+    @pending_count = @repo_root && RepoEdit.pending_for(current_user, @repo_root.node_id).count
     @attached_projects, @projects = attach_choices_for(@node)
-    @notes = current_user.maker_notes.where(node_id: @node.node_id).order(created_at: :desc).to_a
-    @new_note = current_user.maker_notes.new(node_id: @node.node_id)
+    @notes = current_user.notes.where(node_id: @node.node_id).order(created_at: :desc).to_a
+    @new_note = current_user.notes.new(node_id: @node.node_id)
     # THE CONNECTED PANEL, BOTH DIRECTIONS IN ONE QUERY (stage 4, S4-8). `touching` is
     # `from_node_id = :n OR to_node_id = :n`; asking twice would be two queries for one panel, and
     # both halves are indexed (the unique index leads on from_node_id, a second index covers
     # to_node_id).
-    links = current_user.maker_file_links.touching(@node.node_id).order(:created_at).to_a
+    links = current_user.file_links.touching(@node.node_id).order(:created_at).to_a
     # LIVENESS IS ANSWERED HERE AND NEVER BY THE ROW (§14a). ONE `nodes.present` lookup over every
     # other end; a link whose partner is a tombstone has no entry and the four filter_maps drop it.
-    # Maker::AttachmentReaper destroys those rows once the partner's undo window closes — hiding is
-    # instant because hiding is reversible, destroying waits because it is not (Maker::DeadNodes).
+    # AttachmentReaper destroys those rows once the partner's undo window closes — hiding is
+    # instant because hiding is reversible, destroying waits because it is not (DeadNodes).
     partners = current_user.nodes.present
                            .where(node_id: links.flat_map { |l| [ l.from_node_id, l.to_node_id ] }.uniq)
                            .index_by(&:node_id)
     # FOUR LISTS, ONE PER SENTENCE THE PANEL SAYS — resolved here rather than in the template,
-    # because the direction rule (Maker::FileLink's KINDS comment) has one home and a view that
+    # because the direction rule (FileLink's KINDS comment) has one home and a view that
     # re-derived it could disagree with the door that wrote the row.
     @derived_from = pick_links(links, partners, "derived_from", :from) # this file's sources
     @derived      = pick_links(links, partners, "derived_from", :to)   # what came out of this file
@@ -422,22 +422,22 @@ class FilesController < ApplicationController
     # ONE ThumbnailMap FOR THE PHOTO CELLS, the shape projects/_photos already uses. `for`
     # backfills on a GET, bounded at BACKFILL_LIMIT — its documented door contract, not a new
     # liberty — and this list is at most the number of photos of one file.
-    @link_thumbs = Maker::Previews::ThumbnailMap.for(current_user, @photos.map { |_l, n| n.node_id })
+    @link_thumbs = Previews::ThumbnailMap.for(current_user, @photos.map { |_l, n| n.node_id })
     # The same lookup #index makes for a whole page, asked about one node. Keyed by node_id either
     # way so the view reads it identically; a file no addon produced is simply an absent key.
     @addon_origins = addon_origins_for([ @node.node_id ])
     @move_conflict = move_conflict_prompt
     # ONE LibraryTree FOR THE PATH ROW AND THE RENDERED MARKDOWN'S LINKS: a single pluck of the
     # user's dirs, which both read in memory.
-    tree = Maker::LibraryTree.new(current_user)
+    tree = LibraryTree.new(current_user)
     @library_path = library_path_for(@node, tree)
     # A MARKDOWN FILE'S RENDERED VIEW (2026-11-02, the UX audit's D8): the source view fetches its
     # bytes in the browser, so rendering them is ONE port read here — of the file this page is about,
     # which §2/§14a allow on a GET: what they forbid is a pull of the CATALOG in a read path, and
-    # this reads no metadata from the store at all. Maker::MarkdownFile caps it on the stat's size
+    # this reads no metadata from the store at all. MarkdownFile caps it on the stat's size
     # and degrades to the source view on every failure. nil whenever the page shows no text viewer.
-    if @kind == :text && @info&.content_token && Maker::FileAttachment.markdown?(@node.name)
-      @markdown = Maker::MarkdownFile.for(user: current_user, node: @node, size: @info.size, tree:)
+    if @kind == :text && @info&.content_token && FileAttachment.markdown?(@node.name)
+      @markdown = MarkdownFile.for(user: current_user, node: @node, size: @info.size, tree:)
     end
     @html_frame_url = html_frame_url_for(@node, @info)
     # THE BREADCRUMB'S FOLDER CHAIN (structural redesign §5.3): the same `folder_crumbs` walk #index
@@ -464,7 +464,7 @@ class FilesController < ApplicationController
   # cost in front of them.
   #
   # `root` STAYS, AND STILL TRAVELS AS `repo_root_node_id:`. It is nil outside a repository and
-  # unchanged inside one, and Maker::TextSave records a pending Maker::RepoEdit only when it is
+  # unchanged inside one, and TextSave records a pending RepoEdit only when it is
   # present AND the backend holds the working tree — so a file inside a repository keeps every bit
   # of its behaviour and one outside gets none of it, with no branch anywhere in this door.
   #
@@ -486,12 +486,12 @@ class FilesController < ApplicationController
 
     # THE SHARED SAVE (stage 4, S4-4). The stale check, the `replace: true` write that REUSES the
     # node, the pending git edit AND the preview re-enqueue (S4-3's rule: the picture of this file
-    # is now wrong, and the save is where that is said) all live in Maker::TextSave, so the project
+    # is now wrong, and the save is where that is said) all live in TextSave, so the project
     # page's README door gets every one of them too. THIS door keeps its own two rules: the size
     # cap above (the SERVER is what enforces it — git-editing.md) and the FetchError → 503 below.
     # The UPLOAD doors share no save, but they share its re-enqueue: LibraryOutput.enqueue_preview,
     # the one stat-then-enqueue TextSave calls, is theirs too (F-S21-2).
-    result = Maker::TextSave.call(user: current_user, node:, parent_node_id: node.parent_node_id,
+    result = TextSave.call(user: current_user, node:, parent_node_id: node.parent_node_id,
                                   name: node.name, body: params[:content], base_token: params[:base_token],
                                   repo_root_node_id: root&.node_id)
     return render_save_error(result.status, result.error) unless result.ok
@@ -1026,7 +1026,7 @@ class FilesController < ApplicationController
   # many files), assembled in Ruby -- never a parent walk per row, which is the shape this page
   # can least afford: its row count is the size of the library, not the size of a folder.
   #
-  # THE ANCESTRY WALK IS Maker::LibraryTree'S, NOT A THIRD COPY. This page used to carry its own
+  # THE ANCESTRY WALK IS LibraryTree'S, NOT A THIRD COPY. This page used to carry its own
   # cycle guard -- an "…" written into the cache before recursing -- and folder_crumbs still
   # carries a `visited` Set for the same reason, but a marker is a GUARD, not an ANSWER: it
   # terminated the recursion and then rendered a literal ellipsis into the middle of the path as
@@ -1035,22 +1035,22 @@ class FilesController < ApplicationController
   # folder link goes to node.parent_node_id either way, so navigation is untouched and the label
   # stops claiming a folder that is not there. Same one query; only the flat view calls this.
   def folder_paths_for(nodes)
-    tree = Maker::LibraryTree.new(current_user)
+    tree = LibraryTree.new(current_user)
     nodes.to_h { |n| [ n.node_id, tree.path_for(n.parent_node_id) ] }
   end
 
   # What the strip shows beyond the row itself: the cover (only when its node is live — the cover is a
   # raw column nothing validates, and a dead one would spin forever, the case models/_hero_poster
   # guards), the print log, the composer's choices, and its projects row
-  # (Maker::ModelProjectChoices — constant too). None grows with the folder or the model: one
+  # (ModelProjectChoices — constant too). None grows with the folder or the model: one
   # liveness check, one node's thumbnail, the print log in one query, and the composer's two plucks.
   def load_model_strip(model)
     cover = model.cover_node_id
     @strip_cover_live = cover.present? && current_user.nodes.present.exists?(node_id: cover, kind: "file")
-    @strip_covers = Maker::Previews::ThumbnailMap.for(current_user, @strip_cover_live ? [ cover ] : [])
+    @strip_covers = Previews::ThumbnailMap.for(current_user, @strip_cover_live ? [ cover ] : [])
     @strip_print_runs = model.print_runs.reorder(printed_on: :desc, id: :desc).to_a
-    @strip_printers, @strip_materials = Maker::PrintRun.composer_choices(current_user)
-    @strip_projects = Maker::ModelProjectChoices.for(current_user, model)
+    @strip_printers, @strip_materials = PrintRun.composer_choices(current_user)
+    @strip_projects = ModelProjectChoices.for(current_user, model)
   end
 
   # `params[:folder]` is USER INPUT in a URL. Accept it ONLY when it names a `dir` the
@@ -1093,7 +1093,7 @@ class FilesController < ApplicationController
     track = WELCOME_RETURNS[params[:return_to]]
     return if track.nil? || parent_node_id.blank?
 
-    project = current_user.maker_projects.find_by(folder_node_id: parent_node_id.to_s)
+    project = current_user.projects.find_by(folder_node_id: parent_node_id.to_s)
     welcome_done_path(track:, project: project.slug) if project
   end
 

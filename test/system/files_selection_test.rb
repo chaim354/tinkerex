@@ -208,8 +208,8 @@ class FilesSelectionTest < ApplicationSystemTestCase
   # THE INSPECTOR SITS INSIDE THE CONTROLLER'S ELEMENT, so its keydown listener hears the panel's own
   # controls; an arrow in the project picker must choose a project, not move the selection.
   test "arrow keys inside the inspector stay with the control" do
-    @user.maker_projects.create!(name: "Shop Stool")
-    @user.maker_projects.create!(name: "Workbench")
+    @user.projects.create!(name: "Shop Stool")
+    @user.projects.create!(name: "Workbench")
     visit files_path(folder: legs.node_id, view: "grid", selected: bracket.node_id)
     find(".inspector form.attach-form select").send_keys(:arrow_down)
     assert_selector ".grid-card.is-selected", text: "bracket.stl"

@@ -15,9 +15,9 @@ module ProjectsHelper
   # door's URL under an owner token for an HTML file, nil for any other file (which frames
   # Files::EmbedsController#show instead). A fresh token per render, like the file page's.
   def file_block_frame_url(node)
-    return nil unless Maker::FileAttachment.html?(node.name)
+    return nil unless FileAttachment.html?(node.name)
 
-    sandbox_path(Maker::HtmlSandbox.token_for(owner: current_user, node:), node.name)
+    sandbox_path(HtmlSandbox.token_for(owner: current_user, node:), node.name)
   end
 
   def block_label(block)
@@ -36,13 +36,13 @@ module ProjectsHelper
 
   # SORT BY STATUS IS THE LIFECYCLE, NOT THE ALPHABET (2026-11-02, the UX audit's C10). The list's
   # SQL sort (ProjectsController::SORTS["status"]) is `status: :asc`, which put Active before Done
-  # before Paused before Planning; Maker::Project::STATUSES is the lifecycle order, so the "status"
+  # before Paused before Planning; Project::STATUSES is the lifecycle order, so the "status"
   # sort is re-ordered here by it, in memory over the page's own array, with name and id as the
   # tiebreak the SQL sort already uses. Every other sort passes through untouched.
   def projects_in_order(projects, sort)
     return projects unless sort == "status"
 
-    projects.sort_by { |p| [ Maker::Project::STATUSES.index(p.status) || Maker::Project::STATUSES.size, p.name.to_s, p.id ] }
+    projects.sort_by { |p| [ Project::STATUSES.index(p.status) || Project::STATUSES.size, p.name.to_s, p.id ] }
   end
 
   # IS THIS PANEL ON THE PAGE BEING RENDERED (2026-11-02, the UX audit's C7)? Visible in the layout
@@ -53,12 +53,12 @@ module ProjectsHelper
     layout.visible?(key) && !Array(absent).include?(key)
   end
 
-  # The panels the project's TYPE hides that still hold rows (Maker::ProjectHiddenRows), once per
+  # The panels the project's TYPE hides that still hold rows (ProjectHiddenRows), once per
   # render, for the hub's "Also in this project" line. Asked here rather than in
   # ProjectsController#show, whose file is not this feature's; a controller that sets @hidden_rows
   # itself is used as-is. The sheets ride in from the page's own load, so they cost no query.
   def project_hidden_rows
-    @hidden_rows ||= Maker::ProjectHiddenRows.for(project: @project, layout: @panel_layout, sheets: @sheets)
+    @hidden_rows ||= ProjectHiddenRows.for(project: @project, layout: @panel_layout, sheets: @sheets)
   end
 
   # What "Also in this project" calls one hidden panel: its rows in the maker's words ("1 release",
@@ -83,10 +83,10 @@ module ProjectsHelper
     edit_layout_project_path(project, anchor: PANEL_ANCHORS.fetch(entry.key))
   end
 
-  # The maker's title, else the default label — Maker::Project::PANEL_LABELS for a fixed key, the
+  # The maker's title, else the default label — Project::PANEL_LABELS for a fixed key, the
   # folder's own name for a folder key, which only the caller knows.
   def panel_title(layout, key, default = nil)
-    layout.title_for(key, default || Maker::Project::PANEL_LABELS.fetch(key.to_s))
+    layout.title_for(key, default || Project::PANEL_LABELS.fetch(key.to_s))
   end
 
   # THE SHELF-GROUP HEADINGS (2026-10-20). Yields each key for its slot markup and draws a heading
@@ -112,29 +112,29 @@ module ProjectsHelper
   # A TEXT BLOCK'S MARKDOWN ON THE MAKER'S PAGE: relative links resolve against the project folder
   # the way the README does, a link opens the file's page and a picture loads its bytes (C2 —
   # `![x](docs/plate.svg)` pointed at the HTML page drew a broken image). The same two arms as the
-  # README panel, through Maker::Readme.render_markdown, so the block and the panel cannot disagree.
+  # README panel, through Readme.render_markdown, so the block and the panel cannot disagree.
   def project_markdown(text, listing)
-    Maker::Readme.render_markdown(text.to_s, base_path: listing.path, index: listing.path_index,
-                                  link: Maker::RepoCard::DEFAULT_LINK, image_link: maker_image_link(listing, @page_thumbs))
+    Readme.render_markdown(text.to_s, base_path: listing.path, index: listing.path_index,
+                                  link: RepoCard::DEFAULT_LINK, image_link: maker_image_link(listing, @page_thumbs))
   end
 
   # THE MAKER'S PICTURE OF A FILE, BY NODE (2026-11-05, live regions; spec §5). An image file is its
   # bytes — the blob route, the door the hero and an image block already load from; any other file is
   # its READY thumbnail, where `![x](models/base.stl)` used to render the model's bytes as a broken
-  # picture. nil DROPS the <img> (Maker::Readme.render_markdown), which is why Live::ImageLine writes
+  # picture. nil DROPS the <img> (Readme.render_markdown), which is why Live::ImageLine writes
   # a LINK rather than an image while no thumbnail is ready. `listing` says which node a resolved id
   # is; `thumbs` is the page's one ThumbnailMap (nil on a render that built none — then every
   # non-image picture is dropped rather than broken). A node the listing does not hold cannot have
   # been resolved by the folder resolver at all, so that arm is defensive, not reachable.
   #
-  # WHICH FILES ARE PICTURES IS `Maker::Readme::Live.picture?`'s ONE ANSWER — the inline-image list
+  # WHICH FILES ARE PICTURES IS `Readme::Live.picture?`'s ONE ANSWER — the inline-image list
   # plus SVG, which `![plate](docs/plate.svg)` has drawn from the blob route since the UX audit's C2
   # (project_hub_audit_test.rb pins it, for a README and a text block alike); keyed on
   # `inline_image?` alone, an SVG with no thumbnail yet would vanish from the page instead of drawing.
   def maker_image_link(listing, thumbs)
     lambda do |id|
       row = listing.row_for(id)
-      next blob_file_path(id) if row.nil? || Maker::Readme::Live.picture?(row.node.name)
+      next blob_file_path(id) if row.nil? || Readme::Live.picture?(row.node.name)
 
       thumb = thumbs&.thumb(id)
       thumb&.showable? ? preview_src(thumb) : nil
@@ -153,7 +153,7 @@ module ProjectsHelper
   # address bar disagree for exactly the sites that use it.
   #
   # TOTAL, LIKE EVERY OTHER READ OF A COLUMN NOTHING VALIDATES ON THE WAY IN: `url` is checked by
-  # Maker::ProjectBlock and by Maker::LayoutDocument, but a row written by a console or an older
+  # ProjectBlock and by LayoutDocument, but a row written by a console or an older
   # version must still render a page, so an unparseable URL is an empty host, never a 500. The
   # browser's own `drawLinkCard` (layout_editor_controller.js) does the same with `new URL`.
   def link_host(url)
@@ -204,10 +204,10 @@ module ProjectsHelper
   end
 
   # WHAT A PANEL'S GROUP DRAWS, IN ORDER: each Row that stands alone, and a StackFigure where a
-  # stack's first member stood (Maker::VersionStacks::Result#collapse over ProjectsController#show's
+  # stack's first member stood (VersionStacks::Result#collapse over ProjectsController#show's
   # @stacks). `folder_id` names the folder these rows sit in, so the backups that stack with them
   # (@stacked_backups) join them here rather than in the Files panel's Backups group. A project whose
-  # stacks are off (Maker::Project#stacking?) has none in @stacks, so its rows come back as they went
+  # stacks are off (Project#stacking?) has none in @stacks, so its rows come back as they went
   # in. A stack missing a member's row (it cannot, the rows are what was grouped) is drawn as the rows
   # it has.
   def stack_figures(rows, folder_id: nil)
@@ -216,7 +216,7 @@ module ProjectsHelper
 
     by_id = all.index_by(&:node_id)
     @stacks.collapse(all.map(&:node_id)).flat_map do |figure|
-      next [ by_id[figure] ] unless figure.is_a?(Maker::VersionStacks::Stack)
+      next [ by_id[figure] ] unless figure.is_a?(VersionStacks::Stack)
 
       members = figure.node_ids.filter_map { |id| by_id[id] }
       members.size == figure.size ? [ StackFigure.new(stack: figure, rows: members) ] : members

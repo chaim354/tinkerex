@@ -8,9 +8,9 @@ module Projects
       @user = User.create!(email: "sc-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Lamp")
+      @project = @user.projects.create!(name: "Lamp")
       @sheet = @project.sheets.create!(user: @user, name: "Cut list", position: 0,
-                                       data: Maker::Sheet.blank_data)
+                                       data: Sheet.blank_data)
     end
 
     test "an ordinary autosave persists and answers 200" do
@@ -24,7 +24,7 @@ module Projects
     # partially write.
     test "an over-limit autosave answers 422 and leaves the stored blob untouched" do
       original = @sheet.data
-      filler = "x" * (Maker::Sheet::MAX_DATA_BYTES + 1000)
+      filler = "x" * (Sheet::MAX_DATA_BYTES + 1000)
       payload = { "columns" => [ { "title" => "A", "width" => 120 } ], "cells" => [ [ filler ] ] }
 
       patch sheet_path(@sheet), params: { sheet: { data: payload } }, as: :json
@@ -42,7 +42,7 @@ module Projects
 
     # The indicator shows whatever the server says, so the server has to say something useful.
     test "the over-limit response carries a human error message" do
-      filler = "x" * (Maker::Sheet::MAX_DATA_BYTES + 1000)
+      filler = "x" * (Sheet::MAX_DATA_BYTES + 1000)
       patch sheet_path(@sheet), params: { sheet: { data: { "cells" => [ [ filler ] ] } } }, as: :json
 
       body = JSON.parse(response.body)
@@ -60,7 +60,7 @@ module Projects
     # The rescue's HTML branch. Mutation-verified as the one shipped line no other test in this repo
     # touches: deleting `format.html` from the rescue leaves all 1605 tests green.
     test "an over-limit HTML save redirects with the reason in the alert" do
-      filler = "x" * (Maker::Sheet::MAX_DATA_BYTES + 1000)
+      filler = "x" * (Sheet::MAX_DATA_BYTES + 1000)
       patch sheet_path(@sheet), params: { sheet: { data: { "cells" => [ [ filler ] ] } } }
       assert_redirected_to sheet_path(@sheet)
       assert_match(/too large/i, flash[:alert])

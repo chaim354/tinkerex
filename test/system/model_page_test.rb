@@ -17,9 +17,9 @@ class ModelPageTest < ApplicationSystemTestCase
     (1..10).each { |i| dir.join(format("part-%02d.stl", i)).write("solid p\nendsolid p\n") }
     @user = sign_in_as("model-page@example.com")
     Library::Scanner.call(@user, root: @root.to_s, max_delete_pct: 100)
-    @model = @user.maker_models.create!(title: "Wall Bracket", folder_node_id: node("Models/bracket").node_id)
+    @model = @user.models.create!(title: "Wall Bracket", folder_node_id: node("Models/bracket").node_id)
     @user.nodes.where(parent_node_id: @model.folder_node_id, kind: "file").order(:name).each_with_index do |n, i|
-      @model.file_attachments.create!(user: @user, node_id: n.node_id, role: Maker::FileAttachment.role_for(n.name),
+      @model.file_attachments.create!(user: @user, node_id: n.node_id, role: FileAttachment.role_for(n.name),
                                       position: i)
     end
   end

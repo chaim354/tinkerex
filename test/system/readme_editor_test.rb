@@ -25,7 +25,7 @@ class ReadmeEditorTest < ApplicationSystemTestCase
   setup do
     @library = use_fresh_share_library!
     @user = sign_in_as("readme-editor@example.com")
-    @project = @user.maker_projects.create!(name: "Desk Lamp")
+    @project = @user.projects.create!(name: "Desk Lamp")
     @project.ensure_library_folder!(@user)
     @path = File.join(library_root, "Projects", @project.slug, "README.md")
     File.write(@path, BODY)
@@ -80,7 +80,7 @@ class ReadmeEditorTest < ApplicationSystemTestCase
 
     assert_selector ".flash-notice", text: "Saved the README."
     # kramdown's task list is `<li><input type="checkbox" checked disabled>` with no class on the
-    # item (Maker::Markdown#keep_task_checkboxes), so the box and the text are asserted, not a class.
+    # item (Markdown#keep_task_checkboxes), so the box and the text are asserted, not a class.
     assert_selector "#project-readme .markdown li", text: "Sand the base"
     assert_selector "#project-readme .markdown li > input[type=checkbox][checked][disabled]"
     assert_includes File.read(@path), "- [x] Sand the base"

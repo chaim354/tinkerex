@@ -34,7 +34,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   teardown do
     ENV["ADDON_SOURCE_PATH"] = @prior_addon_source_path
     ENV.delete("FIXTURE_SVC_SIDECAR_URL")
-    Maker::Addons::ServiceProxy.reset!
+    Addons::ServiceProxy.reset!
   end
 
   # Installs a recording proxy answering the two endpoints the fixture calls. Returns it so a test
@@ -45,16 +45,16 @@ class AddonSdkTest < ApplicationSystemTestCase
     proxy = FakeServiceProxy.new
     proxy.ok("#{SIDECAR_URL}/echo", body: "echoed", content_type: "text/plain")
     proxy.ok("#{SIDECAR_URL}/slow", body: "slow", content_type: "text/plain")
-    Maker::Addons::ServiceProxy.stub = proxy
+    Addons::ServiceProxy.stub = proxy
     proxy
   end
 
   test "a bundle that imports the SDK mounts, sees the host level, and reads the capability map" do
     visit "/tools/sdk-fixture"
-    assert_selector "[data-role=sdk-level]", text: "level #{Maker::Addons::Host::LEVEL}"
+    assert_selector "[data-role=sdk-level]", text: "level #{Addons::Host::LEVEL}"
     # Asserted from the SERVER's own map rather than a literal, so flipping a capability in PR 4 or
     # PR 5 does not leave a stale literal here passing for the wrong reason.
-    caps = Maker::Addons::Host.capabilities
+    caps = Addons::Host.capabilities
     assert_selector "[data-role=sdk-caps]",
                     text: "write:#{caps["library:write"]} read:#{caps["library:read"]}"
     assert_no_console_errors
@@ -62,7 +62,7 @@ class AddonSdkTest < ApplicationSystemTestCase
 
   test "files.save writes through the real save door" do
     user = User.find_by!(email: "sdk@example.com")
-    project = user.maker_projects.create!(name: "SDK Harbor")
+    project = user.projects.create!(name: "SDK Harbor")
     folder = project.ensure_library_folder!(user)
 
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&fname=sdk-one.svg"
@@ -78,7 +78,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   # and re-POSTs with overwrite=1 — the logic every bundle copies by hand today.
   test "files.save asks onReplace on a 409 and replaces when it answers true" do
     user = User.find_by!(email: "sdk@example.com")
-    project = user.maker_projects.create!(name: "SDK Harbor")
+    project = user.projects.create!(name: "SDK Harbor")
     folder = project.ensure_library_folder!(user)
 
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&fname=sdk-dup.svg"
@@ -120,14 +120,14 @@ class AddonSdkTest < ApplicationSystemTestCase
   test "files.save writes nothing when onReplace answers false" do
     name = "sdk-decline.svg"
     user = User.find_by!(email: "sdk@example.com")
-    project = user.maker_projects.create!(name: "SDK Decline")
+    project = user.projects.create!(name: "SDK Decline")
     folder = project.ensure_library_folder!(user)
-    state = user.maker_addon_states.create!(addon_key: "sdk-fixture", name: "seed", data: {})
-    Maker::Addons::LibraryOutput.write(
+    state = user.addon_states.create!(addon_key: "sdk-fixture", name: "seed", data: {})
+    Addons::LibraryOutput.write(
       user:, state:, parent_node_id: folder.node_id,
       files: [ { name:, bytes: "<svg>v1</svg>".b, content_type: "image/svg+xml", role: "output" } ]
     )
-    Maker::ProjectIntake.for_user(user:)
+    ProjectIntake.for_user(user:)
     filed = user.nodes.present.find_by!(name:)
 
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&fname=#{name}&decline=1"
@@ -160,7 +160,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   # (§14c — a 409 is a question, a 422 is not).
   test "files.save throws the typed 409 when the bundle passed no onReplace" do
     user = User.find_by!(email: "sdk@example.com")
-    project = user.maker_projects.create!(name: "SDK No Ask")
+    project = user.projects.create!(name: "SDK No Ask")
     folder = project.ensure_library_folder!(user)
     page_url = "/tools/sdk-fixture?parent=#{folder.node_id}&bname=noask-part.3mf&tname=noask-notes.txt"
 
@@ -318,7 +318,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   # through a bare multipart text field, this reads `line one<CR><LF>line two<CR><LF>`.
   test "files.save carries binary and text through a real browser, and files.read brings them back" do
     user = User.find_by!(email: "sdk@example.com")
-    project = user.maker_projects.create!(name: "SDK Roundtrip")
+    project = user.projects.create!(name: "SDK Roundtrip")
     folder = project.ensure_library_folder!(user)
 
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&bname=rt-part.3mf&tname=rt-notes.txt"
@@ -339,14 +339,14 @@ class AddonSdkTest < ApplicationSystemTestCase
   # — which is precisely what the second half here does.
   test "the read endpoint refuses an addon whose manifest does not declare library:read" do
     user = User.find_by!(email: "sdk@example.com")
-    project = user.maker_projects.create!(name: "SDK Gate")
+    project = user.projects.create!(name: "SDK Gate")
     folder = project.ensure_library_folder!(user)
 
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&bname=gate-part.3mf&tname=gate-notes.txt"
     click_button "Save and read back"
     assert_selector "[data-role=sdk-roundtrip-result]", text: "bin=#{BINARY_HEX}"
 
-    node_id = user.maker_addon_states.last.files.first.node_id
+    node_id = user.addon_states.last.files.first.node_id
     visit "/tools/fixture/file/#{node_id}"
     assert_match(/forbidden_capability/, page.text)
   end
@@ -366,10 +366,10 @@ class AddonSdkTest < ApplicationSystemTestCase
   # is never swept, so both outputs stay put.
   test "files.pickFile returns a selection, filters by extension, and answers null on cancel" do
     user = User.find_by!(email: "sdk@example.com")
-    # Created through Maker::LibraryFolder (the one cross-backend mkdir seam) and the FILES through
+    # Created through LibraryFolder (the one cross-backend mkdir seam) and the FILES through
     # the real save door, for §14a's reason: a node built with nodes.create! has a NULL
     # storage_path, which cannot exist on share or s3.
-    folder = Maker::LibraryFolder.create_child!(user, parent_node_id: nil, name: "picker-files")
+    folder = LibraryFolder.create_child!(user, parent_node_id: nil, name: "picker-files")
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&bname=pick-me.3mf&tname=pick-other.svg"
     click_button "Save and read back"
     assert_selector "[data-role=sdk-roundtrip-result]", text: "bin=#{BINARY_HEX}"
@@ -398,7 +398,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   # ---- state revisions (host level 3) -------------------------------------------------------
 
   # A REAL SAVE THROUGH THE REAL DOOR, DRIVEN BY THE FIXTURE ITSELF, returning the state it created.
-  # Deliberately not `maker_addon_states.create!`: that produces a shape the product never does — a
+  # Deliberately not `addon_states.create!`: that produces a shape the product never does — a
   # state with no AddonFile rows at all — so every later question about the item's own output
   # (owned_destinations, what a revision may replace) would be asked of a row that has none. This is
   # also the only way to reach the door from a system test, which has no integration POST helper.
@@ -410,7 +410,7 @@ class AddonSdkTest < ApplicationSystemTestCase
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&fname=#{fname}"
     click_button "Save"
     assert_selector "[data-role=sdk-status]", text: "Saved."
-    user.maker_addon_states.order(:id).last
+    user.addon_states.order(:id).last
   end
 
   def fill_in_state_id(value)
@@ -425,7 +425,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   # exactly the pile-up this feature exists to end.
   test "files.save carries stateId through to the save door as a revision" do
     user = User.find_by!(email: "sdk@example.com")
-    folder = Maker::LibraryFolder.create_child!(user, parent_node_id: nil, name: "sdk-revise")
+    folder = LibraryFolder.create_child!(user, parent_node_id: nil, name: "sdk-revise")
 
     state = save_through_sdk_fixture(user, folder, fname: "revise-one.svg")
     assert_equal 1, state.revision
@@ -434,7 +434,7 @@ class AddonSdkTest < ApplicationSystemTestCase
     click_button "Save revision"
     assert_selector "[data-role=sdk-revision-out]", exact_text: "Saved."
 
-    assert_equal 1, user.maker_addon_states.count, "a revision must not create a second saved item"
+    assert_equal 1, user.addon_states.count, "a revision must not create a second saved item"
     assert_equal 2, state.reload.revision
     assert_equal [ 1, 2 ], state.revisions.pluck(:revision)
     assert_equal 2, state.revisions.find_by(revision: 2).data["n"]
@@ -450,7 +450,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   # endpoint to be wrong.
   test "state.revisions reads the history newest first, each with the params it was saved with" do
     user = User.find_by!(email: "sdk@example.com")
-    folder = Maker::LibraryFolder.create_child!(user, parent_node_id: nil, name: "sdk-history")
+    folder = LibraryFolder.create_child!(user, parent_node_id: nil, name: "sdk-history")
 
     state = save_through_sdk_fixture(user, folder, fname: "history-one.svg")
     fill_in_state_id(state.id)
@@ -480,7 +480,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   # test aimed at nothing passed under mutation because "refused" and "not found" both produce a 404.
   test "a state id that cannot be spelled is refused before any request, at both doors" do
     user = User.find_by!(email: "sdk@example.com")
-    folder = Maker::LibraryFolder.create_child!(user, parent_node_id: nil, name: "sdk-guards")
+    folder = LibraryFolder.create_child!(user, parent_node_id: nil, name: "sdk-guards")
 
     state = save_through_sdk_fixture(user, folder, fname: "guards-one.svg")
     fill_in_state_id(state.id)
@@ -511,7 +511,7 @@ class AddonSdkTest < ApplicationSystemTestCase
 
   test "host.launch carries the resolved deep link, and none is not an error" do
     user = User.find_by!(email: "sdk@example.com")
-    folder = Maker::LibraryFolder.create_child!(user, parent_node_id: nil, name: "sdk-launch")
+    folder = LibraryFolder.create_child!(user, parent_node_id: nil, name: "sdk-launch")
 
     state = save_through_sdk_fixture(user, folder, fname: "launch-one.svg")
 
@@ -539,7 +539,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   # frame loads and stays empty.
   test "a .txt file page offers Open in SDK Fixture, and the tool receives the file's id and name" do
     user = User.find_by!(email: "sdk@example.com")
-    folder = Maker::LibraryFolder.create_child!(user, parent_node_id: nil, name: "open-with")
+    folder = LibraryFolder.create_child!(user, parent_node_id: nil, name: "open-with")
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&bname=open-no.3mf&tname=open-me.txt"
     click_button "Save and read back"
     assert_selector "[data-role=sdk-roundtrip-result]", text: "bin=#{BINARY_HEX}"
@@ -563,7 +563,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   end
 
   # A MANIFEST WRITTEN AGAINST AN OLDER HOST STILL RUNS. The sdk-fixture declares `min_host: 1`
-  # while this host is at whatever Maker::Addons::Host::LEVEL currently says — the compatibility
+  # while this host is at whatever Addons::Host::LEVEL currently says — the compatibility
   # direction that has to keep working, since all three published bundles declare exactly that and
   # Rails is never rebuilt when one is republished. Asserted through a real mount rather than on the
   # Addon struct: `available?` answering true is not the same claim as the page rendering.
@@ -572,11 +572,11 @@ class AddonSdkTest < ApplicationSystemTestCase
   # derives it, so a literal here would be prose that goes stale on the next bump with nothing able
   # to go red — which is exactly what happened to the "level 2" this line used to read.
   test "a min_host 1 manifest still mounts against a newer host" do
-    assert_equal 1, Maker::Addons::Registry.find("sdk-fixture").min_host
-    assert_operator Maker::Addons::Host::LEVEL, :>, 1, "this test proves nothing at level 1"
+    assert_equal 1, Addons::Registry.find("sdk-fixture").min_host
+    assert_operator Addons::Host::LEVEL, :>, 1, "this test proves nothing at level 1"
 
     visit "/tools/sdk-fixture"
-    assert_selector "[data-role=sdk-level]", text: "level #{Maker::Addons::Host::LEVEL}"
+    assert_selector "[data-role=sdk-level]", text: "level #{Addons::Host::LEVEL}"
     assert_no_console_errors
   end
 
@@ -595,14 +595,14 @@ class AddonSdkTest < ApplicationSystemTestCase
     # THIS TEST REACHES THE ADDON THROUGH THE GALLERY, so the addon must be AVAILABLE there:
     # `sdk-fixture`'s manifest declares `services: ["fixture-svc"]`, and an addon whose declared
     # service has no configured URL greys out with a reason naming it
-    # (Maker::Addons::Registry#unavailable_reason). A greyed card has no link, so
+    # (Addons::Registry#unavailable_reason). A greyed card has no link, so
     # `click_link "SDK Fixture"` would find nothing. Setup configures the URL for every test now,
     # because the addon's own page asks the same question (2026-11-02).
     #
     # No FakeServiceProxy here on purpose: this test never calls the sidecar, it only needs the
     # deployment to LOOK configured. `install_sidecar` is for the tests that actually call one.
     visit "/tools/sdk-fixture"
-    assert_selector "[data-role=sdk-level]", text: "level #{Maker::Addons::Host::LEVEL}"
+    assert_selector "[data-role=sdk-level]", text: "level #{Addons::Host::LEVEL}"
 
     # AWAY: the rail's "Tools" link is a plain link_to — Turbo Drive intercepts it, so this is a
     # pushState visit, not a fresh page load. Scoped to the rail: the page's breadcrumb names
@@ -621,7 +621,7 @@ class AddonSdkTest < ApplicationSystemTestCase
     # reinitialize it, this either throws (addon_sdk.js's UNINITIALIZED_HOST proxy names exactly
     # this failure) or silently renders stale state — either way this line does not read "level 1"
     # (rendered fresh by the second mount() call) a second time.
-    assert_selector "[data-role=sdk-level]", text: "level #{Maker::Addons::Host::LEVEL}"
+    assert_selector "[data-role=sdk-level]", text: "level #{Addons::Host::LEVEL}"
     assert_no_console_errors
   end
 end

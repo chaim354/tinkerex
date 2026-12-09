@@ -85,7 +85,7 @@ module Web
       assert_select "dl.meta dd .file-path-value", text: "coaster.lbrn2"
     end
 
-    # A BROKEN ANCESTOR CHAIN IS "WE DO NOT KNOW", NOT A ROOT-LEVEL FILE. Maker::LibraryTree
+    # A BROKEN ANCESTOR CHAIN IS "WE DO NOT KNOW", NOT A ROOT-LEVEL FILE. LibraryTree
     # #path_for answers nil for a tombstoned or missing ancestor; rendering the bare name there
     # would say the file sits at the top of the library, which is a confident lie about where to
     # find it. No row at all is the honest answer.
@@ -154,7 +154,7 @@ module Web
     end
 
     def link!(from, to, kind)
-      @user.maker_file_links.create!(from_node_id: from, to_node_id: to, kind:)
+      @user.file_links.create!(from_node_id: from, to_node_id: to, kind:)
     end
 
     test "with no links the panel still renders, carrying both hand doors and no rows" do
@@ -194,7 +194,7 @@ module Web
       assert_select ".connections-depicts a[href=?]", file_path(subject.node_id), text: "lid.stl"
     end
 
-    # LIVENESS IS THE READER'S QUESTION (§14a). The row survives until Maker::AttachmentReaper's
+    # LIVENESS IS THE READER'S QUESTION (§14a). The row survives until AttachmentReaper's
     # window closes; the page must stop showing it the moment the file is gone.
     test "a link whose other end is a tombstone or absent is dropped from the render" do
       subject = link_file!("n-live", "live.stl")
@@ -205,7 +205,7 @@ module Web
 
       get file_path(subject.node_id)
       assert_select ".connections-panel .connection-row", count: 0
-      assert_equal 2, @user.maker_file_links.count, "the rows survive; only the render drops them"
+      assert_equal 2, @user.file_links.count, "the rows survive; only the render drops them"
     end
 
     # §14d: a form_with with no model:/scope: has a blank object_name. These fields are FLAT and
@@ -227,7 +227,7 @@ module Web
       get file_path(@node.node_id)
       assert_select ".folder-field[data-filechooser-mode-value='file']", count: 2
       assert_select ".folder-field[data-filechooser-extensions-value=?]",
-                    Maker::FileAttachment::IMAGE_EXTS.to_json, count: 1
+                    FileAttachment::IMAGE_EXTS.to_json, count: 1
     end
 
     # WHICH DOOR WRITES WHICH KIND, ASKED INSIDE THE DOOR. Asserting each value "somewhere on the
@@ -265,7 +265,7 @@ module Web
                     "photo_of", { count: 1 },
                     "the 'Add a photo of this' door must write photo_of"
       assert_select photo_door, ".folder-field[data-filechooser-extensions-value=?]",
-                    Maker::FileAttachment::IMAGE_EXTS.to_json, { count: 1 },
+                    FileAttachment::IMAGE_EXTS.to_json, { count: 1 },
                     "the 'Add a photo of this' door is the image-filtered picker"
     end
 

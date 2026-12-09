@@ -6,7 +6,7 @@ require "test_helper"
 # `deploy_hygiene_test.rb`: config the app never loads, guarded because nothing else can see it.
 #
 # Written when `dead_node_preview_reaper` was added, which is the first entry with a NAMESPACED
-# class (`Maker::DeadNodeReaperJob`) — the shape most likely to be mistyped and the least likely to
+# class (`DeadNodeReaperJob`) — the shape most likely to be mistyped and the least likely to
 # be noticed.
 class RecurringScheduleTest < ActiveSupport::TestCase
   SCHEDULE = YAML.load_file(Rails.root.join("config/recurring.yml")).fetch("production").freeze

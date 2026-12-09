@@ -18,7 +18,7 @@ module Web
     test "the top bar's Upload carries the unpack doors and the model extensions" do
       get files_path
       assert_response :success
-      exts = Maker::FileAttachment::MODEL_EXTS.to_json
+      exts = FileAttachment::MODEL_EXTS.to_json
 
       if FileLayer.current.capabilities.port_writable?
         assert_select "header.topbar form[data-controller~='zip-upload']" \
@@ -37,11 +37,11 @@ module Web
     end
 
     test "MODEL_EXTS is every extension the vocabulary files as a model" do
-      assert_includes Maker::FileAttachment::MODEL_EXTS, "stl"
-      assert_includes Maker::FileAttachment::MODEL_EXTS, "3mf"
-      assert_includes Maker::FileAttachment::MODEL_EXTS, "step"
-      refute_includes Maker::FileAttachment::MODEL_EXTS, "zip"
-      assert(Maker::FileAttachment::MODEL_EXTS.all? { |e| Maker::FileAttachment.role_for("x.#{e}") == "model" })
+      assert_includes FileAttachment::MODEL_EXTS, "stl"
+      assert_includes FileAttachment::MODEL_EXTS, "3mf"
+      assert_includes FileAttachment::MODEL_EXTS, "step"
+      refute_includes FileAttachment::MODEL_EXTS, "zip"
+      assert(FileAttachment::MODEL_EXTS.all? { |e| FileAttachment.role_for("x.#{e}") == "model" })
     end
   end
 end

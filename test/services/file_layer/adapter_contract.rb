@@ -155,7 +155,7 @@ module FileLayerAdapterContract
   end
 
   # An adapter must not silently ignore content_token and serve current bytes: previews are
-  # keyed on this token (maker_previews.version_id), so answering the wrong content state is a
+  # keyed on this token (previews.version_id), so answering the wrong content state is a
   # correctness bug, not a nicety. Satisfiable by every backend — chunk mode finds no such
   # version; share/S3 keep no history, so any token that isn't the current hash is simply gone.
   def test_contract_read_raises_not_found_for_an_unavailable_content_token

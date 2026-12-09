@@ -9,7 +9,7 @@ module Tinkerex
   # THREE READERS, ONE ANSWER: test/sidecar_hygiene_test.rb (bin/ci), `bin/rails sidecars:check`
   # (bin/publish-sidecar runs it) and `bin/rails generate sidecar`, which INSERTS `snippets` — the
   # same text a problem prints — so the generator and the guard cannot disagree about what complete
-  # means. The env name comes from Maker::Addons::Services.env_key_for, never a second spelling.
+  # means. The env name comes from Addons::Services.env_key_for, never a second spelling.
   #
   # A CHECKOUT-ONLY OBJECT: /sidecar/ is dockerignored, so in the production image `names` is []. No
   # request path calls this.
@@ -66,7 +66,7 @@ module Tinkerex
     def container(name) = "tinkerex-#{name}"
     def kamal_url(name) = "http://#{container(name)}:#{PORT}"
     def compose_url(name) = "http://#{name}:#{PORT}"
-    def env_key(name) = Maker::Addons::Services.env_key_for(name)
+    def env_key(name) = Addons::Services.env_key_for(name)
 
     # The host every existing sidecar accessory runs on — a new one joins them.
     def accessory_host

@@ -73,25 +73,25 @@ module SchemaMap
     # version in THAT server's database, so it is listed in NOT_EDGES rather than drawn.
     { "label" => "Remote sync mirror", "group" => "sync",
       "tables" => %w[remote_manifest_chunks] },
-    # `maker_repo_edits` sits here rather than with the projects: it is a row ABOUT A FILE, keyed
+    # `repo_edits` sits here rather than with the projects: it is a row ABOUT A FILE, keyed
     # on `nodes.node_id` like every other table in this column, and it names no project at all.
-    # `maker_file_links` (stage 4, S4-8) belongs here for the same reason twice over: it is keyed
+    # `file_links` (stage 4, S4-8) belongs here for the same reason twice over: it is keyed
     # on `nodes.node_id` at BOTH ends and names no project either.
     { "label" => "Files ↔ maker", "group" => "maker",
-      "tables" => %w[maker_file_attachments maker_previews maker_notes maker_addon_files
-                     maker_addon_states maker_addon_state_revisions maker_repo_edits
-                     maker_file_links maker_stack_exclusions] },
+      "tables" => %w[file_attachments previews notes addon_files
+                     addon_states addon_state_revisions repo_edits
+                     file_links stack_exclusions] },
     { "label" => "Library", "group" => "maker",
-      "tables" => %w[maker_items maker_collection_items maker_collections maker_taggings
-                     maker_tags maker_tasks maker_pins] },
+      "tables" => %w[items collection_items collections taggings
+                     tags tasks pins] },
     { "label" => "Models & projects", "group" => "maker",
-      "tables" => %w[maker_models maker_print_runs maker_projects maker_build_log_entries
-                     maker_sheets maker_shelves maker_shelf_groups maker_filing_rules
-                     maker_connections maker_project_blocks maker_releases maker_release_files
-                     maker_calculations] },
+      "tables" => %w[models print_runs projects build_log_entries
+                     sheets shelves shelf_groups filing_rules
+                     connections project_blocks releases release_files
+                     calculations] },
     { "label" => "Inventory & BOM", "group" => "maker",
-      "tables" => %w[maker_boms maker_bom_lines maker_inventory_items
-                     maker_inventory_transactions maker_suppliers maker_locations] },
+      "tables" => %w[boms bom_lines inventory_items
+                     inventory_transactions suppliers locations] },
     { "label" => "Rails plumbing", "group" => "rails",
       "tables" => %w[action_text_rich_texts active_storage_attachments active_storage_blobs
                      active_storage_variant_records] },
@@ -129,106 +129,106 @@ module SchemaMap
     # still names its entry after the purge has taken the bytes (FileLayer::TrashMembership).
     [ "nodes.trash_root_node_id",        "nodes.node_id",               "app", "trashed with" ],
     # --- the maker layer's grip on the file layer: every one a bare string, §14a ---
-    [ "maker_file_attachments.node_id",    "nodes.node_id",       "app", "attaches" ],
-    [ "maker_previews.node_id",            "nodes.node_id",       "app", "depicts" ],
-    # `maker_file_attachments.version_id` and `maker_previews.version_id` are DELIBERATELY NOT
+    [ "file_attachments.node_id",    "nodes.node_id",       "app", "attaches" ],
+    [ "previews.node_id",            "nodes.node_id",       "app", "depicts" ],
+    # `file_attachments.version_id` and `previews.version_id` are DELIBERATELY NOT
     # drawn: each is a content token, not a join, and NOT_EDGES carries the argument.
-    [ "maker_notes.node_id",               "nodes.node_id",       "app", "note on" ],
+    [ "notes.node_id",               "nodes.node_id",       "app", "note on" ],
     # Stage 4, S4-8. TWO edges from one table, because a link is a statement about a PAIR: both
     # ends are `nodes.node_id`, both are bare strings, and neither is enforced by anything. Drawn
-    # for the same reason maker_notes.node_id and maker_file_attachments.node_id are — this map
+    # for the same reason notes.node_id and file_attachments.node_id are — this map
     # exists to show the app-level references no constraint would ever notice.
-    [ "maker_file_links.from_node_id", "nodes.node_id", "app", "links from" ],
-    [ "maker_file_links.to_node_id",   "nodes.node_id", "app", "links to" ],
-    [ "maker_items.primary_node_id",       "nodes.node_id",       "app", "primary file" ],
-    [ "maker_models.cover_node_id",        "nodes.node_id",       "app", "cover" ],
-    [ "maker_models.folder_node_id",       "nodes.node_id",       "app", "bundle dir" ],
-    # THE THIRD BARE-STRING JOIN OUT OF maker_models: an app-level reference nothing derives, so
+    [ "file_links.from_node_id", "nodes.node_id", "app", "links from" ],
+    [ "file_links.to_node_id",   "nodes.node_id", "app", "links to" ],
+    [ "items.primary_node_id",       "nodes.node_id",       "app", "primary file" ],
+    [ "models.cover_node_id",        "nodes.node_id",       "app", "cover" ],
+    [ "models.folder_node_id",       "nodes.node_id",       "app", "bundle dir" ],
+    # THE THIRD BARE-STRING JOIN OUT OF models: an app-level reference nothing derives, so
     # the arrow is authored here — and leaving it out goes red, because the completeness rule
     # (`classification_problems`, beside NOT_EDGES below) refuses a `*_id` column that is neither
-    # drawn nor listed. Maker::ModelIntake keys an auto-catalogued model on the node it came from
+    # drawn nor listed. ModelIntake keys an auto-catalogued model on the node it came from
     # -- a DIR for a folder model, a FILE for a one-file model -- which is why it points at
     # `nodes.node_id` and not at either kind specifically.
-    [ "maker_models.auto_node_id",         "nodes.node_id",       "app", "catalogued from" ],
-    [ "maker_projects.cover_node_id",      "nodes.node_id",       "app", "cover" ],
-    [ "maker_projects.folder_node_id",     "nodes.node_id",       "app", "Projects/<slug>" ],
-    [ "maker_bom_lines.node_id",           "nodes.node_id",       "app", "part file" ],
-    [ "maker_addon_files.node_id",         "nodes.node_id",       "app", "output" ],
+    [ "models.auto_node_id",         "nodes.node_id",       "app", "catalogued from" ],
+    [ "projects.cover_node_id",      "nodes.node_id",       "app", "cover" ],
+    [ "projects.folder_node_id",     "nodes.node_id",       "app", "Projects/<slug>" ],
+    [ "bom_lines.node_id",           "nodes.node_id",       "app", "part file" ],
+    [ "addon_files.node_id",         "nodes.node_id",       "app", "output" ],
     # A PENDING EDIT NAMES TWO NODES AND NEITHER IS A CONSTRAINT — the file that was written, and
     # the repository root the ancestor walk landed on. Both stay bare strings for the reason every
     # arrow into `nodes` above is: a tombstone outliving its row is the design (§14a). The row is a
-    # HINT, never an authority — the commit box asks git (app/models/maker/repo_edit.rb).
-    [ "maker_repo_edits.node_id",           "nodes.node_id",      "app", "edited" ],
-    [ "maker_repo_edits.repo_root_node_id", "nodes.node_id",      "app", "pending in" ],
+    # HINT, never an authority — the commit box asks git (app/models/repo_edit.rb).
+    [ "repo_edits.node_id",           "nodes.node_id",      "app", "edited" ],
+    [ "repo_edits.repo_root_node_id", "nodes.node_id",      "app", "pending in" ],
     # A RELEASE RECORDS A REFERENCE, NEVER BYTES (stage 3, S3-5): one row per file naming the node
     # and the content token the port reported at release time. Soft like every arrow into `nodes`
     # above — a file deleted after a release keeps its row, and the page says so.
-    [ "maker_release_files.node_id",        "nodes.node_id",      "app", "released file" ],
+    [ "release_files.node_id",        "nodes.node_id",      "app", "released file" ],
     # A RELEASE RECORDS THE REPOSITORY ITS TAG WAS VERIFIED IN — a dir node, written by
-    # Maker::ReleaseSnapshot only when the tag resolved there — soft like every arrow into `nodes`
+    # ReleaseSnapshot only when the tag resolved there — soft like every arrow into `nodes`
     # above. It went undrawn until the completeness rule (NOT_EDGES, below) asked about it.
-    [ "maker_releases.repo_node_id",        "nodes.node_id",      "app", "tagged in" ],
+    [ "releases.repo_node_id",        "nodes.node_id",      "app", "tagged in" ],
     # AN IMAGE BLOCK POINTS AT THE PICTURE IT SHOWS (2026-09-09, content blocks), and the pointer
     # is a bare string like every one above it: the file can be deleted after the block was made,
     # and the block KEEPS ITS ROW and renders nothing (spec §8) rather than being swept — the same
-    # softness `maker_file_links` and `maker_notes` rely on.
-    [ "maker_project_blocks.node_id",       "nodes.node_id",      "app", "pictures" ],
-    [ "maker_pins.node_id",                 "nodes.node_id",      "app", "pins" ],
+    # softness `file_links` and `notes` rely on.
+    [ "project_blocks.node_id",       "nodes.node_id",      "app", "pictures" ],
+    [ "pins.node_id",                 "nodes.node_id",      "app", "pins" ],
     # A FILE PULLED OUT OF ITS VERSION STACK (shop-manual spec §9). Soft like every arrow into
-    # `nodes`: a tombstoned file keeps its row through the grace window (Maker::StackExclusion).
-    [ "maker_stack_exclusions.node_id",     "nodes.node_id",      "app", "pulled out of a stack" ],
+    # `nodes`: a tombstoned file keeps its row through the grace window (StackExclusion).
+    [ "stack_exclusions.node_id",     "nodes.node_id",      "app", "pulled out of a stack" ],
     # --- maker layer internals ----------------------------------------------------
-    [ "maker_boms.project_id",                        "maker_projects.id",        "app", "BOM for" ],
-    [ "maker_bom_lines.bom_id",                       "maker_boms.id",            "app", "line of" ],
-    [ "maker_bom_lines.inventory_item_id",            "maker_inventory_items.id", "app", "stocked as" ],
-    [ "maker_bom_lines.supplier_id",                  "maker_suppliers.id",       "app", "buy from" ],
-    [ "maker_build_log_entries.project_id",           "maker_projects.id",        "app", "logs" ],
-    [ "maker_sheets.project_id",                      "maker_projects.id",        "app", "sheet of" ],
-    [ "maker_connections.project_id",                 "maker_projects.id",        "app", "wired in" ],
+    [ "boms.project_id",                        "projects.id",        "app", "BOM for" ],
+    [ "bom_lines.bom_id",                       "boms.id",            "app", "line of" ],
+    [ "bom_lines.inventory_item_id",            "inventory_items.id", "app", "stocked as" ],
+    [ "bom_lines.supplier_id",                  "suppliers.id",       "app", "buy from" ],
+    [ "build_log_entries.project_id",           "projects.id",        "app", "logs" ],
+    [ "sheets.project_id",                      "projects.id",        "app", "sheet of" ],
+    [ "connections.project_id",                 "projects.id",        "app", "wired in" ],
     # A SAVED CALCULATION NAMES ITS PROJECT (2026-10-21) and nothing else: the row is meaningless
-    # without it, so Maker::Project's `dependent: :destroy` takes it (structural_orphan_test.rb).
-    [ "maker_calculations.project_id",                "maker_projects.id",        "app", "worked out for" ],
+    # without it, so Project's `dependent: :destroy` takes it (structural_orphan_test.rb).
+    [ "calculations.project_id",                "projects.id",        "app", "worked out for" ],
     # A CONTENT BLOCK NAMES ITS PROJECT AND, IF IT IS AN IMAGE, ONE NODE (2026-09-09, content
     # blocks). The project pointer is structural — the row is meaningless without it, and
-    # Maker::Project's `dependent: :destroy` is what test/models/structural_orphan_test.rb checks.
+    # Project's `dependent: :destroy` is what test/models/structural_orphan_test.rb checks.
     # The node pointer is SOFT like every arrow into `nodes` above: a tombstoned picture leaves the
     # block's row alone and the page renders nothing for it (spec §8), which is why it is drawn
     # here (the map exists to show references no constraint would notice) and NOT registered as a
     # structural case — the orphan guard derives its set from edges whose parent is a real `.id`.
-    [ "maker_project_blocks.project_id",              "maker_projects.id",        "app", "placed on" ],
-    [ "maker_releases.project_id",                    "maker_projects.id",        "app", "released from" ],
-    [ "maker_releases.bom_id",                        "maker_boms.id",            "app", "BOM revision recorded" ],
-    [ "maker_release_files.release_id",               "maker_releases.id",        "app", "file of" ],
-    [ "maker_collection_items.collection_id",         "maker_collections.id",     "app", "in" ],
-    [ "maker_collection_items.item_id",               "maker_items.id",           "app", "holds" ],
-    [ "maker_inventory_items.location_id",            "maker_locations.id",       "app", "stored at" ],
-    [ "maker_inventory_items.supplier_id",            "maker_suppliers.id",       "app", "bought from" ],
-    [ "maker_inventory_transactions.inventory_item_id", "maker_inventory_items.id", "app", "moves" ],
-    [ "maker_inventory_transactions.project_id",      "maker_projects.id",        "app", "consumed by" ],
-    [ "maker_locations.parent_id",                    "maker_locations.id",       "app", "inside" ],
-    [ "maker_print_runs.model_id",                    "maker_models.id",          "app", "print of" ],
+    [ "project_blocks.project_id",              "projects.id",        "app", "placed on" ],
+    [ "releases.project_id",                    "projects.id",        "app", "released from" ],
+    [ "releases.bom_id",                        "boms.id",            "app", "BOM revision recorded" ],
+    [ "release_files.release_id",               "releases.id",        "app", "file of" ],
+    [ "collection_items.collection_id",         "collections.id",     "app", "in" ],
+    [ "collection_items.item_id",               "items.id",           "app", "holds" ],
+    [ "inventory_items.location_id",            "locations.id",       "app", "stored at" ],
+    [ "inventory_items.supplier_id",            "suppliers.id",       "app", "bought from" ],
+    [ "inventory_transactions.inventory_item_id", "inventory_items.id", "app", "moves" ],
+    [ "inventory_transactions.project_id",      "projects.id",        "app", "consumed by" ],
+    [ "locations.parent_id",                    "locations.id",       "app", "inside" ],
+    [ "print_runs.model_id",                    "models.id",          "app", "print of" ],
     # A SHELF IN A GROUP (2026-10-20). Display only, so the group's `dependent: :nullify` leaves the
-    # shelf standing; the folder name a shelf joins Maker::FilingRule by is a string, not an edge.
-    [ "maker_shelves.shelf_group_id",                 "maker_shelf_groups.id",    "app", "in group" ],
-    [ "maker_taggings.tag_id",                        "maker_tags.id",            "app", "tag" ],
-    [ "maker_addon_files.addon_state_id",             "maker_addon_states.id",    "fk",  "saved by" ],
-    [ "maker_addon_state_revisions.addon_state_id",   "maker_addon_states.id",    "fk",  "history of" ],
+    # shelf standing; the folder name a shelf joins FilingRule by is a string, not an edge.
+    [ "shelves.shelf_group_id",                 "shelf_groups.id",    "app", "in group" ],
+    [ "taggings.tag_id",                        "tags.id",            "app", "tag" ],
+    [ "addon_files.addon_state_id",             "addon_states.id",    "fk",  "saved by" ],
+    [ "addon_state_revisions.addon_state_id",   "addon_states.id",    "fk",  "history of" ],
     # --- polymorphic: one edge per concrete target the pair can name ---------------
-    [ "maker_file_attachments.attachable_id", "maker_projects.id",          "poly", "attachable" ],
-    [ "maker_file_attachments.attachable_id", "maker_items.id",             "poly", "attachable" ],
-    [ "maker_file_attachments.attachable_id", "maker_build_log_entries.id", "poly", "attachable" ],
-    [ "maker_file_attachments.attachable_id", "maker_models.id",            "poly", "attachable" ],
-    [ "maker_taggings.taggable_id",           "maker_items.id",             "poly", "taggable" ],
-    [ "maker_taggings.taggable_id",           "maker_models.id",            "poly", "taggable" ],
-    [ "maker_tasks.taskable_id",              "maker_projects.id",          "poly", "taskable" ],
-    [ "maker_tasks.taskable_id",              "maker_items.id",             "poly", "taskable" ],
-    # Rich text is TEXT-ONLY on the server (Maker::TextOnlyRichText, §15), so an ActionText body
-    # carries no Active Storage attachment: `maker_previews` is the only record an attachment
+    [ "file_attachments.attachable_id", "projects.id",          "poly", "attachable" ],
+    [ "file_attachments.attachable_id", "items.id",             "poly", "attachable" ],
+    [ "file_attachments.attachable_id", "build_log_entries.id", "poly", "attachable" ],
+    [ "file_attachments.attachable_id", "models.id",            "poly", "attachable" ],
+    [ "taggings.taggable_id",           "items.id",             "poly", "taggable" ],
+    [ "taggings.taggable_id",           "models.id",            "poly", "taggable" ],
+    [ "tasks.taskable_id",              "projects.id",          "poly", "taskable" ],
+    [ "tasks.taskable_id",              "items.id",             "poly", "taskable" ],
+    # Rich text is TEXT-ONLY on the server (TextOnlyRichText, §15), so an ActionText body
+    # carries no Active Storage attachment: `previews` is the only record an attachment
     # ever names, via has_one_attached :asset.
-    [ "action_text_rich_texts.record_id",     "maker_notes.id",             "poly", "body" ],
-    [ "action_text_rich_texts.record_id",     "maker_build_log_entries.id", "poly", "body" ],
-    [ "action_text_rich_texts.record_id",     "maker_releases.id",          "poly", "notes" ],
-    [ "active_storage_attachments.record_id", "maker_previews.id",          "poly", "asset" ],
+    [ "action_text_rich_texts.record_id",     "notes.id",             "poly", "body" ],
+    [ "action_text_rich_texts.record_id",     "build_log_entries.id", "poly", "body" ],
+    [ "action_text_rich_texts.record_id",     "releases.id",          "poly", "notes" ],
+    [ "active_storage_attachments.record_id", "previews.id",          "poly", "asset" ],
     # --- Rails plumbing -----------------------------------------------------------
     [ "active_storage_attachments.blob_id",     "active_storage_blobs.id", "fk", "bytes" ],
     [ "active_storage_variant_records.blob_id", "active_storage_blobs.id", "fk", "variant of" ],
@@ -263,12 +263,12 @@ module SchemaMap
     "devices.sync_device_id" =>
       "a device id from the SYNC SERVER's own `devices` table (chunk_remote only; pentest H1b), the " \
       "sibling a revoke must one day name there: the local `devices` row it sits on is not it",
-    "maker_previews.version_id" =>
+    "previews.version_id" =>
       "FileLayer::FileInfo#content_token under the name it kept from before that port: a version " \
       "id on chunk_remote, a CONTENT HASH on share/s3 — two value spaces, and neither keys a row " \
       "in this database. This map once drew it into `versions`, a recorded mistake (CLAUDE.md §5)",
-    "maker_file_attachments.version_id" =>
-      "the same content token as maker_previews.version_id, and the same recorded mistake " \
+    "file_attachments.version_id" =>
+      "the same content token as previews.version_id, and the same recorded mistake " \
       "(CLAUDE.md §5)"
   }.freeze
 

@@ -4,10 +4,10 @@
   links — both of those pages require a signed-in maker, so a link would send a visitor to the
   sign-in form.
 
-  The card's README links already resolve to THIS page's file route: Maker::PublicProject#repo_cards
-  passes its own `link:` lambda to Maker::RepoCard.for, whose default is the private `/files/:id`.
+  The card's README links already resolve to THIS page's file route: PublicProject#repo_cards
+  passes its own `link:` lambda to RepoCard.for, whose default is the private `/files/:id`.
 
-  Local: card (Maker::RepoCard). `pub` is deliberately NOT passed: the README's links were
+  Local: card (RepoCard). `pub` is deliberately NOT passed: the README's links were
   already resolved against it when the card was built, and this partial reaches for nothing else.
 %>
 <section class="panel repo-panel">

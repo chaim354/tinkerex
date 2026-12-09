@@ -23,13 +23,13 @@ module FileDetails
   # projects eager-loaded, then the remaining projects) — page_query_budget_test.rb pins that for
   # both callers.
   def attach_choices_for(node)
-    attachments = current_user.maker_file_attachments
-                              .where(node_id: node.node_id, attachable_type: "Maker::Project")
+    attachments = current_user.file_attachments
+                              .where(node_id: node.node_id, attachable_type: "Project")
                               .includes(:attachable).to_a
     attached = attachments.filter_map { |a|
       [ a.attachable, a ] if a.attachable && a.attachable.status != "archived"
     }.sort_by { |project, _| name_key(project) }
-    scope = current_user.maker_projects.where.not(status: "archived")
+    scope = current_user.projects.where.not(status: "archived")
     # Guarded: `where.not(id: [])` is a no-op clause in Rails, but writing it unconditionally
     # invites the reader to assume it filters. Say what happens.
     attached_ids = attachments.map(&:attachable_id)
@@ -45,7 +45,7 @@ module FileDetails
 
   # WHERE THIS FILE IS, IN THE LIBRARY'S OWN TERMS (stage 4, S4-3; story 2.10), for #show and
   # Files::InspectorsController. The SAME reader FilesController#index uses for its folder column (#folder_paths_for) —
-  # Maker::LibraryTree is ONE pluck of this user's dir rows and an in-memory walk: constant in QUERY
+  # LibraryTree is ONE pluck of this user's dir rows and an in-memory walk: constant in QUERY
   # COUNT and in the number of FILES, linear in the number of DIRECTORIES (a 10k-folder library
   # materialises 10k tuples per file page, the same price #index already pays), and no port read at
   # all. Asking `folder_crumbs`-style, one find_by per level, would be a query per ancestor for the
@@ -60,7 +60,7 @@ module FileDetails
   # drops it. This app cannot know what the share is mounted as on the maker's machine, so an
   # smb:// or file:// here would be a guess printed as a fact; the maker pastes this into
   # whatever their own Finder/Explorer path is.
-  def library_path_for(node, tree = Maker::LibraryTree.new(current_user))
+  def library_path_for(node, tree = LibraryTree.new(current_user))
     folder_path = tree.path_for(node.parent_node_id)
     folder_path && [ folder_path.presence, node.name ].compact.join("/")
   end

@@ -1,6 +1,6 @@
 require_relative "fake_service_proxy"
 
-# In-memory stand-in for the boxes sidecar, injected at the Maker::Addons::ServiceProxy seam — the
+# In-memory stand-in for the boxes sidecar, injected at the Addons::ServiceProxy seam — the
 # door the bundle now reaches its sidecar through (${ctx.serviceUrl}boxes/<path>, proxied by
 # Tools::AddonServicesController) — rather than the deleted BoxesClient/FakeBoxes pairing this
 # repo used pre-migration (test/support/fake_boxes.rb no longer exists; its Ruby-object-shaped
@@ -151,12 +151,12 @@ class FakeBoxesSidecar
     proxy.ok("#{BASE_URL}/generators", body: GENERATORS.to_json, content_type: "application/json")
     proxy.ok("#{BASE_URL}/generate", body: generate_svg, content_type: "image/svg+xml")
     proxy.ok("#{BASE_URL}/sample/ABox", body: SAMPLE_JPEG, content_type: "image/jpeg")
-    Maker::Addons::ServiceProxy.stub = proxy
+    Addons::ServiceProxy.stub = proxy
     proxy
   end
 
   def self.uninstall!
     ENV.delete("BOXES_SIDECAR_URL")
-    Maker::Addons::ServiceProxy.reset!
+    Addons::ServiceProxy.reset!
   end
 end

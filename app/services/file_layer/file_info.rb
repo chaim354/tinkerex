@@ -4,7 +4,7 @@ module FileLayer
   # `content_token` identifies the file's CURRENT CONTENT STATE. In chunk mode it is the
   # immutable version UUID (bytes are restorable); in share/S3 mode it will be the content
   # hash (identifies the bytes, does NOT imply they are recoverable). It is the value stored
-  # in the `version_id` column on maker_previews / maker_file_attachments — same value,
+  # in the `version_id` column on previews / file_attachments — same value,
   # backend-neutral name.
   #
   # `mtime` is **unix nanoseconds** — the sync engine's end-to-end convention (the `nodes.mtime`

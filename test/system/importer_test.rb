@@ -32,7 +32,7 @@ require "zip"
 #     verified green with both on the page) -- so `attach_file` needs no
 #     `make_visible:` at all, and per the README's environment-traps section, if it did, the
 #     value would have to be `true`, never a CSS-selector string.
-#   - Maker::FileAttachment has NO `node` association (only a bare `node_id` string column, no
+#   - FileAttachment has NO `node` association (only a bare `node_id` string column, no
 #     `belongs_to :node`) -- resolving a name/parent from an attachment goes through a
 #     node_id-keyed lookup, not `attachment.node`.
 #
@@ -82,17 +82,17 @@ class ImporterTest < ApplicationSystemTestCase
 
     model = nil
     assert_eventually("the model was never created") do
-      model = @user.maker_models.find_by(title: "Articulated Dragon")
+      model = @user.models.find_by(title: "Articulated Dragon")
       model.present?
     end
 
-    # `file_attachments`, NOT `attachments` — verified against app/models/maker/model.rb:13, where it
+    # `file_attachments`, NOT `attachments` — verified against app/models/model.rb:13, where it
     # is declared with an `-> { order(:position) }` scope.
     assert_eventually("not every bundle entry was attached") do
       model.file_attachments.reload.count == 3
     end
 
-    # Maker::FileAttachment has NO `node` association — only a bare `node_id` string column (its
+    # FileAttachment has NO `node` association — only a bare `node_id` string column (its
     # own model carries no `belongs_to :node`; the plan's `a.node` does not exist). Resolve the
     # Node rows once, by id, the same way FilesController and the model's own `derived_cover_node_id`
     # do it.
@@ -109,7 +109,7 @@ class ImporterTest < ApplicationSystemTestCase
 
     # ROLES COME FROM THE SERVER, not from the browser. importer_controller.js is handed the
     # server's extension→role table for its summary and its choice of cover, but only node_id and
-    # cover are POSTed and Maker::FileAttachment.role_for re-derives authoritatively. This pins
+    # cover are POSTed and FileAttachment.role_for re-derives authoritatively. This pins
     # that the persisted role is the server's answer.
     roles = model.file_attachments.to_h { |a| [ nodes_by_id.fetch(a.node_id).name, a.role ] }
     assert_equal "model",        roles.fetch("dragon.stl")
@@ -148,7 +148,7 @@ class ImporterTest < ApplicationSystemTestCase
 
     model = nil
     assert_eventually("the model was never created") do
-      model = @user.maker_models.find_by(title: "Widget")
+      model = @user.models.find_by(title: "Widget")
       model.present? && model.file_attachments.reload.count == 2
     end
     # By the model's folder ID, never by name: unwrapped or not, the parent would be CALLED `widget`.
@@ -162,7 +162,7 @@ class ImporterTest < ApplicationSystemTestCase
   end
 
   # THE IMPORTER CALLS A MODEL WHAT THE SERVER CALLS ONE. It kept its own five-extension list while
-  # Maker::FileAttachment::ROLE_BY_EXT grew to eighteen, so a bundle of .glb meshes summarised as
+  # FileAttachment::ROLE_BY_EXT grew to eighteen, so a bundle of .glb meshes summarised as
   # "0 model files", and for a .glb beside an .stl it posted the .stl as the cover where the
   # server's own rule (the first model) picks the .glb. The table now arrives from the server, in
   # the page; the names sort the way the zip lists them, so the order cannot be what decides.
@@ -182,7 +182,7 @@ class ImporterTest < ApplicationSystemTestCase
 
     model = nil
     assert_eventually("the model was never created") do
-      model = @user.maker_models.find_by(title: "Ring stand")
+      model = @user.models.find_by(title: "Ring stand")
       model.present?
     end
     assert_eventually("not every bundle entry was attached") { model.file_attachments.reload.count == 2 }
@@ -222,7 +222,7 @@ class ImporterTest < ApplicationSystemTestCase
     find("[data-importer-target='submit']").click
 
     assert_selector "[data-importer-target='status']", text: "Imported 2 of 3 files.", wait: 30
-    model = @user.maker_models.find_by!(title: "Articulated Dragon")
+    model = @user.models.find_by!(title: "Articulated Dragon")
     assert_selector "[data-importer-target='status'] a[href$='#{model_path(model)}']", text: "Open the model"
     assert_equal "This one was not added: tail.stl (the folder already has a file with that name).",
                  find(".flash-stack .flash.flash-alert .flash-text").text
@@ -268,7 +268,7 @@ class ImporterTest < ApplicationSystemTestCase
     assert_equal "Import failed: that name was just taken — try again.",
                  find(".flash-stack .flash.flash-alert .flash-text").text
     assert_selector "[data-importer-target='submit']:not([disabled])"
-    refute @user.maker_models.exists?, "a model was made"
+    refute @user.models.exists?, "a model was made"
     assert_no_console_errors(ignoring: [ /fetch_error/, /just taken/ ])
   end
 

@@ -23,7 +23,7 @@ module Web
       @root = use_fresh_share_library!
     end
 
-    teardown { Maker::Addons::Source.reset! }
+    teardown { Addons::Source.reset! }
 
     # The house stub helper (new_menu_test.rb carries the same body; Minitest 6 has no Object#stub).
     # Replaces a SINGLETON method for the block, removing an inherited one after.
@@ -190,7 +190,7 @@ module Web
 
     test "a tool greyed out for a missing service names the service, not the variable" do
       sign_in_as(make_owner!(handle: "ada"))
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [ {
+      Addons::Source.stub = FakeAddonSource.new(manifests: [ {
         "key" => "boxes", "title" => "Box Generator", "icon" => "B", "description" => "Boxes",
         "api_version" => "1", "entry" => "boxes.js", "services" => [ "boxes" ]
       } ])

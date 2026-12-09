@@ -14,7 +14,7 @@ module Web
   # THAN MERELY PRUDENT. This paragraph has been wrong in both directions: from PR #108 to
   # 2026-08-13 it said the counts differ while `setup` pinned `pin_file_layer_backend("chunk")` and
   # all three legs measured the same adapter (11 small / 23 large with an N+1 deliberately
-  # introduced into Maker::AddonOrigin, identical on every leg); then embedded chunk was retired
+  # introduced into AddonOrigin, identical on every leg); then embedded chunk was retired
   # (2026-08-25, §14a: `chunk` is REFUSED), the pin went with it, and until 2026-09-07 this text
   # still described it. `setup` now only creates and signs in a user, so each leg measures ITS OWN
   # adapter — chunk_remote's `stat_all` is two queries where share and s3's is one (§14a) — and a
@@ -39,7 +39,7 @@ module Web
 
     # Only the addon-origins test below stubs the source; a reset is harmless for every other test
     # here and keeps the stub from leaking into the next test in this worker.
-    teardown { Maker::Addons::Source.reset! }
+    teardown { Addons::Source.reset! }
 
     # SCHEMA/TRANSACTION and PRAGMA are excluded: they are this page's cost only by accident of
     # being first in the process. The warm-up request in assert_constant_queries is what really
@@ -101,10 +101,10 @@ module Web
     # nothing and the row is drawn rather than replaced.
     PNG = "\x89PNG\r\n\x1A\n".b.freeze
     def ready_thumbnail!(node)
-      preview = @user.maker_previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
+      preview = @user.previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
       preview.update!(version_id: FileLayer.current.stat(@user, node_id: node.node_id).content_token,
                       status: "ready",
-                      renderer_revision: Maker::Previews::Enqueue.revision_for_name(node.name, "thumbnail"))
+                      renderer_revision: Previews::Enqueue.revision_for_name(node.name, "thumbnail"))
       preview.asset.attach(io: StringIO.new(PNG), filename: "#{node.node_id}.png", content_type: "image/png")
       node
     end
@@ -118,9 +118,9 @@ module Web
     end
 
     test "projects#show does not grow with attachments, tasks or build-log entries" do
-      project = @user.maker_projects.create!(name: "Budgeted", status: "active")
+      project = @user.projects.create!(name: "Budgeted", status: "active")
       # THE FOLDER, NOT JUST THE RELATION, HAS TO GROW TOO. Since stage 2's S2-2 the panel's file
-      # list is Maker::ProjectFolderListing (one dirs pluck, one capped files query, one count),
+      # list is ProjectFolderListing (one dirs pluck, one capped files query, one count),
       # and it is a genuinely separate code path from @attachments -- an eager load missing on
       # either side is invisible unless BOTH grow, which is the exact shape this file's own header
       # names for build-log rich text (flat, then +1 query per entry, whole suite green).
@@ -129,7 +129,7 @@ module Web
       # under measurement — added ONCE here, at this fixture's first step, NOT inside `add`
       # below, whose own per-iteration `.git` marker (line ~127) already grows the NUMBER of
       # repo? dirs with N, for an unrelated reason (S3-1's nesting-depth coverage). That
-      # pre-existing growth is why Maker::RepoCard's root-node lookup MUST be one batched
+      # pre-existing growth is why RepoCard's root-node lookup MUST be one batched
       # `WHERE node_id IN (...)` in ProjectsController#show rather than one query per repo — an
       # O(repos) query would already fail this guard today, before this line ever ran, the moment
       # a real project holds more than one repository. The README read itself is a PORT call
@@ -153,7 +153,7 @@ module Web
       # MEASURED: adding it moves this page 34 -> 36 queries, and the two are named rather than
       # absorbed. Both are single-node lookups and both are CONSTANT — one for the page, not one per
       # row, which is the only property this file asserts:
-      #   * `Maker::Readme.for` reads the README through the port for the panel, and on share a read
+      #   * `Readme.for` reads the README through the port for the panel, and on share a read
       #     resolves the node first (FileLayer::Share#live_node!).
       #   * `projects/_readme_editor` stats the same node for the form's `base_token`, likewise one
       #     `nodes` query on share (FileLayer::Share#stat).
@@ -161,7 +161,7 @@ module Web
       # listed row instead of per page would show up as growth, which is the whole point of putting
       # it under measurement.
       #
-      # No bytes behind it, like every other node this fixture creates, so Maker::Readme.for fails
+      # No bytes behind it, like every other node this fixture creates, so Readme.for fails
       # closed to its note exactly as the repo card's README does — the same failure path, and the
       # port read still happens, which is what is being budgeted.
       @user.nodes.create!(node_id: "root-readme", name: "README.md", kind: "file",
@@ -170,7 +170,7 @@ module Web
       # STAGE 4, S4-1: A COVER, so the HERO is under measurement. It joins the page's one PageNodes
       # union and its thumbnail joins the one ThumbnailMap, both of which are exactly the places a
       # per-cover lookup would hide. `update_column` rather than `update!`, because the derived
-      # fallback (Maker::Project#cover_node_id) would otherwise answer from the attachments this
+      # fallback (Project#cover_node_id) would otherwise answer from the attachments this
       # fixture grows and the cover would change size with N.
       @user.nodes.create!(node_id: "cover-img", name: "cover.png", kind: "file", parent_node_id: folder.node_id,
                           size: 1, mtime: 1_700_000_000_000_000_000)
@@ -187,7 +187,7 @@ module Web
       # with N below. The three views are three different bodies — `browser` is one empty div,
       # `tiles` is a cell per file, `list` is projects/_file_rows — and only a stored override
       # reaches the third, because a plain folder defaults to tiles and a repository to the browser
-      # (Maker::ProjectKind.default_view). Without this panel `_file_rows` renders on this page in
+      # (ProjectKind.default_view). Without this panel `_file_rows` renders on this page in
       # no view at all and a per-row lookup inside it would be invisible here. ONE folder growing in
       # FILES rather than one per iteration: what a row partial can cost is per ROW, and the number
       # of list PANELS is already covered by the tiles ones below.
@@ -224,12 +224,12 @@ module Web
                               parent_node_id: sub.node_id, size: 1, mtime: 1_700_000_000_000_000_000)
           @user.nodes.create!(node_id: "#{id}-git", name: Library::RepoMetadata::DIR_NAME, kind: "dir",
                               parent_node_id: sub.node_id, size: 0, mtime: 1_700_000_000_000_000_000)
-          state = @user.maker_addon_states.create!(addon_key: "fixture", name: "gen #{id}", data: {}, revision: 1)
+          state = @user.addon_states.create!(addon_key: "fixture", name: "gen #{id}", data: {}, revision: 1)
           state.files.create!(node_id: "#{id}-file", role: "output", position: 0)
           # STAGE 4, S4-4: A LOOSE FILE AT THE FOLDER'S OWN ROOT, so `@listing.loose` GROWS. Every
           # other file this lambda creates lands in a SUBFOLDER, which left the root holding two
           # rows at both sizes — and `@readme_row` is resolved by scanning exactly that list, so a
-          # per-row lookup in place of `Maker::Readme.row_in`'s in-memory `find` was CONSTANT here
+          # per-row lookup in place of `Readme.row_in`'s in-memory `find` was CONSTANT here
           # and this guard could not see it (measured: 36 -> 38 at both sizes, green). With this row
           # the same mutation costs one query per loose file and goes red, which is what makes the
           # "in memory over the listing" claim an assertion rather than a comment. It grows the
@@ -269,7 +269,7 @@ module Web
           project.file_attachments.create!(user: @user, node_id: id, role: "model")
           project.tasks.create!(user: @user, title: "task #{id}")
           # STAGE 4, S4-1: THE ENTRY CARRIES A PHOTO AND THE FOLDER GAINS AN IMAGE, so the Photos
-          # panel (Maker::ProjectPhotos) grows on BOTH of its inputs. The entry photo sits at the
+          # panel (ProjectPhotos) grows on BOTH of its inputs. The entry photo sits at the
           # library ROOT — where the upload door really puts one — so it is read out of @page_nodes
           # rather than the listing, which is precisely the lookup a per-photo `find_by` would
           # replace; the folder image grows the listing's own half.
@@ -299,7 +299,7 @@ module Web
                                 content_token: "h-#{id}", size: 1)
           case i % 3
           when 0
-            bom_item = @user.maker_inventory_items.create!(name: "bom-item-#{id}", unit: "each")
+            bom_item = @user.inventory_items.create!(name: "bom-item-#{id}", unit: "each")
             bom.lines.create!(user: @user, inventory_item: bom_item, quantity: 1, unit: "each")
           when 1
             node!("bf-#{id}", "bom-#{id}.stl")
@@ -312,7 +312,7 @@ module Web
 
       # The generated files need an addon the source knows, or the origins are dropped and the
       # Generated group never renders under measurement.
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
         { "key" => "fixture", "title" => "Fixture", "icon" => "🧪", "description" => "A fixture addon",
           "api_version" => "1", "entry" => "fixture.js" }
       ])
@@ -341,7 +341,7 @@ module Web
       assert_equal before, after,
                    "projects#show with one panel opened issued #{before} queries and then #{after} — it grows with the data"
     ensure
-      Maker::Addons::Source.reset!
+      Addons::Source.reset!
     end
 
     # STAGE 4, S4-7: A HIDDEN PANEL COSTS NO QUERIES. `assert_constant_queries` cannot see this —
@@ -352,10 +352,10 @@ module Web
     #
     # FOUR PANELS AND NO MORE (calculations joined 2026-10-21). @tasks and @sheets are counted by
     # the page's stats line and
-    # @entries is read by Maker::ProjectPhotos, so skipping any of those three would change a
+    # @entries is read by ProjectPhotos, so skipping any of those three would change a
     # surface other than its own panel — ProjectsController#show says so at each site.
     test "hiding bom, wiring, releases and calculations skips their controller loads" do
-      project = @user.maker_projects.create!(name: "Skippable", status: "active")
+      project = @user.projects.create!(name: "Skippable", status: "active")
       project_folder_rows!(@user, project)
       bom = project.boms.create!(user: @user)
       3.times do |i|
@@ -403,7 +403,7 @@ module Web
     # flag, and a strip that reads only what the page already loaded. Measured as a difference with
     # the page rather than as a literal, so the three legs' differing baselines cannot pin one.
     test "projects#show in edit mode costs no more queries than the page, and stays constant in folders" do
-      project = @user.maker_projects.create!(name: "Edit budget")
+      project = @user.projects.create!(name: "Edit budget")
       folder = project_folder_rows!(@user, project)
       seed = lambda do |n|
         n.times do |i|
@@ -431,7 +431,7 @@ module Web
     # CONTENT BLOCKS ARE ONE QUERY PER RENDER, WHATEVER THEIR NUMBER (2026-09-09; spec §8), on all
     # THREE renders that draw them — and the three are budgeted in one test because they are three
     # different readers of the same rows: ProjectsController#show's ivars, the same action with the
-    # editors and the pickers on, and Maker::PublicProject, which shares no eager load with either.
+    # editors and the pickers on, and PublicProject, which shares no eager load with either.
     #
     # WHAT COULD GROW: the blocks themselves; an image block's picture, which must join the page's
     # ONE PageNodes union and its ONE ThumbnailMap rather than being looked up per block; the
@@ -443,7 +443,7 @@ module Web
     # touch Warden, so the public leg is measured with no session, and the two private legs need one.
     test "blocks do not grow the project page, the edit page or the visitor's page" do
       @user.update!(handle: "blockbudget")
-      project = @user.maker_projects.create!(name: "Blocked", visibility: "public")
+      project = @user.projects.create!(name: "Blocked", visibility: "public")
       folder = project_folder_rows!(@user, project)
       photos = @user.nodes.create!(node_id: "blk-photos", name: "photos", kind: "dir",
                                    parent_node_id: folder.node_id, size: 0, mtime: 1_700_000_000_000_000_000)
@@ -493,16 +493,16 @@ module Web
     # `layout_for` is total — so the two sizes render the SAME panels, and only the separators differ.
     test "tabs do not grow the project page or the visitor's page" do
       @user.update!(handle: "tabbudget")
-      project = @user.maker_projects.create!(name: "Tabbed", visibility: "public")
+      project = @user.projects.create!(name: "Tabbed", visibility: "public")
       project_folder_rows!(@user, project)
       public_path = public_project_path("tabbudget", project.slug)
       sign_out = -> { delete destroy_user_session_path }
       sign_in = -> { sign_in_web!(@user, password: PASSWORD) }
 
       measure = lambda do |n|
-        keys = (1..n).map { |i| Maker::ProjectKind.tab_key(format("%012x", i)) }
+        keys = (1..n).map { |i| ProjectKind.tab_key(format("%012x", i)) }
         order = [ "attachments", "photos" ] +
-                keys.flat_map.with_index { |k, i| [ k, Maker::Project::PANELS[2 + i] ].compact } + %w[publish]
+                keys.flat_map.with_index { |k, i| [ k, Project::PANELS[2 + i] ].compact } + %w[publish]
         project.update!(panels: { "order" => order.uniq, "titles" => keys.to_h { |k| [ k, "T#{k.last(2)}" ] } })
 
         sign_out.call
@@ -523,7 +523,7 @@ module Web
     end
 
     # STAGE 3, S3-4: THE SAME PROJECT, READ BY A STRANGER. Not a duplicate of the budget above: the
-    # public page is a DIFFERENT reader over the same rows (Maker::PublicProject, not
+    # public page is a DIFFERENT reader over the same rows (PublicProject, not
     # ProjectsController#show's ivars), and the two share no eager load — every panel it renders is
     # its own query. It is also the page most exposed to an N+1, being the one a link on the
     # internet points at.
@@ -534,7 +534,7 @@ module Web
     # the owner would budget a session lookup no real visitor pays.
     #
     # THE SEED IS `public_page_seed!` BELOW, SHARED WITH projects/previews#show (stage 4, S4-4). The two
-    # pages render the SAME partials over the SAME Maker::PublicProject, so they must be budgeted
+    # pages render the SAME partials over the SAME PublicProject, so they must be budgeted
     # against the same shape or the second one drifts away from the first.
     test "public projects#show does not grow with files, entries, BOM lines or connections" do
       delete destroy_user_session_path
@@ -546,7 +546,7 @@ module Web
     end
 
     # A VISITOR'S FILE PAGE COSTS THE SAME ON A BIG PROJECT AS ON A SMALL ONE (stage 4, S4-5). What
-    # could grow it: `Maker::PublicProject` builds a LibraryTree and a ProjectFolderListing in its
+    # could grow it: `PublicProject` builds a LibraryTree and a ProjectFolderListing in its
     # constructor, so a folder with more files must not cost more queries; a .gbrjob's sibling walk
     # is ONE bounded query; and `page_nodes` — the build log, the BOM, every release — must never be
     # loaded at all, which is exactly what a `permits?` answered by ancestry avoids (its own comment
@@ -554,7 +554,7 @@ module Web
     test "public files/views#show does not grow with the project's files, entries or releases" do
       delete destroy_user_session_path
       @user.update!(handle: "viewbudget")
-      project = @user.maker_projects.create!(name: "Viewed", status: "active", visibility: "public")
+      project = @user.projects.create!(name: "Viewed", status: "active", visibility: "public")
       folder = project_folder_rows!(@user, project)
       subject = node!("view-subject", "hero.stl")
       subject.update!(parent_node_id: folder.node_id)
@@ -584,7 +584,7 @@ module Web
     # the maker opens to check their work, not on a page a stranger opens once.
     #
     # NOT SIGNED OUT, unlike the budget above and every other public one in this file: this route IS
-    # session-authed (Projects::PreviewsController#show, `current_user.maker_projects`), so measuring it as
+    # session-authed (Projects::PreviewsController#show, `current_user.projects`), so measuring it as
     # a visitor would measure a redirect to the sign-in page.
     #
     # PRIVATE ON PURPOSE. The preview answers at any visibility — that is its whole point, seeing
@@ -604,19 +604,19 @@ module Web
     # no longer has. Returns [project, add] — the project to build a path from, and the growth
     # lambda both budgets step twice.
     #
-    # THE OWNER NEEDS A HANDLE BEFORE THE PROJECT CAN LEAVE `private` — Maker::Project refuses
+    # THE OWNER NEEDS A HANDLE BEFORE THE PROJECT CAN LEAVE `private` — Project refuses
     # otherwise, and the handle then locks. That ordering is the fixture, not a preference, and it
     # is why the handle is an argument: two tests in one class cannot both claim one.
     def public_page_seed!(handle:, name:, visibility: "public")
       @user.update!(handle:)
-      project = @user.maker_projects.create!(name:, status: "active", visibility:)
+      project = @user.projects.create!(name:, status: "active", visibility:)
       folder = project_folder_rows!(@user, project)
       bom = project.boms.create!(user: @user)
       add = lambda do |prefix, count|
         count.times do |i|
           id = "#{prefix}#{i}"
           # A SUBFOLDER PER ITERATION, with a `.git` marker and a nested dir -- the projects#show
-          # seed's shape above, and here it is what grows the number of REPO CARDS. Maker::
+          # seed's shape above, and here it is what grows the number of REPO CARDS.
           # PublicProject#repo_cards resolves every card's root node in ONE `WHERE node_id IN (...)`;
           # written as a lookup per repo it would be invisible on a one-repo fixture and linear on a
           # folder that holds a few.
@@ -683,7 +683,7 @@ module Web
           project.file_attachments.create!(user: @user, node_id: id, role: "model")
           # STAGE 3, S3-5: a release per iteration with TWO files, for the reason the private
           # budget's own comment gives -- and here the file count carries a second load too, since
-          # the public panel asks `permits?` per row. Those nodes join Maker::PublicProject#page_nodes
+          # the public panel asks `permits?` per row. Those nodes join PublicProject#page_nodes
           # precisely so that check is answered from the page's one index rather than a query a row.
           release = project.releases.create!(user: @user, version: "v#{id}", published_at: Time.current,
                                              notes: "<div>cut #{id}</div>")
@@ -697,7 +697,7 @@ module Web
           # plain text, which is exactly where a per-row existence check hides.
           case i % 3
           when 0
-            bom_item = @user.maker_inventory_items.create!(name: "pub-item-#{id}", unit: "each")
+            bom_item = @user.inventory_items.create!(name: "pub-item-#{id}", unit: "each")
             bom.lines.create!(user: @user, inventory_item: bom_item, quantity: 1, unit: "each")
           when 1
             bom.lines.create!(user: @user, node_id: "#{id}-file", quantity: 1, unit: "each")
@@ -711,7 +711,7 @@ module Web
 
     # STAGE 3, S3-6: THE FEED AND THE MANIFEST ARE TWO MORE READERS OVER THE SAME ROWS, and neither
     # rides the page's eager loads — `Public::FeedsController` and `Public::BundlesController` each
-    # build their own Maker::PublicProject and read a different slice of it. They also both answer a
+    # build their own PublicProject and read a different slice of it. They also both answer a
     # POLLER rather than a person: a feed reader fetches on a timer and the bundle button fetches
     # the manifest before every download, so a per-row query here is paid over and over by a
     # deployment nobody is even looking at.
@@ -722,7 +722,7 @@ module Web
     test "public feeds#show does not grow with build-log entries or releases" do
       delete destroy_user_session_path
       @user.update!(handle: "feeder")
-      project = @user.maker_projects.create!(name: "Fed", status: "active", visibility: "public")
+      project = @user.projects.create!(name: "Fed", status: "active", visibility: "public")
       project_folder_rows!(@user, project)
       add = lambda do |prefix, count|
         count.times do |i|
@@ -741,7 +741,7 @@ module Web
                                 path: "#{id}.stl", content_token: "h-#{id}", size: 1)
         end
       end
-      # SMALL/LARGE (3/15) both stay under Maker::PublicProject::FEED_CAP (50) on purpose:
+      # SMALL/LARGE (3/15) both stay under PublicProject::FEED_CAP (50) on purpose:
       # saturating the cap would hold the rendered item count still between the two measurements
       # and make a per-item query invisible.
       assert_constant_queries(public_feed_path(@user.handle, project.slug),
@@ -753,7 +753,7 @@ module Web
     test "public bundles#show does not grow with files" do
       delete destroy_user_session_path
       @user.update!(handle: "bundler")
-      project = @user.maker_projects.create!(name: "Bundled", status: "active", visibility: "public")
+      project = @user.projects.create!(name: "Bundled", status: "active", visibility: "public")
       folder = project_folder_rows!(@user, project)
       bom = project.boms.create!(user: @user)
       add = lambda do |prefix, count|
@@ -769,7 +769,7 @@ module Web
                               parent_node_id: sub.node_id, size: 1, mtime: 1_700_000_000_000_000_000,
                               content_hash: "h-#{id}", current_version_id: "v-#{id}")
           # A BOM LINE PER ITERATION TOO: the manifest itself does not render the BOM, but the
-          # readme/`bundle_files` pass shares one Maker::PublicProject with whatever else the
+          # readme/`bundle_files` pass shares one PublicProject with whatever else the
           # controller touches, and a line-per-query here would grow with the same seed.
           bom.lines.create!(user: @user, part_name: "part-#{id}", quantity: 1, unit: "each")
         end
@@ -798,12 +798,12 @@ module Web
           id = "#{prefix}#{i}"
           owner = User.create!(email: "explore-#{id}@example.com", password: PASSWORD,
                                confirmed_at: Time.current, handle: "explore-#{id}")
-          project = owner.maker_projects.create!(name: "Lamp #{id}", description: "A lamp.",
+          project = owner.projects.create!(name: "Lamp #{id}", description: "A lamp.",
                                                  status: "active", visibility: "public",
                                                  tag_list: "tag-#{id}")
           # STAGE 4, S4-5: A COVER PER PROJECT, ON A SEED THAT MINTS ONE OWNER PER PROJECT — which
           # is what /explore is. This is not decoration: it is what makes this test ABLE to fail if
-          # the cards ever start resolving covers here. Maker::Previews::ThumbnailMap is PER-USER
+          # the cards ever start resolving covers here. Previews::ThumbnailMap is PER-USER
           # (the row belongs to its owner, the port is asked in the owner's name — §14a), so a cover
           # map on a cross-user list is three statements per distinct maker (measured 14/50 against 5) and this assertion goes
           # red. S4-5 gave covers to /u/:handle for exactly that reason; see that plan's Amendment 9
@@ -829,12 +829,12 @@ module Web
     # STAGE 2, S2-4: the full BOM page renders every line, unlike the project page's capped panel
     # above -- its own budget, over the same three-kinds-per-iteration growth.
     test "boms#show does not grow with lines" do
-      project = @user.maker_projects.create!(name: "Budgeted BOM", status: "active")
+      project = @user.projects.create!(name: "Budgeted BOM", status: "active")
       bom = project.boms.create!(user: @user)
       add = lambda do |prefix, count|
         count.times do |i|
           id = "#{prefix}#{i}"
-          item = @user.maker_inventory_items.create!(name: "item-#{id}", unit: "each")
+          item = @user.inventory_items.create!(name: "item-#{id}", unit: "each")
           node!("bf-#{id}", "bom-#{id}.stl")
           bom.lines.create!(user: @user, inventory_item: item, quantity: 1, unit: "each")
           bom.lines.create!(user: @user, node_id: "bf-#{id}", quantity: 1, unit: "each")
@@ -859,7 +859,7 @@ module Web
           # A tag per project too (stage 2, S2-5, review 2026-09-04), so the filter-chip query
           # (@project_tags) is under measurement -- the same reasoning inventory#index's own
           # category-per-item seed states below.
-          project = @user.maker_projects.create!(name: "#{prefix}#{i}", status: "active",
+          project = @user.projects.create!(name: "#{prefix}#{i}", status: "active",
                                                   tag_list: "#{prefix}tag#{i}")
           ready_thumbnail!(node!("pc-#{prefix}#{i}", "pc-#{prefix}#{i}.stl"))
           project.file_attachments.create!(user: @user, node_id: "pc-#{prefix}#{i}", role: "image")
@@ -874,19 +874,19 @@ module Web
 
     # Same reasoning as projects#index above: a model with no attachment has no derived cover, so
     # the grid's `@covers` map was being budgeted while resolving nothing. EVERY MODEL SITS IN ITS
-    # OWN PROJECT'S FOLDER, one level down, so the page's grouping (Maker::ModelProjects) walks a
+    # OWN PROJECT'S FOLDER, one level down, so the page's grouping (ModelProjects) walks a
     # chain and forms a group per model -- a model at the root would skip the walk entirely and the
     # budget would say nothing about it.
     test "files/models#index does not grow with the number of models" do
       add = lambda do |prefix, count|
         count.times do |i|
-          project = @user.maker_projects.create!(name: "P #{prefix}#{i}")
+          project = @user.projects.create!(name: "P #{prefix}#{i}")
           folder = @user.nodes.create!(node_id: "mp-#{prefix}#{i}", name: "p#{prefix}#{i}", kind: "dir",
                                        size: 0, mtime: 1_700_000_000_000_000_000)
           @user.nodes.create!(node_id: "mm-#{prefix}#{i}", name: "models", kind: "dir", parent_node_id: folder.node_id,
                               size: 0, mtime: 1_700_000_000_000_000_000)
           project.update_column(:folder_node_id, folder.node_id)
-          model = @user.maker_models.create!(title: "#{prefix}#{i}", slug: "#{prefix}#{i}")
+          model = @user.models.create!(title: "#{prefix}#{i}", slug: "#{prefix}#{i}")
           cover = node!("mc-#{prefix}#{i}", "mc-#{prefix}#{i}.stl")
           cover.update_column(:parent_node_id, "mm-#{prefix}#{i}")
           ready_thumbnail!(cover)
@@ -908,7 +908,7 @@ module Web
     test "files/places#index does not grow with the number of files" do
       add = lambda do |prefix, count|
         count.times do |i|
-          project = @user.maker_projects.create!(name: "L #{prefix}#{i}")
+          project = @user.projects.create!(name: "L #{prefix}#{i}")
           folder = @user.nodes.create!(node_id: "lp-#{prefix}#{i}", name: "l#{prefix}#{i}", kind: "dir",
                                        size: 0, mtime: 1_700_000_000_000_000_000)
           @user.nodes.create!(node_id: "ll-#{prefix}#{i}", name: "laser", kind: "dir", parent_node_id: folder.node_id,
@@ -928,15 +928,15 @@ module Web
     end
 
     # ONE FOLDER TREE FOR THE PAGE. The project groups and the cards' facts each built their own
-    # Maker::LibraryTree, so the page plucked every folder row twice; both now read the tree and the
+    # LibraryTree, so the page plucked every folder row twice; both now read the tree and the
     # placements Files::ModelsController#index builds once. The statement counted is the tree's own
     # pluck (its select list), and 1 is exact on purpose: a second tree makes it 2, and a tree whose
     # pluck stopped matching this pattern makes it 0, which fails rather than passing over nothing.
     test "files/models#index plucks the folders once" do
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       folder = @user.nodes.create!(node_id: "tree-p", name: "lamp", kind: "dir", size: 0, mtime: 1_700_000_000_000_000_000)
       project.update_column(:folder_node_id, folder.node_id)
-      model = @user.maker_models.create!(title: "Shade", origin: "auto", auto_node_id: "tree-m")
+      model = @user.models.create!(title: "Shade", origin: "auto", auto_node_id: "tree-m")
       node!("tree-m", "shade.stl").update_column(:parent_node_id, folder.node_id)
       model.file_attachments.create!(user: @user, node_id: "tree-m", role: "model")
 
@@ -966,7 +966,7 @@ module Web
     end
 
     test "models#show does not grow with attachments or print runs" do
-      model = @user.maker_models.create!(title: "Shown", slug: "shown")
+      model = @user.models.create!(title: "Shown", slug: "shown")
       add = lambda do |prefix, count|
         count.times do |i|
           id = "#{prefix}#{i}"
@@ -984,7 +984,7 @@ module Web
     # THE PANE (2026-10-21): one file's viewer, whatever the model holds. The first attachment is the
     # one shown at both sizes, so the measurement is the page around one viewer, not the viewer.
     test "models#show with a file in the pane does not grow with attachments or print runs" do
-      model = @user.maker_models.create!(title: "Paned", slug: "paned")
+      model = @user.models.create!(title: "Paned", slug: "paned")
       add = lambda do |prefix, count|
         count.times do |i|
           id = "#{prefix}#{i}"
@@ -1035,7 +1035,7 @@ module Web
         [ "part#{id} v1.stl", "part#{id} v2.stl", "part#{id}_backup.stl" ].each_with_index do |name, j|
           node!("#{id}-#{j}", name).update!(parent_node_id: parent.node_id)
         end
-        Maker::StackExclusion.pull_out!(@user, "#{id}-2") if i.zero?
+        StackExclusion.pull_out!(@user, "#{id}-2") if i.zero?
       end
     end
 
@@ -1055,7 +1055,7 @@ module Web
     end
 
     test "projects#show with version stacks does not grow with stacks or their members" do
-      project = @user.maker_projects.create!(name: "Stacked", status: "active", autofile: false)
+      project = @user.projects.create!(name: "Stacked", status: "active", autofile: false)
       folder = project_folder_rows!(@user, project)
       laser = @user.nodes.create!(node_id: "budget-laser", name: "laser", kind: "dir",
                                   parent_node_id: folder.node_id, mtime: 1, size: 0)
@@ -1063,7 +1063,7 @@ module Web
                               -> { add_stacks!("ps", SMALL, parent: laser); add_stacks!("pr", SMALL, parent: folder) },
                               -> { add_stacks!("pl", LARGE - SMALL, parent: laser); add_stacks!("pq", LARGE - SMALL, parent: folder) },
                               "projects#show (stacked)")
-      assert_select "section[id=?] .stack-item", Maker::ProjectKind.folder_key(laser.node_id), LARGE
+      assert_select "section[id=?] .stack-item", ProjectKind.folder_key(laser.node_id), LARGE
     end
 
     test "search#index with version stacks does not grow with stacks or their members" do
@@ -1082,11 +1082,11 @@ module Web
 
     # THE MODEL STRIP (slice 5) MUST NOT GROW WITH THE MODEL: its cover is derived from ONE load of its
     # attachments and its print log is one query, so a model folder with 15 files and 15 prints costs
-    # what one with 3 does. Whether Maker::ModelFolder.model_in's eager load holds as hidden rows pile
+    # what one with 3 does. Whether ModelFolder.model_in's eager load holds as hidden rows pile
     # up in one folder is model_folder_test.rb's to say — one model's attachments load once either way.
     test "files#index on a model folder does not grow with attachments or print runs" do
       folder = @user.nodes.create!(node_id: "budget-model-dir", name: "bracket", kind: "dir", mtime: 1, size: 0)
-      model = @user.maker_models.create!(title: "Budget Bracket", folder_node_id: folder.node_id)
+      model = @user.models.create!(title: "Budget Bracket", folder_node_id: folder.node_id)
       add = lambda do |prefix, count|
         count.times do |i|
           node!("#{prefix}#{i}", "#{prefix}#{i}.stl")
@@ -1121,16 +1121,16 @@ module Web
         count.times do |i|
           id = "#{prefix}#{i}"
           node!(id, "#{id}.stl")
-          project = @user.maker_projects.create!(name: "P #{id}", status: "active")
+          project = @user.projects.create!(name: "P #{id}", status: "active")
           project.file_attachments.create!(user: @user, node_id: id, role: "model")
-          model = @user.maker_models.create!(title: "M #{id}", slug: "m-#{id}")
+          model = @user.models.create!(title: "M #{id}", slug: "m-#{id}")
           model.print_runs.create!(user: @user, printed_on: Date.current, outcome: "failed")
           # STAGE 2, S2-3: the attention list's second source. Each item is seeded already below
           # its own minimum, so the `low_stock` scope's row count grows past ATTENTION_STOCK (5)
           # between `small` and `large` — the same over-the-cap crossing RECENT_PROJECTS etc.
           # already rely on to catch a per-row query the LIMIT alone would hide.
-          inv = @user.maker_inventory_items.create!(name: "Inv #{id}", unit: "each", min_quantity: 10)
-          Maker::InventoryTransaction.apply!(item: inv, user: @user, delta: 1, reason: "initial")
+          inv = @user.inventory_items.create!(name: "Inv #{id}", unit: "each", min_quantity: 10)
+          InventoryTransaction.apply!(item: inv, user: @user, delta: 1, reason: "initial")
         end
       end
       assert_constant_queries(root_path,
@@ -1150,11 +1150,11 @@ module Web
     test "inventory#index does not grow with the number of items" do
       add = lambda do |prefix, count|
         count.times do |i|
-          location = @user.maker_locations.create!(name: "#{prefix}loc#{i}")
-          supplier = @user.maker_suppliers.create!(name: "#{prefix}sup#{i}")
+          location = @user.locations.create!(name: "#{prefix}loc#{i}")
+          supplier = @user.suppliers.create!(name: "#{prefix}sup#{i}")
           # A category per item too, so the chip loop is under measurement (review, 2026-09-04).
           # A tag per item too (stage 2, S2-5), for the identical reason on @item_tags.
-          @user.maker_inventory_items.create!(name: "#{prefix}item#{i}", unit: "each", location:, supplier:,
+          @user.inventory_items.create!(name: "#{prefix}item#{i}", unit: "each", location:, supplier:,
                                               category: "#{prefix}cat#{i}", tag_list: "#{prefix}tag#{i}")
         end
       end
@@ -1172,9 +1172,9 @@ module Web
     test "tags#show does not grow with the number of things wearing the tag" do
       add = lambda do |prefix, count|
         count.times do |i|
-          @user.maker_projects.create!(name: "#{prefix}p#{i}", tag_list: "laser")
-          @user.maker_models.create!(title: "#{prefix}m#{i}", tag_list: "laser")
-          @user.maker_inventory_items.create!(name: "#{prefix}i#{i}", unit: "each", tag_list: "laser")
+          @user.projects.create!(name: "#{prefix}p#{i}", tag_list: "laser")
+          @user.models.create!(title: "#{prefix}m#{i}", tag_list: "laser")
+          @user.inventory_items.create!(name: "#{prefix}i#{i}", unit: "each", tag_list: "laser")
         end
       end
       assert_constant_queries(tag_path("laser"),
@@ -1188,11 +1188,11 @@ module Web
     # let a per-row `t.project` lookup hide behind AR's identity map instead of actually costing a
     # query per row.
     test "inventory#show does not grow with the number of ledger entries" do
-      item = @user.maker_inventory_items.create!(name: "Bulk part", unit: "each")
+      item = @user.inventory_items.create!(name: "Bulk part", unit: "each")
       add = lambda do |prefix, count|
         count.times do |i|
-          project = @user.maker_projects.create!(name: "#{prefix}proj#{i}")
-          Maker::InventoryTransaction.apply!(item:, user: @user, delta: 1, reason: "restocked", project_id: project.id)
+          project = @user.projects.create!(name: "#{prefix}proj#{i}")
+          InventoryTransaction.apply!(item:, user: @user, delta: 1, reason: "restocked", project_id: project.id)
         end
       end
       assert_constant_queries(inventory_item_path(item),
@@ -1249,7 +1249,7 @@ module Web
     end
 
     # STAGE 4, S4-8: THE CONNECTED PANEL IS A FIXED NUMBER OF QUERIES FOR ANY NUMBER OF LINKS —
-    # one `touching` read of maker_file_links, one `nodes.present` lookup resolving EVERY partner
+    # one `touching` read of file_links, one `nodes.present` lookup resolving EVERY partner
     # of every link at once, and one ThumbnailMap for the photo cells. The obvious spelling is the
     # one this guards against: a `nodes.find_by(node_id:)` inside the view's loop, or a second
     # `touching` query per direction, is invisible on a two-link fixture and is a query per photo
@@ -1260,7 +1260,7 @@ module Web
     # fills @photos — the only list with thumbnail cells behind it. Growing only one column would
     # leave `touching`'s OR half, and the ThumbnailMap, unmeasured.
     #
-    # `node!`, not `nodes.create!`: the photo cells resolve through Maker::Previews::ThumbnailMap,
+    # `node!`, not `nodes.create!`: the photo cells resolve through Previews::ThumbnailMap,
     # which short-circuits on a node the port reports no content for — see that helper's own
     # header. Without the content token this case would budget a path that never executes.
     #
@@ -1273,9 +1273,9 @@ module Web
         count.times do |i|
           src = node!("#{prefix}s#{i}", "#{prefix}s#{i}.lbrn2")
           pic = node!("#{prefix}p#{i}", "#{prefix}p#{i}.png")
-          @user.maker_file_links.create!(from_node_id: subject.node_id, to_node_id: src.node_id,
+          @user.file_links.create!(from_node_id: subject.node_id, to_node_id: src.node_id,
                                          kind: "derived_from")
-          @user.maker_file_links.create!(from_node_id: pic.node_id, to_node_id: subject.node_id,
+          @user.file_links.create!(from_node_id: pic.node_id, to_node_id: subject.node_id,
                                          kind: "photo_of")
         end
       end
@@ -1284,8 +1284,8 @@ module Web
     end
 
     # A MARKDOWN FILE'S RENDERED VIEW (the UX audit's D8) RESOLVES EVERY RELATIVE LINK IN MEMORY:
-    # Maker::MarkdownFile reads the folder's files in ONE query, beside the LibraryTree pluck the Path
-    # row already makes, and Maker::Markdown asks that index, never the database, per link. The
+    # MarkdownFile reads the folder's files in ONE query, beside the LibraryTree pluck the Path
+    # row already makes, and Markdown asks that index, never the database, per link. The
     # obvious spelling — a `nodes.find_by` per href — is invisible on a README with two links.
     #
     # REAL BYTES ON A SHARE ROOT OF ITS OWN (use_fresh_share_library!): the view reads the file
@@ -1324,8 +1324,8 @@ module Web
       file = node!("panel", "panel.stl")
       add = lambda do |prefix, count|
         count.times do |i|
-          @user.maker_notes.create!(node_id: file.node_id, body: "note #{prefix}#{i}")
-          project = @user.maker_projects.create!(name: "P#{prefix}#{i}")
+          @user.notes.create!(node_id: file.node_id, body: "note #{prefix}#{i}")
+          project = @user.projects.create!(name: "P#{prefix}#{i}")
           project.file_attachments.create!(user: @user, node_id: file.node_id, role: "model")
         end
       end
@@ -1335,7 +1335,7 @@ module Web
                               "files/inspectors#show")
     end
 
-    # THE REVERSE LOOKUP MUST NOT BE PER ROW. `Maker::AddonOrigin.for` resolves a whole page at a
+    # THE REVERSE LOOKUP MUST NOT BE PER ROW. `AddonOrigin.for` resolves a whole page at a
     # fixed cost; written as a per-node (or per-state) lookup it is invisible on a three-file fixture
     # and fatal on a real library, which has never had pagination in flat mode and was measured at
     # 2000 nodes. Constancy, never a literal, for the reason in this class's header: growth with row
@@ -1345,7 +1345,7 @@ module Web
     # ONE STATE PER FILE, NOT ONE STATE WITH MANY FILES, because those are two different Ns and only
     # this shape moves both. Ten files on one saved box leave `claims.map(&:last).uniq` a single id,
     # so a per-STATE lookup stays flat however many files are added — the exact mutation that stayed
-    # green in Maker::AddonOriginTest until a second axis was added there. It is also the realistic
+    # green in AddonOriginTest until a second axis was added there. It is also the realistic
     # library: many saved boxes, an output file or two each.
     #
     # THE SOURCE IS STUBBED so `Registry.all` returns a real addon and the page renders the whole
@@ -1353,7 +1353,7 @@ module Web
     # `AddonOrigin.for` but stops short of `link_for` finding anything — a weaker measurement of the
     # same page for no saving.
     test "files#index does not grow with the number of addon-produced files" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
         { "key" => "boxes", "title" => "Box Generator", "icon" => "📦", "description" => "d",
           "api_version" => "1", "entry" => "boxes.js" }
       ])
@@ -1361,7 +1361,7 @@ module Web
         count.times do |i|
           id = "#{prefix}#{i}"
           node!(id, "#{id}.svg")
-          state = @user.maker_addon_states.create!(addon_key: "boxes", name: "box #{id}", data: {})
+          state = @user.addon_states.create!(addon_key: "boxes", name: "box #{id}", data: {})
           state.files.create!(node_id: id, role: "output", position: 0)
         end
       end
@@ -1375,12 +1375,12 @@ module Web
     # mapping walks the request's own LibraryTree — so the page's cost must not grow with how many
     # boxes this user has saved, nor with how deep their folders sit.
     test "tools#show's default folder does not grow with saved states" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(
+      Addons::Source.stub = FakeAddonSource.new(
         manifests: [ { "key" => "fixture", "title" => "Fixture", "icon" => "🧪",
                        "description" => "A fixture addon", "api_version" => "1", "entry" => "f.js" } ],
         assets: { "fixture/f.js" => "export default { mount() {} }" }
       )
-      project = @user.maker_projects.create!(name: "Budget Lamp")
+      project = @user.projects.create!(name: "Budget Lamp")
       folder = project_folder_rows!(@user, project)
       # EACH DIR NESTS UNDER THE LAST, so the seed grows on BOTH axes the comment names: more saved
       # states, and a newest output sitting deeper under the project folder (2 levels small, 8
@@ -1395,7 +1395,7 @@ module Web
                                     parent_node_id: parent, mtime: 1, size: 0)
           @user.nodes.create!(node_id: id, name: "#{id}.svg", kind: "file", parent_node_id: dir.node_id,
                               mtime: 1, size: 1, content_hash: "h-#{id}", current_version_id: "v-#{id}")
-          state = @user.maker_addon_states.create!(addon_key: "fixture", name: "box #{id}", data: {})
+          state = @user.addon_states.create!(addon_key: "fixture", name: "box #{id}", data: {})
           state.files.create!(node_id: id, role: "output")
           parent = dir.node_id
         end
@@ -1422,8 +1422,8 @@ module Web
     test "suppliers#index does not grow with the number of suppliers" do
       add = lambda do |prefix, count|
         count.times do |i|
-          supplier = @user.maker_suppliers.create!(name: "S #{prefix}#{i}", url: "https://example.com/#{prefix}#{i}")
-          @user.maker_inventory_items.create!(name: "I #{prefix}#{i}", supplier:)
+          supplier = @user.suppliers.create!(name: "S #{prefix}#{i}", url: "https://example.com/#{prefix}#{i}")
+          @user.inventory_items.create!(name: "I #{prefix}#{i}", supplier:)
         end
       end
       assert_constant_queries(suppliers_path,
@@ -1435,9 +1435,9 @@ module Web
     test "locations#index does not grow with the number of locations" do
       add = lambda do |prefix, count|
         count.times do |i|
-          parent = @user.maker_locations.create!(name: "P #{prefix}#{i}")
-          child = @user.maker_locations.create!(name: "C #{prefix}#{i}", parent:)
-          @user.maker_inventory_items.create!(name: "I #{prefix}#{i}", location: child)
+          parent = @user.locations.create!(name: "P #{prefix}#{i}")
+          child = @user.locations.create!(name: "C #{prefix}#{i}", parent:)
+          @user.inventory_items.create!(name: "I #{prefix}#{i}", location: child)
         end
       end
       assert_constant_queries(locations_path,
@@ -1452,21 +1452,21 @@ module Web
       add = lambda do |prefix, count|
         count.times do |i|
           id = "#{prefix}#{i}"
-          location = @user.maker_locations.create!(name: "Bin #{id}")
+          location = @user.locations.create!(name: "Bin #{id}")
           @user.nodes.create!(node_id: "search-#{id}", name: "lamp-#{id}.stl", kind: "file")
-          project = @user.maker_projects.create!(name: "Lamp #{id}", status: "active")
-          @user.maker_models.create!(title: "lamp #{id}", slug: "lamp-#{id}")
-          item = @user.maker_inventory_items.create!(name: "lamp brick #{id}", location:)
-          tag = @user.maker_tags.create!(name: "lamp-#{id}")
-          Maker::Tagging.create!(user: @user, tag:, taggable: project)
-          Maker::Tagging.create!(user: @user, tag:, taggable: item)
+          project = @user.projects.create!(name: "Lamp #{id}", status: "active")
+          @user.models.create!(title: "lamp #{id}", slug: "lamp-#{id}")
+          item = @user.inventory_items.create!(name: "lamp brick #{id}", location:)
+          tag = @user.tags.create!(name: "lamp-#{id}")
+          Tagging.create!(user: @user, tag:, taggable: project)
+          Tagging.create!(user: @user, tag:, taggable: item)
           # STAGE 4, S4-8: a note on a LIVE file, and a folder — the two groups that slice added.
           # The Notes group is the one carrying a SECOND query after its cap (the file names for
           # the five rows it renders, over the capped ids), so growing it is what would show that
           # lookup written per row instead. The folder is `kind: "dir"` and its name matches the
           # same query, which is the whole of what the Folders group reads.
           noted = @user.nodes.create!(node_id: "search-n-#{id}", name: "lamp-noted-#{id}.stl", kind: "file")
-          @user.maker_notes.create!(node_id: noted.node_id, body: "<div>lamp note #{id}</div>")
+          @user.notes.create!(node_id: noted.node_id, body: "<div>lamp note #{id}</div>")
           @user.nodes.create!(node_id: "search-d-#{id}", name: "lamps #{id}", kind: "dir")
         end
       end
@@ -1480,15 +1480,15 @@ module Web
     # S3-1 added went with the Filing row, 2026-10-20) -- each a single `SELECT COUNT(*)`,
     # independent of how many rows it is counting, so growing all four together is what proves
     # none of them was quietly rewritten into something that scans rows. Shelves are created
-    # directly, not through Maker::Shelves.ensure! -- #show never seeds (its own header: a bare
+    # directly, not through Shelves.ensure! -- #show never seeds (its own header: a bare
     # count must not side-effect 82 filing rules into existence), so this measures the count alone.
     test "settings#show does not grow with shelves, suppliers, locations or tags" do
       add = lambda do |prefix, count|
         count.times do |i|
-          @user.maker_shelves.create!(name: "#{prefix}shelf#{i}")
-          @user.maker_suppliers.create!(name: "#{prefix}sup#{i}")
-          @user.maker_locations.create!(name: "#{prefix}loc#{i}")
-          @user.maker_tags.create!(name: "#{prefix}tag#{i}")
+          @user.shelves.create!(name: "#{prefix}shelf#{i}")
+          @user.suppliers.create!(name: "#{prefix}sup#{i}")
+          @user.locations.create!(name: "#{prefix}loc#{i}")
+          @user.tags.create!(name: "#{prefix}tag#{i}")
         end
       end
       assert_constant_queries(settings_path,
@@ -1501,10 +1501,10 @@ module Web
     # the app. Settings is the probe because nothing else on it grows with projects or pins.
     test "the sidebar does not grow with projects or pins" do
       grow = lambda do |upto|
-        (@user.maker_projects.count...upto).each { |i| @user.maker_projects.create!(name: "P#{i}") }
-        (@user.maker_pins.count...[ upto, Maker::Pin::CAP ].min).each do |i|
+        (@user.projects.count...upto).each { |i| @user.projects.create!(name: "P#{i}") }
+        (@user.pins.count...[ upto, Pin::CAP ].min).each do |i|
           dir = @user.nodes.create!(node_id: "pin-#{i}", name: "place-#{i}", kind: "dir")
-          @user.maker_pins.create!(node_id: dir.node_id)
+          @user.pins.create!(node_id: dir.node_id)
         end
       end
       grow.call(SMALL)
@@ -1522,7 +1522,7 @@ module Web
     test "settings/tags#index does not grow with the number of tags" do
       add = lambda do |prefix, count|
         count.times do |i|
-          @user.maker_projects.create!(name: "#{prefix}p#{i}", tag_list: "#{prefix}tag#{i}")
+          @user.projects.create!(name: "#{prefix}p#{i}", tag_list: "#{prefix}tag#{i}")
         end
       end
       assert_constant_queries(settings_tags_path,
@@ -1532,14 +1532,14 @@ module Web
     end
 
     # THE SHELVES PAGE ON ITS RULES AXIS (stage 3, S3-1, when it was Filing). Rows are created
-    # directly (not through Maker::FilingRules.seed!) BEFORE the first request, so #index's own
-    # `seed!` call sees `exists?` true and never runs its insert_all, and Maker::Shelves.ensure!'s
+    # directly (not through FilingRules.seed!) BEFORE the first request, so #index's own
+    # `seed!` call sees `exists?` true and never runs its insert_all, and Shelves.ensure!'s
     # one insert (`other`) lands in the warm-up render -- the measurement below is of the steady
     # state, the same argument the thumbnail-backfill comment above makes for the file pages. Every
     # rule here files into `other`, so this grows the chips inside ONE card.
     test "settings/shelves#index does not grow with the number of rules" do
       add = lambda do |prefix, count|
-        count.times { |i| @user.maker_filing_rules.create!(ext: "#{prefix}e#{i}", folder: "other") }
+        count.times { |i| @user.filing_rules.create!(ext: "#{prefix}e#{i}", folder: "other") }
       end
       assert_constant_queries(settings_shelves_path,
                               -> { add.call("s", SMALL) },
@@ -1554,13 +1554,13 @@ module Web
     # own, a group, and that folder's shelf inside the group, so the page grows one card AND one
     # group section per step: a per-card rules query, a per-group shelves query or a per-card
     # groups lookup each shows as growth. The rows exist before the first request, so the warm-up
-    # render absorbs any insert Maker::Shelves.ensure! makes.
+    # render absorbs any insert Shelves.ensure! makes.
     test "settings/shelves#index does not grow with the number of shelves or groups" do
       add = lambda do |prefix, count|
         count.times do |i|
-          @user.maker_filing_rules.create!(ext: "#{prefix}e#{i}", folder: "#{prefix}f#{i}")
-          group = @user.maker_shelf_groups.create!(name: "#{prefix}g#{i}")
-          @user.maker_shelves.create!(name: "#{prefix}f#{i}", shelf_group: group)
+          @user.filing_rules.create!(ext: "#{prefix}e#{i}", folder: "#{prefix}f#{i}")
+          group = @user.shelf_groups.create!(name: "#{prefix}g#{i}")
+          @user.shelves.create!(name: "#{prefix}f#{i}", shelf_group: group)
         end
       end
       assert_constant_queries(settings_shelves_path,
@@ -1571,24 +1571,24 @@ module Web
 
     # STAGE 4, S4-5: /u/:handle GREW PER-CARD WORK (a cover thumbnail and the maker's handle), so it
     # earns a budget of its own — it had none. `includes(:user, :file_attachments)` is what makes it
-    # constant: the card renders `project.user.handle` twice, and Maker::Project#cover_node_id falls
+    # constant: the card renders `project.user.handle` twice, and Project#cover_node_id falls
     # back to #derived_cover_node_id, which reads the attachments. Dropping either is a query per
     # card, and each is mutation-checked on its own — a single combined mutation cannot show that
     # both halves carry weight.
     #
-    # ONE OWNER, WHICH IS THE WHOLE REASON THIS PAGE HAS COVERS AT ALL. Maker::Previews::ThumbnailMap
+    # ONE OWNER, WHICH IS THE WHOLE REASON THIS PAGE HAS COVERS AT ALL. Previews::ThumbnailMap
     # is per-user, so this page resolves them in ONE map however many cards it renders; the
     # explore#index case above seeds a cover per project across DIFFERENT owners precisely so that
     # the cross-user version of this cost is measured rather than assumed.
     test "public users#show does not grow with the number of projects" do
       delete destroy_user_session_path
-      # A project cannot leave `private` without a handle (Maker::Project's own validation), so the
+      # A project cannot leave `private` without a handle (Project's own validation), so the
       # handle is set before the first one is created rather than beside the request.
       @user.update!(handle: "cardbudget")
       add = lambda do |prefix, count|
         count.times do |i|
           id = "#{prefix}#{i}"
-          project = @user.maker_projects.create!(name: "P#{id}", visibility: "public", status: "active")
+          project = @user.projects.create!(name: "P#{id}", visibility: "public", status: "active")
           node!("#{id}-cover", "#{id}.png")
           project.file_attachments.create!(user: @user, node_id: "#{id}-cover", role: "image",
                                            position: 0)

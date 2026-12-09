@@ -8,7 +8,7 @@ module V1
   # arity drift, a renamed keyword and a misconfigured backend -- each answered 422, "your request
   # was invalid", with the interpreter's message in the body and nothing reported as an error. A
   # client-input ArgumentError a future action really has gets a NAMED SUBCLASS and its own
-  # rescue_from (Maker::MoveNode::InvalidName is the precedent); architecture_invariants_test.rb
+  # rescue_from (MoveNode::InvalidName is the precedent); architecture_invariants_test.rb
   # pins that no controller rescues the bare class again.
   class BaseControllerErrorsTest < ActionDispatch::IntegrationTest
     # The interpreter's own wording for one keyword drift an action could hit.
@@ -44,9 +44,9 @@ module V1
     test "an ArgumentError an action raises answers 500 and is reported, never 422 with its message" do
       token = bootstrap_token(email: "argument-error@example.com")
       reports = as_in_production do
-        replacing(V1::Maker::TagsController, :index, -> { raise ArgumentError, MESSAGE }) do
+        replacing(V1::TagsController, :index, -> { raise ArgumentError, MESSAGE }) do
           capture_error_reports(ArgumentError) do
-            get "/v1/maker/tags", headers: { "Authorization" => "Bearer #{token}", "Accept" => "application/json" }
+            get "/v1/tags", headers: { "Authorization" => "Bearer #{token}", "Accept" => "application/json" }
           end
         end
       end

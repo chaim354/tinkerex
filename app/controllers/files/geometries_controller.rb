@@ -60,7 +60,7 @@ module Files
       # serves a row only as `current_build?`, while `#current_thumbnail` returns the row `call` hands
       # back, which stays `showable?` — `rebuilding`, picture and all — through a renderer-only
       # rebuild. That split is deliberate, and §14h forbids unifying it.
-      preview = Maker::Previews::Enqueue.current_preview(user: current_user, node_id: node.node_id,
+      preview = Previews::Enqueue.current_preview(user: current_user, node_id: node.node_id,
                                                          name: node.name, version_id: token,
                                                          kind: "geometry")
       # NOTHING CURRENT EXISTS -> TRIGGER A BUILD AND SAY "pending", WITHOUT CONSULTING THE ROW'S
@@ -81,10 +81,10 @@ module Files
       # anything (`retry_failed: false` keeps the `failed` branch below reachable). This poll used to
       # answer "pending" over such a row forever; the heal restamps it, so a client polling every 2 s
       # enqueues at most once per window.
-      revision = preview && Maker::Previews::Enqueue.revision_for_name(node.name, preview.kind)
-      if preview.nil? || Maker::Previews::Enqueue.needs_job?(preview, version_id: token, revision:,
+      revision = preview && Previews::Enqueue.revision_for_name(node.name, preview.kind)
+      if preview.nil? || Previews::Enqueue.needs_job?(preview, version_id: token, revision:,
                                                              retry_failed: false)
-        Maker::Previews::Enqueue.call(user: current_user, node_id: node.node_id,
+        Previews::Enqueue.call(user: current_user, node_id: node.node_id,
                                       name: node.name, version_id: token, kind: "geometry")
         return render json: { status: "pending" }
       end

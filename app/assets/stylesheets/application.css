@@ -52,8 +52,8 @@
        Measure stage is this card too: it draws the same file colours. */
     --thumb-stage: #fcfbf8;
     --thumb-ink: #5b5c55;
-    /* ONE MESH MATERIAL for the STL and F3D thumbnailers (Maker::Previews::Palette::MATERIAL, which
-       test/services/maker/previews/palette_test.rb holds equal to this) and the 3D viewer's
+    /* ONE MESH MATERIAL for the STL and F3D thumbnailers (Previews::Palette::MATERIAL, which
+       test/services/previews/palette_test.rb holds equal to this) and the 3D viewer's
        default colour. Deliberately NOT redefined per theme: it clears 3:1 on the viewer's --raised
        in Paper (3.44) and Graphite (3.61) and on the card in both (4.18, 3.58), so a live theme
        switch has only the viewer's background to repaint. */

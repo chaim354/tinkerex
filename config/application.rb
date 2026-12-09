@@ -23,7 +23,7 @@ module Tinkerex
     #
     # `load_defaults 8.1` sets variant_processor = :vips, which makes Active Storage load
     # ImageProcessing::Vips -> ruby-vips at boot. This app deliberately has no ruby-vips gem: every
-    # thumbnail it generates shells out to the `vipsthumbnail` BINARY (see Maker::ImageThumb and
+    # thumbnail it generates shells out to the `vipsthumbnail` BINARY (see ImageThumb and
     # the Gemfile comment), precisely so there is no in-process libvips thread pool to deadlock the
     # fork-based parallel test runner. So the variant pipeline was never usable here — it was just
     # silently inert until activestorage 8.1.3.1 (the CVE-2026-66066 fix) added an eager
@@ -36,7 +36,7 @@ module Tinkerex
     # it). Do NOT "fix" this by adding ruby-vips: that reintroduces the parallel-test deadlock the
     # subprocess design exists to avoid. The only `representation` call in the tree is Action
     # Text's attachment partial (app/views/active_storage/blobs/_blob.html.erb), which is
-    # unreachable — both rich-text models include Maker::TextOnlyRichText, so no
+    # unreachable — both rich-text models include TextOnlyRichText, so no
     # ActionText::Attachment ever persists. Turning it off therefore removes CVE-2026-66066's
     # code path STRUCTURALLY rather than leaving it merely unreachable by argument.
     config.active_storage.variant_processor = :disabled

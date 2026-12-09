@@ -140,11 +140,11 @@ module FileLayer
     end
 
     # An attachment is WHY node_id stability is the port's promise: it is a bare string column
-    # with no foreign key (maker_file_attachments.node_id), so a node_id that changes does not
+    # with no foreign key (file_attachments.node_id), so a node_id that changes does not
     # error — it silently resolves to nothing. That is what "orphaned" means below, concretely.
     def attach!(node_id)
-      project = Maker::Project.create!(user: @user, name: "bracket-project-#{SecureRandom.hex(4)}")
-      Maker::FileAttachment.create!(user: @user, attachable: project, node_id:, role: "model")
+      project = Project.create!(user: @user, name: "bracket-project-#{SecureRandom.hex(4)}")
+      FileAttachment.create!(user: @user, attachable: project, node_id:, role: "model")
     end
 
     def orphaned?(attachment)

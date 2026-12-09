@@ -21,7 +21,7 @@ module Mcp
       assert_equal "laser", out["kind"]
       assert_equal "A lamp", out["description"]
       assert_nil out["note"]
-      project = @user.maker_projects.find_by!(slug: "desk-lamp")
+      project = @user.projects.find_by!(slug: "desk-lamp")
       assert @user.nodes.present.find_by(node_id: project.folder_node_id, kind: "dir")
     end
 
@@ -32,7 +32,7 @@ module Mcp
         assert_nil out["folder"]
         assert_match(/could not be reached/, out["note"])
       end
-      assert @user.maker_projects.find_by(slug: "offline")
+      assert @user.projects.find_by(slug: "offline")
     end
 
     test "create_project refuses a blank name as a validation message, not a crash" do
@@ -41,11 +41,11 @@ module Mcp
     end
 
     test "list_projects lists newest change first with folder path and open task count, and filters" do
-      lamp = @user.maker_projects.create!(name: "Lamp", status: "active")
+      lamp = @user.projects.create!(name: "Lamp", status: "active")
       project_folder_rows!(@user, lamp)
-      @user.maker_tasks.create!(taskable: lamp, title: "Cut base")
-      @user.maker_tasks.create!(taskable: lamp, title: "Done one", status: "done")
-      @user.maker_projects.create!(name: "Old box", status: "done")
+      @user.tasks.create!(taskable: lamp, title: "Cut base")
+      @user.tasks.create!(taskable: lamp, title: "Done one", status: "done")
+      @user.projects.create!(name: "Old box", status: "done")
 
       out = mcp_structured(@token, "list_projects")
       assert_equal %w[old-box lamp], out["projects"].map { |p| p["slug"] }
@@ -59,17 +59,17 @@ module Mcp
     end
 
     test "list_projects is capped and says so" do
-      (McpServer::Tool::LIST_CAP + 1).times { |i| @user.maker_projects.create!(name: "P#{i}") }
+      (McpServer::Tool::LIST_CAP + 1).times { |i| @user.projects.create!(name: "P#{i}") }
       out = mcp_structured(@token, "list_projects")
       assert_equal McpServer::Tool::LIST_CAP, out["projects"].size
       assert_equal true, out["truncated"]
     end
 
     test "get_project answers tasks open first, the build log newest first, BOMs and attached files" do
-      lamp = @user.maker_projects.create!(name: "Lamp", description: "RGB")
+      lamp = @user.projects.create!(name: "Lamp", description: "RGB")
       folder = project_folder_rows!(@user, lamp)
-      done = @user.maker_tasks.create!(taskable: lamp, title: "Done", status: "done", position: 0)
-      open = @user.maker_tasks.create!(taskable: lamp, title: "Open", status: "todo", position: 1)
+      done = @user.tasks.create!(taskable: lamp, title: "Done", status: "done", position: 0)
+      open = @user.tasks.create!(taskable: lamp, title: "Open", status: "todo", position: 1)
       lamp.build_log_entries.create!(user: @user, body: "first", logged_at: 2.days.ago)
       lamp.build_log_entries.create!(user: @user, body: "second", logged_at: 1.day.ago)
       bom = lamp.boms.create!(user: @user)
@@ -92,7 +92,7 @@ module Mcp
     end
 
     test "update_project changes only the given fields, archives and unarchives" do
-      lamp = @user.maker_projects.create!(name: "Lamp", description: "keep", status: "active")
+      lamp = @user.projects.create!(name: "Lamp", description: "keep", status: "active")
       out = mcp_structured(@token, "update_project", { slug: "lamp", name: "Desk lamp" })
       assert_equal "Desk lamp", out["name"]
       assert_equal "keep", lamp.reload.description

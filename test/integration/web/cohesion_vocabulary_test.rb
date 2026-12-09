@@ -36,7 +36,7 @@ module Web
       # A NON-DEFAULT status: since the UX audit (E2, 2026-11-02) the model page badges a status only
       # when it is not the schema default (`want_to_print`), so the default could never reach the
       # badge here and the test would fail for the wrong reason.
-      dragon = @user.maker_models.create!(title: "Dragon", print_status: "printed")
+      dragon = @user.models.create!(title: "Dragon", print_status: "printed")
       get files_models_path
       assert_response :success
 
@@ -50,7 +50,7 @@ module Web
       assert_response :success
       badge = css_select(".badge[class*=mstatus-printed]").map { |e| e.text.strip }
       refute_empty badge, "no status badge rendered — the fixture is not reaching the model page"
-      label = Maker::Model::PRINT_STATUS_LABELS.fetch("printed")
+      label = Model::PRINT_STATUS_LABELS.fetch("printed")
       assert_includes chip, label, "the filter chip does not use the one label source"
       assert_equal [ label ], badge, "the badge says something the filter chip does not"
     end
@@ -58,7 +58,7 @@ module Web
     test "every print status has a label, so the fallback is not load-bearing" do
       # `print_status_label` falls back to a humanised string rather than raising, which is right
       # for a 500-avoidance reason and wrong to rely on. This is what keeps the fallback dead code.
-      missing = Maker::Model::PRINT_STATUSES - Maker::Model::PRINT_STATUS_LABELS.keys
+      missing = Model::PRINT_STATUSES - Model::PRINT_STATUS_LABELS.keys
       assert_empty missing, "these statuses have no label and would fall back: #{missing.inspect}"
     end
 
@@ -74,7 +74,7 @@ module Web
       # Since the onboarding change (2026-10-13) the arm's operator half sits in a collapsed
       # <details> inside `.empty` and the maker's half outside it; `text:` reads both, so this
       # still tells the arms apart. help_page_test.rb pins which half says what.
-      if Maker::Addons::Source.configured?
+      if Addons::Source.configured?
         assert_select ".empty", text: /returned nothing/
       else
         assert_select ".empty", text: /No add-ons are installed on this server/
@@ -114,9 +114,9 @@ module Web
       # Projects had neither a count nor a sort. This pins the two parts every one of them now
       # carries, on the RENDERED page — a class-list grep cannot tell a toolbar that renders from
       # one behind a condition that is never true, which is exactly what Projects' was.
-      @user.maker_projects.create!(name: "Desk Lamp", status: "active")
-      @user.maker_models.create!(title: "Dragon", print_status: "printed")
-      @user.maker_inventory_items.create!(name: "M3 bolt", quantity_cached: 40)
+      @user.projects.create!(name: "Desk Lamp", status: "active")
+      @user.models.create!(title: "Dragon", print_status: "printed")
+      @user.inventory_items.create!(name: "M3 bolt", quantity_cached: 40)
 
       { "projects" => projects_path, "models" => files_models_path,
         "inventory" => inventory_items_path, "files" => files_path }.each do |name, path|
@@ -142,8 +142,8 @@ module Web
       # name order both read [Anvil, Zebra] — and the mutation that removes the sort from the
       # controller entirely stayed GREEN. Created oldest-alphabetically-first, the two orderings
       # disagree, which is the only arrangement where this assertion can fail.
-      @user.maker_projects.create!(name: "Anvil stand", status: "active")
-      @user.maker_projects.create!(name: "Zebra jig", status: "active")
+      @user.projects.create!(name: "Anvil stand", status: "active")
+      @user.projects.create!(name: "Zebra jig", status: "active")
 
       get projects_path(sort: "name")
       assert_response :success

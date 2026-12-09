@@ -4,7 +4,7 @@ module Tools
   # read how many sheets they need, the total area, and a drawing of each sheet.
   #
   # STATELESS. The parts list rides in the form as hidden fields (tools/materials/_parts), so every
-  # request rebuilds the estimate from what it sent (Maker::Material::Estimate) and nothing is saved.
+  # request rebuilds the estimate from what it sent (Material::Estimate) and nothing is saved.
   # Under Turbo a request answers with streams for the two regions it changed: the results always,
   # the parts list only when the list itself changed (an add, an upload, a remove) — replacing it on
   # a quantity edit would take the box being typed in away from under the cursor. Without
@@ -16,7 +16,7 @@ module Tools
     include MaterialEstimateForm
 
     def show
-      @estimate = Maker::Material::Estimate.new(parts: [], stock: Maker::Material::Estimate::DEFAULT_STOCK)
+      @estimate = Material::Estimate.new(parts: [], stock: Material::Estimate::DEFAULT_STOCK)
       @projects = projects
     end
 
@@ -37,7 +37,7 @@ module Tools
     private
 
     def library_additions
-      sources = Maker::Material::Sources
+      sources = Material::Sources
       [
         project_addition(sources),
         (sources.folder(current_user, params[:add_folder_id]) if params[:add_folder_id].present?),

@@ -25,7 +25,7 @@ module Web
 
     def set(row, col, value, sheet: 0) = { sheet:, op: "set", row:, col:, value: }
     def save!(node, ops, token: token_for(node)) = patch(file_spreadsheet_path(node.node_id), params: { base_token: token, ops: }, as: :json)
-    def grid(bytes) = Maker::Xlsx::Workbook.new(Maker::Xlsx::Package.open(bytes)).payload[:sheets].first
+    def grid(bytes) = Xlsx::Workbook.new(Xlsx::Package.open(bytes)).payload[:sheets].first
 
     # GitRepoFixture#seed_plain_file! writes text; a workbook is a zip, so it goes down in binary.
     def seed_xlsx!(name, bytes, dir: "Loose")
@@ -90,7 +90,7 @@ module Web
       save!(node, [ set(1, 1, "12") ], token: "stale")
 
       assert_response :conflict
-      assert_equal Maker::TextSave::STALE, response.parsed_body["error"]
+      assert_equal TextSave::STALE, response.parsed_body["error"]
       assert_equal original, read_back(node)
     end
 
@@ -109,7 +109,7 @@ module Web
     end
 
     # THE STORE ARM: the catalog still agrees (no scan since the desktop edit), so only the port's
-    # `expect_token:` comparison against the bytes on disk can refuse — Maker::TextSave's header.
+    # `expect_token:` comparison against the bytes on disk can refuse — TextSave's header.
     test "a desktop edit the catalog has not seen yet is refused, not overwritten" do
       node = seed_xlsx!("bom.xlsx", xlsx_bytes)
       token = token_for(node)
@@ -185,7 +185,7 @@ module Web
       assert_response :not_found
     end
 
-    # INSIDE A WORKING TREE THE SAVE IS A PENDING EDIT FOR THE COMMIT BOX, through Maker::TextSave
+    # INSIDE A WORKING TREE THE SAVE IS A PENDING EDIT FOR THE COMMIT BOX, through TextSave
     # like every edit there (git-editing.md), and the bytes still go through the port.
     test "a workbook inside a git working tree records a pending edit" do
       make_repo!(name: "lamp", files: { "README.md" => "lamp\n" })
@@ -194,7 +194,7 @@ module Web
       save!(node, [ set(1, 1, "12") ])
 
       assert_response :success
-      assert_equal 1, Maker::RepoEdit.where(user: @user, node_id: node.node_id).count
+      assert_equal 1, RepoEdit.where(user: @user, node_id: node.node_id).count
     end
   end
 
@@ -224,7 +224,7 @@ module Web
 
       assert_response :success
       body = @fake.objects["#{PREFIX}/bom.xlsx"].body
-      assert_equal "12", Maker::Xlsx::Workbook.new(Maker::Xlsx::Package.open(body)).payload[:sheets][0][:rows][1][1]
+      assert_equal "12", Xlsx::Workbook.new(Xlsx::Package.open(body)).payload[:sheets][0][:rows][1][1]
       assert_equal @node.node_id, @user.nodes.present.find_by!(storage_path: "bom.xlsx").node_id
     end
 
@@ -267,7 +267,7 @@ module Web
 
       assert_response :success, response.body
       after = FileLayer.current.read(user, node_id:)
-      assert_equal "12", Maker::Xlsx::Workbook.new(Maker::Xlsx::Package.open(after)).payload[:sheets][0][:rows][1][1]
+      assert_equal "12", Xlsx::Workbook.new(Xlsx::Package.open(after)).payload[:sheets][0][:rows][1][1]
       assert_not_equal token, FileLayer.current.stat(user, node_id:).content_token, "a new version"
       assert_equal 1, user.nodes.present.where(name: "#{journey_prefix}-bom.xlsx").count
     end

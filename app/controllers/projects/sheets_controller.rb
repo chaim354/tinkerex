@@ -9,13 +9,13 @@ module Projects
     before_action :set_sheet, only: %i[show update destroy]
 
     def create
-      project = current_user.maker_projects.find_by!(slug: params[:project_id])
+      project = current_user.projects.find_by!(slug: params[:project_id])
       next_pos = (project.sheets.maximum(:position) || -1) + 1
       sheet = project.sheets.create!(
         user: current_user,
         name: params.dig(:sheet, :name).presence || "Sheet #{project.sheets.count + 1}",
         position: next_pos,
-        data: Maker::Sheet.blank_data
+        data: Sheet.blank_data
       )
       redirect_to sheet_path(sheet), notice: "Added the sheet “#{sheet.name}”."
     end
@@ -64,11 +64,11 @@ module Projects
     private
 
     def set_sheet
-      @sheet = current_user.maker_sheets.find(params[:id])
+      @sheet = current_user.sheets.find(params[:id])
     end
 
     # `data` is an arbitrary nested structure the grid round-trips, so it is permitted whole rather
-    # than shape-checked here — Maker::Sheet's readers are what defend the render against a
+    # than shape-checked here — Sheet's readers are what defend the render against a
     # malformed blob.
     def sheet_params
       params.require(:sheet).permit(:name, :position, data: {})

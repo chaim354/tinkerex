@@ -21,7 +21,7 @@ module Web
     teardown { FileLayer.reset! }
 
     def listed!(name, at:)
-      @user.maker_projects.create!(name:, visibility: "public").tap { |p| p.update_column(:updated_at, at) }
+      @user.projects.create!(name:, visibility: "public").tap { |p| p.update_column(:updated_at, at) }
     end
 
     # --- Explore's count --------------------------------------------------------------------------
@@ -72,7 +72,7 @@ module Web
     end
 
     test "the chosen tag chip is marked current, the others are not" do
-      @user.maker_projects.create!(name: "Desk Lamp", visibility: "public", tag_list: "lamp, laser")
+      @user.projects.create!(name: "Desk Lamp", visibility: "public", tag_list: "lamp, laser")
 
       get public_explore_path(tag: "lamp")
       assert_select ".explore-chips a.tag-chip.active[aria-current=page]", text: /\Alamp/

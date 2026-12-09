@@ -36,7 +36,7 @@ module Web
     end
 
     def project_with_folder!(user, name: "Desk Lamp", readme: nil)
-      project = user.maker_projects.create!(name:)
+      project = user.projects.create!(name:)
       project.ensure_library_folder!(user)
       File.write(File.join(library_root, "Projects", project.slug, "README.md"), readme) if readme
       Library::ScanJob.new.perform(user_id: user.id)
@@ -91,10 +91,10 @@ module Web
     # editor offered there would post into a folder that does not exist.
     test "a project with no library folder offers no editor at all" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Folderless")
+      project = user.projects.create!(name: "Folderless")
       project.update_column(:folder_node_id, nil)
 
-      replacing(Maker::LibraryFolder, :ensure_path!, ->(*) { raise FileLayer::FetchError, "share not mounted" }) do
+      replacing(LibraryFolder, :ensure_path!, ->(*) { raise FileLayer::FetchError, "share not mounted" }) do
         get project_path(project)
       end
 
@@ -107,7 +107,7 @@ module Web
     # root with no project folder to be rooted at.
     test "a refusal for a project with no folder re-renders the editor without the Insert bar" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Folderless")
+      project = user.projects.create!(name: "Folderless")
       project.update_column(:folder_node_id, nil)
 
       patch project_readme_path(project), params: { content: "# Lamp\n" }
@@ -191,7 +191,7 @@ module Web
     end
 
     # THE SAME REFUSAL, FOR THE HALF THE CATALOG CANNOT SEE. The token above is nonsense, so the row
-    # arm of Maker::TextSave's check catches it; here the token is the REAL one the card rendered
+    # arm of TextSave's check catches it; here the token is the REAL one the card rendered
     # and the row still agrees with it, because the README changed on disk with no scan behind it.
     # That was an overwrite until `expect_token:` reached the port (§14a) — and on a share there is
     # no version to restore the lost text from.
@@ -297,7 +297,7 @@ module Web
 
     test "a root working tree gets the editor in the README panel, and the save records a pending edit" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Firmware")
+      project = user.projects.create!(name: "Firmware")
       project.ensure_library_folder!(user)
       dir = File.join(library_root, "Projects", project.slug)
       repo = Rugged::Repository.init_at(dir)
@@ -318,15 +318,15 @@ module Web
       patch project_readme_path(project),
             params: { content: "# Firmware v2\n", base_token: token_for(user, node) }
 
-      assert_equal [ node.node_id ], Maker::RepoEdit.where(user:).pluck(:node_id)
+      assert_equal [ node.node_id ], RepoEdit.where(user:).pluck(:node_id)
       assert_equal project.reload.folder_node_id,
-                   Maker::RepoEdit.find_by(user:, node_id: node.node_id).repo_root_node_id
+                   RepoEdit.find_by(user:, node_id: node.node_id).repo_root_node_id
     end
 
     # --- live regions (2026-11-05; spec §6, §7) ----------------------------------------------------
 
     def project_with_files!(user, readme:, files:)
-      project = user.maker_projects.create!(name: "Desk Lamp")
+      project = user.projects.create!(name: "Desk Lamp")
       project.ensure_library_folder!(user)
       dir = Pathname.new(library_root).join("Projects", project.slug)
       files.each { |rel, body| dir.join(rel).dirname.mkpath; dir.join(rel).write(body) }

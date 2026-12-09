@@ -8,7 +8,7 @@ module MaterialEstimateForm
   private
 
   def submitted_estimate
-    Maker::Material::Estimate.from_params(parts: params.permit(parts: PART_FIELDS).to_h["parts"],
+    Material::Estimate.from_params(parts: params.permit(parts: PART_FIELDS).to_h["parts"],
                                           stock: params.permit(*STOCK_FIELDS).to_h)
   end
 
@@ -29,7 +29,7 @@ module MaterialEstimateForm
   # folder, or one whose folder is in the Trash, carries none and adds whole at once, as before:
   # a chooser opened on a dead folder would list nothing.
   def projects
-    rows = current_user.maker_projects.where.not(status: "archived").order(:name).pluck(:name, :id, :folder_node_id)
+    rows = current_user.projects.where.not(status: "archived").order(:name).pluck(:name, :id, :folder_node_id)
     live = current_user.nodes.present.where(kind: "dir", node_id: rows.filter_map(&:last)).pluck(:node_id).to_set
     rows.map do |name, id, folder_id|
       [ name, id, (live.include?(folder_id) ? { "data-folder-id" => folder_id } : {}) ]

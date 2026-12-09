@@ -43,7 +43,7 @@ module Web
     # outward-in, the order the page already had. A project exists so the attach block renders at
     # all (it is absent with none).
     test "the side column holds its five blocks in order" do
-      @user.maker_projects.create!(name: "Shop Stool")
+      @user.projects.create!(name: "Shop Stool")
 
       get file_path(@file.node_id)
       side = css_select(".workspace-side > *").map { |el| el["class"].to_s.split.first }
@@ -88,7 +88,7 @@ module Web
     # ShellHelper#sidebar_current reads it, so a file inside a pinned folder lights that pin — the
     # same answer the folder's own listing gives. Exactly one lit link, as everywhere.
     test "a file inside a pinned folder lights the pin" do
-      @user.maker_pins.create!(node_id: @dir.node_id)
+      @user.pins.create!(node_id: @dir.node_id)
 
       get file_path(@file.node_id)
       assert_select "aside.rail a.rail-link[aria-current='page']", count: 1, text: "legs"

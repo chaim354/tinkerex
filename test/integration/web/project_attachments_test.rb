@@ -3,7 +3,7 @@ require_relative "../../support/fake_addon_source"
 
 module Web
   class ProjectAttachmentsTest < ActionDispatch::IntegrationTest
-    # A page render ENQUEUES (Maker::Previews::ThumbnailMap backfills), and one case below counts
+    # A page render ENQUEUES (Previews::ThumbnailMap backfills), and one case below counts
     # those jobs. Recorded, never run — the :test adapter is what `assert_enqueued_jobs` reads.
     include ActiveJob::TestHelper
 
@@ -40,10 +40,10 @@ module Web
     end
 
     # A node placed INSIDE a folder — the project's own root, or a subfolder created separately
-    # with kind: "dir" and passed as `parent`. This is what Maker::ProjectFolderListing walks, so a
+    # with kind: "dir" and passed as `parent`. This is what ProjectFolderListing walks, so a
     # test about the tree, Backups, or a repository needs its fixtures here rather than at
     # attach_node's library root. Ensures the project's folder once; the ensure is idempotent
-    # (Maker::Project#ensure_library_folder!), so calling it once per fixture in a test with several
+    # (Project#ensure_library_folder!), so calling it once per fixture in a test with several
     # is harmless.
     def folder_file!(user, project, name:, node_id:, parent: nil)
       folder = project.ensure_library_folder!(user)
@@ -60,7 +60,7 @@ module Web
       project.file_attachments.create!(user:, node_id:, role:)
     end
 
-    # A folder file the THUMBNAIL PATH will really act on. `Maker::Previews::ThumbnailMap` asks the
+    # A folder file the THUMBNAIL PATH will really act on. `Previews::ThumbnailMap` asks the
     # port for a content token and skips any node that has none, so a token-less fixture measures
     # NOTHING — the trap maker_page_thumbnails_test.rb and page_query_budget_test.rb both record
     # (the latter was budgeting a path that never executed). Both columns are set, so this reads the
@@ -85,7 +85,7 @@ module Web
     # STORY 1.5 — the sweep reports on the page, not only to the log.
     test "the Files panel says what the last sweep filed" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       project_folder_rows!(user, project)
       project.update_columns(last_swept_at: 2.hours.ago, last_sweep_moves: 3)
 
@@ -99,7 +99,7 @@ module Web
 
     test "a sweep that moved nothing says nothing" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       project_folder_rows!(user, project)
       project.update_columns(last_swept_at: 2.hours.ago, last_sweep_moves: 0)
 
@@ -110,7 +110,7 @@ module Web
 
     test "a project with automatic filing off says so where the files are" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       project_folder_rows!(user, project)
       project.update!(autofile: false)
 
@@ -125,7 +125,7 @@ module Web
     # file and one nothing attached, because the folder is the relation for the second.
     test "attached files render as tiles opening the file" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       attach_node(user, project, name: "base.stl", node_id: "n-1", role: "model")
       folder = project.folder_node_id
       user.nodes.create!(node_id: "n-lid", name: "lid.stl", kind: "file", parent_node_id: folder)
@@ -141,10 +141,10 @@ module Web
     # WAS: "degrades to an unavailable placeholder". That placeholder was the bug — a file deleted
     # from the share sat in every project it was attached to forever, as a ⚠️ tile with a Remove
     # button nobody was going to click once per project. It leaves the panel now; the row itself is
-    # destroyed later by Maker::AttachmentReaper, once the tombstone's undo window has closed.
+    # destroyed later by AttachmentReaper, once the tombstone's undo window has closed.
     test "a deleted attached node leaves the project's Files panel entirely" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       # Attachment row whose node_id has no live Node (deleted / never present).
       ghost_attachment!(project, user:, node_id: "gone", role: "model", label: "ghost.stl")
 
@@ -160,7 +160,7 @@ module Web
     # has somewhere to go. It disappears on its own when the reaper clears the rows.
     test "the panel says how many attachments left, rather than removing them silently" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       attach_node(user, project, name: "bracket.stl", node_id: "n-live", role: "model")
       ghost_attachment!(project, user:, node_id: "gone", role: "model", label: "ghost.stl")
 
@@ -175,7 +175,7 @@ module Web
     # "No files in this project yet" to someone who just deleted four is a lie about what happened.
     test "a project whose every file is gone explains itself instead of reading as empty" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       ghost_attachment!(project, user:, node_id: "gone", role: "model", label: "ghost.stl")
 
       get project_path(project)
@@ -190,7 +190,7 @@ module Web
     # place (2026-11-24, click-through panels). No role vocabulary anywhere, at either level.
     test "loose files stay in Files, each subfolder is a panel, and a nested one is a folder tile inside it" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       models = subfolder!(user, project, name: "models", node_id: "d-models")
       docs = subfolder!(user, project, name: "docs", node_id: "d-docs")
       wiring = subfolder!(user, project, name: "wiring", node_id: "d-wiring", parent: docs.node_id)
@@ -227,7 +227,7 @@ module Web
 
     test "an empty subfolder is a quiet panel of its own, and the project is not called empty" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       subfolder!(user, project, name: "empty", node_id: "d-empty")
 
       get project_path(project)
@@ -244,7 +244,7 @@ module Web
     # at DEPTH ONE a repository is a panel that opens in the browser (the case below).
     test "a nested repository is a folder tile, badged, and opening it shows its card and its files" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       code = subfolder!(user, project, name: "code", node_id: "d-code")
       firmware = user.nodes.create!(node_id: "d-firmware", name: "firmware", kind: "dir",
                                     parent_node_id: code.node_id)
@@ -288,7 +288,7 @@ module Web
     # VIEW is the browser, with the panel head carrying the badge and the Commits/History links.
     test "a depth-one repository is a panel that opens in the browser, badged, with Commits and History" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       folder = project.ensure_library_folder!(user)
       firmware = user.nodes.create!(node_id: "d-firmware", name: "firmware", kind: "dir",
                                     parent_node_id: folder.node_id)
@@ -315,7 +315,7 @@ module Web
 
     test "folder files do not get Detach" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       attach_folder_node(user, project, name: "bracket.stl", node_id: "n-bracket", role: "model")
 
       get project_path(project)
@@ -329,10 +329,10 @@ module Web
 
     test "the panel caps at FILE_CAP and points at the folder" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       folder = project.ensure_library_folder!(user)
       now = Time.current
-      Node.insert_all((Maker::ProjectFolderListing::FILE_CAP + 1).times.map do |i|
+      Node.insert_all((ProjectFolderListing::FILE_CAP + 1).times.map do |i|
         { node_id: "cap-#{i}", name: format("f%03d.stl", i), kind: "file", user_id: user.id,
           parent_node_id: folder.node_id, deleted: false, created_at: now, updated_at: now }
       end)
@@ -341,7 +341,7 @@ module Web
       assert_response :success
       # THE GROUPS' TILES: the recent row above them draws its own 8 by design (slice 6), and is
       # not part of the cap this pins.
-      assert_select ".attachment-group .attachment-tile", Maker::ProjectFolderListing::FILE_CAP
+      assert_select ".attachment-group .attachment-tile", ProjectFolderListing::FILE_CAP
       # `text:` on the LINK selector below checks the link's own text ("Open the folder"), not the
       # paragraph's — the count sentence is asserted on the paragraph itself.
       assert_select ".attachments-panel .attachments-truncated", text: /Showing 300 of 301 files in this folder\./
@@ -354,7 +354,7 @@ module Web
     # and those folders' names sorted late. Here every "a…" file sorts before Accessories' one file.
     test "a folder cut by the cap counts its real files and says so, and no other panel is starved" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       big = subfolder!(user, project, name: "Centerpieces", node_id: "d-big")
       rings = subfolder!(user, project, name: "rings", node_id: "d-rings", parent: big.node_id)
       late = subfolder!(user, project, name: "Accessories", node_id: "d-late")
@@ -405,7 +405,7 @@ module Web
     # in the browser view, which draw no tiles at all, took 105 of the page's 300.
     test "a folder in the browser view takes none of the tiles from a tiles panel beside it" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Case")
+      project = user.projects.create!(name: "Case")
       cad = subfolder!(user, project, name: "cad", node_id: "d-cad")
       out = subfolder!(user, project, name: "out", node_id: "d-out")
       now = Time.current
@@ -437,7 +437,7 @@ module Web
     # split `out`'s 280 would have shared its 300 with `deep`'s 200 and drawn 150.
     test "a subfolder's files take none of the tiles until it is opened" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Case")
+      project = user.projects.create!(name: "Case")
       out = subfolder!(user, project, name: "out", node_id: "d-out")
       deep = subfolder!(user, project, name: "deep", node_id: "d-deep", parent: out.node_id)
       now = Time.current
@@ -464,7 +464,7 @@ module Web
     # holding all three of its own. Each panel's "Showing X of Y" counts the folder IT draws.
     test "a cut in a folder nobody opened is no panel's notice, and opening it gives the folder's own" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Case")
+      project = user.projects.create!(name: "Case")
       out = subfolder!(user, project, name: "out", node_id: "d-out")
       deep = subfolder!(user, project, name: "deep", node_id: "d-deep", parent: out.node_id)
       folder_file!(user, project, name: "notes.md", node_id: "n-notes")
@@ -499,7 +499,7 @@ module Web
     # link carries every other panel's open folder.
     test "opening folders in a panel shows a path back up, and every other panel stays where it was" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Case")
+      project = user.projects.create!(name: "Case")
       out = subfolder!(user, project, name: "out", node_id: "d-out")
       itx = subfolder!(user, project, name: "itx", node_id: "d-itx", parent: out.node_id)
       four = subfolder!(user, project, name: "four-piece", node_id: "d-four", parent: itx.node_id)
@@ -538,7 +538,7 @@ module Web
 
     test "an at the walk cannot place leaves the panel at its own folder" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Case")
+      project = user.projects.create!(name: "Case")
       out = subfolder!(user, project, name: "out", node_id: "d-out")
       subfolder!(user, project, name: "itx", node_id: "d-itx", parent: out.node_id)
       docs = subfolder!(user, project, name: "docs", node_id: "d-docs")
@@ -563,7 +563,7 @@ module Web
 
     test "a frame request answers the one panel, with the folder it opened" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Case")
+      project = user.projects.create!(name: "Case")
       out = subfolder!(user, project, name: "out", node_id: "d-out")
       itx = subfolder!(user, project, name: "itx", node_id: "d-itx", parent: out.node_id)
       subfolder!(user, project, name: "docs", node_id: "d-docs")
@@ -588,7 +588,7 @@ module Web
 
     test "a list panel opens folders the same way" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Case")
+      project = user.projects.create!(name: "Case")
       out = subfolder!(user, project, name: "out", node_id: "d-out")
       itx = subfolder!(user, project, name: "itx", node_id: "d-itx", parent: out.node_id)
       folder_file!(user, project, name: "top.stl", node_id: "n-top", parent: out.node_id)
@@ -615,7 +615,7 @@ module Web
 
     test "the editor draws folder tiles that open nothing" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Case")
+      project = user.projects.create!(name: "Case")
       out = subfolder!(user, project, name: "out", node_id: "d-out")
       subfolder!(user, project, name: "itx", node_id: "d-itx", parent: out.node_id)
 
@@ -634,7 +634,7 @@ module Web
 
     test "a view switch keeps the panels where they were" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Case")
+      project = user.projects.create!(name: "Case")
       out = subfolder!(user, project, name: "out", node_id: "d-out")
       subfolder!(user, project, name: "itx", node_id: "d-itx", parent: out.node_id)
 
@@ -655,19 +655,19 @@ module Web
     # output, so its right-click menu's "Edit in" needs its id in the ONE addon-origin lookup too.
     test "a recent file past FILE_CAP shows in the recent row, and its thumbnail backfills on the first render" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       folder = project_folder_rows!(user, project)
       day_ago = 1.day.ago
-      Node.insert_all((Maker::ProjectFolderListing::FILE_CAP + 1).times.map do |i|
+      Node.insert_all((ProjectFolderListing::FILE_CAP + 1).times.map do |i|
         { node_id: "cap-#{i}", name: format("f%03d.stl", i), kind: "file", user_id: user.id,
           parent_node_id: folder.node_id, deleted: false, size: 5, mtime: 1_000_000_000,
           content_hash: "h-cap-#{i}", current_version_id: "v-cap-#{i}", created_at: day_ago, updated_at: day_ago }
       end)
-      last = "cap-#{Maker::ProjectFolderListing::FILE_CAP}"
+      last = "cap-#{ProjectFolderListing::FILE_CAP}"
       user.nodes.find_by!(node_id: last).update_columns(updated_at: Time.current)
-      state = user.maker_addon_states.create!(addon_key: "boxes", name: "shelf box", data: {}, revision: 1)
+      state = user.addon_states.create!(addon_key: "boxes", name: "shelf box", data: {}, revision: 1)
       state.files.create!(node_id: last, role: "output", position: 0)
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
         { "key" => "boxes", "title" => "Box Generator", "icon" => "📦", "description" => "Parametric boxes",
           "api_version" => "1", "entry" => "boxes.js" }
       ])
@@ -676,11 +676,11 @@ module Web
       assert_response :success
       assert_equal "f300.stl", css_select(".recent-files .attachment-tile .grid-name").first&.text
       assert_select ".attachment-group .grid-name", { text: "f300.stl", count: 0 }, "past the cap, so in no group"
-      assert user.maker_previews.exists?(node_id: last),
+      assert user.previews.exists?(node_id: last),
              "a recent tile past the cap must get its preview row on the render that draws it"
       assert_select ".recent-files .attachment-tile a[data-node-id=?][data-addon-open-url]", last
     ensure
-      Maker::Addons::Source.reset!
+      Addons::Source.reset!
     end
 
     # THE OTHER CAP. A walk that stops at DIR_CAP subfolders before it has seen a single file must
@@ -688,10 +688,10 @@ module Web
     # the subfolders rather than a "0 of 0" file count (found in review, 2026-09-04).
     test "a walk cut short by DIR_CAP says so even when no file made the list" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       folder = project.ensure_library_folder!(user)
       now = Time.current
-      Node.insert_all((Maker::ProjectFolderListing::DIR_CAP + 1).times.map do |i|
+      Node.insert_all((ProjectFolderListing::DIR_CAP + 1).times.map do |i|
         { node_id: "dcap-#{i}", name: format("sub%03d", i), kind: "dir", user_id: user.id,
           parent_node_id: folder.node_id, deleted: false, created_at: now, updated_at: now }
       end)
@@ -711,15 +711,15 @@ module Web
     # renders exactly the phantom Linked group this test forbids.
     test "an attached file past the cap is in the folder, not linked" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       folder = project.ensure_library_folder!(user)
       now = Time.current
-      Node.insert_all((Maker::ProjectFolderListing::FILE_CAP + 1).times.map do |i|
+      Node.insert_all((ProjectFolderListing::FILE_CAP + 1).times.map do |i|
         { node_id: "cap-#{i}", name: format("f%03d.stl", i), kind: "file", user_id: user.id,
           parent_node_id: folder.node_id, deleted: false, created_at: now, updated_at: now }
       end)
       # f300.stl sorts last, past the cap of 300 tiles.
-      project.file_attachments.create!(user:, node_id: "cap-#{Maker::ProjectFolderListing::FILE_CAP}", role: "model")
+      project.file_attachments.create!(user:, node_id: "cap-#{ProjectFolderListing::FILE_CAP}", role: "model")
 
       get project_path(project)
       assert_response :success
@@ -732,7 +732,7 @@ module Web
     # living outside its folder is not drawn on the page at all, and the stats line does not count it.
     test "a file attached from outside the folder is not drawn" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       folder = project_folder_rows!(user, project)
       # A FILE OF THE FOLDER'S OWN, the control: without one the panel says "No files in this project
       # yet" and draws no group at all, so the absence below would hold over a page that never got
@@ -759,7 +759,7 @@ module Web
     # @listing.available? is true and the sentence names the folder path.
     test "a genuinely empty project says so, not that files were attached" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
 
       get project_path(project)
       assert_response :success
@@ -770,7 +770,7 @@ module Web
 
     test "attach picker lists the user's recent files and searches by name" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       user.nodes.create!(node_id: "f-1", name: "bracket.stl", kind: "file")
       user.nodes.create!(node_id: "f-2", name: "manual.pdf", kind: "file")
 
@@ -789,7 +789,7 @@ module Web
     # `text:` filters before `count:` counts — `count: 1, text: "x"` passes with a stray row beside x.
     test "the attach picker's search treats % and _ as literals" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       user.nodes.create!(node_id: "f-pct", name: "100%-infill.stl", kind: "file")
       user.nodes.create!(node_id: "f-num", name: "100-infill.stl", kind: "file")
       user.nodes.create!(node_id: "f-und", name: "m3_8.stl", kind: "file")
@@ -806,7 +806,7 @@ module Web
 
     test "attach creates a reference with an inferred role" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       user.nodes.create!(node_id: "f-1", name: "bracket.stl", kind: "file")
 
       assert_difference "project.file_attachments.count", 1 do
@@ -818,11 +818,11 @@ module Web
 
     test "attach refuses a node the user does not own" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       other = User.create!(email: "z@example.com", password: PASSWORD, confirmed_at: Time.current)
       other.nodes.create!(node_id: "theirs", name: "secret.stl", kind: "file")
 
-      assert_no_difference "Maker::FileAttachment.count" do
+      assert_no_difference "FileAttachment.count" do
         post project_attachments_path(project), params: { node_id: "theirs" }
       end
       assert_redirected_to new_project_attachment_path(project)
@@ -830,11 +830,11 @@ module Web
 
     test "detach removes the reference but never the library node" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       user.nodes.create!(node_id: "f-1", name: "bracket.stl", kind: "file")
       att = project.file_attachments.create!(user:, node_id: "f-1", role: "model")
 
-      assert_difference "Maker::FileAttachment.count", -1 do
+      assert_difference "FileAttachment.count", -1 do
         delete attachment_path(att)
       end
       assert user.nodes.present.exists?(node_id: "f-1"), "the library file must survive a detach"
@@ -843,7 +843,7 @@ module Web
 
     test "the photo picker keeps entry_id through a search so photos attach to the entry" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       entry = project.build_log_entries.create!(user:, body: "x")
       user.nodes.create!(node_id: "img-1", name: "clamp.png", kind: "file")
 
@@ -861,7 +861,7 @@ module Web
     # folder, and a panel that hid it would be lying about what is on disk.
     test "LightBurn backups move to a collapsed Backups section, out of their own subfolder" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       laser = subfolder!(user, project, name: "laser", node_id: "d-laser")
       # Backup detection (Row#backup?) reads the node's own name, wherever it sits in the tree.
       folder_file!(user, project, name: "sign.lbrn2", node_id: "n-sign", parent: laser.node_id)
@@ -895,7 +895,7 @@ module Web
     # the rule (the suffix AND the extension) have to hold.
     test "a file merely named _backup in another format is not treated as a backup" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       folder_file!(user, project, name: "battery_backup.stl", node_id: "n-bat")
 
       get project_path(project)
@@ -911,7 +911,7 @@ module Web
     # sibling it points at is unaffected.
     test "a .ptr pointer stub beside its real file renders nowhere on the page" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       folder_file!(user, project, name: "bracket.stl", node_id: "n-bracket")
       folder_file!(user, project, name: "bracket.stl.ptr", node_id: "n-ptr")
 
@@ -934,7 +934,7 @@ module Web
     # view is what this drives — and it is remembered across a bare request by construction.
     test "a panel in list view renders a table with Section and Origin cells, and the choice is remembered" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       models = subfolder!(user, project, name: "models", node_id: "d-models")
       folder_file!(user, project, name: "bracket.stl", node_id: "n-bracket", parent: models.node_id)
       project.update!(panels: { "views" => { "folder:d-models" => "list" } })
@@ -965,7 +965,7 @@ module Web
     # hash and never emits it looks identical to a unit test.
     test "list rows carry the same context-menu data as tiles" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       folder_file!(user, project, name: "plate.svg", node_id: "f1")
       project.update!(panels: { "views" => { "attachments" => "list" } })
 
@@ -981,7 +981,7 @@ module Web
     # to the panels door, which is the field name a browser will really send.
     test "tiles is the default view, and the Files toggle posts view[attachments] to the panels door" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       folder_file!(user, project, name: "bracket.stl", node_id: "n-bracket")
 
       get project_path(project)
@@ -999,7 +999,7 @@ module Web
     # --- Thumbnails inside a closed repository (2026-09-07) ---------------------
 
     # A CLOSED REPOSITORY'S FILES ARE NOT IN THE PAGE'S THUMBNAIL UNION, AND THIS IS A REQUEST TEST
-    # BECAUSE ONLY A REQUEST CAN SEE IT. `Maker::Previews::ThumbnailMap.for` does not merely look:
+    # BECAUSE ONLY A REQUEST CAN SEE IT. `Previews::ThumbnailMap.for` does not merely look:
     # it BACKFILLS, creating a preview row and enqueueing a render job for every id it is handed
     # that has none. While a repository rendered tiles that was work the page used; since it became
     # a browser (the case above) it is a render per file for a picture the page never draws —
@@ -1016,7 +1016,7 @@ module Web
     # no content and the whole path short-circuits before any of this runs.
     test "a repository's files enqueue no thumbnails, a generated one among them, while a loose file still does" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       folder = project.ensure_library_folder!(user)
       firmware = user.nodes.create!(node_id: "d-fw", name: "firmware", kind: "dir",
                                    parent_node_id: folder.node_id)
@@ -1034,40 +1034,40 @@ module Web
       loose = previewable_folder_file!(user, project, name: "bracket.stl", node_id: "n-bracket").node_id
       generated = previewable_folder_file!(user, project, name: "panel.svg", node_id: "n-panel",
                                            parent: src.node_id).node_id
-      state = user.maker_addon_states.create!(addon_key: "boxes", name: "front panel", data: {}, revision: 1)
+      state = user.addon_states.create!(addon_key: "boxes", name: "front panel", data: {}, revision: 1)
       state.files.create!(node_id: generated, role: "output", position: 0)
 
       # EXACTLY ONE — the loose file. A count rather than `assert_no_enqueued_jobs`, which cannot be
       # scoped to a subset of node ids and would be red on the control this case needs.
-      assert_enqueued_jobs 1, only: Maker::GeneratePreviewJob do
+      assert_enqueued_jobs 1, only: GeneratePreviewJob do
         get project_path(project)
       end
       assert_response :success
-      assert_equal 0, user.maker_previews.where(node_id: repo_ids).count,
+      assert_equal 0, user.previews.where(node_id: repo_ids).count,
                    "a closed repository's files were given preview rows by a page that draws no " \
                    "tile for any of them"
-      assert user.maker_previews.exists?(node_id: loose), "the loose file's thumbnail must still backfill"
-      assert_not user.maker_previews.exists?(node_id: generated),
+      assert user.previews.exists?(node_id: loose), "the loose file's thumbnail must still backfill"
+      assert_not user.previews.exists?(node_id: generated),
                  "a generated file inside a closed repository draws no tile, like the files beside it"
     end
 
     # --- Tool output (no Generated group since 2026-11-19) -------------------------------
 
-    # THE FIXTURE IDIOM FROM addon_origin_surfaces_test.rb: a Maker::AddonState + AddonFile tie a
+    # THE FIXTURE IDIOM FROM addon_origin_surfaces_test.rb: a AddonState + AddonFile tie a
     # node to a saved addon "thing". A FILE A TOOL MADE IS A FILE IN ITS FOLDER: it draws in that
     # folder's panel, its menu offers the tool, and the list's Origin column names it.
     test "a generated file draws in its own folder's panel, and no Generated group renders" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       models = subfolder!(user, project, name: "models", node_id: "d-models")
       node = folder_file!(user, project, name: "box.svg", node_id: "n-box", parent: models.node_id)
-      state = user.maker_addon_states.create!(addon_key: "boxes", name: "shelf box", data: {}, revision: 3)
+      state = user.addon_states.create!(addon_key: "boxes", name: "shelf box", data: {}, revision: 3)
       state.files.create!(node_id: node.node_id, role: "output", position: 0)
       source = FakeAddonSource.new(manifests: [
         { "key" => "boxes", "title" => "Box Generator", "icon" => "📦", "description" => "Parametric boxes",
           "api_version" => "1", "entry" => "boxes.js" }
       ])
-      Maker::Addons::Source.stub = source
+      Addons::Source.stub = source
 
       get project_path(project)
       assert_response :success
@@ -1082,7 +1082,7 @@ module Web
       get project_path(project)
       assert_select "section.folder-panel[id=?] td.col-origin", "folder:d-models", text: "Box Generator"
     ensure
-      Maker::Addons::Source.reset!
+      Addons::Source.reset!
     end
   end
 end

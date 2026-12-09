@@ -50,7 +50,7 @@ module Web
       plain      = file!("n-txt", "readme.rtf")   # the plain-link branch, no renderer
       file!("dir-cad", "cad").then { @user.nodes.find_by!(node_id: "dir-cad").update!(kind: "dir") }
 
-      project = @user.maker_projects.create!(name: "Lamp", cover_node_id: renderable)
+      project = @user.projects.create!(name: "Lamp", cover_node_id: renderable)
       project.file_attachments.create!(user: @user, node_id: renderable, role: "model")
       project.file_attachments.create!(user: @user, node_id: plain, role: "other")
       # THE PROJECT PAGE DRAWS ITS FOLDER'S FILES, not attachments living elsewhere (2026-11-19), so
@@ -62,7 +62,7 @@ module Web
       entry = project.build_log_entries.create!(user: @user, body: "day one", logged_at: Time.current)
       entry.file_attachments.create!(user: @user, node_id: file!("n-png", "shot.png"), role: "image")
 
-      model = @user.maker_models.create!(title: "Case", slug: "case", cover_node_id: renderable)
+      model = @user.models.create!(title: "Case", slug: "case", cover_node_id: renderable)
       model.file_attachments.create!(user: @user, node_id: renderable, role: "model")
 
       { "files#index (list)" => files_path(view: "list"),

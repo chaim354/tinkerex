@@ -9,7 +9,7 @@ module Library
   #   .git/**         never observed, never writable                  <- the contents
   #
   # The marker is kept because it is the evidence that a directory IS a working tree. Delete it and
-  # Maker::AttachToProject's :in_working_tree has nothing to detect, and the intake sweep goes back
+  # AttachToProject's :in_working_tree has nothing to detect, and the intake sweep goes back
   # to filing a repo's root files away by category — README.md into docs/, main.py into other/ —
   # which git sees as a delete plus an untracked add. It also has to exist on `chunk_remote`, where
   # the `nodes` table mirrors the sync server's tree and the desktop client syncs `.git` whether
@@ -30,7 +30,7 @@ module Library
   # ghost, because the marker is observed. What it stops is MINTING one: you cannot create a
   # repository by creating the folder, so a `.git` written through this app is never a repo — it is
   # a folder that silently switches off the intake sweep for everything under it, since
-  # Maker::AttachToProject's :in_working_tree reads exactly this marker and asks nothing else. The
+  # AttachToProject's :in_working_tree reads exactly this marker and asks nothing else. The
   # real marker arrives on disk from git itself and is OBSERVED, never written by us, so the refusal
   # costs nothing real. Library::ReservedNames says the same thing at the web doors, for the doors
   # that mint a leaf name before any adapter is asked.

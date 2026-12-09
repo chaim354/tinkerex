@@ -1,7 +1,7 @@
 <%#
   WHERE THIS FILE CAME FROM AND WHAT CAME OUT OF IT (stage 4, S4-8; stories 3.2 and 3.3). Four
   lists off ONE query in FilesController#show, each already reduced to live partners — a link whose
-  other end is a tombstone is not rendered here and is destroyed later by Maker::AttachmentReaper
+  other end is a tombstone is not rendered here and is destroyed later by AttachmentReaper
   (§14a: liveness is a read-time question, never a property of the row).
 
   THE PANEL RENDERS EVEN WITH NOTHING IN IT, unlike projects/_photos. A file with no lineage is
@@ -121,7 +121,7 @@
                   data: { turbo: false } do |f| %>
       <%= f.hidden_field :kind, value: "photo_of" %>
       <%= render "shared/folder_field", name: "other_node_id", mode: "file",
-                 extensions: Maker::FileAttachment::IMAGE_EXTS,
+                 extensions: FileAttachment::IMAGE_EXTS,
                  children_url: library_children_path, create_url: library_folders_path,
                  root_label: "Choose a photo…" %>
       <%= f.submit "Add photo", class: "btn small" %>

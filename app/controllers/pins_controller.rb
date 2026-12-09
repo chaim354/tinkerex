@@ -4,7 +4,7 @@
 # is a 404, never a delete.
 class PinsController < ApplicationController
   def create
-    pin = current_user.maker_pins.new(node_id: params[:node_id].to_s)
+    pin = current_user.pins.new(node_id: params[:node_id].to_s)
     if pin.save
       redirect_to files_path(folder: pin.node_id), notice: "Pinned #{folder_name(pin.node_id)} to the sidebar."
     else
@@ -18,7 +18,7 @@ class PinsController < ApplicationController
   end
 
   def destroy
-    pin = current_user.maker_pins.find_by!(node_id: params[:id].to_s)
+    pin = current_user.pins.find_by!(node_id: params[:id].to_s)
     pin.destroy!
     redirect_to files_path(folder: pin.node_id), notice: "Unpinned #{folder_name(pin.node_id)} from the sidebar."
   end

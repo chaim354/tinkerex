@@ -72,9 +72,9 @@ module AddonDoor
     # The `observable!` guard in FileLayer::Share and FileLayer::S3 (§14b's skip-list rule) refuses
     # ".DS_Store", "._x", "__MACOSX", ".Trashes", (at the library root) ".trash" and — on share only
     # — ".maker-tmp-x", because a file written to a path the scan skips is a ghost the Reconciler
-    # can never pair. Those are all perfectly good LEAF names, so Maker::MoveNode.valid_leaf_name?
+    # can never pair. Those are all perfectly good LEAF names, so MoveNode.valid_leaf_name?
     # passed them, and each answered this 422 on share and s3 while CHUNK ACCEPTED THEM — the write
-    # goes through Maker::Addons::LibraryOutput#write_chunk, which never calls the port at all. One
+    # goes through Addons::LibraryOutput#write_chunk, which never calls the port at all. One
     # condition, two answers across backends, with the main deployment on the wrong side.
     #
     # Tools::AddonsController#parse_files now asks Library::ReservedNames.reserved? beside
@@ -91,7 +91,7 @@ module AddonDoor
     # tombstoned between those two lookups (a real window on share/s3, where Library::ScanJob
     # tombstones a folder removed on the NAS). Nothing AFTER the write can reach here either:
     # #record_source_links touches no port, #intake_project_folder rescues StandardError, and
-    # Maker::ProjectIntake#place already rescues FileLayer::NotFound into a :not_found skip.
+    # ProjectIntake#place already rescues FileLayer::NotFound into a :not_found skip.
     #
     # THE MESSAGE STILL NAMES THE RESERVED-NAME CAUSE, DELIBERATELY LEFT WIDER THAN THE ARM. Its
     # "rename the output" clause is now belt-and-braces for this door — #parse_files gets there
@@ -116,12 +116,12 @@ module AddonDoor
   private
 
   def load_addon
-    @addon = Maker::Addons::Registry.find(params[:key])
+    @addon = Addons::Registry.find(params[:key])
     head :not_found unless @addon
   end
 
   # THE DATA SCOPE EVERY STATE READ AND WRITE IN THE ADDON DOORS RESOLVES THROUGH — and the claim
-  # is exhaustive rather than a summary: `grep maker_addon_states` finds this line, comments, and
+  # is exhaustive rather than a summary: `grep addon_states` finds this line, comments, and
   # the join and order clauses of Tools::AddonsController#latest_output_folder — which names the
   # TABLE to join against a
   # relation it is handed, and is only ever handed one built from this method. Five sites today —
@@ -135,7 +135,7 @@ module AddonDoor
   # the wrong key, where nothing would look wrong until a later read came up empty.
   #
   # SCOPED BY `states_key`, NOT `key`: `states_key` is the DATA scope while `key` builds routes.
-  # They are the same value unless the manifest says otherwise (Maker::Addons::Registry#build),
+  # They are the same value unless the manifest says otherwise (Addons::Registry#build),
   # which is how one addon can read another's saves — see the `states_key` comment there for what
   # that widens, and `states_key_permitted?` for who may ask. Scoping by `key` instead would let a
   # save under one addon append a revision to a state filed under another's namespace the moment
@@ -150,7 +150,7 @@ module AddonDoor
   # enforce is that a manifest cannot redirect ITS OWN saves or reads into another addon's
   # namespace by declaration alone. THE `current_user` HALF IS THE REAL PROTECTION, keeping one
   # user's rows from a stranger's.
-  def addon_states = current_user.maker_addon_states.for_addon(@addon.states_key)
+  def addon_states = current_user.addon_states.for_addon(@addon.states_key)
 
   # ONE saved state by a client-supplied id, or nil.
   #

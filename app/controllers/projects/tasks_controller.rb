@@ -1,6 +1,6 @@
 module Projects
   # Project tasks: an ordered checklist grouped by status. Create is nested; update/destroy are
-  # shallow. `taskable` is the project (polymorphic), matching Maker::Task's contract.
+  # shallow. `taskable` is the project (polymorphic), matching Task's contract.
   #
   # EVERY ACTION ANSWERS TWICE, and which one runs is the client's choice rather than ours:
   #
@@ -18,7 +18,7 @@ module Projects
     include Projects::PanelReturn
 
     def create
-      project = current_user.maker_projects.find_by!(slug: params[:project_id])
+      project = current_user.projects.find_by!(slug: params[:project_id])
       next_pos = (project.tasks.maximum(:position) || -1) + 1
       task = project.tasks.new(task_params.merge(user: current_user, position: next_pos))
       if task.save
@@ -29,7 +29,7 @@ module Projects
       end
     end
 
-    # ONE VALIDATED WRITE, AND THE STATUS IS ALL IT SETS: `Maker::Task` derives `completed_at` from
+    # ONE VALIDATED WRITE, AND THE STATUS IS ALL IT SETS: `Task` derives `completed_at` from
     # it in the same save, so a refusal is total and the pair cannot disagree. This was three APIs
     # in one action (`complete!` bang, `update` silent-false, `update_column` no-validation) and
     # both branches were wrong:
@@ -114,7 +114,7 @@ module Projects
     # Item-scoped or unscoped task reached through the shallow /tasks/:id route is a 404 here, not
     # a redirect to a nonexistent /projects/<item> (404) or `project_path(nil)` (a 500).
     def project_task!(id)
-      current_user.maker_tasks.where(taskable_type: "Maker::Project").find(id)
+      current_user.tasks.where(taskable_type: "Project").find(id)
     end
 
     def task_params

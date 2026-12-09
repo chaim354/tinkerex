@@ -13,7 +13,7 @@ module Projects
     include Projects::ComposerRefusal
 
     def create
-      project = current_user.maker_projects.find_by!(slug: params[:project_id])
+      project = current_user.projects.find_by!(slug: params[:project_id])
       next_pos = (project.connections.maximum(:position) || -1) + 1
       connection = project.connections.new(connection_params.merge(user: current_user, position: next_pos))
       if connection.save
@@ -26,10 +26,10 @@ module Projects
       end
     end
 
-    # SCOPED TO THIS USER'S OWN CONNECTIONS, not a bare Maker::Connection.find -- a foreign id 404s
+    # SCOPED TO THIS USER'S OWN CONNECTIONS, not a bare Connection.find -- a foreign id 404s
     # rather than letting one tenant edit another's row (CLAUDE.md §8).
     def update
-      connection = current_user.maker_connections.find(params[:id])
+      connection = current_user.connections.find(params[:id])
       if connection.update(connection_params)
         redirect_back_or_to project_path(connection.project),
           notice: "Saved #{connection.from_label} → #{connection.to_label}."
@@ -39,7 +39,7 @@ module Projects
     end
 
     def destroy
-      connection = current_user.maker_connections.find(params[:id])
+      connection = current_user.connections.find(params[:id])
       project = connection.project
       label = "#{connection.from_label} → #{connection.to_label}"
       connection.destroy!

@@ -124,7 +124,7 @@ module Library
         # prefixes — so the marker exists only as a prefix of the very keys we are dropping. Drop
         # them without recording it and `.git` would not exist on this backend, so the
         # working-tree question would have two answers across backends (§14a) and
-        # Maker::AttachToProject's :in_working_tree would silently stop firing on an s3 deployment.
+        # AttachToProject's :in_working_tree would silently stop firing on an s3 deployment.
         # Library::RepoMetadata carries the argument for keeping the marker, and owns the
         # STRICTLY-BENEATH question this asks — the marker path itself must fall through, because
         # an object AT it is a `gitdir:` pointer file rather than a repo's metadata.

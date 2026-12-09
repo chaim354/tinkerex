@@ -13,7 +13,7 @@ class WelcomeController < ApplicationController
   STEPS = { choose: "Choose", tour: "Tour", project: "Project", files: "Files", done: "Done" }.freeze
 
   # THE FILES TRACK OFFERS EVERY KIND BUT `print`, which is the 3D track's — stated there, not asked.
-  FILES_KINDS = (Maker::Project::KINDS - %w[print]).freeze
+  FILES_KINDS = (Project::KINDS - %w[print]).freeze
 
   def show; end
 end

@@ -7,7 +7,7 @@ module Web
   # keeps its reason. The count and the link texts are what test/controllers/tools/home_controller_test.rb
   # pins; this asserts the structure around them.
   #
-  # STUBS ITS OWN Maker::Addons::Source RATHER THAN RELYING ON AMBIENT MANIFESTS. A plain
+  # STUBS ITS OWN Addons::Source RATHER THAN RELYING ON AMBIENT MANIFESTS. A plain
   # `get tools_path` on this box (no ADDON_SOURCE_PATH/ADDON_SOURCE_URL set, no stub) renders ZERO
   # cards — Source.current falls through to the HTTP branch, ENV.fetch("ADDON_SOURCE_URL") raises
   # KeyError, and Registry.manifests rescues that to `[]` — confirmed by running this file before
@@ -15,7 +15,7 @@ module Web
   # is only reached when a test explicitly points ADDON_SOURCE_PATH there (see box_sections_test.rb),
   # and even then its titles are "Fixture Addon"/"Box Generator"/"SDK Fixture", not "Generators". So
   # this file follows home_controller_test.rb's own door — FakeAddonSource via
-  # Maker::Addons::Source.stub= — using the same MANIFEST shape (key "widgetkit", title
+  # Addons::Source.stub= — using the same MANIFEST shape (key "widgetkit", title
   # "Generators") that file's "lists registered addons" test already pins.
   class ToolsGalleryTest < ActionDispatch::IntegrationTest
     PASSWORD = "correct horse battery staple".freeze
@@ -31,7 +31,7 @@ module Web
       sign_in_web!(@user, password: PASSWORD)
     end
 
-    teardown { Maker::Addons::Source.reset! }
+    teardown { Addons::Source.reset! }
 
     # THE CARD IS A <div> AND ITS TITLE IS THE LINK (2026-11-02). The link is stretched over the card
     # in CSS, so "the whole card opens the tool" is pages/tools.css's to keep; this pins that the
@@ -40,7 +40,7 @@ module Web
     # the permissions are its right-click menu's (tools/home/index), so there is no footer, no form
     # and no button on it — the declared permission below is in the card's dialog, not on the card.
     test "an available card has a head row and a description, and nothing else" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
         MANIFEST.merge("permissions" => [ { "name" => "library:write" } ])
       ])
       get tools_path
@@ -57,8 +57,8 @@ module Web
     end
 
     test "an unavailable card keeps its reason and its title attribute" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
-        MANIFEST.merge("min_host" => Maker::Addons::Host::LEVEL + 1)
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
+        MANIFEST.merge("min_host" => Addons::Host::LEVEL + 1)
       ])
       get tools_path
       assert_response :success
@@ -76,11 +76,11 @@ module Web
     EMOJI = /[\u{1F000}-\u{1FAFF}\u{FE0F}\u{200D}]/
 
     test "the gallery draws a monogram, never a manifest's emoji icon" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
         MANIFEST, # icon U+270F U+FE0F
         MANIFEST.merge("key" => "boxkit", "title" => "Box Generator", "icon" => "\u{1F4E6}"),
         MANIFEST.merge("key" => "scadkit", "title" => "OpenSCAD", "icon" => "\u{1F9CA}",
-                       "min_host" => Maker::Addons::Host::LEVEL + 1)
+                       "min_host" => Addons::Host::LEVEL + 1)
       ])
       get tools_path
       assert_response :success
@@ -93,7 +93,7 @@ module Web
     end
 
     test "a title with no letter or digit takes the key's, and failing that the Tools glyph" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
         MANIFEST.merge("title" => "--"),
         MANIFEST.merge("key" => "-", "title" => "..")
       ])
@@ -107,7 +107,7 @@ module Web
     # AN ADDON THAT CANNOT RUN HERE IS NOT A LINK, ON ITS CARD (UX audit G3). Its page answers too
     # (addons_controller_test.rb), but the card must not invite the click in the first place.
     test "an unavailable card is not a link and carries no pin" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
         MANIFEST.merge("services" => [ "nosuchsvc" ])
       ])
       get tools_path

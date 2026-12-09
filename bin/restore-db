@@ -78,14 +78,17 @@ fi
 # THE SECOND ROW COUNT IS PER-DESTINATION, AND ON `sync` THE MAKER SPELLING DOES NOT MERELY READ
 # ODDLY -- IT ERRORS. The archive pre-check counts two tables as evidence the snapshot holds real
 # rows rather than an empty schema. `nodes` exists in both databases; the partner does not. Against
-# a sync archive `SELECT count(*) FROM maker_projects` printed `Error: in prepare, no such table:
-# maker_projects` on stderr and left the line reading "3 nodes,  projects" -- a failed command
+# a sync archive `SELECT count(*) FROM projects` printed `Error: in prepare, no such table:
+# projects` on stderr and left the line reading "3 nodes,  projects" -- a failed command
 # substitution yields an empty string, so the sentence stayed grammatically intact with a hole in
 # it and the script carried on at exit 0. Observed during Arc D Task 3's rehearsal, not predicted.
 # `versions` is the sync side's equivalent evidence: it is what every file resolves through.
 case "$DEST" in
-  sync) COUNT_TABLE=versions;       COUNT_LABEL=versions ;;
-  *)    COUNT_TABLE=maker_projects; COUNT_LABEL=projects ;;
+  sync) COUNT_TABLE=versions; LEGACY_COUNT_TABLE=versions;       COUNT_LABEL=versions ;;
+  # An archive taken before 2026-12-09 holds `maker_projects` (the DropMakerPrefix migration), and
+  # an old archive is exactly what a restore is handed. The pre-check below counts whichever of
+  # the two the snapshot has.
+  *)    COUNT_TABLE=projects; LEGACY_COUNT_TABLE=maker_projects; COUNT_LABEL=projects ;;
 esac
 REHEARSAL=false
 if [ -n "$INTO" ]; then REHEARSAL=true; VOLUME="$VOLUME-$INTO"; fi
@@ -127,7 +130,9 @@ if $FROM_BOX; then
       tar -xzf \"/b/$NAME\" -C /tmp/v ./db-snapshot/production.sqlite3
       c=\$(sqlite3 /tmp/v/db-snapshot/production.sqlite3 \"PRAGMA integrity_check;\" | head -1)
       [ \"\$c\" = ok ] || { echo \"integrity_check: \$c\" >&2; exit 65; }
-      echo \"    integrity_check ok — \$(sqlite3 /tmp/v/db-snapshot/production.sqlite3 \"SELECT count(*) FROM nodes;\") nodes, \$(sqlite3 /tmp/v/db-snapshot/production.sqlite3 \"SELECT count(*) FROM $COUNT_TABLE;\") $COUNT_LABEL\"
+      t=$COUNT_TABLE
+      case \" \$(echo \$(sqlite3 /tmp/v/db-snapshot/production.sqlite3 .tables)) \" in *\" $COUNT_TABLE \"*) ;; *) t=$LEGACY_COUNT_TABLE ;; esac
+      echo \"    integrity_check ok — \$(sqlite3 /tmp/v/db-snapshot/production.sqlite3 \"SELECT count(*) FROM nodes;\") nodes, \$(sqlite3 /tmp/v/db-snapshot/production.sqlite3 \"SELECT count(*) FROM \$t;\") $COUNT_LABEL\"
     '"
 else
   WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
@@ -135,7 +140,9 @@ else
     || { echo "archive has no db-snapshot/production.sqlite3 — not a bin/backup-db archive" >&2; exit 65; }
   CHECK=$(sqlite3 "$WORK/db-snapshot/production.sqlite3" 'PRAGMA integrity_check;' | head -1)
   [ "$CHECK" = ok ] || { echo "integrity_check: $CHECK" >&2; exit 65; }
-  echo "    integrity_check ok — $(sqlite3 "$WORK/db-snapshot/production.sqlite3" 'SELECT count(*) FROM nodes;') nodes, $(sqlite3 "$WORK/db-snapshot/production.sqlite3" "SELECT count(*) FROM $COUNT_TABLE;") $COUNT_LABEL"
+  T=$COUNT_TABLE
+  case " $(echo $(sqlite3 "$WORK/db-snapshot/production.sqlite3" .tables)) " in *" $COUNT_TABLE "*) ;; *) T=$LEGACY_COUNT_TABLE ;; esac
+  echo "    integrity_check ok — $(sqlite3 "$WORK/db-snapshot/production.sqlite3" 'SELECT count(*) FROM nodes;') nodes, $(sqlite3 "$WORK/db-snapshot/production.sqlite3" "SELECT count(*) FROM $T;") $COUNT_LABEL"
 fi
 
 # ---- 2. confirm --------------------------------------------------------------------------------
@@ -263,7 +270,7 @@ else
   # in-container probe below is STILL the right instrument: a restore must not depend on kamal-proxy
   # or on a registration being up to report that the database it just restored answers.
   #
-  # THE ROW COUNT: `Maker::Project` DOES NOT EXIST on the sync server. It is a different app
+  # THE ROW COUNT: `Project` DOES NOT EXIST on the sync server. It is a different app
   # (chaim354/tinkerex-sync's Rust binary) with no maker layer in it whatsoever — the whole point of
   # Arc D — so the maker arm's line would kill the restore's final proof step having restored
   # perfectly well (against the Ruby host it raised NameError; the binary's image has no `bin/rails`
@@ -290,7 +297,8 @@ else
         sleep 2
       done
       echo "    /up -> ${code:-no answer}"
-      ssh "$HOST" "docker exec \$(docker ps -qf name='$FILTER' | head -1) bin/rails runner 'puts \"#{Node.count} nodes, #{Maker::Project.count} projects\"'" \
+      # The container may be running an image from before the Maker namespace was removed.
+      ssh "$HOST" "docker exec \$(docker ps -qf name='$FILTER' | head -1) bin/rails runner 'puts \"#{Node.count} nodes, #{(defined?(Project) ? Project : Maker::Project).count} projects\"'" \
         | sed 's/^/    /'
       ;;
   esac

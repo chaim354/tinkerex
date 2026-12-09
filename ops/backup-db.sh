@@ -26,7 +26,7 @@
 #
 # WHY THE ACTIVE STORAGE BLOBS ARE IN THE ARCHIVE: config.active_storage.service = :local, so
 # preview assets sit on the same volume, and they are NOT rebuildable from a restored database —
-# Maker::Previews::MissingBackfill skips any node that already HAS a preview row, so a DB-only
+# Previews::MissingBackfill skips any node that already HAS a preview row, so a DB-only
 # restore leaves every row at `ready` pointing at a file that is gone. Silent blank thumbnails.
 
 set -euo pipefail

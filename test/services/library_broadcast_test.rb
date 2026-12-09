@@ -162,7 +162,7 @@ class LibraryBroadcastTest < ActiveSupport::TestCase
     assert_equal :ok, result
   end
 
-  # Maker::ProjectIntake.for_user wraps a loop over projects in one batch, and each project's own
+  # ProjectIntake.for_user wraps a loop over projects in one batch, and each project's own
   # #call wraps its own file_all in another, both for the SAME user -- so the inner one MUST join
   # the outer rather than triggering a pull of its own, or a 50-project sweep would be right back to
   # one pull per project instead of one for the whole run.

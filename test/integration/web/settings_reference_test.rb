@@ -4,7 +4,7 @@ module Web
   # Task B (S2-3): the two settings reference lists, Suppliers and Locations, in the shape the old
   # model-shelves page had -- a flat list, one row per record, an inline add form, a Remove button,
   # all session-authed (§14d). Both controllers hand every stock-item reference to
-  # `dependent: :nullify` on the model (Maker::Supplier, Maker::Location), so removing a reference
+  # `dependent: :nullify` on the model (Supplier, Location), so removing a reference
   # row never locks or destroys what pointed at it -- see those models' own comments.
   #
   # NO BACKEND IS PINNED HERE, for the same reason settings_shelves_test.rb gives: neither
@@ -31,10 +31,10 @@ module Web
     # ============================================================ Suppliers
 
     test "suppliers index lists the user's suppliers A to Z with their url, item count and a Remove button" do
-      zerex = @user.maker_suppliers.create!(name: "Zerex Supply")
-      acme = @user.maker_suppliers.create!(name: "Acme Bolts", url: "https://acme.example.com")
-      @user.maker_inventory_items.create!(name: "Bolt", supplier: acme)
-      @user.maker_inventory_items.create!(name: "Washer", supplier: acme)
+      zerex = @user.suppliers.create!(name: "Zerex Supply")
+      acme = @user.suppliers.create!(name: "Acme Bolts", url: "https://acme.example.com")
+      @user.inventory_items.create!(name: "Bolt", supplier: acme)
+      @user.inventory_items.create!(name: "Washer", supplier: acme)
 
       get suppliers_path
 
@@ -70,7 +70,7 @@ module Web
       post suppliers_path, params: { supplier: { name: "McMaster", url: "https://mcmaster.com" } }
 
       assert_redirected_to suppliers_path
-      supplier = @user.maker_suppliers.find_by!(name: "McMaster")
+      supplier = @user.suppliers.find_by!(name: "McMaster")
       assert_equal "https://mcmaster.com", supplier.url
       assert_match(/Added mcmaster/i, flash[:notice])
     end
@@ -81,39 +81,39 @@ module Web
       # Re-rendered with the error, no longer a redirect with a toast (UX audit B3, SuppliersController).
       assert_response :unprocessable_entity
       assert_select ".form-errors", /name can't be blank/i
-      assert_empty @user.maker_suppliers
+      assert_empty @user.suppliers
     end
 
     test "removing a supplier nullifies its items' supplier_id" do
-      supplier = @user.maker_suppliers.create!(name: "Acme Bolts")
-      item = @user.maker_inventory_items.create!(name: "Bolt", supplier: supplier)
+      supplier = @user.suppliers.create!(name: "Acme Bolts")
+      item = @user.inventory_items.create!(name: "Bolt", supplier: supplier)
 
       delete supplier_path(supplier)
 
       assert_redirected_to suppliers_path
       assert_match(/removed/i, flash[:notice])
-      assert_nil Maker::Supplier.find_by(id: supplier.id)
+      assert_nil Supplier.find_by(id: supplier.id)
       assert_nil item.reload.supplier_id
     end
 
     # MUTATION-CHECK (a): swapping the scoped lookup in SuppliersController#destroy for a bare
-    # `Maker::Supplier.find(params[:id])` turns this from a 404 into a real delete of another
+    # `Supplier.find(params[:id])` turns this from a 404 into a real delete of another
     # user's row.
     test "another user's supplier cannot be removed" do
-      theirs = other_user!.maker_suppliers.create!(name: "Not yours")
+      theirs = other_user!.suppliers.create!(name: "Not yours")
 
       delete supplier_path(theirs)
 
       assert_response :not_found
-      assert_predicate Maker::Supplier.find_by(id: theirs.id), :present?
+      assert_predicate Supplier.find_by(id: theirs.id), :present?
     end
 
     # ============================================================ Locations
 
     test "locations index lists the user's locations A to Z with their parent, item count and a Remove button" do
-      cabinet = @user.maker_locations.create!(name: "Cabinet B")
-      drawer = @user.maker_locations.create!(name: "Drawer B1", parent: cabinet)
-      @user.maker_inventory_items.create!(name: "Bolt", location: drawer)
+      cabinet = @user.locations.create!(name: "Cabinet B")
+      drawer = @user.locations.create!(name: "Drawer B1", parent: cabinet)
+      @user.inventory_items.create!(name: "Bolt", location: drawer)
 
       get locations_path
 
@@ -134,7 +134,7 @@ module Web
     end
 
     test "the add form posts field names the controller reads, with a parent select" do
-      @user.maker_locations.create!(name: "Cabinet B")
+      @user.locations.create!(name: "Cabinet B")
 
       get locations_path
 
@@ -143,38 +143,38 @@ module Web
     end
 
     test "creating a location with a parent redirects back with a flash" do
-      cabinet = @user.maker_locations.create!(name: "Cabinet B")
+      cabinet = @user.locations.create!(name: "Cabinet B")
 
       post locations_path, params: { location: { name: "Drawer B1", parent_id: cabinet.id } }
 
       assert_redirected_to locations_path
-      location = @user.maker_locations.find_by!(name: "Drawer B1")
+      location = @user.locations.find_by!(name: "Drawer B1")
       assert_equal cabinet.id, location.parent_id
       assert_match(/Added drawer b1/i, flash[:notice])
     end
 
-    # A FOREIGN parent_id FAILS Maker::Location#parent_belongs_to_user, AND THE MODEL'S OWN MESSAGE
+    # A FOREIGN parent_id FAILS Location#parent_belongs_to_user, AND THE MODEL'S OWN MESSAGE
     # IS WHAT REACHES THE USER -- not a guessed one (the same argument Settings::ShelvesController#create
     # makes by redirecting with `shelf.errors.full_messages`).
     test "a foreign parent_id is refused with the model's error, not a 500" do
-      theirs = other_user!.maker_locations.create!(name: "Not yours")
+      theirs = other_user!.locations.create!(name: "Not yours")
 
       post locations_path, params: { location: { name: "Drawer B1", parent_id: theirs.id } }
 
       assert_response :unprocessable_entity
       assert_select ".form-errors", /parent must reference your own location/i
-      assert_nil @user.maker_locations.find_by(name: "Drawer B1")
+      assert_nil @user.locations.find_by(name: "Drawer B1")
     end
 
     test "removing a location nullifies its children and items" do
-      cabinet = @user.maker_locations.create!(name: "Cabinet B")
-      drawer = @user.maker_locations.create!(name: "Drawer B1", parent: cabinet)
-      item = @user.maker_inventory_items.create!(name: "Bolt", location: cabinet)
+      cabinet = @user.locations.create!(name: "Cabinet B")
+      drawer = @user.locations.create!(name: "Drawer B1", parent: cabinet)
+      item = @user.inventory_items.create!(name: "Bolt", location: cabinet)
 
       delete location_path(cabinet)
 
       assert_redirected_to locations_path
-      assert_nil Maker::Location.find_by(id: cabinet.id)
+      assert_nil Location.find_by(id: cabinet.id)
       assert_nil drawer.reload.parent_id
       assert_nil item.reload.location_id
     end
@@ -182,12 +182,12 @@ module Web
     # MUTATION-CHECK (a), THE LOCATIONS HALF: the identical unscoped-lookup swap in
     # LocationsController#destroy.
     test "another user's location cannot be removed" do
-      theirs = other_user!.maker_locations.create!(name: "Not yours")
+      theirs = other_user!.locations.create!(name: "Not yours")
 
       delete location_path(theirs)
 
       assert_response :not_found
-      assert_predicate Maker::Location.find_by(id: theirs.id), :present?
+      assert_predicate Location.find_by(id: theirs.id), :present?
     end
 
     # ============================================================ Shell chrome
@@ -227,12 +227,12 @@ module Web
     # per-row `supplier.inventory_items.count` read in the view, and this goes from flat to +1
     # query per supplier -- reddening at 6 rows but not at 3.
     test "suppliers#index does not grow with the number of suppliers" do
-      3.times { |i| @user.maker_suppliers.create!(name: "S#{i}") }
+      3.times { |i| @user.suppliers.create!(name: "S#{i}") }
       get suppliers_path
       assert_response :success
       small = count_queries { get suppliers_path }
 
-      3.times { |i| @user.maker_suppliers.create!(name: "S#{3 + i}") }
+      3.times { |i| @user.suppliers.create!(name: "S#{3 + i}") }
       get suppliers_path
       large = count_queries { get suppliers_path }
 
@@ -244,12 +244,12 @@ module Web
     # THE LOCATIONS HALF OF MUTATION-CHECK (b), for LocationsController#index's identical shape
     # (plus its `includes(:parent)`).
     test "locations#index does not grow with the number of locations" do
-      3.times { |i| @user.maker_locations.create!(name: "L#{i}") }
+      3.times { |i| @user.locations.create!(name: "L#{i}") }
       get locations_path
       assert_response :success
       small = count_queries { get locations_path }
 
-      3.times { |i| @user.maker_locations.create!(name: "L#{3 + i}") }
+      3.times { |i| @user.locations.create!(name: "L#{3 + i}") }
       get locations_path
       large = count_queries { get locations_path }
 

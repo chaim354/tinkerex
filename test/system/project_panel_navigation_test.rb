@@ -18,7 +18,7 @@ class ProjectPanelNavigationTest < ApplicationSystemTestCase
 
   setup do
     @user = sign_in_as("panel-navigation@example.com")
-    @project = @user.maker_projects.create!(name: "Case")
+    @project = @user.projects.create!(name: "Case")
     @folder = project_folder_rows!(@user, @project)
     out = dir!("d-out", "out", @folder.node_id)
     itx = dir!("d-itx", "itx", out.node_id)

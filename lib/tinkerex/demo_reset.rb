@@ -170,8 +170,8 @@ module Tinkerex
 
     def scan!(user)
       Library::ScanJob.perform_now(user_id: user.id)
-      queued = Maker::Previews::MissingBackfill.call(user:)
-      log "scanned user #{user.id}'s library: projects #{user.maker_projects.pluck(:name).inspect}, " \
+      queued = Previews::MissingBackfill.call(user:)
+      log "scanned user #{user.id}'s library: projects #{user.projects.pluck(:name).inspect}, " \
           "#{queued} thumbnails queued"
     end
 

@@ -1,11 +1,11 @@
 <%#
   A group's files as a table — the list view's rendering for exactly the rows _file_tile.html.erb
-  draws as tiles (Maker::ProjectFolderListing::Row), wherever they come from: a folder panel's open
+  draws as tiles (ProjectFolderListing::Row), wherever they come from: a folder panel's open
   folder, Loose or Backups. `.table` is the shared component (components.css);
   `.project-files` carries only this page's column widths/drops (pages/projects.css), the same
   split files/_list.html.erb's `table.files` makes.
 
-  `row.section` is precomputed by whoever built the row (Maker::ProjectFolderListing for a folder
+  `row.section` is precomputed by whoever built the row (ProjectFolderListing for a folder
   row) — this partial never walks the tree itself. Blank
   reads as "Loose", the sweep's own name for the folder's root.
 
@@ -28,7 +28,7 @@
   Optional local `notes` ({ node_id => sentence }) puts the tile's one-line note under the name here
   too.
 
-  Optional locals `folders` (Maker::ProjectFolderListing::Dir, the open folder's subfolders),
+  Optional locals `folders` (ProjectFolderListing::Dir, the open folder's subfolders),
   `panel_id` (the panel's own folder id) and `key` (its layout key): the LIST VIEW OF A
   CLICK-THROUGH FOLDER PANEL (2026-11-24). Its subfolders come first, as rows you open — the same
   link projects/_folder_tile draws, into the panel's frame, carrying every panel's open folder — and

@@ -22,35 +22,35 @@ module Web
 
     test "requires login" do
       user = User.create!(email: "x@example.com", password: PASSWORD, confirmed_at: Time.current)
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       post project_sheets_path(project)
       assert_redirected_to new_user_session_path
     end
 
     test "create makes a blank sheet and redirects to it" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
 
       assert_difference "project.sheets.count", 1 do
         post project_sheets_path(project), params: { sheet: { name: "Cut list" } }
       end
       sheet = project.sheets.last
       assert_equal "Cut list", sheet.name
-      assert_equal Maker::Sheet::DEFAULT_ROWS, sheet.cells.size
+      assert_equal Sheet::DEFAULT_ROWS, sheet.cells.size
       assert_redirected_to sheet_path(sheet)
     end
 
     test "create falls back to a default name" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       post project_sheets_path(project), params: { sheet: { name: "" } }
       assert_equal "Sheet 1", project.sheets.last.name
     end
 
     test "show renders the grid page" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
-      sheet = project.sheets.create!(user:, name: "Cut list", data: Maker::Sheet.blank_data)
+      project = user.projects.create!(name: "Lamp")
+      sheet = project.sheets.create!(user:, name: "Cut list", data: Sheet.blank_data)
 
       get sheet_path(sheet)
       assert_response :success
@@ -60,8 +60,8 @@ module Web
 
     test "update autosaves the data and answers JSON" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
-      sheet = project.sheets.create!(user:, name: "Cut list", data: Maker::Sheet.blank_data)
+      project = user.projects.create!(name: "Lamp")
+      sheet = project.sheets.create!(user:, name: "Cut list", data: Sheet.blank_data)
 
       patch sheet_path(sheet), as: :json, params: { sheet: { data: {
         "columns" => [ { "title" => "Part" } ], "cells" => [ [ "M3 bolt" ] ]
@@ -74,8 +74,8 @@ module Web
 
     test "update renames and redirects for an HTML request" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
-      sheet = project.sheets.create!(user:, name: "Cut list", data: Maker::Sheet.blank_data)
+      project = user.projects.create!(name: "Lamp")
+      sheet = project.sheets.create!(user:, name: "Cut list", data: Sheet.blank_data)
 
       patch sheet_path(sheet), params: { sheet: { name: "Costs" } }
       assert_redirected_to sheet_path(sheet)
@@ -84,7 +84,7 @@ module Web
 
     test "csv export writes the column titles and cells" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       sheet = project.sheets.create!(user:, name: "Costs", data: {
         "columns" => [ { "title" => "Part" }, { "title" => "Qty" } ],
         "cells"   => [ [ "M3 bolt", "12" ] ]
@@ -106,8 +106,8 @@ module Web
     # never raised; a test built on one would have passed before the fix and proved nothing.
     test "csv export survives malformed elements a real PATCH can store" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
-      sheet = project.sheets.create!(user:, name: "Ragged", data: Maker::Sheet.blank_data)
+      project = user.projects.create!(name: "Lamp")
+      sheet = project.sheets.create!(user:, name: "Ragged", data: Sheet.blank_data)
 
       patch sheet_path(sheet), as: :json, params: { sheet: { data: {
         "columns" => [ 1, { "title" => "Z" } ], "cells" => [ { "a" => 1 } ]
@@ -127,7 +127,7 @@ module Web
 
     test "destroy returns to the project" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       sheet = project.sheets.create!(user:, name: "Cut list")
 
       assert_difference "project.sheets.count", -1 do
@@ -142,7 +142,7 @@ module Web
     test "another user's sheet is not reachable" do
       sign_in("a@example.com")
       other = User.create!(email: "b@example.com", password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_projects.create!(name: "Theirs").sheets.create!(user: other, name: "Secret")
+      theirs = other.projects.create!(name: "Theirs").sheets.create!(user: other, name: "Secret")
 
       get sheet_path(theirs)
       assert_response :not_found
@@ -158,9 +158,9 @@ module Web
     test "create cannot target another user's project" do
       sign_in("a@example.com")
       other = User.create!(email: "b@example.com", password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_projects.create!(name: "Theirs")
+      theirs = other.projects.create!(name: "Theirs")
 
-      assert_no_difference "Maker::Sheet.count" do
+      assert_no_difference "Sheet.count" do
         post project_sheets_path(theirs), params: { sheet: { name: "Sneaky" } }
       end
       assert_response :not_found
@@ -168,7 +168,7 @@ module Web
 
     test "the grid page carries the data, the save URL and a breadcrumb back to the project" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       sheet = project.sheets.create!(user:, name: "Cut list", data: {
         "columns" => [ { "title" => "Part" } ], "cells" => [ [ "M3 bolt" ] ]
       })
@@ -191,8 +191,8 @@ module Web
 
     test "the grid page loads the vendored library only on this page" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
-      sheet = project.sheets.create!(user:, name: "Cut list", data: Maker::Sheet.blank_data)
+      project = user.projects.create!(name: "Lamp")
+      sheet = project.sheets.create!(user:, name: "Cut list", data: Sheet.blank_data)
 
       get sheet_path(sheet)
       assert_select "script[src*=?]", "jspreadsheet"
@@ -212,8 +212,8 @@ module Web
     # mechanism, not a proxy for it.
     test "the grid page loads jsuites, the formula engine, and the adapter before jspreadsheet" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
-      sheet = project.sheets.create!(user:, name: "Cut list", data: Maker::Sheet.blank_data)
+      project = user.projects.create!(name: "Lamp")
+      sheet = project.sheets.create!(user:, name: "Cut list", data: Sheet.blank_data)
 
       get sheet_path(sheet)
       assert_response :success
@@ -227,9 +227,9 @@ module Web
 
     test "the project page lists its sheets and offers a new-sheet form" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
-      project.sheets.create!(user:, name: "Cut list", data: Maker::Sheet.blank_data)
-      project.sheets.create!(user:, name: "Costs", data: Maker::Sheet.blank_data)
+      project = user.projects.create!(name: "Lamp")
+      project.sheets.create!(user:, name: "Cut list", data: Sheet.blank_data)
+      project.sheets.create!(user:, name: "Costs", data: Sheet.blank_data)
 
       get project_path(project)
       assert_response :success
@@ -240,7 +240,7 @@ module Web
 
     test "the project page shows an empty state with no sheets" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       # ABSENT, THEN OPENED (slice 6): with no sheet the panel is not on the page, and "+ Add panel"
       # offers it; ?add=sheets opens it quiet.
       get project_path(project)
@@ -255,9 +255,9 @@ module Web
 
     test "another user's sheets never appear on a project page" do
       user = sign_in("a@example.com")
-      project = user.maker_projects.create!(name: "Mine")
+      project = user.projects.create!(name: "Mine")
       other = User.create!(email: "b@example.com", password: PASSWORD, confirmed_at: Time.current)
-      other.maker_projects.create!(name: "Theirs").sheets.create!(user: other, name: "Secret")
+      other.projects.create!(name: "Theirs").sheets.create!(user: other, name: "Secret")
 
       # ?add=sheets, so the panel is on the page and the count of 0 is about ITS links (slice 6: an
       # empty panel is absent, and a count over an absent panel would pass over nothing).
@@ -277,8 +277,8 @@ module Web
     # do not read this test as evidence that a browser can smuggle a null in.
     test "a malformed data blob renders an empty grid rather than breaking the page" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
-      sheet = project.sheets.create!(user:, name: "Odd", data: Maker::Sheet.blank_data)
+      project = user.projects.create!(name: "Lamp")
+      sheet = project.sheets.create!(user:, name: "Odd", data: Sheet.blank_data)
 
       sheet.update_column(:data, { "columns" => [ nil, { "title" => "Z" } ], "cells" => "nope" })
 

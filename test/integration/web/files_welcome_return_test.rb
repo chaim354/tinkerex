@@ -15,7 +15,7 @@ module Web
       @root = use_fresh_share_library!
       @user = User.create!(email: "return-#{SecureRandom.hex(4)}@example.com", password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Lamp")
+      @project = @user.projects.create!(name: "Lamp")
       @project.ensure_library_folder!(@user)
     end
 
@@ -50,7 +50,7 @@ module Web
       assert_redirected_to file_path(@user.nodes.present.find_by!(name: "a.svg").node_id)
     end
 
-    # A README, because it is the one name the sweep never files (Maker::AttachToProject keeps a README
+    # A README, because it is the one name the sweep never files (AttachToProject keeps a README
     # at the project root): the second copy meets the first at the root and is refused. An SVG would
     # not be: the first is filed into its shelf, so the second lands without a clash.
     test "a refused upload goes back as it always has, not to Done" do

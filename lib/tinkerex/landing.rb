@@ -9,7 +9,7 @@ module Tinkerex
   # THE WALL IS RENDERED, NEVER DRAWN. Each tile is the app's own preview of one file in the demo
   # seed, so the picture a stranger sees is the picture the library draws for that file, and the demo
   # they click into holds the same files. `render_wall` runs every tile's source through
-  # Maker::Previews::Registry -- the calls GeneratePreviewJob makes -- and writes the PNGs the view
+  # Previews::Registry -- the calls GeneratePreviewJob makes -- and writes the PNGs the view
   # serves. It REFUSES rather than skips (a missing source, an extension no renderer claims, a
   # toolchain absent on this machine, a non-PNG result), and it writes NOTHING unless every tile
   # rendered: a wall with a hole in it, or one tile left over from an older run, is the failure to
@@ -78,16 +78,16 @@ module Tinkerex
       path = seed_dir.join(tile.source)
       raise Error, "#{tile.source} is not in #{seed_dir}" unless path.file?
 
-      renderer = Maker::Previews::Registry.for_filename(path.basename.to_s)
+      renderer = Previews::Registry.for_filename(path.basename.to_s)
       raise Error, "no preview renderer claims #{tile.source}" if renderer.nil?
-      unless Maker::Previews::Registry.available_for?(renderer, "thumbnail")
+      unless Previews::Registry.available_for?(renderer, "thumbnail")
         raise Error, "#{renderer.name}'s toolchain is not on this machine, so #{tile.source} cannot render here"
       end
 
       # A renderer's own failure is re-raised NAMING THE TILE, so `landing:wall` says which file broke.
       # StandardError, never Exception: NotImplementedError is a ScriptError and stays loud (§14a).
       result = begin
-        Maker::Previews::Registry.render(renderer, path.binread, ext: tile.ext, kind: "thumbnail", size:)
+        Previews::Registry.render(renderer, path.binread, ext: tile.ext, kind: "thumbnail", size:)
       rescue StandardError => e
         raise Error, "#{tile.source} could not be rendered: #{e.class}: #{e.message}"
       end

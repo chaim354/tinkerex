@@ -3,14 +3,14 @@ require "test_helper"
 module Tools
   # The params behind any addon state, as a download. This replaces the `.params.json` file that
   # every addon used to write into the library beside its output (removed 2026-07-29: nothing ever
-  # read it back, and `Maker::AddonState#data` is the record).
+  # read it back, and `AddonState#data` is the record).
   class AddonParamsControllerTest < ActionDispatch::IntegrationTest
     PASSWORD = "correct horse battery staple".freeze
 
     setup do
       @user = User.create!(email: "addonparams@example.com", password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @state = @user.maker_addon_states.create!(
+      @state = @user.addon_states.create!(
         addon_key: "boxes", name: "My Box",
         data: { "generator" => "ABox", "params" => { "x" => "120", "y" => "60" } }
       )
@@ -37,7 +37,7 @@ module Tools
 
     test "another user's state is a 404, not a 403 and not a leak" do
       other = User.create!(email: "addonparams-other@example.com", password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_addon_states.create!(addon_key: "boxes", name: "Theirs",
+      theirs = other.addon_states.create!(addon_key: "boxes", name: "Theirs",
                                                 data: { "generator" => "ABox", "params" => {} })
       get tools_addon_params_path(theirs)
       assert_response :not_found
@@ -51,7 +51,7 @@ module Tools
 
     test "a name that parameterizes to nothing falls back to the addon key" do
       # `"🎁".parameterize` is "" — the naive filename would be "-12.params.json".
-      state = @user.maker_addon_states.create!(addon_key: "boxes", name: "🎁", data: {})
+      state = @user.addon_states.create!(addon_key: "boxes", name: "🎁", data: {})
       get tools_addon_params_path(state)
       assert_response :success
       assert_match "boxes-#{state.id}.params.json", response.headers["Content-Disposition"]
@@ -62,14 +62,14 @@ module Tools
       # only [a-z0-9_-] and `ContentDisposition.format` escapes independently, so the realistic worst
       # case of a regression here is an ugly filename rather than a header injection — but the line
       # this pins is the only security-relevant one in the controller.
-      traversal = @user.maker_addon_states.create!(addon_key: "boxes", name: "../../etc/passwd", data: {})
+      traversal = @user.addon_states.create!(addon_key: "boxes", name: "../../etc/passwd", data: {})
       get tools_addon_params_path(traversal)
       assert_response :success
       assert_match "etc-passwd-#{traversal.id}.params.json", response.headers["Content-Disposition"]
     end
 
     test "serves any addon's state, not just boxes" do
-      state = @user.maker_addon_states.create!(
+      state = @user.addon_states.create!(
         addon_key: "openscad", name: "Hex Plate",
         data: { "generator" => "hex_plate", "node_id" => "n-1", "params" => { "cols" => 6 } }
       )

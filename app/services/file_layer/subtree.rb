@@ -24,7 +24,7 @@ module FileLayer
   # the entry the delete recorded on exactly the rows it moved (FileLayer::TrashMembership).
   module Subtree
     # A cap on DEPTH, not on size. `parent_node_id` has no constraint forbidding a cycle — the same
-    # reason `Maker::LibraryTree#path_for` carries a guard (docs/invariants/model-intake.md) — and
+    # reason `LibraryTree#path_for` carries a guard (docs/invariants/model-intake.md) — and
     # without this the walk never returns, holding a Puma thread until the request times out. 64 is
     # far past any real library and far short of hanging.
     MAX_DEPTH = 64

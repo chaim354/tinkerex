@@ -360,7 +360,7 @@ class MeasureExportTest < ApplicationSystemTestCase
     assert_text "Uploaded sample-parts.svg.", wait: 15
 
     export = @user.nodes.present.find_by!(name: "sample-parts.svg")
-    link = @user.maker_file_links.sole
+    link = @user.file_links.sole
     assert_equal [ export.node_id, @sample_id, "derived_from" ],
                  [ link.from_node_id, link.to_node_id, link.kind ]
 
@@ -428,9 +428,9 @@ class MeasureExportTest < ApplicationSystemTestCase
 
     def render_geometry!(node_id, filename)
       token = FileLayer.current.stat(@user, node_id: node_id).content_token
-      preview = Maker::Previews::Enqueue.call(user: @user, node_id: node_id, name: filename,
+      preview = Previews::Enqueue.call(user: @user, node_id: node_id, name: filename,
                                               version_id: token, kind: "geometry")
-      Maker::GeneratePreviewJob.perform_now(preview.id, filename: filename)
+      GeneratePreviewJob.perform_now(preview.id, filename: filename)
       # THE READINESS ASSERTION IS THE POINT OF DOING THIS IN-PROCESS. Without it a render that
       # failed surfaces later as "no circle on the page" — a browser-tier failure naming a symptom
       # three layers from its cause. The tests below are the first here that read the RENDERED

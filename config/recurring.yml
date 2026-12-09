@@ -53,7 +53,7 @@ production:
   # orphan_chunk_reaper the cadence is NOT about request billing; this one is DB-only. Backend-
   # neutral, so no `command:` gate: a dead node's preview is dead on all three.
   dead_node_preview_reaper:
-    class: Maker::DeadNodeReaperJob
+    class: DeadNodeReaperJob
     queue: background
     schedule: every saturday at 5am
 
@@ -69,16 +69,16 @@ production:
   #
   # Backend-neutral (no `command:` gate): a dead node is dead on all three backends.
   #
-  # Since stage 4, S4-8 it also sweeps `maker_file_links`, whose two node columns can each go dead
+  # Since stage 4, S4-8 it also sweeps `file_links`, whose two node columns can each go dead
   # independently.
   dead_node_attachment_reaper:
-    class: Maker::AttachmentReaperJob
+    class: AttachmentReaperJob
     queue: background
     schedule: every day at 5am
 
   # Attachment ROLES follow the vocabulary (F-S33-1): a row stored `other` whose extension
-  # Maker::FileAttachment::ROLE_BY_EXT now names takes that role, one user at a time, through
-  # Maker::FileAttachment.classify_unclassified!. It replaced a hand-copied data migration per
+  # FileAttachment::ROLE_BY_EXT now names takes that role, one user at a time, through
+  # FileAttachment.classify_unclassified!. It replaced a hand-copied data migration per
   # widening, two of which were never written.
   #
   # ITS OWN ENTRY, NOT A STEP OF dead_node_attachment_reaper ABOVE: that sweep destroys rows whose
@@ -95,11 +95,11 @@ production:
   # leave a widened format's rows wrong for up to a week (an electronics project's hero, the v1
   # `role`); faster would only shorten a client's wait, at one query per user per run.
   #
-  # 6AM, AN HOUR AFTER dead_node_attachment_reaper: both write maker_file_attachments, and on a
+  # 6AM, AN HOUR AFTER dead_node_attachment_reaper: both write file_attachments, and on a
   # self-hosted SQLite box two writers queue for its one write lock (database.yml's `timeout:`,
   # CLAUDE.md §14e). Backend-neutral (no `command:` gate): DB-only, the same on all three backends.
   classify_attachment_roles:
-    class: Maker::ClassifyAttachmentRolesJob
+    class: ClassifyAttachmentRolesJob
     queue: background
     schedule: every day at 6am
 
@@ -117,12 +117,12 @@ production:
   # project_folder_intake states below: on chunk_remote there is no poll behind it, so this interval
   # is the ONLY latency bound discovery gets. It is not a floor inherited from anything.
   #
-  # A RUN THAT CREATES SOMETHING CHAINS Maker::ProjectIntakeJob rather than waiting for the next
+  # A RUN THAT CREATES SOMETHING CHAINS ProjectIntakeJob rather than waiting for the next
   # project_folder_intake tick, so a newly adopted folder's files are filed seconds later instead of
   # up to fifteen minutes later. See ProjectDiscoveryJob#chain_intake for why that chain is gated
   # off scannable backends.
   project_discovery:
-    command: "Maker::ProjectDiscoveryJob.sweep_all!"
+    command: "ProjectDiscoveryJob.sweep_all!"
     schedule: every 15 minutes
 
   # Project-folder intake: attach what is under each Projects/<slug>/ folder, file what is loose at
@@ -148,7 +148,7 @@ production:
   # WHAT THIS SCHEDULE IS: THE CORRECTNESS BACKSTOP, NOT THE ONLY LATENCY BOUND. Three fast paths
   # now sit in front of it, and they are different mechanisms rather than one repeated:
   #
-  #   - THE EAGER PER-UPLOAD NUDGE calls Maker::ProjectIntake.for_node INLINE, through
+  #   - THE EAGER PER-UPLOAD NUDGE calls ProjectIntake.for_node INLINE, through
   #     ProjectFolderIntake#intake_project_folder. Three call sites: the two web upload doors
   #     (FilesController#create, Files::UploadsController#update) and the addon save
   #     (Tools::AddonsController, via Tools::BaseController's include), which can write into a
@@ -158,7 +158,7 @@ production:
   #
   #   - A DEVICE PUSH is covered by FileLayer::ChunkRemote::ChangelogSync#nudge_project_intake,
   #     which runs after that pull's apply loop and hands the parents of the live files it just
-  #     applied to Maker::ProjectIntakeJob.nudge_parents. The bound is remote_changelog_pull's
+  #     applied to ProjectIntakeJob.nudge_parents. The bound is remote_changelog_pull's
   #     2-minute interval plus ProjectIntakeJob::NUDGE_DELAY (30s) — about two and a half minutes,
   #     not fifteen. THIS PARAGRAPH USED TO SAY A DEVICE PUSH HAD "NO FAST PATH AT ALL" and blamed
   #     the absence on Sync::Commit#finalize. That engine left this repo in Arc D Part 2 (§12.12)
@@ -167,7 +167,7 @@ production:
   #     (CLAUDE.md §12 item 10, CLOSED).
   #
   #   - THE INTERACTIVE SCAN DOORS, on a user's command. Projects::ScansController#create (the
-  #     per-project button) files SYNCHRONOUSLY via Maker::ProjectIntake.for_project on
+  #     per-project button) files SYNCHRONOUSLY via ProjectIntake.for_project on
   #     chunk_remote and, on share/s3, enqueues Library::ScanJob and files nothing itself — the
   #     asymmetry is a rule, not an inconsistency (docs/invariants/project-intake.md). The Files
   #     page's Files::ScansController#create is require_scannable!-gated, so it reaches only the second
@@ -188,7 +188,7 @@ production:
   # would read as an arrival. What those exclusions leave behind — a resynced tree, a nudge that
   # failed to enqueue (nudge_parents is best-effort and swallows) — is this sweep's job.
   project_folder_intake:
-    command: "Maker::ProjectIntakeJob.sweep_all!"
+    command: "ProjectIntakeJob.sweep_all!"
     schedule: every 15 minutes
 
   # Model catalog: every model-role file in the library belongs to a model, decided by the nearest
@@ -200,7 +200,7 @@ production:
   #
   # HERE NOTHING ORDERS THIS ENTRY against project_discovery or project_folder_intake, and for a
   # folder under `Projects/` it does not need to (F-S07-1, 2026-10-19): the catalog counts every
-  # folder discovery owns BY POSITION as claimed, adopted yet or not (Maker::ModelIntake
+  # folder discovery owns BY POSITION as claimed, adopted yet or not (ModelIntake
   # .claimed_folders), so a folder another device pushes there is never one model, whichever of the
   # three ticks first or wherever the 2-minute pull lands between them. What the intake-before-
   # catalog order still decides elsewhere (a project adopted at a top-level folder with filing on)
@@ -213,11 +213,11 @@ production:
   # arbitrary there: no poll sits behind it on chunk_remote. THE TWO ENTRIES DIVERGE PAST THAT
   # POINT, so this one states its own answer rather than inheriting the neighbour's. Here the
   # interval really IS the only latency bound the catalog gets, and that survived a check: there is
-  # no eager model-intake nudge at any web door (Maker::ModelIntake::MAX_MODELS' "nothing in a web
-  # request sweeps" is exactly why it carries ONE cap where Maker::ProjectIntake carries two);
+  # no eager model-intake nudge at any web door (ModelIntake::MAX_MODELS' "nothing in a web
+  # request sweeps" is exactly why it carries ONE cap where ProjectIntake carries two);
   # ChangelogSync#nudge_project_intake nudges the PROJECT intake only; and
   # Projects::ScansController's chunk_remote branch (#pull_and_file) calls
-  # Maker::ProjectIntake.for_project and stops there. A device push and a scan button both
+  # ProjectIntake.for_project and stops there. A device push and a scan button both
   # accelerate FILING on this backend, neither accelerates CATALOGUING. So an upload's model still
   # appears within a tick -- the accepted trade; see docs/invariants/model-intake.md for why there
   # is no eager nudge.
@@ -231,7 +231,7 @@ production:
   # one-cap argument is untouched; what changes is the LATENCY claim alone, and only on the
   # backends this entry has already declined.
   model_catalog_intake:
-    command: "Maker::ModelIntakeJob.sweep_all!"
+    command: "ModelIntakeJob.sweep_all!"
     schedule: every 15 minutes
 
   # Arc B gap (a): FileLayer::ChunkRemote::ChangelogSync had exactly one caller, #refresh!, itself

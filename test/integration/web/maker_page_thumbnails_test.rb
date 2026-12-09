@@ -36,14 +36,14 @@ module Web
     def token_for(node_id) = FileLayer.current.stat(@user, node_id:).content_token
 
     def preview!(node_id, name, revision:, status: "ready")
-      p = @user.maker_previews.create!(node_id:, version_id: token_for(node_id), kind: "thumbnail",
+      p = @user.previews.create!(node_id:, version_id: token_for(node_id), kind: "thumbnail",
                                        status:, renderer_revision: revision)
       p.asset.attach(io: StringIO.new("\x89PNG\r\n\x1A\n".b), filename: "t.png",
                      content_type: "image/png")
       p
     end
 
-    def current_revision(name) = Maker::Previews::Enqueue.revision_for_name(name, "thumbnail")
+    def current_revision(name) = Previews::Enqueue.revision_for_name(name, "thumbnail")
 
     # ----------------------------------------------------------------------------------
     # GAP 1 — a node with no preview row. Nothing in this path ever created one: the cell
@@ -54,31 +54,31 @@ module Web
 
     test "the 3D models view enqueues a missing cover thumbnail" do
       node = file!("m-cover", "case.stl")
-      model = @user.maker_models.create!(title: "Case", slug: "case", cover_node_id: node)
-      assert_nil @user.maker_previews.find_by(node_id: node), "fixture: no row yet"
+      model = @user.models.create!(title: "Case", slug: "case", cover_node_id: node)
+      assert_nil @user.previews.find_by(node_id: node), "fixture: no row yet"
 
-      assert_enqueued_with(job: Maker::GeneratePreviewJob) { get files_models_path }
+      assert_enqueued_with(job: GeneratePreviewJob) { get files_models_path }
       assert_response :success
-      assert @user.maker_previews.exists?(node_id: node, kind: "thumbnail")
+      assert @user.previews.exists?(node_id: node, kind: "thumbnail")
       assert model.reload
     end
 
     test "models#show enqueues a missing cover thumbnail" do
       node = file!("ms-cover", "hero.stl")
-      model = @user.maker_models.create!(title: "Shown", slug: "shown", cover_node_id: node)
+      model = @user.models.create!(title: "Shown", slug: "shown", cover_node_id: node)
 
-      assert_enqueued_with(job: Maker::GeneratePreviewJob) { get model_path(model) }
+      assert_enqueued_with(job: GeneratePreviewJob) { get model_path(model) }
       assert_response :success
-      assert @user.maker_previews.exists?(node_id: node, kind: "thumbnail")
+      assert @user.previews.exists?(node_id: node, kind: "thumbnail")
     end
 
     test "projects#index enqueues a missing cover thumbnail" do
       node = file!("p-cover", "lamp.stl")
-      @user.maker_projects.create!(name: "Lamp", cover_node_id: node)
+      @user.projects.create!(name: "Lamp", cover_node_id: node)
 
-      assert_enqueued_with(job: Maker::GeneratePreviewJob) { get projects_path }
+      assert_enqueued_with(job: GeneratePreviewJob) { get projects_path }
       assert_response :success
-      assert @user.maker_previews.exists?(node_id: node, kind: "thumbnail")
+      assert @user.previews.exists?(node_id: node, kind: "thumbnail")
     end
 
     # BOTH SURFACES ON THIS PAGE, in one request: the attachment tiles and the build-log photos.
@@ -87,19 +87,19 @@ module Web
     # ids, where before it proved a fix had been applied to the class rather than to one call site.
     # Either way the failure it catches is the same: a surface whose thumbnails never enqueue.
     test "projects#show enqueues missing thumbnails for attachments AND build-log photos" do
-      project = @user.maker_projects.create!(name: "Bench")
+      project = @user.projects.create!(name: "Bench")
       att = file!("ps-att", "jig.stl")
       photo = file!("ps-photo", "progress.png")
       project.file_attachments.create!(user: @user, node_id: att, role: "model")
       entry = project.build_log_entries.create!(user: @user, body: "day one", logged_at: Time.current)
       entry.file_attachments.create!(user: @user, node_id: photo, role: "image")
 
-      assert_enqueued_jobs 2, only: Maker::GeneratePreviewJob do
+      assert_enqueued_jobs 2, only: GeneratePreviewJob do
         get project_path(project)
       end
       assert_response :success
-      assert @user.maker_previews.exists?(node_id: att), "the attachment tile never enqueued"
-      assert @user.maker_previews.exists?(node_id: photo), "the build-log photo never enqueued"
+      assert @user.previews.exists?(node_id: att), "the attachment tile never enqueued"
+      assert @user.previews.exists?(node_id: photo), "the build-log photo never enqueued"
     end
 
     # ----------------------------------------------------------------------------------
@@ -112,12 +112,12 @@ module Web
     test "a stale-revision cover is neither shown nor left alone" do
       name = "case.stl"
       node = file!("stale-cover", name)
-      assert_operator current_revision(name), :>, Maker::Previews::Enqueue::BASE_REVISION,
+      assert_operator current_revision(name), :>, Previews::Enqueue::BASE_REVISION,
                       "fixture: this needs a renderer that has been bumped at least once"
       preview!(node, name, revision: current_revision(name) - 1)
-      model = @user.maker_models.create!(title: "Stale", slug: "stale", cover_node_id: node)
+      model = @user.models.create!(title: "Stale", slug: "stale", cover_node_id: node)
 
-      assert_enqueued_with(job: Maker::GeneratePreviewJob) { get model_path(model) }
+      assert_enqueued_with(job: GeneratePreviewJob) { get model_path(model) }
       assert_response :success
 
       # THE USER-VISIBLE HALF. `files/_thumb.html.erb` paints an <img> only for a row it was
@@ -128,7 +128,7 @@ module Web
                     "an older build's artifact was painted as this file's current thumbnail"
       assert_select ".thumb .thumb-spinner"
       assert_equal current_revision(name),
-                   @user.maker_previews.find_by!(node_id: node).renderer_revision
+                   @user.previews.find_by!(node_id: node).renderer_revision
     end
 
     # A CURRENT ROW IS SERVED AND NOTHING IS ENQUEUED — the other direction, or "re-enqueue
@@ -138,9 +138,9 @@ module Web
       name = "case.stl"
       node = file!("fresh-cover", name)
       preview!(node, name, revision: current_revision(name))
-      model = @user.maker_models.create!(title: "Fresh", slug: "fresh", cover_node_id: node)
+      model = @user.models.create!(title: "Fresh", slug: "fresh", cover_node_id: node)
 
-      assert_no_enqueued_jobs(only: Maker::GeneratePreviewJob) { get model_path(model) }
+      assert_no_enqueued_jobs(only: GeneratePreviewJob) { get model_path(model) }
       assert_response :success
       assert_select ".thumb img"
     end
@@ -162,12 +162,12 @@ module Web
     end
 
     def in_flight_thumbnail!(node_id, name)
-      @user.maker_previews.create!(node_id:, version_id: token_for(node_id), kind: "thumbnail",
+      @user.previews.create!(node_id:, version_id: token_for(node_id), kind: "thumbnail",
                                    status: "processing", renderer_revision: current_revision(name))
     end
 
     def enqueued_preview_ids
-      enqueued_jobs.select { |j| j[:job] == Maker::GeneratePreviewJob }.map { |j| j[:args].first }
+      enqueued_jobs.select { |j| j[:job] == GeneratePreviewJob }.map { |j| j[:args].first }
     end
 
     # MUTATION: drop the restamp from `Enqueue.call` and the second load enqueues a duplicate;
@@ -222,11 +222,11 @@ module Web
     # rather than by the backend because these fixtures carry no bytes on any leg. Captured and
     # restored, never prepended (generate_preview_job_test.rb says why).
     def during_its_job(row, look)
-      original = Maker::FileBytes.method(:read)
-      Maker::FileBytes.define_singleton_method(:read) { |*, **| look.call; CUBE_3MF }
-      Maker::GeneratePreviewJob.perform_now(row.id)
+      original = FileBytes.method(:read)
+      FileBytes.define_singleton_method(:read) { |*, **| look.call; CUBE_3MF }
+      GeneratePreviewJob.perform_now(row.id)
     ensure
-      Maker::FileBytes.define_singleton_method(:read, original)
+      FileBytes.define_singleton_method(:read, original)
     end
 
     # `.3mf` because its renderer needs no toolchain (it lifts the slicer's embedded thumbnail), so
@@ -274,7 +274,7 @@ module Web
     # nodes the port could not answer for.
     test "a backend blip still degrades to a spinner instead of taking the page down" do
       node = file!("blip-cover", "case.stl")
-      model = @user.maker_models.create!(title: "Blip", slug: "blip", cover_node_id: node)
+      model = @user.models.create!(title: "Blip", slug: "blip", cover_node_id: node)
       # DELEGATES EVERYTHING ELSE, as page_nodes_test.rb's double does: the top bar's Upload asks
       # the port for its capabilities on every signed-in page (redesign slice 4), and a bare double
       # answers NoMethodError there — red for a reason that has nothing to do with the blip.
@@ -282,9 +282,9 @@ module Web
         def stat_all(*, **) = raise(FileLayer::FetchError, "nas down")
       end.new(FileLayer.current)
 
-      assert_no_enqueued_jobs(only: Maker::GeneratePreviewJob) { get model_path(model) }
+      assert_no_enqueued_jobs(only: GeneratePreviewJob) { get model_path(model) }
       assert_response :success
-      assert_empty @user.maker_previews
+      assert_empty @user.previews
     ensure
       FileLayer.reset!
     end

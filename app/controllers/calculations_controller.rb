@@ -12,24 +12,24 @@
 # `create` ANSWERS TWICE, like Projects::TasksController: a turbo_stream replaces the modal's form
 # (cleared, with what was saved and where) and the panel's rows if that project's page is the one
 # open, and the html branch is the redirect. Nothing here evaluates an expression: the browser's
-# engine (lib/calc.js) is the only one, and Maker::Calculation validates the SHAPE of what it sends.
+# engine (lib/calc.js) is the only one, and Calculation validates the SHAPE of what it sends.
 class CalculationsController < ApplicationController
   # GET /calculations/new?project_id=<id> — the save form, for the frame. `project_id` is the page's
   # own project (the layout passes it on a project page), preselected; anywhere else the select asks.
   def new
-    @calculation = Maker::Calculation.new(project_id: default_project_id)
+    @calculation = Calculation.new(project_id: default_project_id)
     @projects = project_choices(@calculation.project_id)
     render layout: false
   end
 
   def create
-    @calculation = current_user.maker_calculations.new(calculation_params)
+    @calculation = current_user.calculations.new(calculation_params)
     if @calculation.save
       saved = @calculation
       respond_to do |format|
         format.turbo_stream do
           @saved = saved
-          @calculation = Maker::Calculation.new(project_id: saved.project_id)
+          @calculation = Calculation.new(project_id: saved.project_id)
           @projects = project_choices(saved.project_id)
           render turbo_stream: [
             turbo_stream.replace("calculator-save-form", partial: "calculations/form"),
@@ -58,11 +58,11 @@ class CalculationsController < ApplicationController
     end
   end
 
-  # SCOPED TO THIS USER'S OWN ROWS, never a bare Maker::Calculation.find — a foreign id 404s (§8).
+  # SCOPED TO THIS USER'S OWN ROWS, never a bare Calculation.find — a foreign id 404s (§8).
   # The label is the only thing a saved row lets you change: the expression, result and unit are a
   # record of what the calculator showed, and "Open in calculator" is how to work it again.
   def update
-    calculation = current_user.maker_calculations.find(params[:id])
+    calculation = current_user.calculations.find(params[:id])
     if calculation.update(params.require(:calculation).permit(:label))
       redirect_back_or_to project_path(calculation.project, anchor: "project-calculations"), notice: "Renamed to “#{calculation.label}”."
     else
@@ -72,7 +72,7 @@ class CalculationsController < ApplicationController
   end
 
   def destroy
-    calculation = current_user.maker_calculations.find(params[:id])
+    calculation = current_user.calculations.find(params[:id])
     project = calculation.project
     calculation.destroy!
     redirect_back_or_to project_path(project, anchor: "project-calculations"), notice: "Deleted “#{calculation.label}”."
@@ -90,13 +90,13 @@ class CalculationsController < ApplicationController
     id = params[:project_id]
     return nil unless id.is_a?(String) && id.match?(/\A\d+\z/)
 
-    current_user.maker_projects.where(id: id.to_i).pick(:id)
+    current_user.projects.where(id: id.to_i).pick(:id)
   end
 
   # [name, id] pairs, most recently touched first (the sidebar's order). Archived projects are left
   # out — except the one preselected, so saving from an archived project's own page still works.
   def project_choices(selected_id)
-    scope = current_user.maker_projects
+    scope = current_user.projects
     scope.where.not(status: "archived").or(scope.where(id: selected_id))
          .order(updated_at: :desc).pluck(:name, :id)
   end

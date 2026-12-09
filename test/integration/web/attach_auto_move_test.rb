@@ -7,7 +7,7 @@ module Web
   # PINNED TO CHUNK for every test that actually moves a file: the rule is backend-neutral, but the
   # move it drives is the two-door branch, and on share/s3 the port would need a real disk/bucket
   # behind every fixture. The doors themselves are covered per-backend in
-  # test/services/maker/move_node_test.rb; what this file tests is the POLICY, one branch above.
+  # test/services/move_node_test.rb; what this file tests is the POLICY, one branch above.
   #
   # The exception is #with_broken_move, which swaps in a port-writable fake to make MoveNode take
   # the OTHER door and raise there. That is not a second backend under test — the fake holds no
@@ -23,8 +23,8 @@ module Web
       @user = User.create!(email: "am-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @lamp = @user.maker_projects.create!(name: "Desk Lamp")
-      @bench = @user.maker_projects.create!(name: "Bench")
+      @lamp = @user.projects.create!(name: "Desk Lamp")
+      @bench = @user.projects.create!(name: "Bench")
       @node = create_node!(@user, node_id: "f-1", name: "bracket.stl", kind: "file")
     end
 
@@ -39,7 +39,7 @@ module Web
 
     # "The library backend is having a bad day", the house way (projects_flow_test.rb): swap
     # FileLayer.current for an object answering only what the code under test calls. Deliberately
-    # NOT a stub of Maker::MoveNode — the point of these two tests is that the REAL move service
+    # NOT a stub of MoveNode — the point of these two tests is that the REAL move service
     # runs and the controller catches what it really raises. The caller pre-creates the project
     # folder, so ensure_library_folder! resolves from `nodes` and never reaches this fake's mkdir.
     def with_broken_move(error_class)
@@ -189,7 +189,7 @@ module Web
     # HTML door's version of it said "Attached 0 files from Widget."
     test "a JSON attach of a dir that belongs to a model answers instead of 500-ing" do
       dir = create_node!(@user, node_id: "d-1", name: "cad", kind: "dir")
-      model = @user.maker_models.create!(title: "Widget")
+      model = @user.models.create!(title: "Widget")
       model.file_attachments.create!(user: @user, node_id: "d-1", role: "other")
 
       post attachments_path, params: { project_id: @lamp.slug, node_id: "d-1" }, as: :json
@@ -214,7 +214,7 @@ module Web
 
     # --- what must NOT be swallowed ----------------------------------------------
 
-    # THE NARROWING IS THE POINT. Maker::AttachToProject#move's rescue wraps the whole method, so a
+    # THE NARROWING IS THE POINT. AttachToProject#move's rescue wraps the whole method, so a
     # too-wide list turns bugs into "the library is having a bad day" with a green suite. A bare
     # ArgumentError — arity drift in a port adapter's #move, a kwarg rename, a nil reaching
     # File.extname — must reach the error handler, not the flash.
@@ -311,7 +311,7 @@ module Web
     end
 
     # THE FOREIGN ROW POINTS AT MY node_id ON PURPOSE, and the whole guard hangs on that. node_id
-    # is a bare string in maker_file_attachments with no FK (model_owning's comment says the same
+    # is a bare string in file_attachments with no FK (model_owning's comment says the same
     # thing about the same table), so another tenant's row naming "f-1" is perfectly storable —
     # and an unscoped lookup here would render THEIR project's name and a link to it on MY page.
     # A foreign row pointing at a foreign node proves nothing: the node lookup below catches that
@@ -319,7 +319,7 @@ module Web
     test "another user's attachment id never renders a prompt" do
       other = User.create!(email: "other-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_projects.create!(name: "Theirs")
+      theirs = other.projects.create!(name: "Theirs")
       theirs.ensure_library_folder!(other)
       other.nodes.create!(node_id: "f-1", name: "theirs.stl", kind: "file") # their own node, under the same id
       foreign = theirs.file_attachments.create!(user: other, node_id: "f-1", role: "model")
@@ -331,18 +331,18 @@ module Web
     end
 
     # attachable_type IS A GUARD, not a redundant filter next to the id lookup. The same table
-    # holds a file's attachments to Maker::Models and to build-log entries, and the partial reads
+    # holds a file's attachments to Models and to build-log entries, and the partial reads
     # its `project` as one — `.name`, project_path, the project-scoped relocate route. Deleting the
-    # filter 500s this page on `undefined method 'name' for an instance of Maker::Model` (a model
-    # has a `title`), which is the cheap end of the same mistake: a Maker::BuildLogEntry has
+    # filter 500s this page on `undefined method 'name' for an instance of Model` (a model
+    # has a `title`), which is the cheap end of the same mistake: a BuildLogEntry has
     # neither, and any attachable that happened to answer both would render a prompt offering to
     # move the file somewhere it has nothing to do with.
     #
-    # THE MODEL NEEDS ITS FOLDER for this test to mean anything: maker_models has a folder_node_id
+    # THE MODEL NEEDS ITS FOLDER for this test to mean anything: models has a folder_node_id
     # column of its own, so an unfoldered model trips the folder guard and the test passes with the
     # type filter deleted. Verified by mutation.
     test "a model attachment's id never renders a project prompt" do
-      model = @user.maker_models.create!(title: "Widget")
+      model = @user.models.create!(title: "Widget")
       model.ensure_library_folder!(@user)
       att = model.file_attachments.create!(user: @user, node_id: "f-1", role: "model")
 
@@ -380,7 +380,7 @@ module Web
     # and the URL is on screen right after any collision, so typing one used to yield a dialog
     # whose every word was false, wired to a move that gutted a model's folder.
     test "no prompt for a file the policy will not move" do
-      model = @user.maker_models.create!(title: "Widget")
+      model = @user.models.create!(title: "Widget")
       model.ensure_library_folder!(@user)
       model.file_attachments.create!(user: @user, node_id: "f-1", role: "model")
       seed_collision
@@ -447,7 +447,7 @@ module Web
     # rather than not at all, and certainly rather than offering a nil name.
     test "with every suggestion taken the prompt still explains itself, minus the button" do
       folder = seed_collision
-      (2..Maker::MoveNode::HIGHEST_SUFFIX).each do |i|
+      (2..MoveNode::HIGHEST_SUFFIX).each do |i|
         create_node!(@user, node_id: "f-taken-#{i}", name: "bracket (#{i}).stl", kind: "file",
                             parent_node_id: folder.node_id)
       end
@@ -476,7 +476,7 @@ module Web
       # THE NOTICE NAMES THE NEW NAME, which is the only thing telling the user what to look for —
       # the file they clicked "bracket.stl" on is now called something else. It reads off the
       # object MoveNode hands back, so it is a consumer of that class's reload contract (pinned
-      # per-backend in test/services/maker/move_node_test.rb; this leg is chunk).
+      # per-backend in test/services/move_node_test.rb; this leg is chunk).
       assert_match(/Moved bracket \(2\)\.stl into Desk Lamp/, flash[:notice])
     end
 
@@ -508,7 +508,7 @@ module Web
       assert_match(/name isn't allowed/i, flash[:alert])
     end
 
-    # THE kind: "file" FILTER IS A GUARD. Both ids come from the request here, and Maker::MoveNode
+    # THE kind: "file" FILTER IS A GUARD. Both ids come from the request here, and MoveNode
     # deliberately has no cycle check — a crafted node_id naming a DIRECTORY would move a dir under
     # its own descendant on share and chunk, and a cycle in `nodes` makes Sync::Search's WITH
     # RECURSIVE walk spin unboundedly (fatal on SQLite, which has no statement timeout).
@@ -573,7 +573,7 @@ module Web
     #
     # THE BUG THESE EXIST FOR: the rules used to live inline in #create, and the relocate door called the
     # move directly, below all of them. Three did not come along. They are one object now
-    # (Maker::AttachToProject), unit-tested per rule in test/services/maker/attach_to_project_test.rb;
+    # (AttachToProject), unit-tested per rule in test/services/attach_to_project_test.rb;
     # these drive the same rules through the endpoint a browser can reach.
 
     # THE CRITICAL ONE. #create refuses to pull one file out of a model's bundle — "would pull ONE
@@ -581,7 +581,7 @@ module Web
     # reproduced against a three-file model: the folder was left holding two files and the flash
     # said "Moved widget.stl into Desk Lamp."
     test "relocate never pulls a file out of its model's bundle" do
-      model = @user.maker_models.create!(title: "Widget")
+      model = @user.models.create!(title: "Widget")
       folder = model.ensure_library_folder!(@user)
       %w[widget.stl instructions.pdf cover.png].each_with_index do |name, i|
         create_node!(@user, node_id: "m-#{i}", name:, kind: "file", parent_node_id: folder.node_id)

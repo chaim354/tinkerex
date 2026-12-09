@@ -10,7 +10,7 @@ module V1
   #
   # STAYS A REAL CLASS, NOT A BARE ALIAS (`BaseController = Sync::V1::BaseController`), for the
   # same reason Stage 3a Task 5 gave for splitting rescues down to their actual raisers: this is
-  # the ONE class all nineteen v1/maker/* controllers inherit from, and it is where a HOST-ONLY
+  # the ONE class all nineteen v1/* controllers inherit from, and it is where a HOST-ONLY
   # addition (a maker-specific rescue, a maker-specific before_action) would go if one is ever
   # needed -- exactly the shape Devices::LoginsController already uses today
   # (`skip_before_action :authenticate_device!`), which still works unchanged here
@@ -18,7 +18,7 @@ module V1
   # STANDS ON ActionController::API, NOT ON Sync::V1::BaseController, since 2026-08-21.
   #
   # It DID inherit the engine's base -- Stage 3b Phase B Task 7's deliberate direction, so that all
-  # fourteen v1/maker/* controllers rode the same v1 infrastructure the engine's own twelve did.
+  # fourteen v1/* controllers rode the same v1 infrastructure the engine's own twelve did.
   # That direction is still right FOR THE ENGINE (§14j: an engine inheriting a host class cannot
   # load in a bare mount). It is simply not survivable in the other direction: a superclass is
   # resolved when this class body loads, so on share/s3 -- where the engine is not in the process at
@@ -36,7 +36,7 @@ module V1
     # drift, a renamed keyword and a misconfigured backend, each answered 422 with the interpreter's
     # message and reported nowhere. A bare ArgumentError is a programming error and 500s here as it
     # does on the web. A client-input one gets a NAMED SUBCLASS and its own rescue_from, as
-    # Maker::MoveNode::InvalidName does. test/integration/v1/base_controller_errors_test.rb.
+    # MoveNode::InvalidName does. test/integration/v1/base_controller_errors_test.rb.
     rescue_from ActiveRecord::RecordNotFound, with: :not_found
     rescue_from ActionController::ParameterMissing, with: :bad_request
     rescue_from ActiveRecord::RecordInvalid, with: :unprocessable

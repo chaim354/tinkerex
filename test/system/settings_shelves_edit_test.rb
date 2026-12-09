@@ -33,7 +33,7 @@ class SettingsShelvesEditTest < ApplicationSystemTestCase
       accept_confirm(/Remove \.stl from the models\/ shelf\?/) { find("button[aria-label='Remove .stl']").click }
     end
     assert_selector ".flash-stack .flash-notice", text: "Removed .stl from the models/ shelf."
-    assert_not @user.maker_filing_rules.exists?(ext: "stl", folder: "models")
+    assert_not @user.filing_rules.exists?(ext: "stl", folder: "models")
     assert_no_console_errors
   end
 end

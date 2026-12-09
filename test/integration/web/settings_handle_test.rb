@@ -36,7 +36,7 @@ module Web
 
     test "a locked handle renders the field disabled with no submit button" do
       @user.update!(handle: "chaim")
-      @user.maker_projects.create!(name: "Desk Lamp", visibility: "public")
+      @user.projects.create!(name: "Desk Lamp", visibility: "public")
 
       get edit_user_registration_path
       assert_select "section.handle-panel input[name=?][disabled]", "user[handle]"
@@ -88,7 +88,7 @@ module Web
 
     test "the lock refuses a change while a project is published" do
       @user.update!(handle: "chaim")
-      @user.maker_projects.create!(name: "Desk Lamp", visibility: "public")
+      @user.projects.create!(name: "Desk Lamp", visibility: "public")
 
       patch settings_handle_path, params: { user: { handle: "other" } }
 

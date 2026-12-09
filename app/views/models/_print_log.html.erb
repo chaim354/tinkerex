@@ -10,7 +10,7 @@
     unsaved run, so its errors show here and every field keeps what was typed. The form is built on
     that run, never on an ivar the scope would pick up by name, so the strip's empty composer and the
     refusal's filled one are the same form. %>
-<% run = draft || Maker::PrintRun.new(printed_on: Date.current, outcome: "success") %>
+<% run = draft || PrintRun.new(printed_on: Date.current, outcome: "success") %>
 <section class="print-log" id="print-log">
   <h2>Print log <span class="muted">(<%= print_runs.size %>)</span></h2>
 
@@ -27,7 +27,7 @@
       <div class="row">
         <label class="field"><span>Date</span><%= f.date_field :printed_on, required: true %></label>
         <label class="field"><span>Outcome</span>
-          <%= f.select :outcome, Maker::PrintRun::OUTCOMES.map { |o| [ o.capitalize, o ] } %>
+          <%= f.select :outcome, PrintRun::OUTCOMES.map { |o| [ o.capitalize, o ] } %>
         </label>
       </div>
       <div class="row">
@@ -54,7 +54,7 @@
   <% print_runs.each do |run| %>
     <% status = run.outcome == "success" ? "printed" : "failed" %>
     <div class="print-run">
-      <span class="badge mstatus-<%= status %>"><%= Maker::Model.print_status_label(status) %></span>
+      <span class="badge mstatus-<%= status %>"><%= Model.print_status_label(status) %></span>
       <strong><%= time_at(run.printed_on, style: :date) %></strong>
       <%= " · #{run.printer}" if run.printer.present? %>
       <div class="muted">

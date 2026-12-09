@@ -14,7 +14,7 @@ module Welcome
     def track = params[:track]
 
     def set_project
-      @project = current_user.maker_projects.find_by!(slug: params[:project].to_s)
+      @project = current_user.projects.find_by!(slug: params[:project].to_s)
     end
 
     def finish_onboarding!

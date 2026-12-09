@@ -1,7 +1,7 @@
 module Library
   # Is this node inside a git working tree, and if so where does that tree START?
   #
-  # MOVED OUT OF Maker::AttachToProject, NOT COPIED. That class asked a boolean
+  # MOVED OUT OF AttachToProject, NOT COPIED. That class asked a boolean
   # (`in_working_tree?`) and the git editing surface needs the ROOT NODE, so keeping both would be
   # one question with two implementations -- the drift §14d names a service to end. AttachToProject
   # now asks this and compares against nil; its rules came with the walk and are restated below
@@ -14,11 +14,11 @@ module Library
   #
   # `present` AND `kind: "dir"` ARE BOTH LOAD-BEARING. A tombstoned `.git` is not a working tree --
   # without the scope, deleting a repository would freeze its former folder against
-  # Maker::ProjectIntake's sweep forever with nothing visible saying why. And a `.git` FILE is a
+  # ProjectIntake's sweep forever with nothing visible saying why. And a `.git` FILE is a
   # submodule's or a linked worktree's `gitdir:` pointer; nothing here reads the pointer, so
   # treating it as a marker would be right by accident and wrong by construction.
   #
-  # MEMOISED ON THE PARENT, NOT ON THE NODE. Maker::ProjectIntake sweeps every file at one project
+  # MEMOISED ON THE PARENT, NOT ON THE NODE. ProjectIntake sweeps every file at one project
   # folder's root through this, so without the memo the walk runs once per FILE at two queries per
   # level. The memo lives on the instance and the instance lives for one sweep or one request, so
   # there is no staleness window worth naming.

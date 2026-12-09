@@ -19,25 +19,25 @@ module Tools
       url = sidecar_url_for(params[:service])
       return head(:not_found) if url.nil?
 
-      path = Maker::Addons::Source.new(url).asset_path!(params[:path])
+      path = Addons::Source.new(url).asset_path!(params[:path])
       # `request.get?` is false for a HEAD request even though the GET route routes HEAD to #show
       # like any other GET route does by default — Brakeman's VerbConfusion
       # check catches exactly this shape. `head?` is checked alongside it so a HEAD request is
       # forwarded (and its params read) the same way a GET is, not silently treated as a POST.
       get_like = request.get? || request.head?
-      res = Maker::Addons::ServiceProxy.current.call(
+      res = Addons::ServiceProxy.current.call(
         method: get_like ? :get : :post, url: url, path: path,
         params: get_like ? request.query_parameters : request.request_parameters,
         # THE MANIFEST ASKS; THE HOST DECIDES. Resolution lives in ServiceProxy.read_timeout_for
         # rather than here, next to the default and the cap it clamps against, so a second call
         # site cannot ship with the cap applied differently — or not at all.
-        read_timeout: Maker::Addons::ServiceProxy.read_timeout_for(
+        read_timeout: Addons::ServiceProxy.read_timeout_for(
           @addon.service_timeouts[params[:service].to_s]
         )
       )
       type, disposition = proxied_delivery(res.content_type)
       send_data res.body, type:, disposition:, status: res.status
-    rescue Maker::Addons::Source::Error, Maker::Addons::ServiceProxy::Error
+    rescue Addons::Source::Error, Addons::ServiceProxy::Error
       head :not_found
     end
 
@@ -49,11 +49,11 @@ module Tools
     # service" is about `@addon`, and it is the spec §4.1 SSRF guard — without it any addon could
     # name any service the deployment configures. "Where does that service live" is deployment-wide,
     # and `Addon#unavailable_reason` now asks it too in order to grey an unconfigured addon out, so
-    # the derivation lives once in Maker::Addons::Services rather than being spelled here and there.
+    # the derivation lives once in Addons::Services rather than being spelled here and there.
     def sidecar_url_for(name)
       return nil unless @addon.services.include?(name.to_s)
 
-      Maker::Addons::Services.url_for(name)
+      Addons::Services.url_for(name)
     end
 
     # WHAT A SIDECAR MAY BE SERVED AS, UNDER THIS APP'S OWN ORIGIN. The proxy used to echo

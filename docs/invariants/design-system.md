@@ -49,7 +49,7 @@ landed it (§11).
    the other state.
 5. **EVERY THUMBNAIL IS INK ON PAPER, AND THE CARD TAKES ITS COLOUR FROM THE THEME BY MULTIPLY
    (2026-10-21).** Every render keeps a PURE-WHITE ground — ours paint
-   `Maker::Previews::Palette::PAPER`, and LightBurn's and MillMage's own embedded thumbnails (22 of
+   `Previews::Palette::PAPER`, and LightBurn's and MillMage's own embedded thumbnails (22 of
    22 real catan files) and a PDF's page arrive on white — and every surface that shows one
    (`.thumb`, `.render-card`, `.landing-tile`, `.generator-preview`) is `isolation: isolate` with
    its image `mix-blend-mode: multiply` onto `--thumb-stage`, so the white becomes the card and ink
@@ -122,7 +122,7 @@ theme: black on white, at true scale (measure-view.md).
    lights on the view. **The Laser, CNC and Design places (`files/places`, 2026-12-08) follow the
    same rule**: each lights its own `[:place, key]` link, checked beside `files/models`, and the
    phone lights Library for them (`file_places_test.rb`). Their glyphs are `rail_icon`s keyed by the
-   place (`Maker::FilePlaces`), so they stay in the icon rail. `SECTIONS`' `models` entry no longer names `shelves`, so `settings/shelves`
+   place (`FilePlaces`), so they stay in the icon rail. `SECTIONS`' `models` entry no longer names `shelves`, so `settings/shelves`
    lights Settings. The sidebar and the phone tab bar both read `sidebar_current`;
    `shell_layout_test.rb` pins one lit link per page. **In the icon rail (collapsed, or below 1100px with no
    `expanded` cookie) a project or a pinned folder shows as a MONOGRAM tile** (`ShellHelper#rail_monogram`:
@@ -253,8 +253,8 @@ already records. Guards: `files_search_test.rb`, `page_query_budget_test.rb`.
 ## The project hub
 
 14. **On-demand panels are decided in `ProjectsController#show`, never in
-    `Maker::ProjectKind.layout_for` or its `Layout`.** The layout is shared with the public page, its
-    feed, its bundle and its BOM CSV through `Maker::PublicProject#layout`, so "empty means absent"
+    `ProjectKind.layout_for` or its `Layout`.** The layout is shared with the public page, its
+    feed, its bundle and its BOM CSV through `PublicProject#layout`, so "empty means absent"
     put there would change what a visitor sees and what the downloads carry; the public page already
     omits an empty panel in each of its own partials. `ProjectsController::ON_DEMAND` names the
     panels that leave the maker's normal page while they hold no row (Build log, Tasks, BOM, Wiring,
@@ -265,17 +265,17 @@ already records. Guards: `files_search_test.rb`, `page_query_budget_test.rb`.
     arranged. **"+ Add panel" is per-visit and persists nothing**: `?add=<key>` opens that one
     panel, empty and with its composer, for this request only (a key that is not a String naming a
     visible on-demand panel is ignored, never a 500). Once it holds a row it stays on its own. There
-    is no new key in the stored `panels` JSON, so `Maker::LayoutDocument`'s Save has nothing to carry
+    is no new key in the stored `panels` JSON, so `LayoutDocument`'s Save has nothing to carry
     or lose, and a maker who opens a panel and adds nothing finds it gone on the next visit, which is
     what "on demand" means. **A panel the KIND's preset hides while it holds rows is named under the
     stats line, never redrawn** ("Also in this project: Bill of materials (3 lines) · 1 release",
-    2026-11-02, `Maker::ProjectHiddenRows`): one COUNT per such panel, because #show skips a hidden
+    2026-11-02, `ProjectHiddenRows`): one COUNT per such panel, because #show skips a hidden
     panel's loads (in the editor too, so the line's editor link lands on a ghosted, EMPTY panel whose
     rows appear after Show and Save). A panel the MAKER hid is not named and still costs no query —
     they hid it themselves, in the layout editor — and the stats line counts only panels on the page. Every panel's composer
     is a `details.composer` in its `.panel-head`, opened by "Add…", its submit naming the thing and
     never `primary` (the accent is the top bar's Upload).
-    **Every panel is half a column by default** (2026-11-19, `Maker::ProjectKind.default_width`; kept
+    **Every panel is half a column by default** (2026-11-19, `ProjectKind.default_width`; kept
     when the Shop manual's look was reverted the same day): Files, Photos and the folder panels
     included, the README excepted, and **a panel stays full while it holds a repository** — a folder
     panel that is a working tree, and Files while the project's folder is one (`Layout#holds_repo?`;

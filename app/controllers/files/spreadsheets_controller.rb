@@ -2,14 +2,14 @@ module Files
   # THE WORKBOOK VIEWER'S TWO DOORS (2026-10-21): GET hands the grid its payload, PATCH writes a list
   # of edits back to the SAME library file. JSON both ways, for spreadsheet_controller.js.
   #
-  # THE SAVE IS Maker::TextSave, NOT A FOURTH COPY OF IT. Its name says text and its body takes bytes;
+  # THE SAVE IS TextSave, NOT A FOURTH COPY OF IT. Its name says text and its body takes bytes;
   # what must not drift between the doors that rewrite a library file in place is all there — the
   # stale check against the catalog AND the store (`expect_token:`), `replace: true` so the node and
   # everything keyed on it survives, the pending git edit inside a working tree, the preview
   # re-enqueue — and it reaches all three backends through LibraryOutput.write_bytes!: the port's
   # write on share and s3, the two-phase commit on chunk_remote (§14a, git-editing.md's opening
   # rule). This door adds only what is a workbook's: reading the bytes, applying the operations
-  # (Maker::Xlsx::Edit), and the bounds.
+  # (Xlsx::Edit), and the bounds.
   #
   # THE TOKEN IS CHECKED HERE BEFORE THE READ, AND AGAIN BY TextSave AT THE WRITE. The operations
   # were made against one version of the file; applied to another they would edit cells the maker
@@ -30,19 +30,19 @@ module Files
     def show
       node = workbook_node or return
       info = FileLayer.current.stat(current_user, node_id: node.node_id)
-      return refuse(:unprocessable_entity, too_large) if info.size.to_i > Maker::Xlsx::Package::MAX_BYTES
+      return refuse(:unprocessable_entity, too_large) if info.size.to_i > Xlsx::Package::MAX_BYTES
 
       bytes = FileLayer.current.read(current_user, node_id: node.node_id)
-      workbook = Maker::Xlsx::Workbook.new(Maker::Xlsx::Package.open(bytes))
+      workbook = Xlsx::Workbook.new(Xlsx::Package.open(bytes))
       render json: workbook.payload.merge(content_token: info.content_token,
-                                          row_cap: Maker::Xlsx::Workbook::ROW_CAP,
-                                          col_cap: Maker::Xlsx::Workbook::COL_CAP)
-    rescue Maker::Xlsx::Unreadable => e
+                                          row_cap: Xlsx::Workbook::ROW_CAP,
+                                          col_cap: Xlsx::Workbook::COL_CAP)
+    rescue Xlsx::Unreadable => e
       refuse(:unprocessable_entity, e.message)
     rescue FileLayer::FetchError
       refuse(:service_unavailable, ::FilesController::UNREACHABLE)
     rescue FileLayer::NotFound
-      refuse(:not_found, Maker::TextSave::REMOVED)
+      refuse(:not_found, TextSave::REMOVED)
     end
 
     def update
@@ -53,22 +53,22 @@ module Files
 
       base_token = params[:base_token].to_s
       info = FileLayer.current.stat(current_user, node_id: node.node_id)
-      return refuse(:conflict, Maker::TextSave::STALE) if info.content_token.to_s != base_token
-      return refuse(:unprocessable_entity, too_large) if info.size.to_i > Maker::Xlsx::Package::MAX_BYTES
+      return refuse(:conflict, TextSave::STALE) if info.content_token.to_s != base_token
+      return refuse(:unprocessable_entity, too_large) if info.size.to_i > Xlsx::Package::MAX_BYTES
 
-      bytes = Maker::Xlsx::Edit.apply(FileLayer.current.read(current_user, node_id: node.node_id), params[:ops])
+      bytes = Xlsx::Edit.apply(FileLayer.current.read(current_user, node_id: node.node_id), params[:ops])
       root = Library::WorkingTree.new(current_user).root_for(node)
-      result = Maker::TextSave.call(user: current_user, node:, parent_node_id: node.parent_node_id,
+      result = TextSave.call(user: current_user, node:, parent_node_id: node.parent_node_id,
                                     name: node.name, body: bytes, base_token:, repo_root_node_id: root&.node_id)
       return refuse(result.status, result.error) unless result.ok
 
       render json: { ok: true, content_token: result.content_token }
-    rescue Maker::Xlsx::Refused, Maker::Xlsx::Unreadable => e
+    rescue Xlsx::Refused, Xlsx::Unreadable => e
       refuse(:unprocessable_entity, e.message)
     rescue FileLayer::FetchError
       refuse(:service_unavailable, ::FilesController::UNREACHABLE)
     rescue FileLayer::NotFound
-      refuse(:conflict, Maker::TextSave::REMOVED)
+      refuse(:conflict, TextSave::REMOVED)
     end
 
     private

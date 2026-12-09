@@ -5,8 +5,8 @@
   the filename).
 
   Locals: key (a stable slug for the section, unused below but kept for a caller that wants one),
-  label, rows (Maker::ProjectFolderListing::Row), open (Boolean), view (one of
-  Maker::Project::VIEWS — the ENCLOSING PANEL's, passed down; see below).
+  label, rows (ProjectFolderListing::Row), open (Boolean), view (one of
+  Project::VIEWS — the ENCLOSING PANEL's, passed down; see below).
 
   A ROW IS A FOLDER FILE: its node comes straight from the listing's own walk, so its tile is the
   thumbnail alone.
@@ -26,7 +26,7 @@
   before any JavaScript loads, and `models/_file_tree.html.erb` already uses it for exactly this.
 
   `notes` (optional, { node_id => sentence }) is one line a row says about itself — Loose passes
-  Maker::LooseFilingNotes' "design/x.svg already exists — rename one to file it" (2026-11-02, C3).
+  LooseFilingNotes' "design/x.svg already exists — rename one to file it" (2026-11-02, C3).
   Both renderings draw it, so Tiles and List say the same thing about the same file.
 %>
 <% notes = local_assigns.fetch(:notes, {}) %>

@@ -52,7 +52,7 @@
 #     a FILE for that reason.
 module FileLayerMutationContract
   # mkdir is a WRITE-path verb, so every writable backend answers it identically: a navigable dir
-  # node, and idempotent (Maker::LibraryFolder walks a path and calls it per segment, repeatedly).
+  # node, and idempotent (LibraryFolder walks a path and calls it per segment, repeatedly).
   # All three adapters answer it now — chunk's mkdir goes through the sync engine rather than the
   # port itself — so this pins Share, S3 and Chunk to not diverge on it.
   def test_mutation_contract_mkdir_creates_a_dir_node_and_is_idempotent
@@ -110,7 +110,7 @@ module FileLayerMutationContract
   # THE CASE AN OVER-EAGER VERSION OF THAT REFUSAL BREAKS: a no-op move -- same parent, same name
   # -- must stay legal, because the clobber check has to exclude the node being moved from its
   # own destination lookup. Without that exclusion a node collides with ITSELF the moment it is
-  # asked to "move" to where it already is -- exactly what Maker::MoveNode.collision?'s
+  # asked to "move" to where it already is -- exactly what MoveNode.collision?'s
   # except_node_id: parameter exists to prevent on the web side, and what CLAUDE.md 15's mutation-
   # check step (Task 4's report) pins by dropping the exclusion and watching this go red.
   def test_mutation_contract_move_onto_its_own_current_name_is_not_a_collision

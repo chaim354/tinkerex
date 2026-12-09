@@ -28,7 +28,7 @@ module Web
 
     # A scanned project folder holding a README and a laser/ subfolder with two files.
     def project!(readme:, files: { "laser/box.lbrn2" => "x", "laser/tokens.lbrn2" => "yy" })
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       project.ensure_library_folder!(@user)
       dir = @root.join("Projects", project.slug)
       # `binwrite`: a PNG body is binary, and `write` would transcode it to UTF-8 and raise.
@@ -137,9 +137,9 @@ module Web
     # minted the node's PENDING row (§14b), and a Preview is one row per (user, node, kind).
     def ready_thumbnail!(node)
       token = FileLayer.current.stat(@user, node_id: node.node_id).content_token
-      preview = @user.maker_previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
+      preview = @user.previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
       preview.update!(version_id: token, status: "ready",
-                      renderer_revision: Maker::Previews::Enqueue.revision_for_name(node.name, "thumbnail"))
+                      renderer_revision: Previews::Enqueue.revision_for_name(node.name, "thumbnail"))
       preview.asset.attach(io: StringIO.new("\x89PNG\r\n\x1A\n".b), filename: "t.png", content_type: "image/png")
       assert preview.showable?, "the fixture's preview is not showable, so the test would prove nothing"
       preview
@@ -173,7 +173,7 @@ module Web
       @root.join("Projects", project.slug, "README.md").write("<!-- tinkerex:image #{box.node_id} The box -->\n")
       Library::ScanJob.new.perform(user_id: @user.id)
       laser = @user.nodes.present.find_by!(name: "laser", parent_node_id: project.reload.folder_node_id)
-      project.update!(panels: { "hidden" => [ Maker::ProjectKind.folder_key(laser.node_id) ] })
+      project.update!(panels: { "hidden" => [ ProjectKind.folder_key(laser.node_id) ] })
       preview = ready_thumbnail!(box)
 
       get project_path(project)
@@ -195,7 +195,7 @@ module Web
         "<!-- tinkerex:files laser -->\n<!-- tinkerex:bom -->\n<!-- tinkerex:tasks -->\n<!-- tinkerex:log 50 -->\n" \
         "<!-- tinkerex:image #{box.node_id} -->\n"
       )
-      acme = @user.maker_suppliers.create!(name: "Acme")
+      acme = @user.suppliers.create!(name: "Acme")
       bom = project.boms.create!(user: @user)
       counter = 0
       seed = lambda do |n|
@@ -205,7 +205,7 @@ module Web
           @root.join("Projects", "stock-#{i}.stl").write("solid\nendsolid\n") # outside the project folder
           Library::ScanJob.new.perform(user_id: @user.id)
           outside = @user.nodes.present.find_by!(name: "stock-#{i}.stl")
-          item = @user.maker_inventory_items.create!(name: "item #{i}", supplier: acme)
+          item = @user.inventory_items.create!(name: "item #{i}", supplier: acme)
           bom.lines.create!(user: @user, part_name: "part #{i}", supplier: acme, quantity: 1, unit: "each", position: 3 * i)
           bom.lines.create!(user: @user, inventory_item: item, quantity: 2, unit: "each", position: 3 * i + 1)
           bom.lines.create!(user: @user, node_id: outside.node_id, quantity: 1, unit: "each", position: 3 * i + 2)

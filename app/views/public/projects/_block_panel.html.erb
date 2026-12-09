@@ -16,7 +16,7 @@
       folder — three conditions the maker's page has no reason to ask. It renders NOTHING when the
       answer is nil, and public/projects/_page's captured body then leaves no slot either.
 
-  Locals: pub (Maker::PublicProject), key (the section's id), block (a Maker::ProjectBlock).
+  Locals: pub (PublicProject), key (the section's id), block (a ProjectBlock).
 %>
 <%# A FILE BLOCK (2026-11-19, embedded files) answers to the image block's three rules through
     `pub.block_file_node`, and renders nothing when the answer is nil. %>
@@ -29,7 +29,7 @@
       <%# RELATIVE LINKS RESOLVE AGAINST THE PROJECT FOLDER THROUGH THE PUBLIC SEAM — the README's own
           rule and its own lambda (`pub.file_url_for`), so a block links to a file exactly as the
           README does; an unresolvable path is plain text (found in review). %>
-      <div class="markdown"><%= Maker::Markdown.render(block.body.to_s, &Maker::Markdown.folder_resolver(pub.listing.path, pub.listing.path_index) { |id| pub.file_url_for(id) }) %></div>
+      <div class="markdown"><%= Markdown.render(block.body.to_s, &Markdown.folder_resolver(pub.listing.path, pub.listing.path_index) { |id| pub.file_url_for(id) }) %></div>
     <% when "link" %>
       <%= link_to block.url, class: "block-link-card", rel: "noopener nofollow", target: "_blank" do %>
         <span class="block-link-title"><%= block.heading %></span>
@@ -44,7 +44,7 @@
             /files/thumbnails is session-authed, so a pending thumbnail reads as a static badge
             (files/_thumb's spinner turns only inside a poll cell, components.css) rather than a
             spinner that turns forever. %>
-        <% if Maker::FileAttachment.inline_image?(node.name) %>
+        <% if FileAttachment.inline_image?(node.name) %>
           <%= link_to pub.view_url_for(node.node_id) do %>
             <%= image_tag pub.file_url_for(node.node_id), class: "block-image",
                           alt: block.caption.presence || node.name %>
@@ -59,9 +59,9 @@
       </figure>
     <% when "file" %>
       <%# READ-ONLY, THROUGH THE PUBLIC SEAM: the public file page's own chain in the frame, or the
-          sandbox door under a token naming this project (Maker::PublicProject#sandbox_url_for). %>
+          sandbox door under a token naming this project (PublicProject#sandbox_url_for). %>
       <%= render "shared/file_embed", name: node.name, heading: block.heading, open_url: pub.view_url_for(node.node_id),
-                 frame_url: (pub.sandbox_url_for(node) if Maker::FileAttachment.html?(node.name)),
+                 frame_url: (pub.sandbox_url_for(node) if FileAttachment.html?(node.name)),
                  embed_url: pub.embed_url_for(node.node_id) %>
     <% end %>
   </section>

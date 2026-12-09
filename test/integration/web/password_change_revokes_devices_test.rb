@@ -24,7 +24,7 @@ module Web
     end
 
     def api_status(token)
-      get "/v1/maker/projects", headers: { "Authorization" => "Bearer #{token}" }
+      get "/v1/projects", headers: { "Authorization" => "Bearer #{token}" }
       response.status
     end
 

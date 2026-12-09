@@ -22,7 +22,7 @@ module Web
     teardown { @prior_demo ? ENV["DEMO_ACCOUNT_EMAIL"] = @prior_demo : ENV.delete("DEMO_ACCOUNT_EMAIL") }
 
     def project_with_rows(name = "Lamp")
-      project = @user.maker_projects.create!(name:)
+      project = @user.projects.create!(name:)
       [ project, project_folder_rows!(@user, project) ]
     end
 
@@ -108,7 +108,7 @@ module Web
       assert_select "form[action=?]", welcome_project_path(track: "files") do
         assert_select "input[name=?]", "project[name]"
         assert_select "textarea[name=?]", "project[description]"
-        assert_select "select[name=?] option", "project[kind]", count: Maker::Project::KINDS.size - 1
+        assert_select "select[name=?] option", "project[kind]", count: Project::KINDS.size - 1
         assert_select "select[name=?] option[value=print]", "project[kind]", count: 0
       end
     end
@@ -124,7 +124,7 @@ module Web
       post welcome_project_path(track: "files"),
            params: { project: { name: "Desk Lamp", description: "A lamp.", kind: "laser" } }
 
-      project = @user.maker_projects.find_by!(name: "Desk Lamp")
+      project = @user.projects.find_by!(name: "Desk Lamp")
       assert_redirected_to welcome_files_path(track: "files", project: project.slug)
       assert_equal "laser", project.kind
       assert_not @user.reload.onboarding_pending?
@@ -135,11 +135,11 @@ module Web
     test "the 3D track saves kind print whatever the form sends" do
       @root = use_fresh_share_library!
       post welcome_project_path(track: "models"), params: { project: { name: "Bracket", kind: "laser" } }
-      assert_equal "print", @user.maker_projects.find_by!(name: "Bracket").kind
+      assert_equal "print", @user.projects.find_by!(name: "Bracket").kind
     end
 
     test "a blank name re-renders the step with its error and keeps the account pending" do
-      assert_no_difference -> { @user.maker_projects.count } do
+      assert_no_difference -> { @user.projects.count } do
         post welcome_project_path(track: "files"), params: { project: { name: "" } }
       end
       assert_response :unprocessable_entity
@@ -151,7 +151,7 @@ module Web
 
     test "files and done are 404 for another user's project or a missing one" do
       other = User.create!(email: "other-#{SecureRandom.hex(4)}@example.com", password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_projects.create!(name: "Theirs")
+      theirs = other.projects.create!(name: "Theirs")
       get welcome_files_path(track: "files", project: theirs.slug)
       assert_response :not_found
       get welcome_done_path(track: "files", project: theirs.slug)
@@ -196,9 +196,9 @@ module Web
     test "the files track's Files step names the shelves from the user's own filing rules" do
       project, = project_with_rows
       get welcome_files_path(track: "files", project: project.slug)
-      shelves = Maker::FilingRules.for(@user)
-      assert_select ".welcome-files code", text: "#{shelves.fetch('svg', Maker::ProjectFolders::OTHER)}/"
-      assert_select ".welcome-files code", text: "#{shelves.fetch('lbrn2', Maker::ProjectFolders::OTHER)}/"
+      shelves = FilingRules.for(@user)
+      assert_select ".welcome-files code", text: "#{shelves.fetch('svg', ProjectFolders::OTHER)}/"
+      assert_select ".welcome-files code", text: "#{shelves.fetch('lbrn2', ProjectFolders::OTHER)}/"
     end
 
     test "with the project's folder gone, the Files step says so and aims Upload nowhere" do
@@ -215,7 +215,7 @@ module Web
       readme = file_row("README.md", folder)
       [ stl, readme ].each { |n| project.file_attachments.create!(user: @user, node_id: n.node_id) }
 
-      assert_enqueued_with(job: Maker::ModelIntakeJob, args: [ { user_id: @user.id } ]) do
+      assert_enqueued_with(job: ModelIntakeJob, args: [ { user_id: @user.id } ]) do
         get welcome_done_path(track: "models", project: project.slug)
       end
       assert_select ".page-head h1", "Lamp is ready"
@@ -228,7 +228,7 @@ module Web
 
     test "the files track's Done starts no catalog run and links to the project's folder" do
       project, folder = project_with_rows
-      assert_no_enqueued_jobs(only: Maker::ModelIntakeJob) do
+      assert_no_enqueued_jobs(only: ModelIntakeJob) do
         get welcome_done_path(track: "files", project: project.slug)
       end
       assert_select ".welcome-empty", text: %r{Projects/lamp}

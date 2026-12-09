@@ -23,7 +23,7 @@ class ProjectEditFormsTest < ApplicationSystemTestCase
   setup do
     @user = sign_in_as("edit-forms@example.com")
     @user.update!(handle: "edit-forms")
-    @project = @user.maker_projects.create!(name: "Lamp")
+    @project = @user.projects.create!(name: "Lamp")
     project_folder_rows!(@user, @project)
   end
 

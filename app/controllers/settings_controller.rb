@@ -6,7 +6,7 @@
 # version-stack default, a column on the user's own row. The theme is not a write here — it is a
 # cookie the client writes (design-system.md rule 7) — and making rows (a user's shelves, the
 # thirteen-role filing map they derive from) stays on the Shelves page itself
-# (Maker::Shelves.ensure!), where a visit means "show me my shelves," not here: a bare count must not
+# (Shelves.ensure!), where a visit means "show me my shelves," not here: a bare count must not
 # seed 82 filing rules as a side effect of loading the hub. The Filing row went in 2026-10-20, when
 # Filing became Shelves.
 class SettingsController < ApplicationController
@@ -19,10 +19,10 @@ class SettingsController < ApplicationController
       else
         capabilities.presignable? ? "server storage" : "sync server"
       end
-    @shelf_count = Maker::Shelves.count_for(current_user)
-    @supplier_count = current_user.maker_suppliers.count
-    @location_count = current_user.maker_locations.count
-    @tag_count = current_user.maker_tags.count
+    @shelf_count = Shelves.count_for(current_user)
+    @supplier_count = current_user.suppliers.count
+    @location_count = current_user.locations.count
+    @tag_count = current_user.tags.count
     # The Devices row (pentest H1b, 2026-10-22): the desktop apps signed in to this account.
     @device_count = current_user.devices.count
     # The Users row (2026-10-21) renders for an admin only, so only an admin pays for the count.
@@ -30,7 +30,7 @@ class SettingsController < ApplicationController
   end
 
   # PATCH /settings — the account's master default for version stacks (2026-11-24), which every
-  # project follows unless it chose for itself (Maker::Project#stacking?, the project's Edit page)
+  # project follows unless it chose for itself (Project#stacking?, the project's Edit page)
   # and which the Library and Search read directly. Two answers, "1" and "0"; anything else writes
   # nothing, and the notice still says what the default is, so the page never claims a change it
   # did not make.

@@ -11,7 +11,7 @@
   <div class="project-hero" data-controller="thumbs" data-thumbs-url-value="<%= thumbnails_files_path %>">
     <%# `inline_image?`, NOT the role (tinkerex#285): a .heic cover is an image by role and a broken
         picture as raw bytes; the thumbnail branch below is what shows it. %>
-    <% if Maker::FileAttachment.inline_image?(@cover_node.name) %>
+    <% if FileAttachment.inline_image?(@cover_node.name) %>
       <%= link_to file_path(@cover_node.node_id), data: file_open_data do %>
         <%= image_tag blob_file_path(@cover_node.node_id), class: "project-hero-img", alt: @cover_node.name %>
       <% end %>

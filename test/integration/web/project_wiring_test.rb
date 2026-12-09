@@ -13,7 +13,7 @@ module Web
       @user = User.create!(email: "wiring-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Desk Lamp")
+      @project = @user.projects.create!(name: "Desk Lamp")
     end
 
     def other_user!
@@ -91,11 +91,11 @@ module Web
     test "create appends with the next position and redirects back with a flash" do
       connection!(from_label: "PSU", to_label: "Driver")
 
-      assert_difference "Maker::Connection.count", 1 do
+      assert_difference "Connection.count", 1 do
         post project_connections_path(@project),
              params: { connection: { from_label: "Driver", to_label: "Motor", wire: "22 AWG" } }
       end
-      created = Maker::Connection.order(:id).last
+      created = Connection.order(:id).last
       assert_equal 1, created.position
       assert_equal "Driver", created.from_label
       assert_equal "Motor", created.to_label
@@ -109,7 +109,7 @@ module Web
     # open, its error inside it and every field still holding the posted value — never a redirect
     # with an alert over an empty form. Without Turbo that is a page of its own.
     test "a blank to_label is refused with the message, and the composer keeps what was typed" do
-      assert_no_difference "Maker::Connection.count" do
+      assert_no_difference "Connection.count" do
         post project_connections_path(@project),
              params: { connection: { from_label: "Driver", to_label: "", wire: "22 AWG", note: "twisted" } }
       end
@@ -140,7 +140,7 @@ module Web
 
     test "a connection posted against another user's project slug 404s" do
       other = other_user!
-      foreign = other.maker_projects.create!(name: "Theirs")
+      foreign = other.projects.create!(name: "Theirs")
       post project_connections_path(foreign), params: { connection: { from_label: "A", to_label: "B" } }
       assert_response :not_found
     end
@@ -208,7 +208,7 @@ module Web
 
     test "update on a foreign connection 404s" do
       other = other_user!
-      other_project = other.maker_projects.create!(name: "Theirs")
+      other_project = other.projects.create!(name: "Theirs")
       other_connection = other_project.connections.create!(user: other, from_label: "A", to_label: "B")
 
       patch connection_path(other_connection), params: { connection: { from_label: "X" } }
@@ -221,7 +221,7 @@ module Web
       first = connection!(from_label: "A", to_label: "B")
       second = connection!(from_label: "C", to_label: "D")
 
-      assert_difference "Maker::Connection.count", -1 do
+      assert_difference "Connection.count", -1 do
         delete connection_path(first)
       end
       assert_redirected_to project_path(@project)
@@ -233,7 +233,7 @@ module Web
 
     test "destroy on a foreign connection 404s" do
       other = other_user!
-      other_project = other.maker_projects.create!(name: "Theirs")
+      other_project = other.projects.create!(name: "Theirs")
       other_connection = other_project.connections.create!(user: other, from_label: "A", to_label: "B")
 
       delete connection_path(other_connection)
@@ -252,7 +252,7 @@ module Web
       # `layout:` JOINED THE LOCALS ON 2026-09-09 (the page editor): the panel's heading is the
       # maker's own title now, and this partial is the ONE panel both pages render, so the layout
       # arrives as a local rather than off an ivar neither caller shares. A direct render is the
-      # third caller and has no page to take it from — `Maker::Project#panel_layout` is the same
+      # third caller and has no page to take it from — `Project#panel_layout` is the same
       # answer with no folders in the vocabulary, which is all a fixed key needs.
       html = ApplicationController.render(partial: "projects/wiring",
                                           locals: { project: @project, connections: @project.connections.to_a,

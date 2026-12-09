@@ -184,7 +184,7 @@ module Web
     end
 
     test "a project's folder says what the sweep will do to it, before it does it" do
-      project = @user.maker_projects.create!(name: "Desk Lamp")
+      project = @user.projects.create!(name: "Desk Lamp")
       folder = make_project_folder!(@user, project)
 
       get files_path(folder: folder.node_id)
@@ -204,7 +204,7 @@ module Web
     end
 
     test "only the project folder itself carries the note" do
-      project = @user.maker_projects.create!(name: "Desk Lamp")
+      project = @user.projects.create!(name: "Desk Lamp")
       folder = make_project_folder!(@user, project)
       sub = make_dir!(@user, "models", folder)
       plain = create_node!(@user, node_id: SecureRandom.uuid, name: "laser", kind: "dir")
@@ -235,7 +235,7 @@ module Web
       get projects_path(archived: 1)
       assert_select ".empty", text: "No archived projects."
 
-      @user.maker_projects.create!(name: "Old Rig", status: "archived")
+      @user.projects.create!(name: "Old Rig", status: "archived")
       get projects_path
       assert_select ".empty", text: /Every project is archived/
       refute_match(/No projects yet/, response.body)
