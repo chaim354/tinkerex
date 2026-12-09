@@ -93,9 +93,38 @@
      `.project-card .project-thumb-empty .rail-icon`: the card carries `.project-card` too. */
   .model-hero-empty .rail-icon { width: 48px; height: 48px; color: var(--fg-muted); }
 
-  /* The 3D models view grouped by project: the head is the .group-head component, and only the
-     space between groups is this page's. */
-  .models-group + .models-group { margin-top: var(--space-5); }
+  /* THE PROJECT PANELS OF THE FOUR PLACES (files/_project_groups; 3D models, Laser, CNC, Design,
+     2026-12-08). A project is a PANEL — the surface, a border, the panel radius — so where one
+     project ends and the next begins is a line, not an 11px label. Its summary is the fold control:
+     the whole bar but the project's link opens and closes it, a chevron says which, and the name is
+     a title at reading size rather than the small-caps group head, qualified here (rule 3) so the
+     component keeps its look everywhere else. The thumbnails keep their own border on the surface,
+     so a card still reads as a card. An unheaded lone group (no file in any project) is no panel. */
+  .models-group + .models-group { margin-top: var(--space-4); }
+  .group-panel { border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+  .group-panel > summary {
+    display: flex; align-items: center; gap: var(--space-2); padding: 10px 14px;
+    list-style: none; cursor: pointer; border-radius: var(--radius-panel);
+  }
+  .group-panel > summary::-webkit-details-marker { display: none; }
+  .group-panel > summary:hover { background: var(--raised); }
+  .group-panel[open] > summary { border-bottom: 1px solid var(--line); border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
+  /* The chevron is two borders turned, so no glyph draws it (rule 13): right when folded, down when open. */
+  .group-panel > summary::before {
+    content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px 0 2px;
+    border-right: 1.5px solid var(--fg-muted); border-bottom: 1.5px solid var(--fg-muted);
+    transform: rotate(-45deg); transition: transform .12s ease;
+  }
+  .group-panel[open] > summary::before { transform: rotate(45deg); }
+  .group-panel > summary .group-head {
+    margin: 0; font: 600 15px/22px var(--font-ui); text-transform: none; letter-spacing: 0; color: var(--fg);
+    overflow-wrap: anywhere;
+  }
+  .group-panel > summary .group-head a { color: inherit; }
+  .group-panel > summary .group-head .muted { font-weight: 400; }
+  .group-panel .group-loose { color: var(--fg-muted); }
+  .group-panel > .projects-grid { padding: 14px; }
+  .group-bar { display: flex; justify-content: flex-end; gap: var(--space-4); margin: 0 0 var(--space-2); }
 
   .print-log details.composer { margin: 0 0 10px; }
   .print-form { display: grid; gap: 8px; max-width: 480px; }

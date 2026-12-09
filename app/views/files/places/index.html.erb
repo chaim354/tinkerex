@@ -64,30 +64,11 @@
     <p class="muted place-truncated">Showing the first <%= number_with_delimiter(@files.size) %> of
       <%= number_with_delimiter(@match_count) %>. Search or pick a type to narrow it.</p>
   <% end %>
-  <%# SORTED INTO PROJECTS (Maker::ProjectGroups): one group per project whose folder holds a file, by
-      project name, then "Not in a project" last. When no file is in any project there is one group
-      and no heading, as on the 3D models view. ONE thumbs controller around every group, never one
-      per grid: each instance polls on its own. %>
-  <% headed = @groups.any? { |project, _| project } %>
-  <div class="models-groups place-groups" data-controller="thumbs" data-thumbs-url-value="<%= thumbnails_files_path %>">
-    <% @groups.each do |project, files| %>
-      <section class="models-group">
-        <% if headed %>
-          <h2 class="group-head">
-            <% if project %>
-              <%= link_to project.name, project_path(project) %>
-            <% else %>
-              Not in a project
-            <% end %>
-            <span class="muted">(<%= files.size %>)</span>
-          </h2>
-        <% end %>
-        <div class="projects-grid">
-          <% files.each do |node| %>
-            <%= render "files/places/card", node:, thumb: @thumbs.thumb(node.node_id), folder: @folders[node.node_id] %>
-          <% end %>
-        </div>
-      </section>
+  <%# SORTED INTO PROJECTS (Maker::ProjectGroups), in the order the Sort picks, "Not in a project"
+      last; one folding panel per project, drawn by the four places' shared partial. %>
+  <%= render layout: "files/project_groups", locals: { groups: @groups, scope: @place.key, extra_class: "place-groups" } do |files| %>
+    <% files.each do |node| %>
+      <%= render "files/places/card", node:, thumb: @thumbs.thumb(node.node_id), folder: @folders[node.node_id] %>
     <% end %>
-  </div>
+  <% end %>
 <% end %>

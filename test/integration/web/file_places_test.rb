@@ -90,7 +90,65 @@ module Web
       get files_place_path("laser")
       assert_select ".models-group", count: 1
       assert_select ".models-group h2.group-head", count: 0
+      # Nothing to fold: a lone unheaded group is no panel, and there is no bar to fold it with.
+      assert_select "details.models-group", count: 0
+      assert_select ".group-bar", count: 0
       assert_equal %w[LID.LBRN2 box.lbrn shade.lbrn2], card_names.sort
+    end
+
+    def heads = css_select(".models-group h2.group-head").map { |h| h.text.squish }
+
+    # THE SORT ORDERS THE PROJECTS TOO (2026-12-08). A second project, Arbor, whose name sorts before
+    # Lamp's and whose newest file (5) is older than Lamp's (9), so recent puts Lamp first and name
+    # puts Arbor first. Its one file is named zebra so that the FILES sorted by name also reach Lamp
+    # first: without that, files in name order would happen to meet the projects A to Z, and a page
+    # that dropped the projects' own name sort would still read green. The loose box.lbrn (7) is
+    # newer than Arbor's file, and "Not in a project" still comes last under both.
+    test "recent leads with the project holding the newest file, name puts projects A to Z, loose last" do
+      @user.nodes.create!(node_id: "d-arbor", name: "arbor", kind: "dir", parent_node_id: "d-projects")
+      @user.maker_projects.create!(name: "Arbor").update_column(:folder_node_id, "d-arbor")
+      file("zebra.lbrn2", "d-arbor", mtime: 5)
+
+      get files_place_path("laser")
+      assert_equal [ "Lamp (2)", "Arbor (1)", "Not in a project (1)" ], heads
+
+      get files_place_path("laser", sort: "name")
+      assert_equal [ "Arbor (1)", "Lamp (2)", "Not in a project (1)" ], heads
+    end
+
+    # EACH PROJECT IS A PANEL THAT FOLDS, and a fold is remembered per place in a cookie the server
+    # reads, so a closed panel is drawn closed in the first byte rather than opened and then shut.
+    test "every headed group is a details panel with the project's key and the bar that folds them all" do
+      get files_place_path("laser")
+      assert_select "[data-controller=groups][data-groups-cookie-value=groups_closed_laser]" do
+        # Hidden until the controller connects: without JavaScript the buttons would do nothing.
+        assert_select ".group-bar[hidden] button", count: 2
+        assert_select ".models-groups details.models-group[open]", count: 2
+        assert_select "details.models-group[data-group-key=?] > summary h2.group-head a", @lamp.id.to_s, text: "Lamp"
+        assert_select "details.models-group[data-group-key=none] > summary h2.group-head", text: /Not in a project/
+      end
+    end
+
+    test "a project folded on one place is drawn closed there and nowhere else" do
+      cookies["groups_closed_laser"] = @lamp.id.to_s
+      cookies["groups_closed_cnc"] = "none"
+
+      get files_place_path("laser")
+      assert_select "details.models-group[data-group-key=?]:not([open])", @lamp.id.to_s
+      assert_select "details.models-group[data-group-key=none][open]"
+
+      get files_place_path("cnc")
+      assert_select "details.models-group[data-group-key=?][open]", @lamp.id.to_s
+      assert_select "details.models-group[data-group-key=none]:not([open])"
+    end
+
+    # The server trusts nothing in the cookie beyond a project id or `none`, the shell cookies' rule.
+    test "a cookie holding anything but project ids and none folds nothing" do
+      cookies["groups_closed_laser"] = "abc.#{@lamp.id}x.-1.<b>"
+      get files_place_path("laser")
+      assert_response :success
+      assert_select "details.models-group", count: 2
+      assert_select "details.models-group:not([open])", count: 0
     end
 
     test "a card opens its file through fileopen and names the folder it sits in" do

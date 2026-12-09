@@ -79,6 +79,47 @@ module Web
       assert_select ".models-group .model-name", text: "Benchy"
     end
 
+    def heads = css_select(".models-groups .models-group h2.group-head").map { |h| h.text.squish }
+
+    # THE SORT ORDERS THE PROJECTS TOO (2026-12-08), as on the Laser, CNC and Design places. alpha is
+    # created first and sorts first by name; zulu's model changed last, so recent leads with zulu.
+    # The MODELS' titles run the other way (alpha holds "zz", zulu "aa"), so the models sorted by
+    # title also reach zulu first: a page that dropped the projects' own name sort would put zulu
+    # first under title and status and read red. The loose model is the newest and still comes last.
+    test "recent leads with the project whose model changed last; title and status keep projects A to Z" do
+      dir("d-alpha", "alpha")
+      dir("d-zulu", "zulu")
+      project_at("alpha", "d-alpha")
+      project_at("zulu", "d-zulu")
+      model_in("zz", "d-alpha").update_column(:updated_at, 3.days.ago)
+      model_in("aa", "d-zulu").update_column(:updated_at, 1.day.ago)
+      model_in("loose", nil).update_column(:updated_at, 1.hour.ago)
+
+      get files_models_path
+      assert_equal [ "zulu (1)", "alpha (1)", "Not in a project (1)" ], heads
+
+      %w[title status].each do |sort|
+        get files_models_path(sort:)
+        assert_equal [ "alpha (1)", "zulu (1)", "Not in a project (1)" ], heads, "sort=#{sort}"
+      end
+    end
+
+    # The same panels and the same remembered fold as the places, under the 3D models view's own cookie.
+    test "a project folded on the 3D models view is drawn closed" do
+      dir("d-alpha", "alpha")
+      dir("d-zulu", "zulu")
+      project_at("alpha", "d-alpha")
+      zulu = project_at("zulu", "d-zulu")
+      model_in("a1", "d-alpha")
+      model_in("z1", "d-zulu")
+      cookies["groups_closed_models"] = zulu.id.to_s
+
+      get files_models_path
+      assert_select "[data-controller=groups][data-groups-cookie-value=groups_closed_models]"
+      assert_select "details.models-group[data-group-key=?]:not([open])", zulu.id.to_s
+      assert_select "details.models-group[open]", count: 1
+    end
+
     test "with no model in any project the page is the plain grid, with no headings" do
       dir("d-catan", "catan")
       project_at("catan", "d-catan")
