@@ -71,7 +71,7 @@ module Maker
     # maker who wants their models as tiles and their firmware checkout as the Finder browser could
     # not have both while one cookie answered for every section.
     #
-    # `browser` IS THE MILLER-COLUMNS BROWSER AND IT NEEDS A SESSION (LibraryBrowseController), so
+    # `browser` IS THE MILLER-COLUMNS BROWSER AND IT NEEDS A SESSION (LibraryChildrenController), so
     # the visitor's page reads it as `list` (spec decision 7) rather than mounting a control that
     # would ask for a route no anonymous request may take. Maker::ProjectKind.default_view says
     # which of the three a panel opens in when the maker has not chosen; this list is the whole

@@ -124,7 +124,7 @@ module Maker
       # FileLayer::Chunk#finalize_upload can leave Sync::Commit::KindConflict unrescued. Drop it
       # and a DIRECTORY at that name gets reused as this save's node_id; Sync::Commit then refuses
       # to change an existing node's kind and raises KindConflict -- a bare StandardError that
-      # Tools::AddonsController's rescue_from arms (UnsupportedOperation / FetchError / NotFound)
+      # AddonDoor's rescue_from arms (UnsupportedOperation / FetchError / NotFound)
       # do not name, so the user gets an unhandled 500 where the device-sync side answers a clean
       # 409 (V1::BaseController rescues it by name). Pinned by a regression test rather than left
       # to this comment, because the scope is one word and reads like housekeeping.
@@ -212,7 +212,7 @@ module Maker
       # THE ONE STAT-THEN-ENQUEUE FOR A FILE WHOSE BYTES JUST LANDED IN THE LIBRARY, however they
       # got there: written by this module (addon output through #write, Maker::TextSave through
       # #write_bytes!), POSTed through Rails to the port (UploadBatch, share/s3), or PUT by the
-      # browser straight to storage and then finalized (FilesController#finalize_upload,
+      # browser straight to storage and then finalized (Files::UploadsController#update,
       # chunk_remote). It asks the port for the node's current content token, so it never needs to
       # know which. Returns that token (nil when nothing was enqueued), so a caller that needs the
       # token the write just minted — Maker::TextSave, for its Result — takes it from the same stat

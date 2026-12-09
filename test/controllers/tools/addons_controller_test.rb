@@ -566,7 +566,7 @@ module Tools
 
       assert_response :success
       cache_control = response.headers["Cache-Control"].to_s
-      assert_match(/max-age=#{Tools::AddonsController::ASSET_TTL.to_i}/, cache_control)
+      assert_match(/max-age=#{Tools::AddonAssetsController::ASSET_TTL.to_i}/, cache_control)
       assert_match(/private/, cache_control,
                    "this endpoint is behind authenticate_user!; a shared cache must not hold it")
     end
@@ -593,7 +593,7 @@ module Tools
         # NOT `assert_no_match(/max-age/)` — Rails' own default for an uncached response is
         # "max-age=0, private, must-revalidate", so that weaker assertion fails against correct
         # behaviour. What must be absent is the POSITIVE lifetime this endpoint sets when caching.
-        assert_no_match(/max-age=#{Tools::AddonsController::ASSET_TTL.to_i}/,
+        assert_no_match(/max-age=#{Tools::AddonAssetsController::ASSET_TTL.to_i}/,
                         response.headers["Cache-Control"].to_s)
       end
     end
@@ -1807,7 +1807,7 @@ module Tools
 
     # A port that hands over bytes for ANY node id, with no user scope and no liveness check. NOT a
     # strawman: FileLayer's contract is that the CALLER decides whether a request is legitimate
-    # (FilesController#blob scopes before calling too), so an adapter is entitled to trust it —
+    # (Files::BlobsController#show scopes before calling too), so an adapter is entitled to trust it —
     # chunk/share/s3 all happen to re-check, which is exactly why a test using one of them cannot
     # tell whether this controller's own guards exist.
     class PermissiveDownloadPort

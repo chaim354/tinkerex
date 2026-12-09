@@ -65,7 +65,7 @@ Rails.application.configure do
   #
   # Applies to LIBRARY_BACKEND=share only: it is the one backend with a filesystem path to hand
   # over (chunk and s3 redirect to presigned URLs — bytes never reach Rails at all, CLAUDE.md
-  # §15). Rack acts only on a body that responds to to_path, which is why FilesController#blob
+  # §15). Rack acts only on a body that responds to to_path, which is why Files::BlobsController#show
   # uses send_file and not send_data.
   #
   #   Apache (mod_xsendfile), or nginx with XSendFile-style handling:

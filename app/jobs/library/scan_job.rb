@@ -115,7 +115,7 @@ module Library
       intake_project_folders(user)
       intake_models(user)
       # A SCAN FINISHED, AND THIS IS THE ONLY PLACE THAT SAYS SO (stage 4, S4-3). Read by
-      # FilesController#scan_status, polled by scanreload_controller.js, which reloads the page when
+      # Files::ScansController#show, polled by scanreload_controller.js, which reloads the page when
       # it moves — replacing a fixed 6-second guess.
       #
       # LAST, NOT AFTER observer.call, AND THAT IS THE POINT OF THE POSITION: the three steps above

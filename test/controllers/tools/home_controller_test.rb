@@ -253,7 +253,7 @@ module Tools
 
     # ---- the New menu ---------------------------------------------------------------------------
 
-    # THE SOURCE MUST READ AS CONFIGURED, or #new_menu and #open_with list nothing: both ask
+    # THE SOURCE MUST READ AS CONFIGURED, or the New menu and Open with frames list nothing: both ask
     # Source.configured?, which reads ENV alone — the stub decides what Source.current answers, not
     # whether a source exists (addon_destination_test.rb makes the same note).
     def with_configured_source

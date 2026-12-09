@@ -158,7 +158,7 @@ class ImageZoomTest < ApplicationSystemTestCase
     assert_no_console_errors
   end
 
-  # A VISITOR'S FILE PAGE RENDERS THE SAME PARTIALS (public/files/view.html.erb), so the picture
+  # A VISITOR'S FILE PAGE RENDERS THE SAME PARTIALS (public/files/views/show.html.erb), so the picture
   # opens for someone with no session too — the overlay fetches nothing and names no URL of its own.
   test "a visitor's public file page opens its picture the same way" do
     @user.update!(handle: "zoomer")

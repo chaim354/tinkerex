@@ -513,7 +513,7 @@
                   border-radius: 6px; background: var(--raised); }
   .html-frame-actions { margin: 6px 0 0; text-align: right; }
 
-  /* --- A file's preview area on its own (layouts/embed; FilesController#embed), framed by a project
+  /* --- A file's preview area on its own (layouts/embed; Files::EmbedsController#show), framed by a project
      page's File block. The frame has its own scroll, so the card's padding is the only chrome. --- */
   .embed-preview { border: 0; padding: 0; }
   .embed-gone { margin: 0; padding: 16px; }

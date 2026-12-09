@@ -8,7 +8,7 @@ module Public
     helper_method :public_surface?
 
     # ONE PER-IP BUDGET OVER THE WHOLE ANONYMOUS SURFACE. Every action here is unauthenticated and
-    # does real work — a cover page enqueues up to ThumbnailMap's render cap, `files#view` enqueues
+    # does real work — a cover page enqueues up to ThumbnailMap's render cap, `files/views#show` enqueues
     # geometry, and on share the byte route streams the file through Puma — bounded per content
     # but free per request to the visitor. Far above a person (a page of sixty covers is 61
     # requests) and far below a scraper. Counts in config.action_controller.cache_store (Solid
@@ -27,6 +27,9 @@ module Public
     # The layout renders the anonymous shell for a public page EVEN FOR A SIGNED-IN OWNER, because
     # "what a visitor sees" is the honest preview of a public page.
     def public_surface? = true
+    # Private, or Rails counts it as an action on every public controller. The view still reaches
+    # it: `helper_method` calls through `send`.
+    private :public_surface?
 
     private
 

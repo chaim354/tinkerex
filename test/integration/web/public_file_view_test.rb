@@ -128,7 +128,7 @@ module Web
     # declared the other way round the visitor is handed THE BYTES with a 200 and nothing anywhere
     # to say so. This is what makes that silent trap loud.
     test "the view path recognizes as the page, never as the byte route with a decorative filename" do
-      assert_recognizes({ controller: "public/files", action: "view", handle: "ada",
+      assert_recognizes({ controller: "public/files/views", action: "show", handle: "ada",
                           slug: @project.slug, id: @f[:base].node_id },
                         "/u/ada/#{@project.slug}/files/#{@f[:base].node_id}/view")
     end

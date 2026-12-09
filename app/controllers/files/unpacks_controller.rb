@@ -6,8 +6,8 @@ module Files
   # the browser extracts", applied to writing. The top bar's Upload reads a selected zip with JSZip
   # (lib/zip_bundle.js); when it holds a model-role file the page asks #create for a folder map,
   # uploads each entry through the ordinary per-file doors (FilesController#create on share/s3,
-  # #begin_upload/#finalize_upload on chunk_remote), then posts #finish once. No zip byte reaches
-  # Rails (§15).
+  # Files::UploadsController on chunk_remote), then posts Files::UnpackedFoldersController#create
+  # once. No zip byte reaches Rails (§15).
   #
   # ModelsController#ensure_folders is the Import page's twin, and the two differ on purpose: that
   # one builds `Models/<slug>/` for a catalogue row it has just made; this one builds wherever the
@@ -41,19 +41,6 @@ module Files
       render json: { error: "fetch_error" }, status: :service_unavailable
     rescue FileLayer::NotFound, FileLayer::UnsupportedOperation => e
       render json: { error: e.message }, status: :unprocessable_entity
-    end
-
-    # POST /files/unpacked (JSON) { folder_node_id } -> 202
-    #
-    # ENQUEUES, NEVER SWEEPS: nothing sweeps inside a web request (Maker::ModelIntake::MAX_MODELS
-    # says why there is no in-request cap), and the job's own limits_concurrency discards a second
-    # nudge while one is queued. Without it the model card waits for the next 15-minute sweep.
-    def finish
-      folder = current_user.nodes.present.find_by(node_id: params.require(:folder_node_id).to_s, kind: "dir")
-      return render(json: { error: "not_found" }, status: :not_found) unless folder
-
-      Maker::ModelIntakeJob.perform_later(user_id: current_user.id)
-      head :accepted
     end
 
     private
@@ -96,7 +83,7 @@ module Files
     end
 
     # A TAKEN NAME GETS A NUMBER, and "taken" is any live child — a FILE called `dragon` blocks a
-    # folder called `dragon` on every backend (LibraryBrowseController#create_folder says why).
+    # folder called `dragon` on every backend (LibraryFoldersController#create says why).
     # CASE-FOLDED, because a share on macOS or over SMB is case-insensitive: `Dragon` and `dragon`
     # are one name there, and the mkdir would land on the existing folder.
     # NOT RACE-FREE, AND ACCEPTED: two unpacks of one zip at once can pick the same name and share a folder (create_child! finds or creates).

@@ -22,7 +22,7 @@ require "application_system_test_case"
 # measured directly against it (against the real `generators` bundle, pre-Phase-B), that reentrancy
 # stalled most asset requests 14-24 seconds and 404'd several outright (Net::HTTP's own read timeout
 # firing before a thread ever freed up). Reading the fixture straight off disk (still through the
-# exact same Tools::AddonsController#asset proxy action, still exercising the browser's real
+# exact same Tools::AddonAssetsController#show proxy action, still exercising the browser's real
 # ESM/importmap resolution) sidesteps that pool reentrancy entirely. See
 # Maker::Addons::Source::Local's comment for the full account, and CLAUDE.md/STATUS.md for the record
 # of this finding.

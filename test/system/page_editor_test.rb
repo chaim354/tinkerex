@@ -202,7 +202,7 @@ class PageEditorTest < ApplicationSystemTestCase
     # parameters` rather than ignoring it.)
     assert_selector "#{slot('sheets')}.panel-slot--hidden"
     # AND THE EYE'S UNSAVED HIDE OF TASKS SURVIVES TOO: Apply merges into the BROWSER's draft, which
-    # rides beside the text (Projects::LayoutsController#parse), not into the saved row. The first
+    # rides beside the text (Projects::LayoutDraftsController#create), not into the saved row. The first
     # version of this suite found the opposite — `parse` took only the YAML — and pinned it; this
     # line is that finding, fixed (2026-09-09).
     assert_selector "#{slot('tasks')}.panel-slot--hidden"

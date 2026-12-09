@@ -5,7 +5,7 @@
   is nothing here to post to, and the view is whatever the maker chose.
 
   A VISITOR GETS A LIST WHERE THE MAKER CHOSE THE BROWSER (spec decision 7). The Miller-columns
-  browser reads LibraryBrowseController#children, which is session-authed and answers in the
+  browser reads LibraryChildrenController#index, which is session-authed and answers in the
   SIGNED-IN user's library — a visitor has none, so mounting it here would be a panel that fetches
   a 404 forever. A public children endpoint is a separate design; until it exists, `browser` reads
   as the list, which shows the same files with the same links. That is why the branch below asks

@@ -254,11 +254,11 @@ module Web
 
     # --- LANDMINE 5: the page must stop lying ----------------------------------------------
     #
-    # Fixing #blob while `show` still reads Version ships a page that calls the file EMPTY next
+    # Fixing Files::BlobsController while `show` still reads Version ships a page that calls the file EMPTY next
     # to a Download button that works. The view is not wrong about Version -- there genuinely is
     # no Version here -- it is asking the wrong object. Version is a chunk-mode concept; the port
     # is the backend-neutral one, which is why routing the views through FileLayer#stat is the
-    # same fix as #blob rather than scope creep.
+    # same fix as Files::BlobsController rather than scope creep.
     test "the show page reports the real size and does NOT say 'No content yet'" do
       id = index!("bracket.stl", "solid bracket")
       get file_path(id)

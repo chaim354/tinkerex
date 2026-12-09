@@ -293,7 +293,7 @@ module Maker
 
     # --- the folder is READ, never ensured ---------------------------------------
 
-    # THE SIDE-EFFECT BUG THIS DESIGN IS WRITTEN TO AVOID. Projects::AttachmentsController#relocate
+    # THE SIDE-EFFECT BUG THIS DESIGN IS WRITTEN TO AVOID. Projects::AttachmentRelocationsController#create
     # shipped exactly this: an endpoint that created Projects/<slug> as a side effect of being
     # asked a question. A SWEEP doing it would create a folder for every project that never had one.
     test "a project with no folder is skipped and no folder is created" do
@@ -748,7 +748,7 @@ module Maker
 
     # THE CATEGORY FOLDER NEED NOT EXIST YET, and asking must not create it — the same rule
     # #live_folder follows for Project#ensure_library_folder!. A read that creates directories as a
-    # side effect of being asked is the bug Projects::AttachmentsController#relocate shipped.
+    # side effect of being asked is the bug Projects::AttachmentRelocationsController#create shipped.
     test "destination_for creates nothing" do
       before = @user.nodes.count
       Maker::ProjectIntake.destination_for(user: @user, parent_node_id: @folder.node_id,
@@ -765,7 +765,7 @@ module Maker
     end
 
     # THE THREE EXISTING RULES MUST NOT BE BYPASSED BY THIS THIRD DOOR. Maker::AttachToProject's
-    # header records #relocate being written below all of them and gutting a model bundle while
+    # header records the relocate door being written below all of them and gutting a model bundle while
     # reporting success.
     test "a model's file is not filed — the bundle rule still applies" do
       model = @user.maker_models.create!(title: "Widget")

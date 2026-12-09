@@ -170,7 +170,7 @@ class RepoEditorTest < ApplicationSystemTestCase
   # A RAILS EXCEPTION PAGE ANSWERED AS JSON IS NOT THE SERVER'S SENTENCE. With `Accept:
   # application/json`, an unhandled exception comes back from Rails' own exception app as
   # `{"status":500,"error":"Internal Server Error"}` — an `error` key, but not one written for a
-  # maker. Only FilesController#render_save_error's `{ ok: false, error }` is printed; this one gets
+  # maker. Only FileEditing#render_save_error's `{ ok: false, error }` is printed; this one gets
   # the editor's own 500 sentence.
   #
   # MUTATION-CHECKED (2026-11-02): with editor_controller.js#refusal trusting any `body.error` again

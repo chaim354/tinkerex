@@ -4,7 +4,7 @@ module Maker
   #
   # WHY A SWEEP RATHER THAN A HOOK ON EVERY WRITE -- the same argument Maker::ProjectIntake makes,
   # one level up. A file can reach the library seven ways (FilesController#create,
-  # #finalize_upload, Library::Reconciler, a device push landing on the sync server,
+  # Files::UploadsController#update, Library::Reconciler, a device push landing on the sync server,
   # Maker::Addons::LibraryOutput, Maker::MoveNode, a trash restore) and there is no funnel. Hooking
   # each is seven sites that must agree and an eighth that silently skips the rule. This reads
   # `nodes`, the catalog ALL THREE BACKENDS populate, so it covers every door and any future one.
@@ -93,7 +93,7 @@ module Maker
     # THERE IS DELIBERATELY NO SECOND, SMALLER CAP. Maker::ProjectIntake carries MAX_MOVES AND
     # EAGER_MAX_MOVES because it has an entry point that runs inside a browser request. This class
     # does not: nothing in a web request sweeps. If an IN-REQUEST nudge is ever added it needs its
-    # own cap, for the reason §14f states at both of those constants. Files::UnpacksController#finish
+    # own cap, for the reason §14f states at both of those constants. Files::UnpackedFoldersController#create
     # only ENQUEUES Maker::ModelIntakeJob, so it owes none (docs/invariants/model-intake.md).
     MAX_MODELS = 200
 
@@ -140,7 +140,7 @@ module Maker
           auto_node_id: key,
           # A DIR KEY IS ALREADY THE MODEL'S FOLDER. Setting it here creates nothing; calling
           # ensure_library_folder! would mint Models/<slug> per model as a side effect of looking
-          # (§14f, and Projects::AttachmentsController#relocate's recorded bug).
+          # (§14f, and Projects::AttachmentRelocationsController#create's recorded bug).
           folder_node_id: plan.dir_keys.include?(key) ? key : nil
         )
         existing[key] = model

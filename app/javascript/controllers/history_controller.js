@@ -27,7 +27,7 @@ import { Controller } from "@hotwired/stimulus"
 // placeholder cannot collide with the id already in the path.
 
 // THE THREE CODES THAT MEAN THE WALK NEVER RAN. Each arrives with a `reason` sentence from
-// FilesController#no_history, and not one of them has established anything about this file's
+// Files::HistoriesController#no_history, and not one of them has established anything about this file's
 // history — so each renders as that sentence and nothing else. `exhausted` is deliberately NOT a
 // member here and must never become one: it is the single code that licenses the empty state below.
 const NOT_WALKED = ["no_repo", "no_worktree", "unavailable"]
@@ -242,7 +242,7 @@ export default class extends Controller {
     return mount
   }
 
-  // ASKED BEFORE THE POST, AND THE QUESTION NAMES WHAT IS LOST. FilesController#restore writes the
+  // ASKED BEFORE THE POST, AND THE QUESTION NAMES WHAT IS LOST. Files::RestoresController#create writes the
   // old bytes over the working copy with `replace: true`, and the page then reloads, so whatever the
   // editor above holds unsaved goes with it. The restore itself is a pending edit and one click from
   // undone (git-editing.md, "Restore writes a pending edit"); the unsaved text in the editor is not,
@@ -279,7 +279,7 @@ export default class extends Controller {
       // A REFUSAL IS A SENTENCE THE SERVER WROTE, and both of its cases are ordinary clicks rather
       // than mistakes: the panel lists HEAD's commit, whose bytes are usually exactly what is on
       // disk, and an old version can be over the editor's size ceiling. ONLY IN THE APP'S OWN SHAPE,
-      // `{ ok: false, error }` (FilesController#render_save_error): Rails' exception pages answer JSON
+      // `{ ok: false, error }` (FileEditing#render_save_error): Rails' exception pages answer JSON
       // with an `error` key too ("Internal Server Error", "Unprocessable Content"), and those are not
       // sentences for a maker (editor_controller.js#refusal, the same rule).
       const body = await res.json().catch(() => ({}))
@@ -339,7 +339,7 @@ export default class extends Controller {
   }
 
   // WHO AND WHEN, AND THE WHEN IS THE SERVER'S WORDS. `at_label` is ApplicationHelper#time_label's
-  // absolute form in the app's one zone (FilesController#history), so this row reads like every
+  // absolute form in the app's one zone (Files::HistoriesController#show), so this row reads like every
   // other timestamp in the app; it used to be the browser's toLocaleString(), a fourth clock in a
   // fourth format (UX audit D1). The ISO instant rides in `datetime`, as time_at's does. No label,
   // no <time>: an entry without one shows its author alone rather than a guess.

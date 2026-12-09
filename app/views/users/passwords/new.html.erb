@@ -1,6 +1,6 @@
 <%# PASSWORD RESET REQUEST. On a server that cannot send mail the link this promises never arrives,
     so the page says so and names the way that does work (UX audit F5): an administrator sets a new
-    password under Settings → Users (Settings::UsersController#reset_password). The note keys on
+    password under Settings → Users (Settings::UserPasswordsController#update). The note keys on
     Tinkerex::MailSettings.deliverable?, as confirmations/new does, and is the same for every address,
     so it tells a visitor nothing about which ones have accounts (account_enumeration_test.rb). %>
 <% content_for :title, "Forgot your password — Tinkerex" %>

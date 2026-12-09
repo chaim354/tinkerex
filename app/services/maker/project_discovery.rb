@@ -3,7 +3,7 @@ module Maker
   #
   # WHY A SWEEP RATHER THAN A HOOK PER DOOR — the same argument Maker::ProjectIntake and
   # Maker::ModelIntake make. A folder can reach `Projects/` several ways
-  # (LibraryBrowseController#create_folder, Library::Reconciler observing one someone made in
+  # (LibraryFoldersController#create, Library::Reconciler observing one someone made in
   # Finder, a device push landing on the sync server, Maker::MoveNode) and there is no funnel.
   # Hooking each is N sites that must agree, and an N+1th silently skips the rule. This reads
   # `nodes`, the catalog ALL THREE BACKENDS populate, so it covers every door and any future one.
@@ -106,7 +106,7 @@ module Maker
           slug: Maker::Project.available_slug(user, from: name),
           # THE FOLDER ALREADY EXISTS; this claims it. Calling #ensure_library_folder! would mint
           # `Projects/<slug>` as a side effect of merely looking — Projects::AttachmentsController
-          # #relocate's recorded bug, at library-sweep scale.
+          # the relocate door's recorded bug, at library-sweep scale.
           folder_node_id: node_id,
           # THE MARK THIS SWEEP OWNS (stage 4, S4-6). Nothing else writes it, so a page reading
           # `discovered_at.present?` is reading "the app made this" and not a proxy for it.

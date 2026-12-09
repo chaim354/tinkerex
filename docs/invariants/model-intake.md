@@ -244,12 +244,12 @@
   rows only, which is what makes it identical on all three backends and testable without a library
   on disk. `folder_node_id` is set from the dir key the classifier already resolved; calling the
   ensure would MINT `Models/<slug>` for every model as a side effect of merely looking — the bug
-  §14f records for `Projects::AttachmentsController#relocate`, at library-sweep scale.
+  §14f records for `Projects::AttachmentRelocationsController#create`, at library-sweep scale.
 - **ONE CAP, NOT TWO, AND THE SECOND IS OWED BY WHOEVER ADDS A NUDGE.** `MAX_MODELS` bounds an
   unattended run's churn and is absolute rather than a percentage, because the intended first run
   catalogues 100% of what is there. `Maker::ProjectIntake` carries a second, smaller cap only
   because it has an entry point inside a browser request; nothing here does. **The top bar's unpack
-  nudge (`Files::UnpacksController#finish`, 2026-10-21) owes no second cap:** it only ENQUEUES
+  nudge (`Files::UnpackedFoldersController#create`, 2026-10-21) owes no second cap:** it only ENQUEUES
   `Maker::ModelIntakeJob` and never sweeps in the request, so the run is the ordinary job — bounded
   by `MAX_MODELS`, and a nudge while another run holds the job's `limits_concurrency` slot is
   discarded. It CAN overlap a share/s3 scan: `Library::ScanJob` runs its catalog step as

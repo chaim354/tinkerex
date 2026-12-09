@@ -19,7 +19,7 @@ module Tinkerex
   # WHAT THE DEMO MAY NOT DO IS DECIDED AT EACH DOOR, not here: changing or deleting the account
   # (Users::RegistrationsController), a reset mail (Users::PasswordsController), publishing
   # (ProjectsController), a file over the cap (FilesController's two upload doors) and enrolling a
-  # device (V1::DevicesController). This module says who the demo is and how large one file may be.
+  # device (V1::DeviceEnrolment). This module says who the demo is and how large one file may be.
   module Demo
     Error = Class.new(StandardError)
 

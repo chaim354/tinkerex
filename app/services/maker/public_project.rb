@@ -666,7 +666,7 @@ module Maker
     end
 
     # A DERIVED ASSET'S URL — the thumbnail by default, or the Measure payload — beside the byte and
-    # view URLs above (hardening, 2026-09-08; tinkerex#278). It names Public::FilesController#preview,
+    # view URLs above (hardening, 2026-09-08; tinkerex#278). It names Public::Files::PreviewsController,
     # which asks `deliverable!` and then redirects to a service URL that expires, so the picture of a
     # file dies with the project's publication instead of outliving it the way `url_for(asset)` did.
     # Same link_params, same reason as its two siblings.

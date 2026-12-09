@@ -53,7 +53,7 @@ module Web
     end
 
     # `?download=1` IS THE WHOLE MECHANISM, and it is the server's rather than the anchor's.
-    # FilesController#blob reads it and answers `Content-Disposition: attachment`; the HTML
+    # Files::BlobsController#show reads it and answers `Content-Disposition: attachment`; the HTML
     # `download` attribute cannot do this job, because on chunk and s3 the endpoint 302s to a
     # presigned CROSS-ORIGIN storage URL and browsers ignore `download` across origins. Dropping the
     # param would leave a "Download" that opens a PDF in a tab on every backend.

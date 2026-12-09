@@ -20,7 +20,7 @@ module Maker
       module_function
 
       # 3 — state revisions: the save door honours an optional `state_id` and revises the item it
-      # names, `#states` carries each item's current `revision`, and `#revisions` serves its history.
+      # names, the states list carries each item's current `revision`, and the revisions door serves its history.
       #
       # NO CAPABILITY NAME CAME WITH IT, WHICH IS WHY THIS IS THE FIRST BUMP THAT FLIPS NOTHING —
       # and it is the same decision recorded for binary output below, for the same reason. Revising

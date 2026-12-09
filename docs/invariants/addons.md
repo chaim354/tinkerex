@@ -100,7 +100,7 @@
   development and test only, never production, where the cards are read by the maker; and one
   `Rails.logger.warn` per problem per `Registry.all` call, i.e. per request, in every environment.
 - **ONE generic surface serves EVERY addon, with NO EXCEPTIONS LEFT** — `Tools::AddonsController`
-  (shell / same-origin asset proxy / save), which is why a new addon needs no Rails redeploy.
+  (shell / save) and its `Tools::Addon*Controller` doors (asset / service / states / file), which is why a new addon needs no Rails redeploy.
   `generators`, `boxes` and — last, 2026-08-12 — `openscad` have all migrated:
   `Tools::OpenscadController`, its five views, its five hand-written routes, `OpenscadClient` and
   the hardcoded gallery card are **gone**. Any statement elsewhere that qualifies this rule
@@ -130,13 +130,13 @@
   `Addon#unavailable_reason`, after `min_host` — the host level wins when both are wrong, because
   on a host that cannot run the addon at all "go and set a sidecar URL" is advice that will not
   help. **`Maker::Addons::Services` owns the env-name derivation, once**, because
-  `Tools::AddonsController#sidecar_url_for` needs the same answer and a second
+  `Tools::AddonServicesController#sidecar_url_for` needs the same answer and a second
   `"#{name.upcase}_SIDECAR_URL"` is a string that drifts silently — get it wrong and the lookup
   returns nil, which reads as "not deployed". The manifest-vs-ENV split (spec §4.1) is untouched:
   the **declaration** check stays in the controller because that is the per-addon SSRF guard, and
   only the deployment-wide lookup is shared. A **blank** counts as unconfigured — Kamal's
   `env.clear` blanks rather than removes, which is exactly the shape OVH has. Cosmetic only:
-  `Tools::AddonsController` never gates on `available?`, so a greyed addon stays reachable by URL —
+  no addon door under `Tools::` gates on `available?`, so a greyed addon stays reachable by URL —
   where its page shows the card's sentence in place of the bundle (2026-11-02), while every door
   behind it still answers. Do not read this as an access control.
 - **Asset paths are REJECTED, never normalized** (§14a's `key_for` rule) — one guard,
@@ -147,7 +147,7 @@
   shape one layer down — `Pathname#join` doesn't sanitize `..` the way a URL does, so a made-up
   escape target just happened not to exist on disk; the fix plants a real file outside the source
   root and proves it unreachable, not coincidentally missing.
-- **`skip_forgery_protection only: :asset`** — needed because `verify_same_origin_request`
+- **`skip_forgery_protection only: :show` on `Tools::AddonAssetsController`** — needed because `verify_same_origin_request`
   (an `append_after_action`, not skipped by this) fires unconditionally on any non-XHR JS
   response, which is exactly what a `<script type="module" src>` load looks like; skipping the
   `verify_authenticity_token` before_action is what stops the request from ever being marked for
@@ -193,14 +193,14 @@
   - `Maker::TextSave`, the one save behind the editor's Save (`FilesController#update`,
     `tinkerex#178`), the project README door (`Projects::ReadmesController#update`) and New text
     file (`Files::TextFilesController#create`). It also calls `enqueue_preview` for the save.
-  - `FilesController#restore`, which writes an earlier git version back into the working tree as
+  - `Files::RestoresController#create`, which writes an earlier git version back into the working tree as
     a pending edit.
 
   The other two call only `LibraryOutput.enqueue_preview`, the one stat-then-enqueue, for bytes an
   upload door landed rather than this module:
   - `UploadBatch#write_batch`, the multipart doors on share/s3 (`FilesController#create` and the
     build-log photo uploader, `Projects::UploadsController#create`).
-  - `FilesController#finalize_upload`, the presigned door on chunk_remote, whose bytes the browser
+  - `Files::UploadsController#update`, the presigned door on chunk_remote, whose bytes the browser
     PUT straight to storage.
 
   It is still the ONE output path and §14d's count of that branch is still **exactly one**:
@@ -253,8 +253,8 @@
   turns it red.
 - **The service proxy ALLOWLISTS content types, and `image/svg+xml` is deliberately NOT on it**
   — the entry most likely to be "restored", because SVG is the box generator's main output.
-  `#service` used to echo the sidecar's `Content-Type` verbatim `inline`, a same-origin
-  script-execution channel: the route is `via: %i[get post]` while boxes' `/generate` is
+  the proxy used to echo the sidecar's `Content-Type` verbatim `inline`, a same-origin
+  script-execution channel: the path is routed for GET and POST while boxes' `/generate` is
   POST-only, so a plain GET returns **Werkzeug's 405 page as `text/html`** under our origin.
   SVG is script-capable and `nosniff` does not help it. Excluding it costs the generator
   **nothing** — `preview.js` reads the render with `fetch()` + `res.text()` and re-encodes it as
@@ -278,8 +278,8 @@
   `rescue_from FileLayer::NotFound` on share/s3, which is the bullet at the end of this section.
   The save also pre-checks destination names
   (a CHECK, not a lock) so chunk stops creating two same-named siblings in one directory, and
-  `Tools::AddonsController` maps `UnsupportedOperation`/`FetchError`/`NotFound` **once** via
-  `rescue_from` — as JSON with a real status, NOT a redirect-with-flash, because the only caller
+  `AddonDoor` (the concern every addon door includes) maps `UnsupportedOperation`/`FetchError`/
+  `NotFound` **once** via `rescue_from` — as JSON with a real status, NOT a redirect-with-flash, because the only caller
   is a `fetch()` that branches on `res.ok` and **fetch follows a 302**, so answering an error the
   way success is answered reports "Saved." over a save that never happened.
 - **THE CTX BLOB IS AN ADDITION; THE NINE LEGACY DATA ATTRIBUTES STAY FOR THE LIFE OF
@@ -421,7 +421,7 @@
 - **`maker_addon_files.revision` IS NOT A COUNT EITHER: IT IS THE SAVE THAT LAST WROTE THAT ROW**,
   stamped by `LibraryOutput#upsert_file!` on the update as much as the create. The rows earlier
   saves left stay (the save door deletes no user bytes), and `AddonState#files` and
-  `#latest_output_folder` both order `revision DESC, position, id`, so `files[0]` in `#states` and
+  `#latest_output_folder` both order `revision DESC, position, id`, so `files[0]` in the states list and
   where a reopen starts PREFER the latest save's output. Prefer, not guarantee: rows written before
   the column existed were all backfilled to their state's number at the deploy, so they tie and keep
   the old `(position, id)` order, which can put a stale one first; and a reopen skips a trashed
@@ -440,14 +440,14 @@
   `revision` IS AN ADDITIVE KEY ON IT — never a `revisions` array.** That is exactly what let every
   already-published bundle keep working across this change (§14c: publishing a bundle IS the deploy,
   Rails is never rebuilt), and a revision appearing as a second entry would turn one design back into
-  the growing pile the feature ends. The history is served lazily by `#revisions`, **unbounded on
+  the growing pile the feature ends. The history is served lazily by `Tools::AddonStateRevisionsController`, **unbounded on
   purpose**: a cap without paging is §14b's silent truncation, and a bundle handed a history that
   quietly stops at N cannot tell that from a design saved N times. If human save frequency ever stops
   bounding it, the fix is **paging**, not a bare limit.
-- **`?state=` IS A HINT AND ANSWERS nil; THE SAME ID AT `#create`/`#revisions` IS A 404. DO NOT
+- **`?state=` IS A HINT AND ANSWERS nil; THE SAME ID AT `#create`/THE REVISIONS DOOR IS A 404. DO NOT
   HARMONISE THEM.** An unknown, foreign or other-addon id must never 404 the tool — a stale bookmark
   or a deleted box would take the page down — while a save or a history read naming one is a bundle
-  bug that must not silently do something else. `#find_addon_state` decides nothing itself for
+  bug that must not silently do something else. `AddonDoor#find_addon_state` decides nothing itself for
   exactly that reason. The SDK's `host.launch` getter answers `{stateId: null, fileId: null,
   fileName: null, ...ctx.launch}` so a bundle on a LEVEL-2 host (which sends no `launch` key at all)
   still reads an object rather than `undefined` — which means dropping `stateId` from inside the
@@ -481,7 +481,7 @@
   trashed folder, a file's id and another user's folder all fall through to step 2, because a link
   that outlived its folder must not take the tool down. The `is_a?(String)` check is load-bearing for
   `#find_addon_state`'s reason: `?in[]=a&in[]=b` arrives as an Array, and `find_by(node_id: [...])`
-  is an IN lookup answering whichever row the planner meets first. `Tools::HomeController#new_menu`
+  is an IN lookup answering whichever row the planner meets first. `Tools::NewMenusController#show`
   echoes its own `in=` into each tool link WITHOUT validating it, because the tool page does, so a
   bad value costs only a link to the tool's own default. There is no stricter door to harmonise it
   with: the save never reads `?in=`, since the bundle's field sends its choice as `folderNodeId`, and
@@ -499,7 +499,7 @@
   root starts its tool at the root, as `?state=`'s `[nil]` does — which is why the step lives inside
   `#destination_from_file_or_outputs` and not as a third `||` operand. The folder must be a live dir
   of the request's own `Maker::LibraryTree`, or `owning_project_folder`'s nil for a broken chain
-  would start the tool inside the tombstone. `Tools::HomeController#open_with` reads the same hint
+  would start the tool inside the tombstone. `Tools::OpenWithMenusController#show` reads the same hint
   the same way (a String, a live file, `kind: "file"`) and renders its frame empty for every miss.
 - **THE OPEN-WITH FRAME IS LAZY, AND THE RIGHT-CLICK FILE MENU DELIBERATELY HAS NO ENTRY FOR IT.**
   `files/show.html.erb` points a `loading="lazy"` turbo-frame at `GET /tools/open_with?file=`, and
@@ -631,11 +631,11 @@
   was one-sided and the fix is one-sided. **A unit assertion cannot see this**: every layer this repo
   can call directly holds a clean string. Pinned in a real browser by `addon_sdk_test.rb`, asserting
   on **what the proxy RECEIVED** (`FakeServiceProxy#calls`), never on the SDK's intent.
-- **`wrap_parameters format: []` ON `Tools::AddonsController` IS LOAD-BEARING FOR `#service`.** Rails
+- **`wrap_parameters format: []` IN `AddonDoor` IS LOAD-BEARING FOR THE SERVICE PROXY.** Rails
   8 defaults `wrap_parameters format: [:json]` in the FRAMEWORK — there is no initializer in this
   repo, so grepping `config/` finds nothing and the behaviour reads as absent. It is not:
   ParamsWrapper **merges a complete duplicate of the body** under a controller-derived key into
-  `request.request_parameters`, which is verbatim what `#service` forwards to the sidecar. Probed: a
+  `request.request_parameters`, which is verbatim what `Tools::AddonServicesController` forwards to the sidecar. Probed: a
   `{generator, params}` body arrived as `{…, "addon" => {…the whole body again…}}`. Inert while the
   transport was multipart, live the moment it became JSON — a doubled request body on every
   debounced render, which boxes.py tolerates, which is exactly why nothing would have reported it.
@@ -660,7 +660,7 @@
   5-minute manifest cache; `Registry` records what was ASKED FOR and filters to **positive Integers
   per entry** (a `"90"` string coerced would honour what a JSON manifest should not contain; a `0`
   is read by Net::HTTP as "give up immediately", so honouring it takes the sidecar down rather than
-  degrading). **The ceiling exists because the proxy is SYNCHRONOUS**: `#service` holds a Puma
+  degrading). **The ceiling exists because the proxy is SYNCHRONOUS**: the service proxy holds a Puma
   thread for the whole round trip and production runs `RAILS_MAX_THREADS: 16` on one worker, so 16
   concurrent renders at the cap occupy every thread for two minutes and queue the addon page itself
   behind them. Raising it raises worst-case head-of-line blocking; the fix for a genuinely long
@@ -680,13 +680,13 @@
   the reason is the invariant: that target still wrote `shares_states_with` itself, so **consent**,
   not gallery visibility, is the property being enforced.
 - **THAT REFUSAL MUST SKIP, NOT GREY OUT — AND IT IS THE OPPOSITE CHOICE FROM `min_host` ONE METHOD
-  AWAY.** No action in `Tools::AddonsController` gates on `available?`. Every reader of it is
+  AWAY.** No action in any addon door (`AddonDoor`) gates on `available?`. Every reader of it is
   cosmetic: the gallery card (`app/views/tools/home/index.html.erb`), the addon page, which draws
   `unavailable_reason` instead of mounting the bundle (`app/views/tools/addons/show.html.erb`,
-  2026-11-02), the New menu's list (`Tools::HomeController#new_menu`) and the pin door's refusal
+  2026-11-02), the New menu's list (`Tools::NewMenusController`) and the pin door's refusal
   (`Tools::PinsController`). So a listed-but-unavailable addon is still
   `Registry.find`-able, still resolves through `load_addon`, and still serves `@addon.states_key`
-  from `#states` and `#create`. Greying an unreciprocated claim out would **look closed while
+  from the states list and `#create`. Greying an unreciprocated claim out would **look closed while
   leaving the hole open**. Do not harmonise the two.
 - **THE MANIFEST'S `icon` IS REQUIRED AND NEVER DRAWN (2026-11-02, UX audit G1).** It is an emoji
   by convention and the interface draws none (design-system.md rule 13), so the gallery draws a
@@ -703,7 +703,7 @@
 - **A NON-INTEGER `min_host` IS IGNORED, NOT COERCED.** `"2".to_i` is 2, which would honour a value
   a JSON manifest should not contain. Ignoring it leaves the addon **AVAILABLE** — the failure
   direction an operator can diagnose, rather than one that makes an addon vanish.
-- **EXACTLY ONE DECLARED PERMISSION IS CHECKED — `library:read`, BY `#file` — AND IT IS
+- **EXACTLY ONE DECLARED PERMISSION IS CHECKED — `library:read`, BY `Tools::AddonFilesController` — AND IT IS
   DECLARATION CONSISTENCY, NOT CONTAINMENT.** Every other name is displayed only. `states_key` is
   not an inter-addon boundary either: a bundle runs same-origin in the session and can call another
   addon's `/tools/<key>/states` — or another addon's `/tools/<key>/file/<id>`, whose manifest may
@@ -722,7 +722,7 @@
   `state:crud` / `project:current` there). **An unknown name falls back to its own raw spelling**
   rather than rendering blank: a card that silently understates what an addon asked for is worse
   than one showing a developer-facing string.
-- **`rescue_from FileLayer::NotFound` IN `Tools::AddonsController` IS REACHABLE ON SHARE/S3 ONLY,
+- **`rescue_from FileLayer::NotFound` IN `AddonDoor` IS REACHABLE ON SHARE/S3 ONLY,
   AND NOT FOR THE FOLDER REASON ITS COMMENT USED TO CLAIM.** A stale/foreign `parent_node_id`
   resolves to `nil` = the library ROOT in `chosen_parent_node_id` **before any port call**, so that
   save answers **302 and succeeds** (probed on all three; `docs/addon-api-v1.md` §5 carries the
@@ -773,17 +773,17 @@
   THE FILE IS, AND THERE IS DELIBERATELY NO BYTE-URL HELPER.** Its only caller is
   `host.files.read`, a `fetch` reading `.arrayBuffer()`, and neither header affects a fetch body —
   so this costs nothing and removes the inline case entirely, rather than re-deriving
-  `FileDelivery::SAFE_INLINE_TYPES` (the allowlist `FilesController#blob` and the public file route
+  `FileDelivery::SAFE_INLINE_TYPES` (the allowlist `Files::BlobsController#show` and the public file route
   share since stage 3, S3-4) for a caller that is not a browser tab.
   **Serving Marcel's type instead was a LIVE BUG, found by probing:** a `.js` in the library came
   back `text/javascript`, and `verify_same_origin_request` (an `append_after_action` firing on any
   non-XHR JavaScript response — and `fetch` sets no `X-Requested-With`) raised
   `InvalidCrossOriginRequest`, so the addon got a **422 HTML page** where its bytes belonged.
-  **`skip_forgery_protection` would be the WORSE fix**, not an equivalent one: `#asset` can afford
+  **`skip_forgery_protection` would be the WORSE fix**, not an equivalent one: the asset door can afford
   that skip because its body is the same static bundle for every viewer, while this body is a
   USER'S OWN FILE — skipped, a third-party `<script src>` would execute it in the attacker's origin
   and read it out. Octet-stream + `nosniff` makes that structurally impossible and needs no list of
-  script-capable types to keep current (§14b's skip-list blind spot). `FilesController#blob` still
+  script-capable types to keep current (§14b's skip-list blind spot). `Files::BlobsController#show` still
   serves Marcel's type and has the same latent shape; out of scope, recorded. A URL here also
   cannot back an `<img src>`, which is why `host.files.blobUrl` does not exist and must not be
   added. Delivery is consumed exactly as `FileDelivery#deliver_file` consumes it — all three
@@ -793,10 +793,10 @@
   CORS to allow this origin; streaming through Rails instead is what §15 forbids.
 - **THAT ENDPOINT'S `NotFound` IS RESCUED IN THE ACTION, NOT LEFT TO THE CLASS-LEVEL ARM.** The
   class arm answers 422 "Your library refused that write." — right for the save door, a lie on a
-  read. Same shape as `FilesController#geometry` rescuing `RecordNotFound` locally (§14h). One 404
+  read. Same shape as `Files::GeometriesController#show` rescuing `RecordNotFound` locally (§14h). One 404
   for four causes (unknown id, a stranger's, a tombstone, a directory) so the endpoint cannot report
   which node ids are real.
-- **THE `current_user` SCOPE ON `#file` IS THE REAL GUARD, AND A TEST USING A REAL ADAPTER CANNOT
+- **THE `current_user` SCOPE ON THE FILE DOOR IS THE REAL GUARD, AND A TEST USING A REAL ADAPTER CANNOT
   SEE IT.** All three adapters re-scope inside `live_node!`, so deleting the controller's scope
   still answers 404 — from the port's `NotFound` — and the obvious test passes over a deleted guard.
   The port's contract is that the CALLER has already decided the request is legitimate, so an

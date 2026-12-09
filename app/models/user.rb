@@ -146,7 +146,7 @@ class User < ApplicationRecord
   #
   # A CALLBACK ON THE COLUMN, NOT A CALL AT EACH DOOR. Four doors change a password today: the
   # emailed reset (Users::PasswordsController), the Account page (Users::RegistrationsController#
-  # update), an admin's reset (Settings::UsersController#reset_password) and
+  # update), an admin's reset (Settings::UserPasswordsController#update) and
   # `bin/rails tinkerex:password`. Every one of them writes encrypted_password, and so will a fifth,
   # without anyone remembering to add a line to it. `after_update` runs inside the save's
   # transaction, so a refused password revokes nothing and an accepted one revokes atomically. A
@@ -336,7 +336,7 @@ class User < ApplicationRecord
     claim == true || claim.to_s == "true"
   end
 
-  # head_seq IS THE SYNC SERVER'S CHANGELOG SEQUENCE, KEPT ON THIS APP'S ROW: V1::DevicesController,
+  # head_seq IS THE SYNC SERVER'S CHANGELOG SEQUENCE, KEPT ON THIS APP'S ROW: V1::Devices::LoginsController,
   # its one reader in app/, hands it to a joining device as its starting cursor (CLAUDE.md §5, §14e).
   #
   # next_seq! HAS NO CALLER IN THIS APP, AND CLAUDE.md §14e KEEPS IT ANYWAY -- not dead code to sweep.

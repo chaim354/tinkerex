@@ -37,7 +37,7 @@
                            dimensions: file_dimensions(@thumbnail) %>
 
   <%# THE FILE PAGE'S CONDITION, VERBATIM: files only, and not inside a git working tree
-      (FilesController#inspector's @repo_root, the walk #rename and #move refuse on). The panel only
+      (Files::InspectorsController#show's @repo_root, the walk the rename and move doors refuse on). The panel only
       ever holds a file — a folder answers the gone frame — but the two surfaces state the one rule
       the doors enforce. `return_to: "library"` brings the maker back here, file selected. %>
   <% if @node.file? && @repo_root.nil? %>

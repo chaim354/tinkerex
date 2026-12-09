@@ -94,7 +94,7 @@ class RepoBrowserTest < ApplicationSystemTestCase
         assert_selector ".filechooser-row", text: "README.md"
         assert_selector ".filechooser-row", text: "main.c"
       end
-      # THE HIDDEN SET, which is LibraryBrowseController#children's `visible_entries` and not the
+      # THE HIDDEN SET, which is LibraryChildrenController#index's `visible_entries` and not the
       # browser's own filter — the module has none. `.git` is the marker Node keeps indexed and
       # never renders; a stray `.DS_Store` is ordinary NAS clutter.
       assert_no_selector ".filechooser-row", text: ".git"

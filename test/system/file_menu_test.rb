@@ -100,7 +100,7 @@ class FileMenuTest < ApplicationSystemTestCase
   # audit (D2, 2026-11-02) a card carries visible Details/Download/Delete too, and the menu is the
   # same entry reached by right-click or Shift+F10. The href is asserted rather than clicked:
   # following it would hand the headless browser a real file transfer, and what is being tested is the menu's wiring, not
-  # FilesController#blob (which files_flow_test.rb already drives end to end).
+  # Files::BlobsController#show (which files_flow_test.rb already drives end to end).
   #
   # test/integration/web/file_menu_wiring_test.rb asserts every SURFACE feeds the attribute; this
   # asserts the controller turns the attribute into a usable entry. Different failures — the

@@ -138,7 +138,7 @@ export default class extends Controller {
       this.add(details)
     }
 
-    // The URL already carries ?download=1, so FilesController#blob answers
+    // The URL already carries ?download=1, so Files::BlobsController#show answers
     // `Content-Disposition: attachment` whatever the content type would otherwise allow inline.
     // NO `download` ATTRIBUTE HERE, deliberately: on chunk and s3 the blob endpoint 302s to a
     // presigned, CROSS-ORIGIN storage URL, and the HTML `download` attribute is IGNORED on a

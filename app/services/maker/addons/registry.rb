@@ -27,7 +27,7 @@ module Maker
       # `OpenscadClient.configured?` — an env check written into the view. That card is gone and
       # nothing replaced the check, so an addon declaring a service this deployment has no URL for
       # rendered ENABLED and clickable: the bundle mounted, its first `host.service.*` call 404'd
-      # (Tools::AddonsController#service head(:not_found) on a nil URL), and the user got a broken
+      # (Tools::AddonServicesController#proxy head(:not_found) on a nil URL), and the user got a broken
       # page instead of a greyed tile with a sentence. `boxes` already had this hole and it was
       # unobserved only because every leg that serves addons happens to set BOXES_SIDECAR_URL.
       #
@@ -65,7 +65,7 @@ module Maker
         "Needs the #{missing} service, which this server doesn't run"
       end
 
-      # DOES THIS MANIFEST SAY IT WANTS `name`? Read by Tools::AddonsController#file, the one
+      # DOES THIS MANIFEST SAY IT WANTS `name`? Read by Tools::AddonFilesController#show, the one
       # endpoint gated on a declaration.
       #
       # WHAT THAT GATE IS, IN THE WORDS spec §8.1 INSISTS ON: DECLARATION CONSISTENCY, NOT
@@ -208,7 +208,7 @@ module Maker
           # not control (Maker::Addons::Source), so an unrecognized value must degrade, not 500.
           layout: manifest["layout"].to_s == "wide" ? "wide" : nil,
           # The addon_key an addon's saved Maker::AddonState rows live under — read AND written
-          # under this key (Tools::AddonsController#states / #create). Defaults to the addon's own
+          # under this key (Tools::AddonStatesController#index / Tools::AddonsController#create). Defaults to the addon's own
           # `key`, exactly as pins/services/layout default, so every existing addon is unaffected.
           #
           # THIS IS A DELIBERATE TRUST WIDENING, AND IT NOW HAS A HOST-SIDE CONSTRAINT. A manifest
@@ -328,7 +328,7 @@ module Maker
       # gallery card (`app/views/tools/home/index.html.erb`), the addon page, which draws the reason
       # instead of mounting the bundle (`app/views/tools/addons/show.html.erb`), the New menu's list
       # and the pin door's refusal. A listed-but-unavailable addon is still `Registry.find`-able,
-      # `load_addon` still succeeds, and `#states`/`#create` still serve `@addon.states_key` exactly
+      # `load_addon` still succeeds, and the states list and `#create` still serve `@addon.states_key` exactly
       # as if nothing were wrong. Greying this out would leave the hole wide open while LOOKING
       # closed. A future editor harmonising the two decisions is the mistake to watch for — don't.
       #

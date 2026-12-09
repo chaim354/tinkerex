@@ -1,12 +1,12 @@
 # WHICH VIEWER A FILE'S PAGE GETS, and the Gerber layer list that one of them needs — shared by
-# FilesController#show (the maker's own file page) and Public::FilesController#view (a visitor's,
+# FilesController#show (the maker's own file page) and Public::Files::ViewState (a visitor's,
 # stage 4, S4-5), each asking `#viewer_for` once. ONE ANSWER: a public page that decided for itself
 # which viewer a .gbrjob or a zipped export gets would be the one-condition-two-answers divergence
 # §14a forbids, one surface at a time.
 #
 # IT IS A CONCERN RATHER THAN A SHARED SUPERCLASS FOR `FileDelivery`'S REASON, WHICH IS THE SAME
 # REASON: FilesController descends from ApplicationController (session, `authenticate_user!`) and
-# Public::FilesController from ActionController::Base, deliberately (§14d). A module is the only
+# Public::Files::ViewsController from ActionController::Base, deliberately (§14d). A module is the only
 # shape that reaches both.
 #
 # THE THREE EXTENSION CONSTANTS LIVE HERE AND FilesController RE-EXPOSES THEM, and that is not a

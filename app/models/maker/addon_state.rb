@@ -11,7 +11,7 @@ module Maker
     # previous save's row in place (Maker::Addons::LibraryOutput#upsert_file!), so `position`, a
     # save's index into its own outputs, repeats across saves. `revision` records the save that last
     # wrote each row, and `revision: :desc` is what puts the current outputs at `files[0]`, where both
-    # shipped bundles look: Tools::AddonsController#states serialises this collection to every one.
+    # shipped bundles look: Tools::AddonStatesController#index serialises this collection to every one.
     # Tools::AddonsController#latest_output_folder spells the same order in SQL; keep the two alike.
     #
     # `:id` IS THE LAST TIEBREAK, FOR ROWS THE BACKFILL STAMPED. A row written before `revision`

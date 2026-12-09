@@ -94,7 +94,7 @@ module Maker
       # empty result can only mean the key was never joined. The nested key has nothing planted: it is
       # the case that shows the files are not checked at all (one problem, not "no <key>/ directory").
       # THE ROUTER IS ASKED, NOT A LIST. `a.b` is split into key "a" + format "b", and `new_menu` is an
-      # earlier route (Tools::HomeController#new_menu), as is `open_with` (its #open_with, the file
+      # earlier route (Tools::NewMenusController#show), as is `open_with` (Tools::OpenWithMenusController, the file
       # page's frame) — each builds, lists and links, then opens a different page. Their folders and
       # files exist, so only the routing question can report them.
       test "a key the host routes somewhere else is reported" do

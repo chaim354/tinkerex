@@ -1,4 +1,4 @@
-<%# A file page's "Open in <tool>" buttons (Tools::HomeController#open_with), for the lazy frame
+<%# A file page's "Open in <tool>" buttons (Tools::OpenWithMenusController#show), for the lazy frame
     files/show.html.erb points at this. The registry is read HERE, on demand, never by the file
     page. One `.btn` per available tool whose `opens` names the file's extension; a miss of any kind
     renders the frame EMPTY — it sits in the page's actions row, so there is nothing to say.

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# BEARER DEVICE-TOKEN AUTH FOR THE HOST'S OWN v1 API — the fourteen v1/maker/* controllers plus
-# devices and test_users.
+# BEARER DEVICE-TOKEN AUTH FOR THE HOST'S OWN v1 API — the nineteen v1/maker/* controllers plus
+# devices, the device login and test_users.
 #
 # THIS IS A SECOND COPY OF THE SYNC SERVER'S DEVICE AUTH (chaim354/tinkerex-sync's
 # crates/tinkerex-sync/src/auth.rs `authenticate`; the Ruby engine's Sync::V1::Authentication until

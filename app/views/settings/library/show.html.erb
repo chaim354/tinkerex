@@ -3,7 +3,7 @@
 <%# WHICH FOLDER IS THE LIBRARY (K, 2026-10-20). ONE TEMPLATE FOR ALL THREE STATES -- pending (the
     first-run confirmation), chosen (the change form), and a backend with no folder -- so the template
     sweep (template_hygiene_test.rb) renders it on every backend leg. The form is the same in both
-    share states: shared/_folder_field over Settings::LibraryController#children, with no create_url
+    share states: shared/_folder_field over Settings::LibraryChildrenController#index, with no create_url
     (a folder is made on the host, not here), writing the path relative to the mount into `relative`.
 
     THE ACCENT IS SPENT ONCE (design-system.md rule 13): "Use this folder", or with a catalog to keep

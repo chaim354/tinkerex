@@ -1,6 +1,6 @@
 <%#
   ONE PUBLISHED PROJECT'S PAGE BODY (stage 3, S3-4; extracted stage 4, S4-4). Two callers render
-  it: public/projects/show.html.erb (the visitor's page) and projects/preview.html.erb (the
+  it: public/projects/show.html.erb (the visitor's page) and projects/previews/show.html.erb (the
   OWNER's preview of it, behind a banner, at any visibility — spec §7). Extracted rather than
   copied for the reason Maker::ProjectPhotos was: two surfaces claiming to show "what a visitor
   sees" that are two templates are a pair that drifts, and the drift is invisible until a maker
@@ -156,8 +156,9 @@
   EVERY PARTIAL IS NAMED WITH ITS FULL PATH, AND MUST STAY THAT WAY -- including `repo_card` below.
   A bare `render "photos"` resolves against the CONTROLLER's prefixes, not this file's directory:
   under Public::ProjectsController that is public/projects/_photos, but under
-  ProjectsController#preview it is projects/_photos, the maker's OWN panel with its composer,
-  rendered into the preview with nothing going red. `files` has no private twin and would raise;
+  Projects::PreviewsController#show it is projects/previews/_photos, which does not exist, and
+  under a controller whose prefix is projects/ it is projects/_photos, the maker's OWN panel with
+  its composer, rendered with nothing going red. `files` has no private twin and would raise;
   the others would silently render the wrong page.
 
   WIRING IS THE ONE SPECIAL CASE and it is not new: the shared projects/_wiring partial is what the

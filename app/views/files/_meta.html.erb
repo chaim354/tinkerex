@@ -43,7 +43,7 @@
       Reading it as seconds is the nanos-overflow bug this codebase has shipped twice. %>
   <dt>Modified</dt><dd><%= info.mtime ? time_at(time_from_nanos(info.mtime)) : "—" %></dd>
   <%# WHERE IT IS, AND A BUTTON THAT PUTS IT ON THE CLIPBOARD (stage 4, S4-3; story 2.10). The
-      path is root-relative on purpose — see FilesController#library_path_for. `dl.meta dd` is
+      path is root-relative on purpose — see FileDetails#library_path_for. `dl.meta dd` is
       already mono (components.css), so the value needs no class of its own for its font;
       `.file-path-value` is what the copy fallback selects when the clipboard API is unavailable,
       which is the ordinary case on a self-hosted plain-http box.

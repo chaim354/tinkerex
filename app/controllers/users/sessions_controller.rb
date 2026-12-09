@@ -3,7 +3,7 @@
 module Users
   class SessionsController < Devise::SessionsController
     # THE TWO THROTTLES THAT REPLACED DEVISE :lockable's LOCK (pentest M4b; Tinkerex::SignInThrottle
-    # has the argument and the numbers, shared with V1::DevicesController#login). Per SOURCE, they
+    # has the argument and the numbers, shared with V1::Devices::LoginsController#create). Per SOURCE, they
     # stop one guess each at ten thousand addresses. Per ACCOUNT PER SOURCE, they stop ten an hour
     # at one address. Neither can keep the owner out from anywhere else, which the lock could, from
     # one IP. Both count in config.action_controller.cache_store (Solid Cache in production).

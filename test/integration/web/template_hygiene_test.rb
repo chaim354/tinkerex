@@ -63,7 +63,7 @@ module Web
 
     # ONE TEMPLATE, NOT A DIRECTORY, AND FOR A REASON THIS SWEEP CANNOT ENGINEER AROUND. Every page
     # in `pages` is reachable from bare `nodes.create!` rows on whatever backend is ambient. The
-    # commit box is not: RepoCommitsController#load_repo redirects unless the node is a real git
+    # commit box is not: LoadsLocalRepo#load_repo redirects unless the node is a real git
     # working tree ON DISK and the backend answers `local_worktree?`, which is share alone. So on
     # the s3 and chunk_remote legs the page cannot render at all, and on the share leg it would
     # need a rugged fixture this backend-neutral class has no business owning.
@@ -78,7 +78,7 @@ module Web
     # constant should go back to being empty.
     #
     # `repo_histories/show.html.erb` IS HERE FOR THE IDENTICAL REASON AND ITS DEBT IS ALREADY PAID.
-    # RepoHistoriesController#load_repo is RepoCommitsController#load_repo, so the repository-wide
+    # RepoHistoriesController#load_repo is LoadsLocalRepo#load_repo, so the repository-wide
     # history page is unreachable on the s3 and chunk_remote legs and needs a rugged fixture on the
     # share one. What is different is that its rendered output IS swept, by a test that already has
     # that fixture: RepoHistoryFlowTest#"the repository page lists commits and is reachable from the
@@ -88,7 +88,7 @@ module Web
     # is the vacuous shape this file exists to refuse.
     #
     # `files/inspector_gone.html.erb` IS THE THIRD, FOR A DIFFERENT REASON AND WITH ITS DEBT PAID
-    # THE SAME WAY. It is reachable on every leg, but only as a 404 (FilesController#inspector's
+    # THE SAME WAY. It is reachable on every leg, but only as a 404 (Files::InspectorsController#show's
     # answer for a node that is not a live file), and every sweep below asserts :success. Its
     # rendered output is checked by InspectorTest#"a folder, a tombstone or another user's file
     # answers a gone frame, not a page", which asserts its body carries neither ERB delimiter.
@@ -582,7 +582,7 @@ module Web
         "file detail (spreadsheet)" => file_path("n-xlsx"),
         "file detail (video)" => file_path("n-video"),
         # 2026-11-19, embedded files: an HTML file's page (files/_html_view, files/viewers/_html), the
-        # bare preview area a File block frames (files/embed, layouts/embed); its missing-file
+        # bare preview area a File block frames (files/embeds/show, layouts/embed); its missing-file
         # answer is UNSWEPT_TEMPLATES' (a 404; FileEmbedTest checks its body).
         "file detail (html)" => file_path("n-html"),
         "file embed" => embed_file_path("n-xlsx"),
@@ -616,12 +616,12 @@ module Web
         "project detail (no README)" => project_path(@unlisted),
         "project detail (edit mode, empty panels)" => edit_layout_project_path(@unlisted),
         # Stage 4, S4-4: the owner's preview of their public page, the ONE page that reaches
-        # projects/preview and projects/_preview_banner. @user has a handle (setup above), so this
+        # projects/previews/show and projects/_preview_banner. @user has a handle (setup above), so this
         # renders the page rather than the no-handle redirect.
         "project preview" => preview_project_path(@project),
         "project new" => new_project_path,
         "project edit" => edit_project_path(@project),
-        # 2026-10-26: the edit area's Publishing tab, the ONE page that reaches projects/publishing
+        # 2026-10-26: the edit area's Publishing tab, the ONE page that reaches projects/publishings/show
         # and (since the Publish panel left the project page) projects/_publish. @user has a handle,
         # so the visibility form renders rather than the inline claim.
         "project publishing" => publishing_project_path(@project),

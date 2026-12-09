@@ -13,7 +13,7 @@ module ProjectsHelper
 
   # A FILE BLOCK'S SANDBOX FRAME ON THE MAKER'S OWN PAGE (2026-11-19, embedded files): the sandbox
   # door's URL under an owner token for an HTML file, nil for any other file (which frames
-  # FilesController#embed instead). A fresh token per render, like the file page's.
+  # Files::EmbedsController#show instead). A fresh token per render, like the file page's.
   def file_block_frame_url(node)
     return nil unless Maker::FileAttachment.html?(node.name)
 

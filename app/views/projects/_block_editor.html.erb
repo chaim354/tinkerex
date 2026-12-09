@@ -9,7 +9,7 @@
   the HTML spec submits on Enter — it would navigate away from the editor and lose the draft. The
   same spelling `this.form.requestSubmit()` uses on the Files toolbar, and the CSP is report-only.
 
-  TEXT GETS A PREVIEW THAT ASKS THE SERVER (Projects::LayoutsController#preview), because the page
+  TEXT GETS A PREVIEW THAT ASKS THE SERVER (Projects::BlockPreviewsController#create), because the page
   renders Markdown with Maker::Markdown and a second renderer in the browser is a preview that
   lies. The LINK CARD and the IMAGE FIGURE are drawn live instead: both are pure arrangement of what
   the maker just typed, so a round trip would only add latency.

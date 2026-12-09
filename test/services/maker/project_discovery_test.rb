@@ -184,7 +184,7 @@ module Maker
     end
 
     # NEVER MINTS `Projects/`. A user with no Projects folder is not swept — creating one as a side
-    # effect of merely looking is Projects::AttachmentsController#relocate's recorded bug at
+    # effect of merely looking is Projects::AttachmentRelocationsController#create's recorded bug at
     # library-sweep scale.
     test "a library with no Projects folder creates nothing and mints nothing" do
       @user.nodes.destroy_all

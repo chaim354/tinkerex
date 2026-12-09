@@ -1,11 +1,10 @@
 module Projects
-  # The bill of materials' three write doors (stage 2, S2-4). Session-authed, like every
+  # Two of the bill of materials' three write doors (stage 2, S2-4); the third, consume, is
+  # Projects::BomLineConsumptionsController. Session-authed, like every
   # Projects::* controller — the same Maker::Bom / Maker::BomLine models the v1 BomLines API
   # writes, never the device-token API. ONE bom per project on the web: the latest revision
   # (Maker::Project#current_bom), created here by the FIRST line's POST and never by a reader —
   # ProjectsController#show and Projects::BomsController#show both only ever READ current_bom.
-  # Consume is the ledger's one door, Maker::InventoryTransaction.apply!, posted with the project
-  # so the transaction records what it was for.
   #
   # PLAIN FORMS + REDIRECTS ON SUCCESS, no turbo_stream — unlike Projects::TasksController, which
   # answers twice to avoid a full-page repaint on every check-off. A BOM line is added, removed or
@@ -15,6 +14,7 @@ module Projects
   # where a redirect with an alert used to hand back an empty form, the part name gone.
   class BomLinesController < ApplicationController
     include Projects::ComposerRefusal
+    include BomLineNotices
 
     # The project panel's row cap — ProjectsController#show slices @bom_lines to this many for the
     # table and points "Showing N of M" at the full page. Shared with the panel view via this
@@ -79,21 +79,6 @@ module Projects
       back_to(project, notice: "Removed #{label}.")
     end
 
-    def consume
-      line = current_user.maker_bom_lines.includes(:inventory_item, bom: :project).find(params[:id])
-      project = line.bom.project
-      item = line.target_kind == :inventory_item ? line.inventory_item : nil
-      return back_to(project, alert: "Only a stock line can be consumed.") unless item
-
-      Maker::InventoryTransaction.apply!(item:, user: current_user, delta: -line.quantity, reason: "consumed",
-                                         project_id: project.id, note: "BOM: #{line_label(line)}")
-      back_to(project, notice: "Consumed #{fmt_qty(line.quantity)} #{item.unit} of #{item.name} for #{project.name}.")
-    # The ledger decides what it will post. A line's quantity passes BomLine's greater_than: 0 and can
-    # still be one the ledger refuses (Infinity does), so the refusal comes back here as the alert.
-    rescue ActiveRecord::RecordInvalid => e
-      back_to(project, alert: "Nothing was consumed: #{e.record.errors.full_messages.to_sentence}.")
-    end
-
     private
 
     # The composer again, open, holding what was posted — the draft line (never saved, never
@@ -112,30 +97,6 @@ module Projects
       params.require(:bom_line).permit(
         :reference, :quantity, :unit, :inventory_item_id, :node_id, :part_name, :supplier_id, :notes
       )
-    end
-
-    def back_to(project, **flash_args) = redirect_back_or_to(project_path(project), **flash_args)
-
-    # The name a flash/ledger-note uses for a line: the reference if the user gave one (already a
-    # complete label they chose), else the target's own name with the quantity folded in — "NEMA17
-    # ×2" — so a note reads as "BOM: NEMA17 ×2" rather than an ambiguous "BOM: NEMA17" that cannot
-    # say how much of it this particular consumption was for.
-    def line_label(line)
-      return line.reference if line.reference.present?
-      target = case line.target_kind
-      when :inventory_item then line.inventory_item&.name || "item"
-      when :design_file then (current_user.nodes.present.find_by(node_id: line.node_id)&.name || "file")
-      when :free_text then line.part_name
-      else "line"
-      end
-      "#{target} ×#{fmt_qty(line.quantity)}"
-    end
-
-    # "2" rather than "2.0" for a whole quantity, "1.5" for a fractional one — the same
-    # strip-insignificant-zeros rule the views use (ActiveSupport::NumberHelper needs no view
-    # context, so the flash can format the identical way without rendering through a helper).
-    def fmt_qty(qty)
-      ActiveSupport::NumberHelper.number_to_rounded(qty, precision: 3, strip_insignificant_zeros: true)
     end
   end
 end

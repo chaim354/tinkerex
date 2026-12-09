@@ -1,7 +1,7 @@
 require "test_helper"
 
 # NO LINK TO A GIT PAGE IS PREFETCHED. Turbo 8 prefetches a link on hover, and the commit page and the
-# history page are the two pages here whose GET runs git: `RepoCommitsController#load_repo` asks
+# history page are the two pages here whose GET runs git: `LoadsLocalRepo#load_repo` asks
 # `LocalRepo#committable?`, which walks the working tree's status, and the history page walks
 # commits. On a NAS that is real disk work paid for every pointer that crosses the link, and the
 # project page's half-width panels (Shop manual slice 5) put a repository's Commits and History links

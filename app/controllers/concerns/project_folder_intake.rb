@@ -7,7 +7,7 @@
 # CLAUDE.md's own tally of the port_writable? branch is the precedent this follows: "a NEW [inline
 # copy] needs an argument for being inline rather than a service, and a verb that more than one
 # caller performs does not have one." Two upload doors needed this exact rescue-and-call
-# (FilesController#create/#finalize_upload). A third did too while Projects::UploadsController
+# (FilesController#create, Files::UploadsController#update). A third did too while Projects::UploadsController
 # served a project-level route (the project page's own share/s3 uploader until redesign slice 4,
 # retired in F-S21-1, 2026-10-19), and the addon save door calls it through Tools::BaseController.
 # Copy-pasting the block below into each of them — all of it, including the reasoning for why

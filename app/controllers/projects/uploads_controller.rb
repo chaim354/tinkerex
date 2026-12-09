@@ -19,7 +19,7 @@ module Projects
     # THE SHARED DEMO'S PER-FILE CAP ON THE THIRD UPLOAD DOOR (Tinkerex::Demo) -- FilesController caps
     # its two; this door is the project page's build-log uploader, live on s3, which is what the
     # public box runs. The whole selection is refused if one file is over, so nothing is written (the
-    # same rule as FilesController#refuse_oversized_demo_upload!, whose comment has the argument).
+    # same rule as DemoUploadCap#refuse_oversized_demo_upload!, whose comment has the argument).
     before_action :refuse_oversized_demo_upload!, only: :create
 
     # #batch_upload_notice and #refused_sentence, the sentences both upload doors answer a batch
@@ -53,15 +53,6 @@ module Projects
                                  "with that name or size."
     end
 
-    def refuse_oversized_demo_upload!
-      return unless Tinkerex::Demo.demo?(current_user)
-
-      refusal = Array(params[:file]).select { |u| u.respond_to?(:original_filename) }.lazy.filter_map { |u|
-        Tinkerex::Demo.upload_refusal(current_user, name: u.original_filename, size: u.size)
-      }.first
-      redirect_back_or_to(projects_path, alert: refusal) if refusal
-    end
-
     # Photos go to the library ROOT (v1 scope — spec Out of scope). The attach runs inside the
     # per-file block, so each photo that lands is attached and a refused one attaches nothing.
     def create
@@ -84,6 +75,15 @@ module Projects
     end
 
     private
+
+    def refuse_oversized_demo_upload!
+      return unless Tinkerex::Demo.demo?(current_user)
+
+      refusal = Array(params[:file]).select { |u| u.respond_to?(:original_filename) }.lazy.filter_map { |u|
+        Tinkerex::Demo.upload_refusal(current_user, name: u.original_filename, size: u.size)
+      }.first
+      redirect_back_or_to(projects_path, alert: refusal) if refusal
+    end
 
     # WHERE THE BROWSER LANDS AFTER THE UPLOAD. The default is the entry's project page; a caller may
     # pass `redirect_url` to land somewhere else (parity with the chunk branch, which honors it via

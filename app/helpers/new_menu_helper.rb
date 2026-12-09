@@ -7,6 +7,6 @@
 module NewMenuHelper
   def new_menu_folder_node_id = folder_destination&.node_id
 
-  # The tool entries are NOT here: Tools::HomeController#new_menu serves them to a lazy frame when the
+  # The tool entries are NOT here: Tools::NewMenusController#show serves them to a lazy frame when the
   # menu opens, so no page render reads the addon registry (docs/invariants/addons.md).
 end

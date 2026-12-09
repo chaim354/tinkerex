@@ -132,7 +132,7 @@ module Web
 
     # THE BROWSER VIEW'S ROWS ARE A MENU SURFACE TOO (2026-11-16), and the one whose cells the
     # server does not render: lib/file_chooser.js builds them from /library/children, so the pair
-    # rides that answer (LibraryBrowseController#children, `menu=1`) under the attribute names the
+    # rides that answer (LibraryChildrenController#index, `menu=1`) under the attribute names the
     # module sets on the row. A browsed folder lists a generated file like any other, which is why
     # its row must offer the way back to the generator that the file's tile does.
     test "the browser view's listing offers it, to the file an addon made and to no other" do

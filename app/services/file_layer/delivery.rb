@@ -7,7 +7,7 @@ module FileLayer
   #
   #   Redirect(url) -> the store has a URL signer, so the browser fetches the bytes from it and
   #                    Rails is never in the data path. CLAUDE.md §15, and the reason S3 answers
-  #                    presignable: true. Chunk uses it too, for the one case #blob already did.
+  #                    presignable: true. Chunk uses it too, for the one case Files::BlobsController already did.
   #   SendFile(path) -> a mounted directory has nothing to presign, so Rails serves the file.
   #                    §15 genuinely cannot hold here (spec §9's deliberate departure, scoped to
   #                    storage we do not own). It carries the PATH, not the bytes, which is what

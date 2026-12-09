@@ -238,7 +238,7 @@ module Web
       assert_match(/Found 1 new project: Alpha\./, flash[:notice].to_s)
       assert_nil @project.reload.folder_node_id,
                  "the scan door must never call ensure_library_folder! — a folder minted as a " \
-                 "side effect of merely looking is the bug #relocate shipped"
+                 "side effect of merely looking is the bug the relocate door shipped"
     end
 
     # The conflict clause has ONE home (ProjectFolderIntake#project_intake_sentence). This door is

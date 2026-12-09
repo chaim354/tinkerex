@@ -3,7 +3,7 @@
 # REPORT-ONLY, ON PURPOSE, FOR NOW.
 #
 # This is defence in depth rather than the primary control: the obvious stored-XSS route in an
-# app that serves user-uploaded bytes is already closed in the right place. FilesController#blob
+# app that serves user-uploaded bytes is already closed in the right place. Files::BlobsController#show
 # serves `inline` only for a raster allowlist plus application/pdf and forces everything else —
 # naming SVG and HTML — to `attachment` with X-Content-Type-Options: nosniff. Action Text
 # sanitises rich text and Maker::TextOnlyRichText strips attachments server-side. CSP is here to

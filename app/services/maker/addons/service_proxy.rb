@@ -8,7 +8,7 @@ module Maker
     # here instead of stubbing Net::HTTP globally (this repo has no `Object#stub`; minitest 6 dropped
     # minitest/mock — test/test_helper.rb:147).
     #
-    # This class does NOT decide which service or URL to use — that's `Tools::AddonsController#service`
+    # This class does NOT decide which service or URL to use — that's `Tools::AddonServicesController#proxy`
     # and `#sidecar_url_for`, which is where the manifest-vs-ENV split (spec §4.1) is enforced. By the
     # time a call reaches here, the URL is already trusted.
     class ServiceProxy
@@ -34,7 +34,7 @@ module Maker
       # other one is the Content-Type allowlist.
       #
       # WHAT 120 COSTS UNDER LOAD, STATED PLAINLY BECAUSE IT IS THE WHOLE ARGUMENT FOR HAVING A CAP.
-      # This proxy is SYNCHRONOUS: `#service` holds its Puma thread for the entire sidecar round
+      # This proxy is SYNCHRONOUS: Tools::AddonServicesController holds its Puma thread for the entire sidecar round
       # trip. Production runs `RAILS_MAX_THREADS: 16` on one worker (config/deploy.yml), so sixteen
       # concurrent renders sitting at the cap occupy EVERY thread for two minutes and queue
       # everything else behind them — the addon page itself, the library, the health check. The cap
@@ -76,7 +76,7 @@ module Maker
       end
 
       # Bounds a sidecar's response so a misbehaving or compromised sidecar cannot stream Rails' own
-      # memory away — `service` hands the body straight to `send_data`, which buffers it whole. A
+      # memory away — Tools::AddonServicesController hands the body straight to `send_data`, which buffers it whole. A
       # boxes.py SVG render is at most tens of KB; 20 MiB leaves generous headroom (a large multi-part
       # tray SVG, plus room to grow) while still being a hard, deliberate ceiling rather than "however
       # much the sidecar felt like sending." Enforced WHILE STREAMING (via `read_body`'s block form),

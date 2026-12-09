@@ -7,7 +7,7 @@
 # recomputed from the catalog, the row is dropped if the node is gone or has moved out of this
 # repository or now matches HEAD, and it is listed-but-not-committable when .gitignore covers it.
 class RepoCommitsController < ApplicationController
-  before_action :load_repo
+  include LoadsLocalRepo
 
   # WHAT THE BOX OFFERS, AS ONE VALUE, BUILT ONCE PER REQUEST BY #reconcile AND READ BY BOTH
   # ACTIONS: the three groups of LocalRepo::Row, the pending rows' node ids, the maker_repo_edits
@@ -71,37 +71,7 @@ class RepoCommitsController < ApplicationController
     redirect_to repo_commit_path(@root.node_id), alert: "Nothing selected."
   end
 
-  # HEAD's version of one path, as text, for the browser to diff against the working tree. The
-  # server ships two blobs and diffs neither — that is what deletes the server-side text diff
-  # tinkerex#161 built (spec part 13).
-  #
-  # REJECTS, NEVER NORMALIZES, on §14b's rule for `key_for`. A `..` segment cannot escape a git
-  # TREE (probed: `Rugged::TreeError: the path '..' does not exist in the given tree`), so this is
-  # not the disclosure guard it looks like — it is the guard against `File.file?` below being
-  # asked about somewhere outside the workdir. The real defect it closes is the DIRECTORY case:
-  # `head_text_for("src")` looks up a tree and calls `.content` on it, which is
-  # `NoMethodError: undefined method 'content' for an instance of Rugged::Tree` — a 500 off a
-  # user-supplied param. Probed, not reasoned; the plan's version has it.
-  def head_blob
-    rel = params[:path].to_s
-    return head :bad_request unless safe_relative?(rel) && File.file?(File.join(@local.workdir, rel))
-
-    render plain: @local.head_text_for(rel), content_type: "text/plain"
-  end
-
   private
-
-  def load_repo
-    @root = current_user.nodes.present.find_by!(node_id: params[:root_id], kind: "dir")
-    @local = Maker::Git::LocalRepo.open(current_user, @root)
-    return if @local.committable?
-
-    redirect_to files_path, alert: @local.refusal
-  end
-
-  def safe_relative?(rel)
-    rel.present? && !rel.start_with?("/") && rel.split("/").none? { |s| s == ".." || s.empty? }
-  end
 
   # THE STAGING, BUILT ONCE PER REQUEST. Every row is a content read compared against HEAD's blob
   # (LocalRepo#row_for, ~15 ms per object over CIFS), so each path's row is computed ONCE: a pending
@@ -140,7 +110,7 @@ class RepoCommitsController < ApplicationController
   # `Maker::LibraryTree` INDEXES DIRECTORIES ONLY, so a pending row's own node id resolves to nil
   # there and the plan's `tree.path_for(row.node_id)` would drop EVERY row — an always-empty
   # commit box, on a page whose emptiness reads as "nothing to commit". The tree answers about the
-  # PARENT (files_controller.rb:1169 is the same call), and the file's own name is appended. A row
+  # PARENT (FileHistory#repo_relative_path is the same call), and the file's own name is appended. A row
   # whose node is gone or tombstoned has no Node here at all and is dropped, which is the same
   # answer by a shorter route.
   def pending_paths

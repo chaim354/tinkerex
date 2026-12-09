@@ -20,7 +20,7 @@ require "zip"
 # expect. Dropping the finalize call (chunk_upload.js) reddens at the NODE assertion, as predicted:
 # no finalize means no version, so no node. But *skipping the whole chunk-PUT loop* — leaving
 # finalize in place — ALSO reddens at the node assertion, not the bytes assertion, and the reason is
-# a real guard, not a test bug: FilesController#finalize_upload always calls
+# a real guard, not a test bug: Files::UploadsController#update always calls
 # Sync::Commit.finalize(verify: true), which checks every manifest chunk's existence in storage and
 # raises ChunksMissing (422, caught client-side, node never created) BEFORE it will create a
 # version/node. A totally-absent chunk can therefore never reach "node exists, bytes unreachable" on

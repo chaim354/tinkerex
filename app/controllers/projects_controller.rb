@@ -6,7 +6,12 @@
 # page. This controller stays on the maker side of the FileLayer port — it only READS file
 # metadata (never writes/moves/deletes bytes), so none of the §10 tripwire surfaces are touched.
 class ProjectsController < ApplicationController
-  before_action :set_project, only: %i[show edit update destroy unarchive preview publishing]
+  # set_project (the member routes) and load_publishing (#update re-renders the Publishing tab,
+  # Projects::PublishingsController#show, over a refusal) are shared with the member doors.
+  include Projects::MemberScoped
+  include Projects::PublishingTab
+
+  before_action :set_project, only: %i[show edit update destroy]
 
   # ?move_conflict=<id> — the prompt an attach leaves behind when the auto-move into this
   # project's folder hit a name collision. The same prompt renders on the file page; an attach can
@@ -537,35 +542,6 @@ class ProjectsController < ApplicationController
     end
   end
 
-  # GET /projects/:id/preview — what a visitor sees, at any visibility, for the owner (story 5.1).
-  #
-  # THE SAME OBJECT THE PUBLIC PAGE USES, BUILT DIRECTLY. Maker::PublicProject takes the project
-  # alone, reads `project.user` for every query and port call, and consults no session anywhere —
-  # so building one here needs no change to Public::BaseController and no session-aware branch
-  # inside it. What this route does NOT do is relax the public gate: /u/:handle/:slug still 404s a
-  # private project to everyone, its owner included, and project_preview_test.rb asserts both
-  # halves in the same file so the pair cannot drift.
-  #
-  # THE LINKS ARE THE VISITOR'S, NOT THE OWNER'S. `Maker::PublicProject#file_url_for` is the ONE
-  # answer to "where does this file's link point" — the reason that class exists — so the preview
-  # does not rewrite them to /files/:id. For an unlisted or public project they work identically
-  # for the maker and for a stranger, which is the case a maker previews for; for a private one
-  # they 404, which is precisely what a visitor gets, and the banner says so.
-  #
-  # NO HANDLE, NO PREVIEW. Every URL on the page is /u/<handle>/<slug>, and `public_file_path(nil,
-  # …)` raises UrlGenerationError against the route's own handle constraint. Maker::Project already
-  # refuses to PUBLISH without a handle; refusing to preview is the same rule, and the refusal lands
-  # ON the edit area's Publishing tab, whose form claims one, rather than at a dead end.
-  def preview
-    if current_user.handle.blank?
-      return redirect_to publishing_project_path(@project),
-                         alert: "Choose a handle first — a public page lives at /u/<handle>/#{@project.slug}. " \
-                                "You can claim one here."
-    end
-
-    @pub = Maker::PublicProject.new(@project)
-  end
-
   def new
     @project = current_user.maker_projects.new(status: "planning")
   end
@@ -581,20 +557,6 @@ class ProjectsController < ApplicationController
   end
 
   def edit; end
-
-  # GET /projects/:id/publishing — the edit area's Publishing tab (2026-10-26; spec
-  # 2026-10-26-project-edit-area §3), the Publish panel's settings on a page of their own.
-  #
-  # THE FOLDER PATH COMES FROM THE TREE, NOT FROM ROOT + SLUG, for the reason projects/_publish
-  # names it at all: permission is granted from the folder NODE (Maker::PublicProject#permits?), and
-  # a discovered project keeps its folder's own name (`Projects/Desk Lamp`) where the slug is
-  # `desk-lamp`. ONE query (Maker::LibraryTree loads the dirs), and no listing: this page shows no
-  # files, so a Maker::ProjectFolderListing would walk and count a folder for one string. nil when
-  # the project has no folder or it is in the trash — the partial then says "the project's library
-  # folder", as the panel always did.
-  def publishing
-    load_publishing
-  end
 
   # ASSIGN, THEN ASK, THEN SAVE -- `update` in two steps so the demo's refusal below sees the state
   # the save would leave and can stop it reaching the database. What `update` adds is a transaction
@@ -621,7 +583,7 @@ class ProjectsController < ApplicationController
       redirect_to (from_publishing ? publishing_project_path(@project) : project_path(@project)), notice: publish_notice
     elsif from_publishing
       load_publishing
-      render :publishing, status: :unprocessable_entity
+      render "projects/publishings/show", status: :unprocessable_entity
     else
       render :edit, status: :unprocessable_entity
     end
@@ -650,27 +612,7 @@ class ProjectsController < ApplicationController
     redirect_to projects_path, notice:
   end
 
-  # The inverse of #destroy (which archives). Redirects to the live list, where the project has
-  # just reappeared — landing back on the archived view it left would read as a no-op.
-  def unarchive
-    @project.unarchive!
-    # THE BUTTON'S VERB (UX audit B7): the control reads "Unarchive", so the notice does too.
-    redirect_to projects_path, notice: "Unarchived #{@project.name}."
-  end
-
   private
-
-  def set_project
-    @project = current_user.maker_projects.find_by!(slug: params[:id])
-  end
-
-  # What the Publishing tab reads beyond the project — #publishing's own comment says why it is the
-  # tree's path — loaded by both renders of the tab: the GET, and #update's refusal.
-  def load_publishing
-    id = @project.folder_node_id.presence
-    tree = id && Maker::LibraryTree.new(current_user)
-    @folder_path = tree&.dir?(id) ? tree.path_for(id) : nil
-  end
 
   # THE SHARED DEMO PUBLISHES NOTHING (Tinkerex::Demo), so this server never hosts a visitor's project
   # at /u/demo/... -- refused on create (a hand-posted value; the new form has no visibility field)

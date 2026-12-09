@@ -5,7 +5,7 @@ require "tmpdir"
 # page, pick a subfolder of the mount in the chooser, confirm it, and find it named on Recent.
 #
 # WHY THIS TIER: the chooser is lib/file_chooser.js built at click time, fed by `fetch` from
-# Settings::LibraryController#children, and writing its pick into a hidden input through the
+# Settings::LibraryChildrenController#index, and writing its pick into a hidden input through the
 # `filechooser` Stimulus controller -- none of which an integration test can drive (file_chooser_
 # test.rb says the same of the node-based chooser). It is also the only tier that sees the modal
 # offer no "New Folder" when the field passes no create URL, and the only one that sees the CSP.

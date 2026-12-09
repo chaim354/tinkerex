@@ -3,6 +3,7 @@ module Tools
   # shipping a new addon needs no Rails redeploy (spec §3.1).
   class AddonsController < BaseController
     include Tools::LibraryFolders
+    include AddonDoor
 
     # TODAY'S NUMBERS, KEPT AS THE DEFAULTS SO NO PUBLISHED BUNDLE CHANGES BEHAVIOUR (spec §10.3).
     # Both are per-REQUEST: at most this many files in one save, and at most this many bytes ACROSS
@@ -47,148 +48,6 @@ module Tools
       value&.positive? ? value : fallback
     end
 
-    before_action :load_addon
-
-    # PARAMS WRAPPING OFF, AND THIS IS LOAD-BEARING FOR #service RATHER THAN TIDINESS. Rails 8
-    # defaults `wrap_parameters format: [:json]` in the FRAMEWORK — there is no
-    # config/initializers/wrap_parameters.rb in this repo, so grepping config/ for it finds nothing
-    # and the behaviour reads as absent. It is not: ParamsWrapper MERGES a duplicate of the whole
-    # body under a key derived from the controller's own name into `request.request_parameters`,
-    # which is verbatim what #service forwards to the sidecar. Probed, before and after: a
-    # `{generator, params}` JSON body arrived at the proxy as
-    # `{"generator"=>…, "params"=>…, "addon"=>{"generator"=>…, "params"=>…}}` — every sidecar call
-    # carrying a second, complete copy of itself under a key no sidecar has ever heard of.
-    #
-    # It only bites now because `host.service.post` sends JSON; the old FormData body was multipart,
-    # which ParamsWrapper does not touch, so this was inert until the transport changed and would
-    # have shipped as a doubled request body on the boxes sidecar's every keystroke-debounced render.
-    # boxes.py would tolerate the extra key, which is exactly why nothing would have reported it.
-    #
-    # Safe for the other actions by construction: wrapping only ADDS the duplicate, so nothing that
-    # reads `params[:name]` / `params[:files]` (all multipart from the save door) loses anything.
-    # There is no `Addon` model for it to have been wrapping FOR.
-    wrap_parameters format: []
-
-    # `skip_forgery_protection` only does `skip_before_action :verify_authenticity_token`
-    # (actionpack's request_forgery_protection.rb, `protect_from_forgery`) — it does NOT skip the
-    # `verify_same_origin_request` after_action, which stays installed via
-    # `append_after_action :verify_same_origin_request` and runs on every request regardless. This
-    # is not a no-op: `verify_authenticity_token` is the ONLY place that calls
-    # `mark_for_same_origin_verification!`, and the after_action's first condition is
-    # `marked_for_same_origin_verification?`. Skip the before_action and the request is never
-    # marked, so the after_action's guard short-circuits to nothing. If a future reader sees the
-    # after_action still `append`ed and "restores" the before_action believing the skip was inert,
-    # they undo this fix.
-    #
-    # Scoped to exactly one effect, because `asset` is GET-only: `verified_request?` is already
-    # true for every GET (`verify_authenticity_token` treats GET/HEAD as "should be safe and
-    # idempotent" and never checks a token for them), so the CSRF-token check this skip removes
-    # was doing nothing here regardless. The ONLY thing this skip actually disables is the
-    # cross-origin-JS guard (`verify_same_origin_request`) that piggybacks on the same
-    # before_action having run. That guard exists to stop a third-party page's
-    # `<script src="our-host/...">` from having ITS origin execute OUR JS with the visiting
-    # user's cookies attached, letting the attacker's page read a *per-user secret* the response
-    # body would otherwise leak (the classic script-inclusion/JSONP-era attack the check was built
-    # for). It does not apply here: every addon asset is the same static bundle for every viewer —
-    # there is no per-user data in the body to exfiltrate. And it must be disabled, not narrowed:
-    # `verify_same_origin_request` fires unconditionally for any non-XHR JS response regardless of
-    # Origin, which is exactly what the browser's own `<script type="module" src="...">`/ESM
-    # `import` load looks like (same-origin, plain GET, non-XHR) — the guard has no way to tell
-    # that load apart from a hostile one, so it must go for the endpoint's one real caller to work
-    # at all.
-    #
-    # Residual, stated plainly: `asset` still sits behind `authenticate_user!` (ApplicationController — F-44 moved it there; this file no longer declares it),
-    # so this is not made anonymous. But a signed-in user's browser will run ANY page's embedded
-    # `<script src>` with that user's session cookie attached, same-origin check or not — that is
-    # what this skip removes. A third-party page can still `<script src>` a chosen addon key/path
-    # and observe success (200 vs 404) via `onload`/`onerror`, without reading the response body.
-    # That makes this endpoint a login-state oracle ("is this visitor signed in to our app?") and,
-    # per addon key, an addon-inventory oracle ("does this signed-in user's server have addon X
-    # configured?"). Small — no response bytes leak, no state changes — but real, and a reader
-    # should not have to rediscover it. Whether that residual is acceptable, or the endpoint
-    # should move to a per-manifest content hash / different auth shape to close it, is a product
-    # decision, not one made by this comment.
-    skip_forgery_protection only: :asset
-
-    # THE PORT'S REFUSALS, MAPPED ONCE — the gap FilesController's own rescue_from block warns
-    # about, one controller over. This controller inherited none of that mapping, so every
-    # condition the port answers routinely for an upload answered a 500 for an addon save: a
-    # duplicate output filename on share/s3 is FileLayer::UnsupportedOperation (§14a: "a clobber is
-    # UnsupportedOperation"), and an unmounted share is FetchError. Same condition, two answers,
-    # one layer up — which is the shape §14a's clobber bullet and the TrashController incident both
-    # describe, and which no adapter suite can see because the gap is in the CONTROLLER.
-    #
-    # JSON, NOT A REDIRECT-WITH-FLASH, and this is a correctness point rather than a style one: the
-    # only caller is the bundle's `fetch(ctx.saveUrl, { method: "POST" })`, which branches on
-    # `res.ok`. fetch FOLLOWS a 302, so answering an error the way #create answers success would
-    # make a failed save arrive as `res.ok === true` and render "Saved." over a save that did not
-    # happen. The status code has to carry the refusal. The body is there for the error contract
-    # the addon API plan wants; today's bundles read only the status, which is why they currently
-    # report a bare "Save failed."
-    #
-    # NotImplementedError is deliberately absent, per LibraryCapabilities: it is a wiring bug and
-    # must stay a loud 500 (and it is a ScriptError, so rescue_from would not reach it anyway).
-    rescue_from FileLayer::UnsupportedOperation do |e|
-      render json: { error: "unsupported_operation", message: e.message },
-             status: :unprocessable_entity
-    end
-
-    rescue_from FileLayer::FetchError do
-      render json: { error: "fetch_error", message: "Couldn't reach your library. Try again." },
-             status: :service_unavailable
-    end
-
-    # 422, NOT 404 — AND NOT FOR THE REASON THIS COMMENT USED TO GIVE. It said "NotFound here means
-    # the save named a destination folder that no longer exists", which this door cannot produce:
-    # Tools::LibraryFolders#chosen_parent_node_id resolves an unknown, stale or foreign
-    # parent_node_id to nil BEFORE any port call, and nil means the library ROOT. That save answers
-    # 302, succeeds, and quietly writes to the root — probed on all three backends, and documented
-    # for addon authors in docs/addon-api-v1.md §5, which carries the consequence (a folderNodeId
-    # persisted in an AddonState can name a folder that is gone, and nothing reports it).
-    #
-    # THE OTHER CAUSE WAS AN OUTPUT NAME THE LIBRARY SCAN COULD NEVER OBSERVE, AND IT IS NOW CLOSED
-    # ONE LAYER EARLIER — read the two paragraphs together, because the second retires the first.
-    # The `observable!` guard in FileLayer::Share and FileLayer::S3 (§14b's skip-list rule) refuses
-    # ".DS_Store", "._x", "__MACOSX", ".Trashes", (at the library root) ".trash" and — on share only
-    # — ".maker-tmp-x", because a file written to a path the scan skips is a ghost the Reconciler
-    # can never pair. Those are all perfectly good LEAF names, so Maker::MoveNode.valid_leaf_name?
-    # passed them, and each answered this 422 on share and s3 while CHUNK ACCEPTED THEM — the write
-    # goes through Maker::Addons::LibraryOutput#write_chunk, which never calls the port at all. One
-    # condition, two answers across backends, with the main deployment on the wrong side.
-    #
-    # #parse_files now asks Library::ReservedNames.reserved? beside valid_leaf_name?, at the door,
-    # before any backend is chosen — so a reserved name is a routine `head :unprocessable_entity`
-    # from #create on EVERY backend and no longer reaches this rescue on any of them. What that
-    # leaves here is the TOCTOU below, alone.
-    #
-    # EVERY OTHER NotFound INSIDE #write IS CLOSED BEFORE IT, which is why this arm is narrow rather
-    # than a catch-all: `leaf!` by valid_leaf_name? (strictly stricter), the path-escape guard by
-    # `leaf!` in turn, `read_capped!` by MAX_FILE_BYTES (4 MB) sitting far under FileLayer::MAX_BYTES
-    # (256 MB), and "parent is not a live directory" by chosen_parent_node_id having just resolved
-    # that id against the user's own live dirs — which leaves it reachable only as a TOCTOU, a folder
-    # tombstoned between those two lookups (a real window on share/s3, where Library::ScanJob
-    # tombstones a folder removed on the NAS). Nothing AFTER the write can reach here either:
-    # #record_source_links touches no port, #intake_project_folder rescues StandardError, and
-    # Maker::ProjectIntake#place already rescues FileLayer::NotFound into a :not_found skip.
-    #
-    # THE MESSAGE STILL NAMES THE RESERVED-NAME CAUSE, DELIBERATELY LEFT WIDER THAN THE ARM. Its
-    # "rename the output" clause is now belt-and-braces for this door — #parse_files gets there
-    # first — but the sentence costs nothing, and narrowing it to the race alone would be a
-    # user-facing change made on the strength of an unreachability argument, which is the kind of
-    # argument §14e says to probe rather than trust. Prefer widening the arm's own test over
-    # trimming the sentence. None of #show, #asset, #service, #states or #revisions touches
-    # FileLayer at all, so this class-level arm covers those five vacuously.
-    #
-    # A 404 on a POST to the save endpoint would read as "this endpoint is gone", which sends an
-    # addon author looking in entirely the wrong place; the honest answer is that the request was
-    # refused.
-    rescue_from FileLayer::NotFound do
-      render json: { error: "not_found",
-                     message: "Your library refused that write. Rename the output if it is named " \
-                              "like a system file, or try again." },
-             status: :unprocessable_entity
-    end
-
     def show
       @importmap = merged_importmap
       @default_parent_node_id = tool_destination_node_id
@@ -205,222 +64,6 @@ module Tools
       use_folder_destination(@default_parent_node_id, path: library_tree.path_for(@default_parent_node_id))
       @service_url = service_base_url
       @ctx = addon_ctx
-    end
-
-    # Same-origin proxy for the addon's bundle and its pinned modules. Same-origin is not a
-    # convenience: the addon source and the sidecars are internal-only (no `port:` in deploy.yml), so
-    # a browser cannot reach them, and CSP is script_src :self (spec §4.2). Proxying is what lets the
-    # addon's JS run with the host's session and no token (spec §3.3).
-    #
-    # CACHED NOW, BOUNDED BY THE REGISTRY'S OWN TTL — see ASSET_TTL.
-    def asset
-      source = Maker::Addons::Source.current
-      body = cached_asset(source, @addon.key, params[:path])
-      # A repeat navigation inside the window then costs NOTHING — no request at all, which is the
-      # larger half of the win: a page load fetches 4–6 modules at once and that burst landed on the
-      # web pool every single time. `public: false` because this endpoint sits behind
-      # authenticate_user! and a shared cache must not hold a response fetched with a session.
-      expires_in ASSET_TTL, public: false if source.cacheable?
-      send_data body, type: content_type_for(params[:path]), disposition: "inline"
-    rescue Maker::Addons::Source::Error
-      head :not_found
-    end
-
-    # Proxy one request to a sidecar the addon's manifest declares. THREE refusals, each 404:
-    # a service the manifest does not name, a service the host has no URL for, and a traversing path.
-    # The URL never comes from the addon — only from ENV — which is what keeps this from being an
-    # SSRF primitive (spec §4.1).
-    def service
-      url = sidecar_url_for(params[:service])
-      return head(:not_found) if url.nil?
-
-      path = Maker::Addons::Source.new(url).asset_path!(params[:path])
-      # `request.get?` is false for a HEAD request even though the route (`via: %i[get post]`) routes
-      # HEAD to this same action like any other GET route does by default — Brakeman's VerbConfusion
-      # check catches exactly this shape. `head?` is checked alongside it so a HEAD request is
-      # forwarded (and its params read) the same way a GET is, not silently treated as a POST.
-      get_like = request.get? || request.head?
-      res = Maker::Addons::ServiceProxy.current.call(
-        method: get_like ? :get : :post, url: url, path: path,
-        params: get_like ? request.query_parameters : request.request_parameters,
-        # THE MANIFEST ASKS; THE HOST DECIDES. Resolution lives in ServiceProxy.read_timeout_for
-        # rather than here, next to the default and the cap it clamps against, so a second call
-        # site cannot ship with the cap applied differently — or not at all.
-        read_timeout: Maker::Addons::ServiceProxy.read_timeout_for(
-          @addon.service_timeouts[params[:service].to_s]
-        )
-      )
-      type, disposition = proxied_delivery(res.content_type)
-      send_data res.body, type:, disposition:, status: res.status
-    rescue Maker::Addons::Source::Error, Maker::Addons::ServiceProxy::Error
-      head :not_found
-    end
-
-    # The addon's own saved states, for the current user, as JSON. A bundle has no database access —
-    # this is how it lists (and relinks the output files of) a user's prior saves. Scoped BOTH ways,
-    # by `states_key` AND by current_user — see #addon_states, which owns that argument for every
-    # state read and write in this controller, including what the addon_key half is NOT (a boundary
-    # between addons).
-    #
-    # ONE ENTRY PER SAVED ITEM, AND `revision` IS AN ADDITIVE KEY ON IT — never a `revisions` array.
-    # A revision must not look like a second saved thing here, or a gallery built from this list
-    # turns one design back into the growing pile the revision feature exists to end; and the
-    # history is served lazily by #revisions below rather than inlined, so a gallery does not pay for
-    # histories nobody expanded. Both halves are what keep every already-published bundle working
-    # across the change (§14c: publishing a bundle IS the deploy, Rails is never rebuilt).
-    def states
-      states = addon_states.includes(:files).order(updated_at: :desc, id: :desc)
-      render json: states.map { |s|
-        { id: s.id, name: s.name, data: s.data, updated_at: s.updated_at, revision: s.revision,
-          files: s.files.map { |f| { node_id: f.node_id, role: f.role } } }
-      }
-    end
-
-    # GET /tools/:key/states/:id/revisions — ONE saved item's history, newest first.
-    #
-    # RESOLVED THROUGH #find_addon_state, THE SAME LOOKUP THE SAVE DOOR WRITES THROUGH — a state
-    # this addon could not list is not a state whose history it may read, and the read and the write
-    # must not disagree about which rows are this addon's, or the two answers drift the moment
-    # `states_key` diverges from `key`.
-    #
-    # THE TYPE ALLOWLIST INSIDE IT IS INERT FOR THIS CALLER AND IS TAKEN ANYWAY. `params[:id]` here
-    # comes from a ROUTE SEGMENT, which is always a String and cannot be overridden by a query
-    # string (`?id[]=…` is ignored), so there is no Array or Hash to refuse. Routing through the
-    # shared lookup regardless costs nothing and means no future caller has to work out whether ITS
-    # id needs the guard — working that out per call site is exactly how the gap between the save
-    # door and the deep link opened in the first place.
-    #
-    # NEWEST FIRST, WHICH IS WHY THE ASSOCIATION IS ORDERED OLDEST-FIRST AND REVERSED HERE rather
-    # than the other way round: a reader wants the latest snapshot at the top of a list, and a
-    # writer wants `maximum(:revision)` off the natural order. `reverse_order` flips the
-    # association's own ORDER BY, so there is no second literal to keep in step with it.
-    #
-    # THE REFUSAL IS THE SAVE DOOR'S OWN (#render_no_such_state), NOT A BARE `head :not_found`. It
-    # is the identical condition — an id that does not resolve under this addon's states_key for
-    # this user — and §14a's recorded failure shape is one condition with two answers. It also
-    # keeps the endpoint honest about disclosure: unknown, another user's and another addon's all
-    # answer the same bytes, so this cannot report which state ids exist or who owns them. `find_by`
-    # plus an explicit render rather than `find` for that same reason, and because the class-level
-    # `rescue_from` arms above do not cover RecordNotFound — it would land on Rails' own HTML error
-    # page, which is not an answer a `fetch` caller can read.
-    #
-    # UNBOUNDED, AND THAT IS A DECISION RATHER THAN AN OVERSIGHT — it is the whole history, every
-    # revision, each carrying its full `data` snapshot. A `limit(N)` was considered and REFUSED: a
-    # cap without paging is a SILENT TRUNCATION, which §14b names in terms as the failure where a
-    # bounded surface reads as "covered everything" when it did not. A bundle handed a history that
-    # quietly stops at N cannot tell that from a design saved N times, and there is no `truncated`
-    # flag and no cursor to tell it — so the cap would trade an unbounded response for a wrong one.
-    # Paging is out of scope for this arc and the spec excludes it for /states too.
-    #
-    # WHAT ACTUALLY BOUNDS IT IS HUMAN SAVE FREQUENCY: a revision costs a deliberate save of one
-    # design by one person, so a history reaching a size that matters means somebody saved that
-    # design thousands of times. IF THAT EVER STOPS BEING TRUE — an addon that saves on a timer, an
-    # import that replays a history — the fix is PAGING (a cursor plus a `has_more`), not a bare
-    # limit. Change this and change the lazy-loading argument in config/routes.rb with it.
-    def revisions
-      state = find_addon_state(params[:id])
-      return render_no_such_state if state.nil?
-
-      render json: state.revisions.reverse_order.map { |r|
-        { revision: r.revision, data: r.data, created_at: r.created_at }
-      }
-    end
-
-    # GET /tools/:key/file/:node_id — ONE library file's bytes, to the addon that asked for it.
-    #
-    # THE GATE IS THE MANIFEST DECLARING `library:read`, AND IT IS DECLARATION CONSISTENCY RATHER
-    # THAN CONTAINMENT — spec §8.1's own words, repeated here because a 403 in a controller reads
-    # like a boundary and this one is not. A Ring 1 bundle is same-origin browser code in the
-    # signed-in session: it can call `/tools/<some-other-key>/file/<id>` directly, and if that
-    # addon's manifest declares the permission, it is served. What the gate buys is that an addon
-    # which starts reading the library must SAY SO on the card the operator reads at publish time,
-    # in a deployment where publishing a bundle IS the deploy.
-    #
-    # THE `current_user` SCOPE BELOW IS THE PART THAT IS REAL. Stated precisely, because the loose
-    # version ("the only thing between one user's files and another's") is not quite true and a
-    # test written against it passes under mutation: all three shipped adapters ALSO re-scope
-    # inside their own `live_node!`, so removing this line today still answers 404 — via the port's
-    # NotFound rather than this lookup. That is defence in depth, not a reason to delegate. The
-    # port's contract is that the CALLER has already decided the request is legitimate
-    # (FilesController#blob scopes identically before calling), so an adapter is entitled to trust
-    # it, and the day one does this line is the whole guard. Pinned with a port double that does
-    # trust it, since a real adapter cannot tell the two implementations apart.
-    #
-    # It is also why an unknown id and another user's id answer identically: `find_by` over
-    # `current_user.nodes.present` cannot tell them apart and must not — a 403-vs-404 split here
-    # would confirm the existence of a stranger's node.
-    #
-    # ALWAYS `application/octet-stream` + `attachment`, WHATEVER THE FILE IS — never Marcel's
-    # answer, and never the SAFE_INLINE_TYPES allowlist `FileDelivery` weighs for a human's browser
-    # tab (that allowlist moved out of FilesController in stage 3, S3-4, when the public file route
-    # became its second caller; `FilesController::SAFE_INLINE_TYPES` is still an alias of it).
-    # Nothing is lost: the only caller is `host.files.read`, a `fetch` reading `.arrayBuffer()`,
-    # and neither header affects a fetch body (the same reasoning that keeps image/svg+xml off the
-    # service proxy's inline allowlist, §14c). Two things are gained, and the FIRST WAS A LIVE BUG
-    # FOUND BY PROBING THIS ENDPOINT RATHER THAN BY READING IT:
-    #
-    #   1. A `.js` FILE IN THE LIBRARY WAS UNREADABLE. Marcel answers `text/javascript`, and
-    #      `verify_same_origin_request` — an `append_after_action` that fires on ANY non-XHR
-    #      JavaScript response — raised `InvalidCrossOriginRequest`. `fetch` sets no
-    #      `X-Requested-With`, so `request.xhr?` is false for every SDK call; probed, and the addon
-    #      got a **422 HTML error page** where its bytes should have been. (The same latent shape
-    #      exists on `FilesController#blob`, which serves Marcel's type too — out of scope here, but
-    #      it is why the fix belongs in the CONTENT TYPE rather than in a `skip_forgery_protection`
-    #      on this action.)
-    #   2. …AND THAT SKIP WOULD HAVE BEEN THE WORSE FIX. It is what `#asset` does, but `#asset`
-    #      serves the same static bundle to every viewer, so its residual leaks nothing. Here the
-    #      body is a USER'S OWN FILE: with `text/javascript` and the same-origin guard skipped, a
-    #      third-party page's `<script src>` would execute a library file in ITS origin and could
-    #      read the contents out. `octet-stream` + `nosniff` makes that structurally impossible
-    #      instead of relying on a guard, and needs no list of script-capable types to keep current
-    #      — §14b's skip-list blind spot is what a list here would become.
-    #
-    # A bundle loses nothing it needs: it picked the file and knows what it asked for. It is also
-    # why there is deliberately NO `host.files.blobUrl` helper — forced to attachment, this URL
-    # cannot back an `<img src>`, so a helper would exist only to be a trap.
-    #
-    # DELIVERY IS CONSUMED EXACTLY AS FilesController#blob CONSUMES IT — all three variants, NO
-    # `else`. An unhandled variant raises NoMatchingPatternError, which is what a new Delivery
-    # mechanism with no consumer here should do; a silent fallthrough would answer a blank 200 and
-    # an addon would measure an empty file (§14a).
-    #
-    # ON S3, `Redirect` HANDS THE BROWSER A PRESIGNED URL AT THE OBJECT STORE — cross-origin, so a
-    # `fetch` can only READ that response if the bucket's CORS policy allows this app's origin. That
-    # is a real operator prerequisite on the s3 backend, stated in docs/addon-api-v1.md rather than
-    # worked around: the alternative is streaming the bytes through Rails, which is the one thing
-    # §15 exists to prevent. Chunk mode hits it only for a single-chunk file on an S3ChunkStore;
-    # share mode never does.
-    OPAQUE_TYPE = "application/octet-stream".freeze
-
-    def file
-      unless @addon.declares_permission?("library:read")
-        return render json: { error: "forbidden_capability",
-                              message: "This addon's manifest does not declare library:read." },
-                      status: :forbidden
-      end
-
-      node = current_user.nodes.present.find_by(node_id: params[:node_id], kind: "file")
-      return render_file_not_found if node.nil?
-
-      filename = node.name
-      delivery = FileLayer.current.download(current_user, node_id: node.node_id,
-                                            disposition: "attachment", content_type: OPAQUE_TYPE)
-
-      case delivery
-      in FileLayer::Delivery::Redirect(url:)
-        redirect_to url, allow_other_host: true
-      in FileLayer::Delivery::SendFile(path:)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        send_file path, disposition: "attachment", type: OPAQUE_TYPE, filename:
-      in FileLayer::Delivery::Stream(enum:)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Content-Type"] = OPAQUE_TYPE
-        response.headers["Content-Disposition"] =
-          ActionDispatch::Http::ContentDisposition.format(disposition: "attachment", filename:)
-        self.response_body = enum
-      end
-    rescue FileLayer::NotFound
-      render_file_not_found
     end
 
     # The ONE save door for every addon. Generation happens in the browser, so the bytes arrive in
@@ -578,41 +221,6 @@ module Tools
 
     private
 
-    def load_addon
-      @addon = Maker::Addons::Registry.find(params[:key])
-      head :not_found unless @addon
-    end
-
-    # THE DATA SCOPE EVERY STATE READ AND WRITE IN THIS CONTROLLER RESOLVES THROUGH — and the claim
-    # is exhaustive rather than a summary: `grep maker_addon_states` finds this line, comments, and
-    # the join and order clauses of #latest_output_folder — which names the TABLE to join against a
-    # relation it is handed, and is only ever handed one built from this method. Five sites today —
-    # #states lists, #revisions and #launch_state_id look one up (both via #find_addon_state),
-    # #destination_from_outputs reads outputs through it for where a save starts, and #create both
-    # looks one up and CREATES one — with the next state-reading action making six.
-    #
-    # #create's create! IS THE SITE THAT MATTERS MOST, and it was the last to be converted: every
-    # other caller merely fails to FIND a row if the scope drifts, while that one FILES rows under
-    # the wrong key, where nothing would look wrong until a later read came up empty.
-    #
-    # SCOPED BY `states_key`, NOT `key`: `states_key` is the DATA scope while `key` builds routes.
-    # They are the same value unless the manifest says otherwise (Maker::Addons::Registry#build),
-    # which is how one addon can read another's saves — see the `states_key` comment there for what
-    # that widens, and `states_key_permitted?` for who may ask. Scoping by `key` instead would let a
-    # save under one addon append a revision to a state filed under another's namespace the moment
-    # the two diverge, and would let a read answer from a bucket the write did not use.
-    #
-    # THE addon_key HALF IS A DATA-SCOPING RULE, NOT A BOUNDARY BETWEEN ADDONS — it decides which
-    # bucket THIS request's own resolved addon (`@addon`, via `load_addon` off `params[:key]`) reads
-    # from, and nothing more. It cannot stop a script from calling a DIFFERENT addon's own
-    # `/tools/<other-key>/states` directly — no `states_key` needed — because nothing binds a request
-    # to "the addon whose page is open"; a bundle is browser code running same-origin in the
-    # authenticated session and can just ask (audit §2.1, `docs/AUDIT-2026-08-03.md`). What it does
-    # enforce is that a manifest cannot redirect ITS OWN saves or reads into another addon's
-    # namespace by declaration alone. THE `current_user` HALF IS THE REAL PROTECTION, keeping one
-    # user's rows from a stranger's.
-    def addon_states = current_user.maker_addon_states.for_addon(@addon.states_key)
-
     # WHERE A SAVE STARTS (structural redesign spec §7, as slice 4's plan amended it). The bundle shows
     # this folder in its OWN "Save into" field and the user changes it there; this decides only where
     # that field begins. Five steps, first answer wins:
@@ -722,70 +330,13 @@ module Tools
       chain.compact.find { |id| claimed.include?(id) }
     end
 
-    # ONE saved state by a client-supplied id, or nil.
-    #
-    # IT RENDERS NOTHING AND RAISES NOTHING, AND THAT IS THE WHOLE REASON IT CAN BE SHARED. THE
-    # CALLER DECIDES WHAT A MISS MEANS, and the four callers do not agree: #create and #revisions
-    # answer 404 (there the id is an INSTRUCTION — where to write, whose history to serve — and
-    # guessing wrong acts on the wrong row), while #addon_ctx serves a null `stateId` and renders
-    # the page, and #destination_from_outputs falls through to the next step of where a save starts
-    # (in both the id is a HINT about what to open, and a stale bookmark must not take the tool
-    # down). This is the one place that opposition is written out; the callers point here.
-    #
-    # ** DO NOT MOVE A RENDER IN HERE. ** Folding #render_no_such_state into this method is the
-    # tempting next step and it would SILENTLY INVERT the deep link's entire degrade promise: every
-    # stale or deleted `?state=` bookmark would start 404ing the tool instead of opening it empty.
-    # SILENTLY IS EXACT: #addon_ctx is called from the ACTION, not from the view, so the fold would
-    # serve a plain 404 rather than the loud DoubleRenderError a view-time render would raise.
-    # Nothing about the helper would look wrong afterwards — the caller that wanted the 404 would
-    # still get one — which is precisely why the warning is here rather than left to be rediscovered.
-    #
-    # A STRING OR AN INTEGER, ALLOWLISTED, AND THE REFUSAL WAS PROBED RATHER THAN REASONED ABOUT.
-    # `state_id[]=1&state_id[]=2` arrives as an ARRAY and `find_by(id: [...])` is an `IN`: before
-    # this check it RESOLVED, to whichever of the user's own boxes the database returned first — a
-    # design nobody named, with no error anywhere. Both scopes still held, so nothing was disclosed;
-    # it is refused because it is SILENT, and on the save door it WRITES. Integer is on the list
-    # because a JSON request body preserves JSON's types, so a caller posting `{"state_id": 5}`
-    # would otherwise get a 404 whose message is a lie about a state that exists and is theirs. An
-    # allowlist and not a `reject if Array`: a nested `state_id[a]=b` is a Hash, and naming the
-    # shapes we accept covers it (and whatever the next one is) without a second probe.
-    #
-    # WHAT THE ALLOWLIST DOES NOT DO IS VALIDATE THE STRING, and the claim is worth stating exactly
-    # rather than as "garbage answers nil". `ActiveModel::Type::Integer` CASTS, so `?state=1abc`,
-    # `" 1 "` and `"1.0"` all resolve state 1. Harmless and deliberate: it is a bound parameter
-    # inside both scopes, so there is nothing to inject and no row outside this user and this addon
-    # to reach, and it is exactly what `find(params[:id])` does throughout Rails. Refusing it would
-    # buy nothing and would make a hand-typed URL fail in a way no user could read.
-    def find_addon_state(raw)
-      return nil unless raw.is_a?(String) || raw.is_a?(Integer)
-
-      addon_states.find_by(id: raw)
-    end
-
-    # 404 AND NOT A SILENT FALLBACK TO CREATING. An id that does not resolve is a bundle bug or a
-    # stale tab, and creating a new box instead would file a revision of an existing design as an
-    # unrelated one — the pile-up this whole feature exists to end, reintroduced by its own error
-    # path. JSON with a real status for the same reason the rescue_from arms above use it: the only
-    # caller is a `fetch` that branches on `res.ok`, and fetch FOLLOWS a 302, so answering an error
-    # the way success is answered would report "Saved." over a save that never happened.
-    #
-    # ONE ANSWER FOR FOUR CAUSES — no such id, another user's, another addon's, and not one id at
-    # all — deliberately, so this door cannot be used to report which state ids exist or who owns
-    # them. Sibling of #render_file_not_found below, and note the two share the `not_found` code
-    # while meaning different things ("no such file" there, "no such saved item" here); anything
-    # mapping these codes to exceptions has to key on the endpoint, not the string alone.
-    def render_no_such_state
-      render json: { error: "not_found", message: "No such saved item for this addon." },
-             status: :not_found
-    end
-
     # THE `?state=` DEEP LINK, VALIDATED — the id of the saved item this page was opened for, or nil.
     #
     # UNKNOWN, ANOTHER USER'S, ANOTHER ADDON'S NAMESPACE, OR A VALUE THAT IS NOT ONE ID AT ALL, ALL
     # ANSWER nil AND THE PAGE RENDERS NORMALLY. A stale bookmark or a box the user has since deleted
     # must never 404 the tool: the id is a HINT about which item to open, not an authorization
-    # decision — the opposite of what the same id means to #create and #revisions, which 404. See
-    # #find_addon_state, which states that opposition once and is why it decides nothing itself.
+    # decision — the opposite of what the same id means to #create and Tools::AddonStateRevisionsController,
+    # which 404. See AddonDoor#find_addon_state, which states that opposition once and is why it decides nothing itself.
     # (It does NOT reject a merely ill-formed id — `1abc` casts to 1 and opens state 1; the same
     # method's last paragraph says why that is fine.)
     #
@@ -825,24 +376,6 @@ module Tools
       return nil unless raw.is_a?(String) && raw.present?
 
       current_user.nodes.present.find_by(node_id: raw, kind: "file")
-    end
-
-    # 404, AND RESCUED INSIDE #file RATHER THAN LEFT TO THE CLASS-LEVEL `rescue_from
-    # FileLayer::NotFound` — which answers 422 with "Your library refused that write." That arm is
-    # correct for the SAVE door, where NotFound means the port refused a write the caller could have
-    # made differently; it is a lie on a read, whose request was well-formed and simply named
-    # something that is not there. Same shape as FilesController#geometry rescuing RecordNotFound
-    # locally because the class-level handler is right for a different action (§14h).
-    #
-    # 404 rather than 422 for the second reason too: 422 says "your request was malformed", which
-    # sends an addon author looking at their own code for a file the user deleted.
-    #
-    # ONE ANSWER FOR THREE CAUSES, deliberately: no such node, someone else's node, and a node whose
-    # BYTES have gone (the port's own NotFound). Splitting them would make this endpoint report
-    # whether a stranger's node id exists.
-    def render_file_not_found
-      render json: { error: "not_found", message: "No such file in your library." },
-             status: :not_found
     end
 
     # THE SDK's VIEW OF THE HOST, AS ONE SERIALIZED VALUE. Everything here is data the SERVER knows;
@@ -920,21 +453,6 @@ module Tools
     # exactly once, so changing it cannot silently desync a hand-copied literal here.
     def file_base_url
       tools_addon_file_path(@addon.key, "__NODE__").delete_suffix("__NODE__")
-    end
-
-    # The manifest must DECLARE the service, and the host must have a URL for it. Both, not either —
-    # an addon naming a service the host never configured must not fall back to a guess.
-    #
-    # THE DECLARATION CHECK STAYS HERE; ONLY THE ENV LOOKUP MOVED. The two halves answer different
-    # questions and only one of them is per-request: "did THIS addon's manifest declare this
-    # service" is about `@addon`, and it is the spec §4.1 SSRF guard — without it any addon could
-    # name any service the deployment configures. "Where does that service live" is deployment-wide,
-    # and `Addon#unavailable_reason` now asks it too in order to grey an unconfigured addon out, so
-    # the derivation lives once in Maker::Addons::Services rather than being spelled here and there.
-    def sidecar_url_for(name)
-      return nil unless @addon.services.include?(name.to_s)
-
-      Maker::Addons::Services.url_for(name)
     end
 
     # THE (parent, name) PAIRS THE TARGET STATE ALREADY OWNS — what a revision is entitled to
@@ -1027,8 +545,8 @@ module Tools
     # explicitly rules out: the CLIENT adjudicates collisions by design, and a unique index on
     # (user, parent, name) would break its displacement model.
     #
-    # Raises UnsupportedOperation rather than returning a flag so it lands on the one mapping at
-    # the top of this class — §14a: "the destination is taken" IS UnsupportedOperation, and a
+    # Raises UnsupportedOperation rather than returning a flag so it lands on the one mapping in
+    # AddonDoor, included at the top of this class — §14a: "the destination is taken" IS UnsupportedOperation, and a
     # second spelling of that answer is the exact drift that bullet was written about.
     #
     # AN OWNED DESTINATION IS EXEMPT, AND ONLY AN OWNED ONE. Hitting the file this same state
@@ -1295,107 +813,6 @@ module Tools
       parsed.is_a?(Hash) ? parsed : {}
     rescue JSON::ParserError
       {}
-    end
-
-    # WHAT A SIDECAR MAY BE SERVED AS, UNDER THIS APP'S OWN ORIGIN. `#service` used to echo
-    # `res.content_type` verbatim with `disposition: "inline"`, which is a same-origin script-
-    # execution channel wearing a proxy's clothes — and NOT a hypothetical one: the route is
-    # `via: %i[get post]` while the boxes sidecar's `/generate` is POST-only, so a plain GET to it
-    # reaches Werkzeug's 405 page, `Content-Type: text/html`, rendered inline as OUR document. The
-    # bodies a sidecar emits are static today so there is no working XSS, but the channel is open
-    # and the first sidecar endpoint that reflects any input closes the gap for an attacker, not us.
-    # Its sibling `#asset` has always mapped through `content_type_for`; this is that same rule,
-    # arriving late on the more dangerous of the two doors (a sidecar's output is DERIVED FROM USER
-    # INPUT; an addon's own asset is a static file the operator published).
-    #
-    # THE LIST IS THE UNION OF WHAT THE SIDECARS ACTUALLY EMIT, minus what is unsafe inline —
-    # verified against sidecar/boxes/app.py and sidecar/openscad/app.py, not guessed:
-    #   application/json  boxes' generator lists + its JSON error bodies. LOAD-BEARING: the boxes
-    #                     bundle's preview.js branches on `content-type` including "json" to read
-    #                     an error message, so demoting this would silently degrade every sidecar
-    #                     error to the generic fallback text.
-    #   image/jpeg        the `/sample/<name>` generator photos. ALSO LOAD-BEARING: gallery.js sets
-    #                     `img.src` straight at this proxy, so these must stay INLINE or the tiles
-    #                     stop rendering.
-    #   text/plain        openscad's catalog reads.
-    #   model/*           openscad's rendered 3MF (`model/3mf`).
-    #
-    # image/svg+xml IS DELIBERATELY ABSENT, and that is the one entry worth explaining because it
-    # is the box generator's main output. SVG is script-capable and `nosniff` does not help, so it
-    # must not be a same-origin inline document. It costs nothing here: preview.js consumes the
-    # render with `fetch()` + `res.text()` and re-encodes it into a `data:image/svg+xml` URL
-    # itself, and neither Content-Type nor Content-Disposition affects a fetch() body. So the
-    # generator keeps working byte-for-byte while the top-level-navigation path stops being a
-    # script vector. If a future bundle wants an SVG straight in an `<img src>`, add it back
-    # WITH a `Content-Security-Policy: sandbox` response header, not by relaxing this line.
-    #
-    # Anything unlisted is served as an opaque download rather than refused: a proxy that 415s on
-    # an unexpected type turns a sidecar upgrade into an outage, while octet-stream + attachment
-    # is inert in every browser and still delivers the bytes to a `fetch()` caller.
-    PROXIED_INLINE_TYPES = %w[application/json image/jpeg image/png text/plain].freeze
-    PROXIED_INLINE_TYPE_PREFIXES = %w[model/].freeze
-
-    # -> [type, disposition]. Parameters (`; charset=utf-8`, which Flask appends to text/*) are
-    # stripped before matching and not echoed back — the allowlist decides the whole header.
-    def proxied_delivery(content_type)
-      base = content_type.to_s.split(";").first.to_s.strip.downcase
-      inline = PROXIED_INLINE_TYPES.include?(base) ||
-               PROXIED_INLINE_TYPE_PREFIXES.any? { |prefix| base.start_with?(prefix) }
-      inline ? [ base, "inline" ] : [ "application/octet-stream", "attachment" ]
-    end
-
-    # HOW STALE AN ASSET MAY BE, AND WHY THAT NUMBER. The old comment on #asset said caching was
-    # deferred because "a stale bundle reads as 'my fix didn't deploy', which is worse than a slow
-    # one", and it was right about the risk and wrong about the baseline: the addon INDEX is already
-    # cached for Registry::TTL, so a republished bundle already takes up to five minutes to be
-    # noticed at all. Matching that number means caching adds NO staleness the system did not
-    # already have — the index and the assets it names now expire together, instead of assets being
-    # fresh against an index that is not.
-    #
-    # NOT THE CONTENT-HASH SCHEME the audit ultimately wants (immutable URLs, cached for a year).
-    # That needs a per-publish version to key on, and the manifest contract has none — Registry
-    # REQUIREs key/title/icon/description/api_version/entry and nothing that changes when only an
-    # asset's bytes do. Adding one is a change to the manifest format, which lives in a separate
-    # repo and would have to be rolled out to every bundle; it belongs with the addon API plan, not
-    # here. This is the version of the fix that is entirely inside this repo's control.
-    ASSET_TTL = Maker::Addons::Registry::TTL
-
-    # Bodies above this are served but NOT cached. A bundle asset is JS/CSS/JSON — the largest in
-    # production is makerjs at ~180 KB — so anything at this scale is anomalous, and Solid Cache
-    # writes to the same Postgres/SQLite the sync engine uses. Refusing to cache the outlier is
-    # cheaper than discovering it as a cache table full of one file.
-    MAX_CACHED_ASSET_BYTES = 8_000_000
-
-    # THE RESCUE SITS OUTSIDE THE CACHE WRITE, and that placement is the same one Registry#all
-    # documents: a Source::Error must propagate to #asset's rescue (-> 404) rather than being
-    # cached. Caching a failure would turn a two-second accessory blip into five minutes of a
-    # broken addon page — the exact bug Registry's comment was written about, one layer down.
-    def cached_asset(source, key, path)
-      return source.asset(key, path) unless source.cacheable?
-
-      cached = Rails.cache.read(asset_cache_key(key, path))
-      return cached if cached
-
-      body = source.asset(key, path)
-      if body.bytesize <= MAX_CACHED_ASSET_BYTES
-        Rails.cache.write(asset_cache_key(key, path), body, expires_in: ASSET_TTL)
-      end
-      body
-    end
-
-    # `path` is already validated by Source.validate_asset_path! before it reaches the source, but
-    # it is interpolated into a cache key here BEFORE that validation runs — so it is scoped under a
-    # fixed namespace and never used to address anything but the cache.
-    def asset_cache_key(key, path) = [ "maker/addons/asset", key, path.to_s ]
-
-    def content_type_for(path)
-      case File.extname(path.to_s)
-      when ".js"   then "text/javascript"
-      when ".css"  then "text/css"
-      when ".json" then "application/json"
-      when ".svg"  then "image/svg+xml"
-      else "application/octet-stream"
-      end
     end
 
     # The host's own pins plus the addon's, as ONE map — a document may only have one importmap, and

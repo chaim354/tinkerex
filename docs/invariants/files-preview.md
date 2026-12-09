@@ -3,7 +3,7 @@
 §14d/§14b material for the Files pages, the preview renderers and the thumbnail poll. Moved out of
 CLAUDE.md on 2026-08-26 because it binds inside one subsystem and was being skimmed on every
 unrelated session. Read this before touching `app/models/maker/file_attachment.rb`,
-`app/services/maker/previews/`, `FilesController#preview_kind`/`#index`/`#thumbnails`,
+`app/services/maker/previews/`, `FilesController#preview_kind`/`#index`, `Files::ThumbnailsController`,
 `app/views/files/`, `app/javascript/controllers/thumbs_controller.js`, or `Node`'s display scopes.
 
 ## ONE file-type vocabulary, and it reaches the RENDERERS too
@@ -507,7 +507,7 @@ broken, not one per page.
 AND EVERY USER-SCOPED OBJECT ARRIVES AS A STRICT LOCAL** (`app/views/files/viewers/_image _pdf
 _kicanvas _gerber _code _model3d _measure _static`, rendered by the maker's chain
 `files/_viewer.html.erb` — which `files/show.html.erb` renders, fed by `FileViewer#viewer_state_for`
-— and by `public/files/view.html.erb`; the branch that picks one is `FilePreview#preview_kind`, a CONCERN
+— and by `public/files/views/show.html.erb`; the branch that picks one is `FilePreview#preview_kind`, a CONCERN
 rather than a shared superclass because the two controllers deliberately have none — §14d). **No
 route helper and no `current_user`/`capabilities` call is permitted inside one.** A partial must not
 be able to tell which page it is on; that is the whole reason one copy can serve both, and it is
@@ -524,7 +524,7 @@ signature.
 (hardening, 2026-09-08; tinkerex#278). An Active Storage blob URL
 (`/rails/active_storage/blobs/redirect/<signed_id>/…`) is **unauthenticated and never expires** —
 `ActiveStorage.urls_expire_in` is nil — so a cover thumbnail lifted off a public page kept answering
-after the project went private, and kept answering forever. `Public::FilesController#preview` asks
+after the project went private, and kept answering forever. `Public::Files::PreviewsController` asks
 the SAME permission the byte route asks (`Maker::PublicProject#deliverable!`, and `current_preview`
 for "current content, current renderer build") and then redirects to a **service** URL, which
 carries `ActiveStorage.service_urls_expire_in` (5 minutes). It needs `include
@@ -914,12 +914,12 @@ Four rules:
 
 - **THE EMBED IS THE FILE PAGE'S OWN AREA, asked the same way** (`viewer_state_for`, `editable_here?`,
   `Maker::MarkdownFile`, `html_frame_url_for`; the visitor's twin is `public/files/_viewer`, the chain
-  `public/files/view` renders). A block never renders a viewer of its own, so a workbook saves and a
+  `public/files/views/show` renders). A block never renders a viewer of its own, so a workbook saves and a
   note edits there exactly as on the page, and the project page pays no stat or read per block.
 - **`<base target="_top">` AND `data-turbo="false"`** on the embed layout: a link in the frame leaves
   it. Turbo Drive reads an anchor's own `target`, not the base's, and would visit INSIDE the frame.
 - **A MISSING FILE ANSWERS IN THE FRAME** (`files/embed_gone`, 404) — the class-level `rescue_from`
-  would draw the whole Library inside a block (`#inspector`'s rule).
+  would draw the whole Library inside a block (`Files::InspectorsController`'s rule).
 - **THE BLOCK'S NODE FOLLOWS THE IMAGE BLOCK'S RULES**: out of `@page_nodes`, nothing rendered when it
   is not live; on a visitor's page `pub.block_file_node` (live, permitted, not hidden). The editor
   names it by node id, the layout text by `ProjectFolderListing#folder_file_paths`' path; a file
@@ -975,9 +975,9 @@ still ring and needs no rule of its own. F-S34-1 deleted `pages/public.css`'s ha
 non-polling containers, which had missed two of the six public render sites
 (`test/system/thumb_spinner_test.rb`).
 
-**S4-5 ADDED ONE ASYMMETRY DELIBERATELY: `FilesController#geometry` ENQUEUES AND
-`Public::FilesController#geometry` NEVER WRITES.** The visitor's enqueue moved to the page render
-(`#view`, once, through `Enqueue.call(…, retry_failed: false)`) because `Enqueue.call`'s DEFAULT
+**S4-5 ADDED ONE ASYMMETRY DELIBERATELY: `Files::GeometriesController#show` ENQUEUES AND
+`Public::Files::GeometriesController` NEVER WRITES.** The visitor's enqueue moved to the page render
+(`Public::Files::ViewsController`, once, through `Enqueue.call(…, retry_failed: false)`) because `Enqueue.call`'s DEFAULT
 resets a `failed` row to `pending` and re-enqueues on EVERY call (§14h): on a door a stranger can
 issue, an unguarded poll is a doomed render every two seconds for as long as a tab is open. The
 flag is load-bearing, not politeness — dropping it reddens exactly one test, the failed-render
@@ -1091,7 +1091,7 @@ draw it. Six things not to undo:
 
 ## The inspector is ONE node's frame, and it must stay that
 
-`FilesController#inspector` (structural redesign, slice 3) is the Library's right-hand panel for one
+`Files::InspectorsController#show` (structural redesign, slice 3) is the Library's right-hand panel for one
 selected file: a Turbo Frame body rendered **without the layout**, built from `files/_meta` and
 `files/_attach` — the SAME partials the file page renders, so the two cannot drift. Six rules:
 
@@ -1140,7 +1140,7 @@ selected file: a Turbo Frame body rendered **without the layout**, built from `f
   reads server HTML, so the repo browser's JS-built rows are pinned in `repo_browser_test.rb`.
   **A browsed row's right-click menu rides the listing (2026-11-16).** The server renders no cell
   there, so `GET /library/children?menu=1` hands each entry `file_menu_data` or `folder_menu_data`
-  (`LibraryBrowseController#row_menus`), spelled as attribute names with every nil dropped, and
+  (`LibraryChildrenController#row_menus`), spelled as attribute names with every nil dropped, and
   `lib/file_chooser.js#wire` sets each pair on the row. Three things not to undo: the payload is
   the helper's, never a second hash written in the controller or a URL assembled in the module;
   `action` is appended to the row's own, never written over it, or a click stops opening the file;

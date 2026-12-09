@@ -10,34 +10,20 @@
 # User#can_manage_accounts?, the Users page's own answer, so the shared demo never passes it whatever
 # its row says -- and is still refused first, by name. First run is no exception: every door that
 # makes the first account makes it the admin (sign-up, tinkerex:owner), and a plain account that
-# meets a pending library waits on the read-only page until an admin confirms it. `children` is gated
-# with `update`: it lists the MOUNT, folders outside the library, and only the change form calls it.
+# meets a pending library waits on the read-only page until an admin confirms it. LibraryChildren is gated
+# like `update`: it lists the MOUNT, folders outside the library, and only the change form calls it.
 module Settings
   class LibraryController < ApplicationController
+    include Settings::LibraryGates
+
     # The page the redirect points at must not redirect to itself.
     skip_before_action :require_library_folder!
-    before_action :require_share!, only: %i[update children]
+    before_action :require_share!, only: :update
     before_action :refuse_demo_account!, only: :update
-    before_action :require_admin!, only: %i[update children]
+    before_action :require_admin!, only: :update
 
     def show
       load_page
-    end
-
-    # GET /settings/library/children?parent=<relative> -> the chooser's JSON, in the shape
-    # lib/file_chooser.js already consumes ({parent, crumbs, entries: [{node_id, name, kind}]}), with
-    # the path relative to the mount standing in for node_id. Directory NAMES under the mount, never
-    # files and never contents; on share every account sees the one library already.
-    def children
-      listing = Tinkerex::LibraryRoot.children(params[:parent])
-      render json: {
-        parent: listing.parent,
-        crumbs: crumbs(listing.parent),
-        entries: listing.entries.map { |rel| { node_id: rel, name: File.basename(rel), kind: "dir" } },
-        truncated: listing.truncated
-      }
-    rescue Tinkerex::LibraryRoot::Invalid => e
-      render json: { error: e.message }, status: :unprocessable_entity
     end
 
     # PATCH /settings/library {relative, start_over: "1"?}. Only the Start over button carries
@@ -101,36 +87,11 @@ module Settings
 
     def display(rel) = rel.empty? ? "the whole mounted folder" : rel
 
-    def crumbs(rel)
-      segments = rel.split("/")
-      segments.each_index.map { |i| { node_id: segments[0..i].join("/"), name: segments[i] } }
-    end
-
-    def require_share!
-      return if Tinkerex::LibraryRoot.share?
-
-      message = "This library has no folder to choose."
-      respond_to do |format|
-        format.json { render json: { error: message }, status: :not_found }
-        format.html { redirect_to settings_library_path, alert: message, status: :see_other }
-      end
-    end
-
     def refuse_demo_account!
       return unless Tinkerex::Demo.demo?(current_user)
 
       redirect_to settings_library_path, alert: "The shared demo account can't change the library folder.",
                                          status: :see_other
-    end
-
-    def require_admin!
-      return if current_user.can_manage_accounts?
-
-      message = "Only an admin can change the library folder."
-      respond_to do |format|
-        format.json { render json: { error: message }, status: :forbidden }
-        format.html { redirect_to settings_library_path, alert: message, status: :see_other }
-      end
     end
   end
 end

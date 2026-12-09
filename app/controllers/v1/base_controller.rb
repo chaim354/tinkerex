@@ -10,10 +10,10 @@ module V1
   #
   # STAYS A REAL CLASS, NOT A BARE ALIAS (`BaseController = Sync::V1::BaseController`), for the
   # same reason Stage 3a Task 5 gave for splitting rescues down to their actual raisers: this is
-  # the ONE class all fourteen v1/maker/* controllers inherit from, and it is where a HOST-ONLY
+  # the ONE class all nineteen v1/maker/* controllers inherit from, and it is where a HOST-ONLY
   # addition (a maker-specific rescue, a maker-specific before_action) would go if one is ever
-  # needed -- exactly the shape DevicesController already uses today
-  # (`skip_before_action :authenticate_device!, only: :login`), which still works unchanged here
+  # needed -- exactly the shape Devices::LoginsController already uses today
+  # (`skip_before_action :authenticate_device!`), which still works unchanged here
   # because Rails' callback chain is inherited regardless of which ancestor registered the filter.
   # STANDS ON ActionController::API, NOT ON Sync::V1::BaseController, since 2026-08-21.
   #

@@ -132,8 +132,8 @@ const ERROR_CLASSES = {
   // service.get/post and serviceErrorFrom below.
   //
   // not_found IS ALSO ABSENT, AND UNLIKE service_error IT IS A CODE THAT REALLY DOES ARRIVE HERE —
-  // from TWO endpoints meaning TWO different things. #file answers "No such file in your library."
-  // (files.read) and #create/#revisions answer "No such saved item for this addon."
+  // from TWO endpoints meaning TWO different things. The file door answers "No such file in your library."
+  // (files.read) and the save and revisions doors answer "No such saved item for this addon."
   // (files.save with a stateId, state.revisions). ONE class covering both would be a class whose
   // meaning depends on which method threw, which is precisely what `instanceof` cannot express: a
   // bundle catching around a block that both reads a file and loads a history could not tell them
@@ -167,9 +167,9 @@ async function errorFrom(res) {
 // ours to interpret. boxes.py answers {"error": "argument --height: invalid value"}, where "error"
 // is a HUMAN MESSAGE, not a code: errorFrom would put that prose in `.code` and a generic "Request
 // failed" filler in `.message`, the opposite of useful. Non-JSON (or body-less) responses through
-// this proxy are not hypothetical either — the service route is `via: %i[get post]` while boxes'
+// this proxy are not hypothetical either — the service path is routed for GET and POST while boxes'
 // /generate is POST-only, so a plain GET reaches Werkzeug's own HTML 405 page (§14c); and this
-// controller's own refusals (addons_controller.rb:138, :153) answer a body-less `head :not_found`.
+// controller's own refusals (addon_services_controller.rb, #proxy) answer a body-less `head :not_found`.
 // errorFrom's `res.json()` would fail to parse either and DISCARD IT ENTIRELY — exactly the message
 // §14c kept application/json on the proxy's content-type allowlist to preserve. ServiceError instead
 // carries the response verbatim: raw status, raw text (empty if there was none), no guessing at a
@@ -224,7 +224,7 @@ function encodePathSegments(path) {
 // here, and it is a rejection on all three counts:
 //   1. A service name is ONE segment by construction. The route is `tools/:key/service/:service/*path`
 //      (`:service` is a single Rails dynamic segment) and the server matches the name VERBATIM
-//      against the manifest's own `services` list (AddonsController#sidecar_url_for), so "a/b" cannot
+//      against the manifest's own `services` list (AddonServicesController#sidecar_url_for), so "a/b" cannot
 //      name a service on any host — splitting it only defers a nameable mistake into a 404 that reads
 //      as a missing or unconfigured sidecar.
 //   2. Splitting would NORMALIZE a structural error into a differently-shaped URL. §14a's key_for and
@@ -262,7 +262,7 @@ function encodeServiceName(name) {
 }
 
 // A SAVED ITEM'S ID, AS THE STRING THAT WILL BE SENT — a String or an INTEGER Number and nothing
-// else, mirroring the allowlist Tools::AddonsController#find_addon_state applies on the other end.
+// else, mirroring the allowlist AddonDoor#find_addon_state applies on the other end.
 // Both spellings are ordinary: `state.list()` answers integers, while an id read out of an <input>
 // or a URL is a string.
 //
@@ -647,14 +647,14 @@ class Host {
     // nobody expanded; this is what a bundle calls when one is.
     //
     // `state:list` AND NOT `state:crud`. The capability names the READ side of the state surface,
-    // which this is — a GET of rows the same scope already lists (Tools::AddonsController#revisions
-    // resolves through the very lookup #states does). `state:crud` is still false and still reserved
+    // which this is — a GET of rows the same scope already lists (Tools::AddonStateRevisionsController
+    // resolves through the very lookup the states list does). `state:crud` is still false and still reserved
     // for creating, updating and deleting states DIRECTLY (docs/addon-api-v1.md §4's capability
     // table and §7's reserved list); requiring it here would make this method throw on every host
     // there is.
     //
     // THE RESPONSE IS THE WHOLE HISTORY, UNBOUNDED, AND THE SDK DOES NOT CAP IT EITHER. The host
-    // refuses to (its own #revisions comment argues it): a limit with no paging is a silent
+    // refuses to (Tools::AddonStateRevisionsController's comment argues it): a limit with no paging is a silent
     // truncation, and a bundle handed a history that quietly stops at N cannot tell that from a
     // design saved N times. Slicing here would reintroduce exactly that, one layer further from
     // anything able to notice.

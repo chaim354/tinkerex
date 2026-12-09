@@ -4,7 +4,7 @@ module FileLayer
   class ChunkRemote
     # THE SYNC GRANT A DEVICE RECEIVES WHEN IT SIGNS IN TO THE MAKER APP (D1, 2026-10-13).
     #
-    # The desktop app signs in HERE (V1::DevicesController#login, email + password) and syncs against
+    # The desktop app signs in HERE (V1::Devices::LoginsController#create, email + password) and syncs against
     # the sync server, which has no password login of its own. So this app brokers. It holds each
     # user's bootstrap device token on the sync server (users.sync_device_token, minted by
     # Provisioning through the operator door), and with it mints a SIBLING device for the signing-in

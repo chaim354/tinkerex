@@ -24,7 +24,7 @@
 class McpController < ActionController::API
   include V1::Authentication
 
-  # ParamsWrapper adds an `mcp` key for every JSON request, empty or not (tools/addons_controller
+  # ParamsWrapper adds an `mcp` key for every JSON request, empty or not (the AddonDoor concern
   # makes the same opt-out); with the guard above there is nothing to wrap and nothing to log.
   wrap_parameters false
 

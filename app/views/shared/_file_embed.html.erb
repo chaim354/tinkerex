@@ -5,7 +5,7 @@
 
     TWO SHAPES. An HTML file runs in the sandboxed frame itself (`frame_url`, files/viewers/_html), the
     page and nothing around it. Anything else is a same-origin frame of the file page's PREVIEW AREA
-    (`embed_url`: FilesController#embed or Public::FilesController#embed) — the very viewer, toggles and
+    (`embed_url`: Files::EmbedsController#show or Public::Files::EmbedsController) — the very viewer, toggles and
     editor that page shows, so a spreadsheet's grid saves and a Markdown note edits exactly as they do
     there, and this page pays no stat or read for it. `loading="lazy"`: a block below the fold costs
     nothing until it is scrolled to.

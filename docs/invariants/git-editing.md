@@ -6,7 +6,7 @@ subsystem: the rules are here, the story is in the spec and in Forgejo (§11). R
 touching `app/services/maker/git/`, `app/services/library/working_tree.rb`,
 `app/controllers/repo_commits_controller.rb`, `app/views/repo_commits/show.html.erb`,
 `app/controllers/repo_histories_controller.rb`,
-`FilesController#update`/`#history`/`#history_blob`/`#restore`, `test/support/git_repo_fixture.rb`,
+`FilesController#update`, `app/controllers/files/{histories,revisions,restores}_controller.rb`, `test/support/git_repo_fixture.rb`,
 or `app/javascript/controllers/{editor,diffview,history}_controller.js`.
 
 The first nine rules came from the edit/save/commit slice (PRs #281-#283). The nine after them came
@@ -119,7 +119,7 @@ after one reloads the page, so the rendered view is never of bytes the save repl
   operation still refuses — this door does not touch `Maker::Git::LocalRepo` at all, so it inherits
   those refusals by not having a git path to skip.
 - **Restore is still git-only** and still writes a pending edit rather than committing.
-  `FilesController#restore` keeps its own `root.nil?` refusal, which `#update` no longer has, and
+  `Files::RestoresController#create` keeps its own `root.nil?` refusal, which `FilesController#update` no longer has, and
   that asymmetry is deliberate: a restore is undone by committing or reverting it, so a restore
   where there is no repository is a trap rather than a feature. There is no "undo" on the editor
   door, which is exactly what the note on it says.
@@ -330,7 +330,7 @@ mount — the only repository on that box with history deep enough to measure:
 ~15 ms per commit cold is a network round trip per object — the repository is one packfile plus 256
 loose-object directories — and 333 commits is a *small* repository. So `Maker::Git::History` has no
 "all history" call and must never grow one: both entry points take `walk_limit`, `MAX_WALK_LIMIT`
-(2,000) is the ceiling "look deeper" cannot pass, and `FilesController#history_walk_limit` clamps
+(2,000) is the ceiling "look deeper" cannot pass, and `Files::HistoriesController#history_walk_limit` clamps
 whatever the query string asks for, so a caller cannot spell an unbounded walk however it tries.
 
 Two things keep the guard from going vacuous, and both are easy to undo while the tests stay green:
@@ -368,7 +368,7 @@ therefore usually means *we stopped looking*, and the panel must say "no changes
 last N commits" and offer to look further.
 
 `Result#stopped` is `:exhausted | :limit | :walk_limit`, it crosses the wire verbatim in
-`FilesController#history`, and `#no_history` deliberately reports the refusal code instead —
+`Files::HistoriesController#show`, and `#no_history` deliberately reports the refusal code instead —
 "no_repo", "no_worktree", "unavailable" — because none of those conditions established that a file
 has no history either.
 
@@ -418,7 +418,7 @@ maker clicks Restore, the page reloads, and the commit box shows nothing. That i
 from the feature being broken, and it is the failure this repo names as its dominant one (§15): no
 error, no log, a green suite over something that visibly did not work.
 
-`FilesController#restore` compares the blob against `FileLayer.current.read` before writing anything
+`Files::RestoresController#create` compares the blob against `FileLayer.current.read` before writing anything
 and answers "That version is already what is on disk." Removing the check does not break a test that
 looks at bytes; it produces a button that appears to do nothing.
 
@@ -463,10 +463,10 @@ Live rather than hypothetical: `chunk_remote` mirrors a repository's `.git` dire
 catalog (§14b), so `Library::WorkingTree#root_for` answers a non-nil root there, the file page asks
 for history, and the naive order runs. `LocalRepo#refusal` asks `local_worktree?` FIRST and returns
 before touching `workdir` (probed), which is what makes it safe as the first line — and is also why
-the extra capability check in `FilesController#restore` is about the SENTENCE the maker reads and
+the extra capability check in `Files::RestoresController#create` is about the SENTENCE the maker reads and
 not about safety.
 
-Both callers today are `FilesController#open_history` and `#restore`, and each has the check strictly
+Both callers today are `FileHistory#open_history` and `Files::RestoresController#create`, and each has the check strictly
 above the construction. A third must keep that order. The failure appears only on the s3 and
 chunk_remote legs, which is why `repo_history_flow_test.rb`'s backend cases assert those legs'
 answers rather than skipping (§14e) — a skip here would report success over the only two backends

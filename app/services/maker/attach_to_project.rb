@@ -3,9 +3,9 @@ module Maker
   #
   # THE POLICY LIVES HERE BECAUSE IT HAS MORE THAN ONE DOOR, and the extraction is not tidiness —
   # it is the fix for a real bug. The rules used to sit inline in
-  # Projects::AttachmentsController#create, and when #relocate was added it called the MOVE
+  # Projects::AttachmentsController#create, and when the relocate door (Projects::AttachmentRelocationsController#create) was added it called the MOVE
   # directly, below every one of them. Three rules did not come along, and the worst of them was
-  # the bundle guard: #relocate pulled `widget.stl` out of `Models/widget/` and reported
+  # the bundle guard: the relocate door pulled `widget.stl` out of `Models/widget/` and reported
   # "Moved widget.stl into Desk Lamp", leaving the model's folder holding two of its three files.
   # Copy-pasting the guards into the second door would have left the trap set for the third, so
   # every rule is now a decision a door must pass or explicitly opt out of IN WRITING.
@@ -205,7 +205,7 @@ module Maker
     # second claim on a file at a project root still reaches the same state.
     #
     # A KWARG HERE RATHER THAN #place IGNORING THE SYMBOL IT WAS HANDED. The three rules have one
-    # home on purpose (this class's header records #relocate being written below all of them), and a
+    # home on purpose (this class's header records the relocate door being written below all of them), and a
     # caller that filters the ANSWER is a second place that has to know what each symbol means — the
     # drift this class exists to end. The caller states its SITUATION; the policy decides.
     #

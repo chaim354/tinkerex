@@ -11,7 +11,7 @@ module Maker
     #
     # WHY THIS IS ITS OWN MODULE RATHER THAN A METHOD ON EITHER CALLER. The two callers ask at
     # opposite ends of the request: `Addon#unavailable_reason` asks BEFORE anything is rendered, to
-    # decide whether the gallery card is clickable; `Tools::AddonsController#sidecar_url_for` asks
+    # decide whether the gallery card is clickable; `Tools::AddonServicesController#sidecar_url_for` asks
     # mid-request, to route one proxied call. Putting the derivation in either one makes the other
     # reach across a layer or — far likelier — spell `"#{name.upcase}_SIDECAR_URL"` a second time.
     # A guard that exists at one call site and silently does not at another is this repo's recorded
