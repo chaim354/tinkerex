@@ -1,0 +1,51 @@
+<%# locals: (groups:, scope:, extra_class: nil) %>
+<%# THE PROJECT PANELS OF THE FOUR PLACES (2026-12-08): the 3D models view and the Laser, CNC and
+    Design places draw their groups here and nowhere else, so the four cannot drift. Rendered as a
+    layout, `render layout: "files/project_groups", locals: { groups:, scope: } do |items| ... end`:
+    `groups` is [[project, items], ...] already in display order (Maker::ProjectGroups), and each
+    group yields its items back to the page, which draws its own cards.
+
+    A HEADED GROUP IS A details PANEL, so it folds with no script at all; the summary keeps the
+    h2.group-head the tests and the addon bundles read (design-system.md rule 12). A fold is
+    remembered per place in a cookie the server reads (ProjectGroupsHelper), so a folded panel is
+    drawn closed, and a closed panel's lazy thumbnails do not load until it opens. When no thing is
+    in any project there is one group and no heading, as before, and nothing to fold.
+
+    The Expand/Collapse all bar sits OUTSIDE .models-groups, so `.models-group:first-child` is still
+    the first group, and it is hidden until groups_controller.js connects: without a script its
+    buttons would do nothing. ONE thumbs controller around every group, never one per grid. %>
+<% headed = groups.any? { |project, _| project } %>
+<% closed = headed ? closed_project_groups(scope) : Set.new %>
+<div class="project-groups" data-controller="groups" data-groups-cookie-value="<%= project_group_cookie(scope) %>">
+  <% if headed && groups.size > 1 %>
+    <div class="group-bar" data-groups-target="bar" hidden>
+      <button type="button" class="linkbtn" data-action="groups#expandAll">Expand all</button>
+      <button type="button" class="linkbtn" data-action="groups#collapseAll">Collapse all</button>
+    </div>
+  <% end %>
+  <div class="models-groups<%= " #{extra_class}" if extra_class %>" data-controller="thumbs" data-thumbs-url-value="<%= thumbnails_files_path %>">
+    <% groups.each do |project, items| %>
+      <% if headed %>
+        <% key = project_group_key(project) %>
+        <%= tag.details class: "models-group group-panel", open: !closed.include?(key),
+                        data: { group_key: key, groups_target: "panel", action: "toggle->groups#remember" } do %>
+          <summary>
+            <h2 class="group-head">
+              <% if project %>
+                <%= link_to project.name, project_path(project) %>
+              <% else %>
+                <span class="group-loose">Not in a project</span>
+              <% end %>
+              <span class="muted">(<%= items.size %>)</span>
+            </h2>
+          </summary>
+          <div class="projects-grid"><%= yield items %></div>
+        <% end %>
+      <% else %>
+        <section class="models-group">
+          <div class="projects-grid"><%= yield items %></div>
+        </section>
+      <% end %>
+    <% end %>
+  </div>
+</div>

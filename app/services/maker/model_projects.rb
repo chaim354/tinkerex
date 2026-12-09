@@ -27,7 +27,8 @@ module Maker
     # THE WALK AND THE ORDER ARE Maker::ProjectGroups', shared with the Laser, CNC and Design places
     # (2026-12-08), so a file and a model in the same folder are always grouped under the same
     # project. What is this class's own is WHERE a model sits (its placement).
-    def self.group(user, models, tree: nil, places: nil)
+    # `order:` orders the PROJECTS (Maker::ProjectGroups::ORDERS); the models keep the order handed in.
+    def self.group(user, models, tree: nil, places: nil, order: :name)
       return [] if models.empty?
 
       projects = Maker::ProjectGroups.claims(user)
@@ -35,7 +36,7 @@ module Maker
 
       tree ||= Maker::LibraryTree.new(user)
       places ||= Maker::Model.placements(user, models, tree:)
-      Maker::ProjectGroups.by_folder(models, projects:, tree:) { |model| places[model.id] }
+      Maker::ProjectGroups.by_folder(models, projects:, tree:, order:) { |model| places[model.id] }
                           .map { |project, members| Group.new(project:, models: members) }
     end
   end

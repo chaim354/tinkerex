@@ -52,8 +52,12 @@ module Files
         places = Maker::Model.placements(current_user, @models, tree:)
       end
       # GROUPED BY PROJECT (Maker::ModelProjects), AFTER every filter and the sort: an empty group never
-      # renders, and the chosen sort holds inside each one.
-      @groups = Maker::ModelProjects.group(current_user, @models, tree:, places:)
+      # renders, and the chosen sort holds inside each one. THE SORT ORDERS THE PROJECTS TOO
+      # (2026-12-08): recent (the default, and what an unknown sort falls back to) leads with the
+      # project whose model changed last, which is where the newest-first list already puts it; title
+      # and status keep the projects A to Z, since neither is a property a project has.
+      order = SORTS.key?(@filters[:sort]) && @filters[:sort] != "recent" ? :name : :listed
+      @groups = Maker::ModelProjects.group(current_user, @models, tree:, places:, order:)
       @covers = Maker::Previews::ThumbnailMap.for(current_user, @models.map(&:cover_node_id))
       # EACH CARD'S EXTENSIONS AND FOLDER (UX audit E1): one more query whatever the number of models,
       # read here rather than from the view so the page's queries are the controller's to count.

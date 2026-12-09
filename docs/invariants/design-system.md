@@ -102,6 +102,9 @@ theme: black on white, at true scale (measure-view.md).
    (UX audit A2, `shell_rail_test.rb`). The CSP nonces
    `script-src`, and a pre-paint script is the thing not to add. The JS writes them with `path=/`,
    a one-year `max-age` and `samesite=lax`; the server trusts nothing beyond the enum.
+   **The four places' folded project panels are the same kind of state** (`groups_closed_<place>`,
+   2026-12-08, `ProjectGroupsHelper` / `groups_controller.js`): the server draws a folded panel
+   closed, never a script after paint, and trusts only project ids and `none`.
 8. **The sidebar lights exactly one link, and `ShellHelper#sidebar_current` alone decides which.**
    The first place is **Recent** (`/`, a clock icon), and it keeps the `[:home]` key, the `home`
    `SECTIONS` entry and the route: slice 6 changed its label and icon in the sidebar and the phone
