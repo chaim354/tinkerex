@@ -26,12 +26,11 @@ module Project::Publication::Permission
   # library root), so with a nil `folder_node_id` an ungated ancestry match would permit every file
   # in the owner's library. The `.compact` in `.claimed?` guards the same hole a second time.
   #
-  # While the project folder is live, nothing beneath a `.git` marker delivers, attached or not:
-  # the check sits inside the folder gate, ahead of the attachment arm. With no live folder the gate
-  # is skipped, and a file attached explicitly is permitted even under `.git`. The listing never
-  # descends into one, but the tree indexes every live dir, and on chunk_remote the catalog mirrors
-  # whatever a client synced, so `.git/config` would otherwise pass. This is the one door that must
-  # not depend on share/s3 never indexing those keys.
+  # Nothing beneath a `.git` marker delivers: attached or not, and whether or not the project has
+  # a live folder. `.claimed?` refuses it before either arm is asked. The listing never descends
+  # into one, but the tree indexes every live dir, and on chunk_remote the catalog mirrors whatever
+  # a client synced, so `.git/config` would otherwise pass. This is the one door that must not
+  # depend on share/s3 never indexing those keys.
   def permits?(node)
     return false unless node && node.kind == "file" && !node.deleted
     return false unless visible_entry?(node)
@@ -44,14 +43,19 @@ module Project::Publication::Permission
     # `permitted_cover_ids` (one cover per project across a page). A second spelling is how a
     # cover refused on the project page came to render on /u/:handle.
     #
-    # The parent itself first, then its ancestors: `ancestors_of` may or may not include its
-    # argument, and a file directly inside `.git/` must fail the name check either way.
-    # `Array(...)` because `ancestors_of` answers plain nil for a broken chain. The folder arm
-    # applies only when the tree knows the project's folder; otherwise only attachments count.
+    # The `.git` refusal comes first and outside the folder check, so it binds the attachment arm
+    # too: an attachment is the project's by its row wherever the file sits, and a project with no
+    # live folder must not be the case that serves `.git/config`.
+    #
+    # For the folder arm, the parent itself first, then its ancestors: `ancestors_of` may or may
+    # not include its argument. `Array(...)` because `ancestors_of` answers plain nil for a broken
+    # chain. The folder arm applies only when the tree knows the project's folder; otherwise only
+    # attachments count.
     def claimed?(node, tree:, folder_node_id:, attached:)
+      return false if beneath_repo_metadata?(node, tree)
+
       if folder_node_id && tree.dir?(folder_node_id)
         lineage = [ node.parent_node_id, *Array(tree.ancestors_of(node.parent_node_id)) ].compact.uniq
-        return false if lineage.any? { |id| tree.name_of(id) == Library::RepoMetadata::DIR_NAME }
         return true if lineage.include?(folder_node_id)
       end
 
@@ -88,6 +92,22 @@ module Project::Publication::Permission
         out[project.id] = node.node_id if claimed?(node, tree:, folder_node_id: project.folder_node_id,
                                                          attached: attached[project.id])
       end
+    end
+
+    private
+
+    # Is any directory above this file a repository's `.git`? It walks the parent pointers itself
+    # and does not ask `ancestors_of`, which answers nil for a chain broken anywhere above: a
+    # marker below the break must still refuse. The seen-set stops a parent cycle.
+    def beneath_repo_metadata?(node, tree)
+      seen = Set.new
+      current = node.parent_node_id
+      while current && seen.add?(current)
+        return true if tree.name_of(current) == Library::RepoMetadata::DIR_NAME
+
+        current = tree.parent_of(current)
+      end
+      false
     end
   end
 
