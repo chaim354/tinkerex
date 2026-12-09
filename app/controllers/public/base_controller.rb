@@ -1,46 +1,35 @@
 module Public
-  # THE SESSIONLESS BASE. ActionController::Base, not ApplicationController: a public page never
-  # reads the session (spec §6), so it must not inherit `authenticate_user!` or anything that
-  # would let a template branch on who is looking. The architecture guard asserts
-  # this superclass and greps app/controllers/public and app/views/public for session words.
+  # The sessionless base. ActionController::Base, not ApplicationController: a public page never
+  # reads the session, so it must not inherit `authenticate_user!` or anything that would let a
+  # template branch on who is looking. architecture_invariants_test.rb asserts this superclass and
+  # scans app/controllers/public and app/views/public for session reads.
   class BaseController < ActionController::Base
     layout "application"
     helper_method :public_surface?
 
-    # ONE PER-IP BUDGET OVER THE WHOLE ANONYMOUS SURFACE. Every action here is unauthenticated and
-    # does real work — a cover page enqueues up to ThumbnailMap's render cap, `files/views#show` enqueues
-    # geometry, and on share the byte route streams the file through Puma — bounded per content
-    # but free per request to the visitor. Far above a person (a page of sixty covers is 61
-    # requests) and far below a scraper. Counts in config.action_controller.cache_store (Solid
-    # Cache in production); pinned by test/integration/web/public_throttle_test.rb.
+    # One per-IP budget over the whole anonymous surface. Every action here does real work (thumbnail
+    # backfills, geometry jobs, streaming bytes on share) that is free to the visitor. Far above a
+    # person (a page of sixty covers is 61 requests), far below a scraper
+    # (public_throttle_test.rb).
     ANONYMOUS_REQUESTS_PER_MINUTE = 600
     rate_limit to: ANONYMOUS_REQUESTS_PER_MINUTE, within: 1.minute,
                with: -> { refuse(:too_many_requests, "Too many requests", "Too many requests — try again in a minute.") }
-    # AN UNMOUNTED OR UNREACHABLE LIBRARY IS A 503 ON EVERY PUBLIC PAGE, MAPPED ONCE HERE — the
-    # answer §14a gives for FetchError (retryable, never "gone") and the one FilesController makes
-    # once for the maker's pages. Without it a public byte route or file page answered a bare 500
-    # (stage 4, S4-5, found in review). Nothing about the visitor is read; the status is the port's.
+    # An unreachable library is a 503 on every public page: retryable, never "gone" (§14a).
     rescue_from FileLayer::FetchError do
       refuse(:service_unavailable, "Not available", "Not available right now — try again in a moment.")
     end
 
-    # The layout renders the anonymous shell for a public page EVEN FOR A SIGNED-IN OWNER, because
-    # "what a visitor sees" is the honest preview of a public page.
+    # The anonymous shell even for a signed-in owner: what a visitor sees is the honest preview.
     def public_surface? = true
-    # Private, or Rails counts it as an action on every public controller. The view still reaches
-    # it: `helper_method` calls through `send`.
+    # Private, or Rails counts it as an action. `helper_method` still reaches it through `send`.
     private :public_surface?
 
     private
 
-    # A REFUSAL A VISITOR CAN READ (UX audit G4). Both used to be `head`, an empty body a browser
-    # draws as a blank page. One sentence and nothing else: no layout, because a throttled scraper
-    # must not buy a full render per refused request and an unreachable library must not be asked
-    # again to draw the shell, and no detail, because the cause (a budget, a port error) is the
-    # server's business. HTML whatever was asked for: a feed or bundle request that is refused is
-    # still answered by its status. BUILT HERE RATHER THAN IN A TEMPLATE because it is two fixed
-    # sentences in a fixed document, and a template no signed-in page can render would sit outside
-    # template_hygiene_test.rb's sweep.
+    # A refusal a visitor can read: one sentence, no layout (a throttled scraper must not buy a full
+    # render, and an unreachable library must not be asked to draw the shell), and no detail about
+    # the cause. Built here rather than in a template so template_hygiene_test.rb's sweep is not
+    # missing a template no signed-in page renders.
     def refuse(status, title, sentence)
       tag = helpers.tag
       head = tag.head do
@@ -55,16 +44,12 @@ module Public
       User.find_by!(handle: params[:handle].to_s.downcase)
     end
 
-    # A private project is a 404 to EVERYONE, including its owner in another tab: the page does not
-    # consult the session, so it cannot know. An unlisted one needs its token, compared in constant
-    # time; a public one needs nothing.
+    # A private project is a 404 to everyone, its owner included: the page does not consult the
+    # session, so it cannot know. An unlisted one needs its token, compared in constant time.
     #
-    # THE `blank?` REFUSAL IS LOAD-BEARING, not belt-and-braces. `secure_compare("", "")` is TRUE
-    # (`a.bytesize == b.bytesize && fixed_length_secure_compare(a, b)`, and both arms hold for the
-    # empty string — read, not assumed), so a project whose `unlisted_token` is NULL would be
-    # readable by anyone who omits `k` entirely. `mint_unlisted_token` fills the column on any
-    # ordinary save, but an `update_column`/`update_all` that flips visibility bypasses it, and
-    # that row must fail closed.
+    # The `blank?` refusal is load-bearing: `secure_compare("", "")` is true, so a project whose
+    # token is NULL (visibility flipped with update_column, skipping the callback that mints it)
+    # would be readable by anyone who omits `k`. That row must fail closed.
     def public_project!
       owner = owner!
       project = owner.projects.published.find_by!(slug: params[:slug])

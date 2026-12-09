@@ -1,39 +1,28 @@
-# Review pending edits in one repository, then commit the selected paths.
+# Review pending edits in one repository, then commit the selected paths. Session-authed web
+# controller, never the v1 API (§14d).
 #
-# SESSION-AUTHED, NEVER THE v1 API. §14d: /v1/* is device-token; the web app is cookies, and a
-# web controller is not limited to what the JSON API exposes.
-#
-# THE TABLE IS A HINT, NOT AN AUTHORITY. Every pending row is re-asked of git here: the path is
-# recomputed from the catalog, the row is dropped if the node is gone or has moved out of this
-# repository or now matches HEAD, and it is listed-but-not-committable when .gitignore covers it.
+# The repo_edits table is a hint, not an authority. Every pending row is re-asked of git: the path
+# is recomputed from the catalog, the row is dropped if the node is gone, has left this repository
+# or now matches HEAD, and it is listed but not committable when .gitignore covers it.
 class RepoCommitsController < ApplicationController
   include LoadsLocalRepo
 
-  # WHAT THE BOX OFFERS, AS ONE VALUE, BUILT ONCE PER REQUEST BY #reconcile AND READ BY BOTH
-  # ACTIONS: the three groups of LocalRepo::Row, the pending rows' node ids, the repo_edits
-  # rows to drop, and how many changed paths the cap left out.
+  # What the box offers, built once per request by #reconcile and read by both actions: three groups
+  # of LocalRepo::Row, the pending rows' node ids, the repo_edits rows to drop, and how many changed
+  # paths the cap left out.
   #
-  # `offered_paths` IS #create's AUTHORITY, AND IT COMES FROM THE ROWS THE PAGE RENDERS. The view
-  # draws a checkbox exactly where a row is committable; #create accepts exactly the committable
-  # rows of all three groups. Computing that list a second time is a second definition of "what the
-  # page offered", free to disagree with the first, and #create's comment records the time it did.
+  # `offered_paths` is #create's authority, derived from the same rows the page renders. Never
+  # compute it a second time: a second definition of "what the page offered" can disagree.
   Staging = Data.define(:pending, :other, :clutter, :pending_node_ids, :dropped, :truncated_count) do
     def offered_paths = (pending + other + clutter).select(&:committable?).map(&:path)
   end
 
-  # THREE GROUPS, AND ONLY THE FIRST IS CHECKED. The reconciled `repo_edits` rows are what
-  # tinkerex itself wrote and stay pre-checked exactly as they were; everything else git sees is
-  # offered UNCHECKED, which is the whole of the safety property this feature deliberately reduced
-  # (spec part 1). The box used to be structurally incapable of touching the maker's other work
-  # because unedited paths were never listed; now the protection is "not by default, one click
-  # away". Pre-checking either of the wider groups removes the reduction while every other test
-  # here stays green, which is why the mutation is named in git-editing.md. The `checked:` values
-  # live in the VIEW, beside the markup they decide, and stay there.
+  # Three groups, and only the first is pre-checked: the edits this app wrote. Everything else git
+  # sees (other changes, OS clutter) is offered unchecked, so the maker's other work is never
+  # committed by default. Do not pre-check the wider groups (docs/invariants/git-editing.md). The
+  # `checked:` values live in the view.
   #
-  # `Library::OsClutter.ignore?` PARTITIONS, NEVER A SECOND LIST OF NAMES (§14b). That predicate is
-  # composed once and consulted from both the observers and the write guards; a `%w[.DS_Store]`
-  # here would be a third copy, free to disagree, and it would miss `._`-prefixed AppleDouble
-  # sidecars entirely — the population a share library over SMB actually accumulates.
+  # Clutter is split by `Library::OsClutter.ignore?`, never a local list of names (§14b).
   def show
     @staging = reconcile
     RepoEdit.where(user: current_user, node_id: @staging.dropped).delete_all if @staging.dropped.any?
@@ -43,19 +32,9 @@ class RepoCommitsController < ApplicationController
     @head = @local.unborn? ? nil : @local.rugged.head.target_id
   end
 
-  # THE INTERSECTION IS THE AUTHORITY, AND IT HAD TO WIDEN WITH THE BOX. `params[:paths]` is
-  # whatever a browser posted; what may be committed is what the page could legitimately have
-  # offered, so the submitted list is intersected with `offered_paths`: the committable rows of ALL
-  # THREE groups, recomputed here rather than trusted from the form (a hidden field listing them
-  # would be the client telling the server what it is allowed to commit).
-  #
-  # THE PLAN SAID THIS METHOD NEEDED NO CHANGE. It did: the intersection was against `reconcile`
-  # alone, which then knew only the `repo_edits` rows, so every path in "Other changes" and
-  # "OS clutter" fell out of it and the commit answered "Nothing selected." — the new capability
-  # silently doing nothing, on a redirect that looks exactly like the refusal path. That is why
-  # step 3 says to verify by test rather than assume; "a path from Other changes commits, and only
-  # it" is the case that found it. It is also why the list is now READ OFF the Staging the page
-  # renders from instead of being assembled a second time beside it.
+  # The posted `paths` are intersected with `offered_paths` (the committable rows of all three
+  # groups), recomputed here rather than trusted from the form: the client must not tell the server
+  # what it may commit.
   def create
     staging = reconcile
     paths = Array(params[:paths]) & staging.offered_paths
@@ -73,17 +52,14 @@ class RepoCommitsController < ApplicationController
 
   private
 
-  # THE STAGING, BUILT ONCE PER REQUEST. Every row is a content read compared against HEAD's blob
-  # (LocalRepo#row_for, ~15 ms per object over CIFS), so each path's row is computed ONCE: a pending
-  # path that git status lists takes its row from full_status, and only the pending paths
-  # full_status did not reach are asked about by name (`.gitignore`d and untracked, past the cap,
-  # matching HEAD, or gone). A pending row and its full_status twin are therefore one row read at
-  # one moment, never two reads that can disagree.
+  # The staging, built once per request. Every row is a content read against HEAD's blob, so each
+  # path is read once: a pending path git status lists takes its row from full_status, and only the
+  # rest are asked about by name. A pending row and its status twin are one read, never two that
+  # can disagree.
   #
-  # A pending row is DROPPED when the catalog no longer places its node in this repository, or when
-  # git says there is nothing to commit for it: :unchanged (it matches HEAD again) or :missing (in
-  # neither HEAD nor the working tree). The other two groups are every listed row not kept as
-  # pending, split by Library::OsClutter.
+  # A pending row is dropped when the catalog no longer places its node in this repository, or when
+  # git has nothing to commit for it (:unchanged or :missing). The other two groups are every listed
+  # row not kept as pending, split by Library::OsClutter.
   def reconcile
     @staging ||= begin
       node_ids, gone = pending_paths
@@ -104,15 +80,10 @@ class RepoCommitsController < ApplicationController
   end
 
   # Returns [rel => node_id, node_ids_to_drop] for this repository's pending rows. The path comes
-  # from the catalog every time — the table stores none, so it cannot disagree with the library
-  # after a node moves.
+  # from the catalog every time; the table stores none, so it cannot go stale after a move.
   #
-  # `Library::Tree` INDEXES DIRECTORIES ONLY, so a pending row's own node id resolves to nil
-  # there and the plan's `tree.path_for(row.node_id)` would drop EVERY row — an always-empty
-  # commit box, on a page whose emptiness reads as "nothing to commit". The tree answers about the
-  # PARENT (FileHistory#repo_relative_path is the same call), and the file's own name is appended. A row
-  # whose node is gone or tombstoned has no Node here at all and is dropped, which is the same
-  # answer by a shorter route.
+  # `Library::Tree` indexes directories only, so the path is the parent's plus the file's name;
+  # asking the tree for the file's own id would drop every row. A gone or tombstoned node is dropped.
   def pending_paths
     root_path = repo_root_path
     pending = RepoEdit.pending_for(current_user, @root.node_id).to_a
@@ -136,21 +107,17 @@ class RepoCommitsController < ApplicationController
     parent.blank? ? nil : "#{parent}/#{node.name}"
   end
 
-  # ONE tree and one root path per request. `Library::Tree` costs a pluck of every live dir,
-  # and #show asks it twice now — once to place the pending rows, once to resolve the wider list's
-  # nodes — so building it twice would double that pluck for one unchanged answer.
+  # One tree and one root path per request: the tree costs a pluck of every live dir, and #show
+  # asks it twice.
   def tree = @tree ||= current_user.library_tree
 
   def repo_root_path = @repo_root_path ||= tree.path_for(@root.node_id)
 
-  # The live catalog node for each repo-relative path, so the browser can fetch the WORKING TREE
-  # side of the diff (the other side is HEAD's blob, which needs no node). ONE query for the whole
-  # page: the parent directory ids come from the tree already built for `reconcile`, so this does
-  # not grow with the number of rows.
+  # The live catalog node for each repo-relative path, so the browser can fetch the working-tree
+  # side of the diff. One query for the page, whatever the number of rows.
   #
-  # A PATH WITH NO NODE IS NORMAL, NOT AN ERROR — `Library::Scanner` skips OS clutter and the
-  # `.git` interior, and a `:deleted` path's node is tombstoned. Those rows are still listed and
-  # still committable; they simply mount no diff, which the view decides.
+  # A path with no node is normal (the scan skips OS clutter, a deleted path is tombstoned). Those
+  # rows are still listed and committable; they just mount no diff.
   def catalog_node_ids(rels)
     return {} if rels.empty? || repo_root_path.blank?
 

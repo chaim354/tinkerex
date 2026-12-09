@@ -1,13 +1,10 @@
 # Periodic sweep for previews whose node no longer exists. Scheduled from config/recurring.yml.
 #
-# WEEKLY, and the cadence is argued rather than copied: the reaper's own grace window is measured
-# in DAYS (30 by default), so nothing is reclaimed sooner by running it more often, and it is
-# DB-only — no bucket list, no per-request billing — so unlike ChunkReaperJob the cost is not what
-# keeps it infrequent. The window is.
+# Weekly: the reaper's grace window is measured in days, so running it more often reclaims nothing
+# sooner.
 #
-# Backend-neutral, unlike library_scan and library_trash_purge: a dead node's preview is dead on
-# chunk, share and s3 alike, so there is no capability to gate on and no reason for a class
-# method that declines.
+# Backend-neutral: a dead node's preview is dead on every backend, so there is no capability to
+# gate on.
 class DeadNodeReaperJob < ApplicationJob
   queue_as :background
 

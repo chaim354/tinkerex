@@ -8,9 +8,7 @@ module Settings
       @counts = current_user.taggings.group(:tag_id).count # ONE query
     end
 
-    # SCOPED THROUGH current_user, NEVER Tag.find -- a foreign id must 404, not resolve
-    # another user's row (the same argument SuppliersController#destroy and LocationsController
-    # #destroy make for their own scoped lookups).
+    # Scoped through current_user, never Tag.find: a foreign id must 404.
     def destroy
       tag = current_user.tags.find(params[:id])
       tag.destroy!

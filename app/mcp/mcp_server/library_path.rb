@@ -1,16 +1,15 @@
 # frozen_string_literal: true
 
 module McpServer
-  # LIBRARY-RELATIVE PATHS, BOTH WAYS (spec §5). A model names a file or folder as
-  # "Projects/lamp/README.md"; this resolves that to the live node, one query per segment, and
-  # writes the path of a node it lists back from the folder it was asked about.
+  # Library-relative paths, both ways. A model names a file or folder as "Projects/lamp/README.md";
+  # this resolves that to the live node, one query per segment, and writes the path of a node it
+  # lists back from the folder it was asked about.
   #
-  # REJECTS, NEVER NORMALISES: `.` and `..` are refused outright rather than resolved (§14a's
-  # `key_for` rule -- a normalised `a/../b` is a valid path to the wrong file). Depth is capped so a
-  # pathological path costs at most MAX_SEGMENTS queries.
+  # Rejects, never normalises: `.` and `..` are refused rather than resolved (§14a's `key_for`
+  # rule: a normalised `a/../b` is a valid path to the wrong file). Depth is capped at MAX_SEGMENTS.
   #
-  # ONLY THE CATALOG IS READ. `nodes` is populated on every backend (§5), so this answers the same on
-  # share, s3 and chunk_remote, and nothing here touches the port or the changelog (§2).
+  # Only the catalog is read, so this answers the same on every backend and never touches the port
+  # (§2).
   module LibraryPath
     MAX_SEGMENTS = 32
 

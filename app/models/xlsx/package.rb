@@ -1,12 +1,11 @@
 require "zip"
 
 module Xlsx
-  # THE ZIP, OPENED UNDER THREE BOUNDS AND WRITTEN BACK VERBATIM WHERE UNTOUCHED.
+  # The zip, opened under three bounds and written back verbatim where untouched.
   #
-  # THE BYTE BOUND IS TWO CHECKS AND NEEDS BOTH, files-preview.md's GerberZip rule applied to a
-  # second reader: the DECLARED sizes are the pre-check (cheap, and honest about the ordinary
-  # oversized workbook) and the CAPPED READ is the bound, because a declared size is a claim the
-  # archive makes and rubyzip's inflater is not held to it. Each part is read with
+  # The byte bound is two checks and needs both (docs/invariants/files-preview.md): the declared
+  # sizes are a cheap pre-check, and the capped read is the bound, because a declared size is a
+  # claim the archive makes and rubyzip's inflater is not held to it. Each part is read with
   # `read(remaining + 1)` against a running total, so a zip that lies inflates at most one byte past
   # the budget before it is refused. The entry count is bounded too: a workbook is a few dozen
   # parts, and ten thousand empty entries is a cost with no workbook in it.

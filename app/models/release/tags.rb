@@ -1,19 +1,15 @@
-# THE RELEASE COMPOSER'S TAG PICKER, AS DATA: [[dir name, dir node_id, [tag names]]] for every
+# The release composer's tag picker, as data: [[dir name, dir node_id, [tag names]]] for every
 # readable working tree nested in the project's folder, or [] where the library is not a local
-# folder (git-editing.md: asked of the CAPABILITY, never of an adapter class). Elsewhere the
-# composer takes a tag as free text and the snapshot records it unverified.
+# folder (asked of the capability, never an adapter class; docs/invariants/git-editing.md).
+# Elsewhere the composer takes a tag as free text and the snapshot records it unverified.
 #
-# A NAMED SERVICE BECAUSE A SECOND DOOR NEEDS IT (2026-11-02, the UX audit's B3): a refused release
-# re-renders its composer from Projects::ReleasesController, and the picker must come back holding
-# the tag that was chosen — the same options ProjectsController#show builds in
-# #release_repo_tags, which reuses the dirs and nodes its repository cards already collected. This
-# is that method's answer for a caller with no cards in hand: the same walk (NESTED working trees,
-# the folder's own root not among them), one batched `nodes` query, and the same rescue per
-# repository, so the two cannot offer different tags.
+# For a caller with no repository cards in hand (a refused release re-rendering its composer). It
+# must offer the same tags as ProjectsController#release_repo_tags: the same walk (nested working
+# trees, not the folder's own root), one batched `nodes` query, the same rescue per repository.
 #
-# RESCUED PER REPOSITORY, NOT AROUND THE LOOP: one unreadable working tree must cost its own tags,
-# not every other repository's. `refusal` is asked FIRST, before rugged, the order every caller of
-# Git::LocalRepo keeps (a locked repository is refused rather than opened).
+# Rescued per repository, not around the loop: one unreadable working tree costs only its own
+# tags. `refusal` is asked before rugged, as every caller of Git::LocalRepo must (a locked
+# repository is refused rather than opened).
 class Release::Tags
   def self.for(user:, listing:, capabilities:)
     return [] unless capabilities.local_worktree?

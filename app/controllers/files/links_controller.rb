@@ -1,18 +1,14 @@
 module Files
-  # The two hand-set file links (stage 4, S4-8): "This came from …" and "Add a photo of this".
-  # Session-authed and current_user-scoped, like NotesController, which this is modelled on.
+  # The two hand-set file links: "This came from …" and "Add a photo of this".
   #
-  # ONE ACTION FOR BOTH KINDS, AND THE DIRECTION IS DECIDED HERE. The URL's node is the SUBJECT —
-  # the page you are standing on — and `kind` says which end of the pair that is: a `derived_from`
-  # subject is the DERIVED file, a `photo_of` subject is the file being DEPICTED. Letting the form
-  # post `from`/`to` directly would let one control write a link the other control's page then
-  # renders backwards, and no server-side test could tell an inverted link from a correct one.
+  # One action for both kinds, and the direction is decided here. The URL's node is the subject, the
+  # page you are standing on, and `kind` says which end of the pair it is: a `derived_from` subject
+  # is the derived file, a `photo_of` subject is the file depicted. Letting the form post `from`/`to`
+  # would let one control write a link the other page renders backwards, undetectably.
   #
-  # OWNERSHIP IS THIS DOOR'S QUESTION, NOT THE MODEL'S (FileLink's own comment): both nodes
-  # are resolved through `current_user.nodes.present` before anything is written, and a node
-  # belonging to someone else simply is not found. LIVENESS IS A READ-TIME QUESTION (§14a), so
-  # `.present` here is what refuses a link INTO a tombstone; a link whose end dies afterwards is
-  # dropped by the page and destroyed later by FileAttachment::Reaper.
+  # Ownership is this door's question, not the model's: both nodes resolve through
+  # `current_user.nodes.present`, so another user's node is not found and a link into a tombstone is
+  # refused. A link whose end dies later is hidden by the page and reaped by FileAttachment::Reaper.
   class LinksController < ApplicationController
     # POST /files/:node_id/links { kind, other_node_id }
     def create
@@ -25,9 +21,7 @@ module Files
 
       other = current_user.nodes.present.find_by(node_id: params[:other_node_id].to_s, kind: "file")
       return refuse(file_path(subject.node_id), "Pick a file in your library.") if other.nil?
-      # THE PICKER'S FILTER IS A CONVENIENCE; THIS IS THE REFUSAL. lib/file_chooser.js says so in as
-      # many words about `extensions` — it is a courtesy to the human picking and never a
-      # restriction — so the vocabulary question is asked again here, through the one definition.
+      # The picker's extension filter is only a courtesy (lib/file_chooser.js); this is the refusal.
       return refuse(file_path(subject.node_id), "Only an image can be a photo of a file.") if
         kind == "photo_of" && FileAttachment.role_for(other.name) != "image"
 
@@ -41,10 +35,8 @@ module Files
         f.json { render json: { id: link.id }, status: :created }
       end
     rescue ActiveRecord::RecordNotUnique
-      # ALREADY LINKED IS THIS REQUEST'S INTENT ALREADY SATISFIED, not an error to surface — the
-      # argument Projects::EntryPhotosController#create carries for file_attachments'
-      # unique index, and the reason there is no `validates :uniqueness` on the model (a second
-      # SELECT on every write that would still lose the race a double-click creates).
+      # Already linked is the request's intent satisfied, not an error. The unique index decides,
+      # not a `validates :uniqueness`, which would add a query and still lose a double-click race.
       respond_to do |f|
         f.html { redirect_to file_path(params[:node_id]), notice: "Already linked." }
         f.json { head :ok }
@@ -54,12 +46,9 @@ module Files
     # DELETE /file_links/:id
     def destroy
       link = current_user.file_links.find(params[:id])
-      # BACK TO THE PAGE THE REMOVE BUTTON WAS ON, which is either end of the pair. `back_target_path`
-      # is not reachable here (the button posts, so there is no meaningful referer chain for it);
-      # the subject travels as a param the view already knows.
+      # Back to the page the button was on, which may be either end; the view sends it as `from`.
       node_id = current_user.nodes.present.exists?(node_id: params[:from]) ? params[:from] : link.from_node_id
-      # THE NOTICE NAMES THE OTHER END, in the button's verb (UX audit B7): the page's own file is
-      # the one the maker is looking at, so "Unlinked bracket.stl." says what left the list.
+      # The notice names the other end: that is what left the list.
       other_id = node_id == link.from_node_id ? link.to_node_id : link.from_node_id
       other = current_user.nodes.find_by(node_id: other_id)&.name || "the file"
       link.destroy!

@@ -1,29 +1,25 @@
-# WHICH PROJECT A THING IN THE LIBRARY SITS IN, FOR A GALLERY GROUPED BY PROJECT. Two readers: the
-# 3D models view (Model::Projects, which says where a MODEL sits) and the Laser, CNC and
-# Design places (Files::PlacesController, where a FILE sits in its parent folder). Extracted from
-# Model::Projects on 2026-12-08 so the two pages cannot disagree about which project owns a folder.
+# Which project a thing in the library sits in, for a gallery grouped by project. Shared by the 3D
+# models view and the Laser, CNC and Design places so the two cannot disagree about which project
+# owns a folder.
 #
-# A THING'S PROJECT IS THE NEAREST FOLDER AT-OR-ABOVE IT THAT A PROJECT CLAIMS (`folder_node_id`),
-# the reading Tools::AddonsController#owning_project_folder already gives a save destination.
-# Archived projects still claim their folder (docs/invariants/model-intake.md), so what sits under
-# one stays grouped under it rather than reading as loose.
+# A thing's project is the nearest folder at or above it that a project claims
+# (`folder_node_id`). Archived projects still claim their folder, so what sits under one stays
+# grouped under it rather than reading as loose.
 #
-# CONSTANT IN QUERY COUNT: `claims` is one query, and the walk is in memory over a
-# Library::Tree the caller already built (one pluck of every live dir).
+# Constant query count: `claims` is one query, and the walk is in memory over the
+# Library::Tree the caller already built.
 module Project::Groups
   module_function
 
-  # folder_node_id => project, for every project that claims a folder. ONE query.
+  # folder_node_id => project, for every project that claims a folder. One query.
   def claims(user) = user.projects.where.not(folder_node_id: nil).index_by(&:folder_node_id)
 
-  # How the PROJECTS are ordered (2026-12-08: the page's one Sort control orders the projects as well
-  # as the things inside them). `:name` is A to Z. `:listed` is the order the items were handed in:
-  # each project sits where its FIRST item does, so when the page sorts newest-first, the project
-  # holding the newest item leads. That costs nothing, because the page has already sorted.
+  # How the projects are ordered. `:name` is A to Z. `:listed` is the order the items were handed
+  # in: each project sits where its first item does, so the page's own sort decides.
   ORDERS = %i[name listed].freeze
 
   # [[project, items], ...] in display order: the projects in `order`, then the items in no project
-  # (project nil) LAST under either order, so the loose things never split the projects. Each group
+  # (project nil) last under either order, so the loose things never split the projects. Each group
   # keeps the items in the order they were handed in, so the page's own sort holds inside every
   # group. The block answers the dir an item sits in.
   def by_folder(items, projects:, tree:, order: :name)

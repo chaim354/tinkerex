@@ -1,23 +1,15 @@
-# POST /demo -- the public demo's one click (Tinkerex::Demo; H, 2026-10-14). Signs the visitor into the
-# shared demo account with a plain Devise session -- no remember-me cookie, so closing the browser
-# ends it -- and lands them where any sign-in lands.
+# POST /demo: the public demo's one click (Tinkerex::Demo). Signs the visitor into the shared demo
+# account with a plain session, no remember-me, so closing the browser ends it.
 #
-# A DEVISE CONTROLLER, NOT AN ApplicationController ONE WITH A SKIP. Every ApplicationController
-# descendant must run `authenticate_user!` (test/architecture_invariants_test.rb, CLAUDE.md §14d),
-# and Devise's own controllers are excluded from that by construction because a sign-in has to be
-# reachable signed out. This IS a sign-in, so it stands where the others do rather than earning a
-# `skip_before_action`. Being one is also why its route sits inside `devise_scope :user`
-# (config/routes.rb): that is where `sign_in` gets its mapping.
+# A Devise controller, not an ApplicationController one with a skip: every ApplicationController
+# descendant must authenticate (architecture_invariants_test.rb, §14d), and a sign-in must be
+# reachable signed out. That is also why its route sits inside `devise_scope :user`.
 #
-# 404 WHEN THERE IS NO DEMO. The route is drawn on every deployment and answers as if it were not,
-# which is what "nothing of it exists" means for a URL. On but with no account is an operator's
-# unfinished setup (the sign-in page shows no button then), so that case is also logged -- the 404 is
-# all a visitor should see of it.
+# 404 when there is no demo, so the URL answers as if it did not exist. Enabled but with no account
+# is an unfinished setup, so that case is also logged.
 class DemoSessionsController < DeviseController
-  # Per IP. Each click is a sign-in that writes the shared row (trackable), so an unthrottled door is a
-  # write per request for anyone with a loop. Twenty a minute is far past a person and well inside a
-  # classroom behind one NAT address. Counts in config.action_controller.cache_store, as
-  # Users::SessionsController's limit does.
+  # Per IP: each click writes the shared row (trackable). Far past a person, well inside a classroom
+  # behind one NAT address.
   rate_limit to: 20, within: 1.minute, only: :create,
              with: -> {
                redirect_to new_user_session_path,
@@ -34,10 +26,9 @@ class DemoSessionsController < DeviseController
       return head(:not_found)
     end
 
-    # THE SHARED-LIBRARY REFUSAL, AT THE FRONT DOOR. On share and s3 every account indexes the one
-    # library, so signing a stranger into the demo beside another account hands them that account's
-    # files -- the condition the nightly reset refuses too (Tinkerex::DemoReset). The page shows no
-    # button in this state (Tinkerex::Demo.available?); a hand-posted click meets the same answer.
+    # On share and s3 every account indexes the one library, so signing a stranger into the demo
+    # beside another account would hand them that account's files. The page shows no button then;
+    # a hand-posted click gets the same refusal.
     others = Tinkerex::DemoReset.accounts_sharing_library(except: account)
     if others.positive?
       Rails.logger.warn("[demo] #{others} other #{others == 1 ? 'account shares' : 'accounts share'} " \
@@ -45,13 +36,10 @@ class DemoSessionsController < DeviseController
       return head(:not_found)
     end
 
-    # LOCKABLE MUST NOT BECOME AN OFF SWITCH FOR THE DEMO. The address is public and lockable counts
-    # wrong passwords per ACCOUNT, so ten bad tries at the ordinary sign-in form would lock this one
-    # for an hour, and Devise's activatable hook would then refuse every visitor's click below. The
-    # lock guards a password, and nobody signs into the demo with one: this click is the way in.
+    # Lockable must not become an off switch: the address is public, so ten bad passwords at the
+    # ordinary form would lock it and refuse every click. Nobody signs into the demo with a password.
     account.unlock_access! if account.access_locked?
-    # As Devise's own SessionsController#create does before a sign-in: a fresh session is never a
-    # timed-out one.
+    # As Devise's SessionsController#create does: a fresh session is never a timed-out one.
     request.env["devise.skip_timeout"] = true
     sign_in(:user, account)
     redirect_to after_sign_in_path_for(account), status: :see_other

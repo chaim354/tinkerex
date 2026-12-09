@@ -1,16 +1,13 @@
 require "tempfile"
 
-# Parse a model's instructions PDF (via pdfium + PrintablesPdf) and fill only its EMPTY
-# fields. Best-effort, never overwrites what the user typed, idempotent (safe to re-run). Reads
-# the bytes via the FileLayer port for PROCESSING only — exactly as the preview jobs do — so no
-# sync/write path is touched (§10/§15 hold). Enqueued when an instructions PDF is attached.
+# Parse a model's instructions PDF (via pdfium + PrintablesPdf) and fill only its empty fields.
+# Never overwrites what the user typed, and safe to re-run. Reads bytes through the FileLayer port
+# and writes none.
 class ExtractPdfMetadataJob < ApplicationJob
   queue_as :default
 
-  # A FetchError from reading the PDF is TRANSIENT (unmounted NAS, S3 5xx, creds blip) — retry
-  # rather than silently forfeit the one-shot auto-fill, the same lesson GeneratePreviewJob
-  # already encodes. NotFound (terminal) and everything else fall through as a no-op / loud
-  # failure, deliberately.
+  # A FetchError is transient (unmounted NAS, S3 5xx), so retry rather than forfeit the one-shot
+  # auto-fill. NotFound is terminal and is a quiet no-op below.
   retry_on FileLayer::FetchError, wait: :polynomially_longer, attempts: 3
 
   def perform(model_id:, node_id:)

@@ -3,55 +3,39 @@
 # live at Models/<slug>/ in the ordinary file library — this record is a curated view over
 # them, so nothing here touches sync/changelog/mounts (§10).
 #
-# THE WEB APP'S CATALOG, and narrower than Item, which is the desktop client's. A Model
-# is a 3D-print model specifically — swept in by Model::Intake, shelf-scoped, dismissible;
-# an Item is any maker artefact and exists only if something POSTs /v1/items. tinkerex#153
-# settled that both survive; the split is written down in docs/invariants/model-intake.md.
+# The web app's catalog, narrower than Item (the desktop client's): a Model is a 3D-print model,
+# swept in by Model::Intake, shelf-scoped and dismissible. Both survive on purpose
+# (docs/invariants/model-intake.md).
 class Model < ApplicationRecord
   PRINT_STATUSES = %w[want_to_print printed failed].freeze
 
-  # ONE LABEL PER STATUS, READ BY BOTH THE FILTER AND THE BADGE — and the pair is the whole point.
-  # Until 2026-09-10 the /models toolbar chip said "Wanted" while the badge on the card beside it
-  # said "Want To Print": the chip's label was a literal in the view, the badge rendered
-  # `print_status.tr("_", " ")`, and `.badge { text-transform: capitalize }` title-cased the
-  # result. Same state, two words, one screen. `capitalize` is gone from the badge (decision 5 of
-  # the UI-cohesion spec: a text-transform cannot know that `want_to_print` reads "Wanted"), so a
-  # label MUST come from here. Same shape as Project::Kind::LABELS, for the same reason.
-  #
-  # "WANT TO PRINT", NOT "WANTED" (UX audit 2026-11-01, E2): the chip said "Wanted" while the edit
-  # form, building its own options, said "Want to print". The form reads this hash now, and the
-  # label is the form's longer phrase, because "Wanted" on a model nobody chose read as a claim.
+  # One label per status, read by the filter chip, the badge and the edit form alike, so one state
+  # never shows two words on one screen. A label must come from here, never a CSS text-transform.
+  # "Want to print", not "Wanted": "Wanted" on a model nobody chose reads as a claim.
   PRINT_STATUS_LABELS = {
     "want_to_print" => "Want to print", "printed" => "Printed", "failed" => "Failed"
   }.freeze
 
-  # Falls back to the humanised status rather than raising: `print_status` is validated, so an
-  # unknown value means a migration added one and forgot this hash — a readable word beats a 500,
-  # and cohesion_vocabulary_test.rb pins that every PRINT_STATUSES member has a label so the fallback is
-  # not load-bearing.
+  # Falls back to the humanised status rather than raising: a readable word beats a 500.
+  # cohesion_vocabulary_test.rb pins that every status has a label.
   def self.print_status_label(status) =
     PRINT_STATUS_LABELS.fetch(status.to_s) { status.to_s.tr("_", " ").upcase_first }
 
   def print_status_label = self.class.print_status_label(print_status)
 
-  # THE COLUMN'S DEFAULT IS NOT NEWS, SO IT WEARS NO BADGE (E2). Every model the sweep finds starts
-  # at it, so a badge saying so sat on every one of them and said nothing; a status somebody or a
-  # logged print SET is the one worth a badge. Read from the schema, so the two cannot disagree.
+  # The column's default wears no badge: every swept model starts at it, so it says nothing. Read
+  # from the schema, so the two cannot disagree.
   def default_print_status? = print_status == self.class.column_defaults["print_status"]
 
-  # WHICH DOOR WROTE THE ROW. "import" is models#new; "auto" is Model::Intake's sweep over
-  # the library. The two differ in exactly one user-visible way -- see ModelsController#destroy.
-  # Named for that question, not for its `origin` column, because Item's origin answers a
-  # different one (how the thing was obtained) — see Item::ACQUISITION_ORIGINS.
+  # Which door wrote the row: "import" is models#new; "auto" is Model::Intake's sweep. They differ
+  # in one user-visible way (ModelsController#destroy). Not named after the `origin` column,
+  # because Item's origin answers a different question (Item::ACQUISITION_ORIGINS).
   ROW_ORIGINS = %w[import auto].freeze
 
   belongs_to :user
 
   has_many :file_attachments, -> { order(:position) },
            as: :attachable, dependent: :destroy
-  # Tags (taggings/tags, tag_list, tag_list=, apply_pending_tag_list, tagged_with) are
-  # Taggable now (stage 2, S2-5) -- lifted verbatim out of here, since Project and
-  # InventoryItem need the identical behaviour and this is where it shipped first.
   include Taggable
   has_many :print_runs, -> { order(:printed_on, :id) }, dependent: :destroy
 
@@ -64,20 +48,16 @@ class Model < ApplicationRecord
 
   scope :by_status, ->(s) { where(print_status: s) if s.present? }
 
-  # WHAT THE 3D MODELS VIEW (/files/models) AND A FOLDER'S MODEL STRIP SHOW (Model::Folder).
-  # A dismissed auto model is the user's "I do not want this" and is
-  # permanent; the row survives only so the next sweep does not recreate it.
+  # What the 3D models view and a folder's model strip show. A dismissed auto model is the user's
+  # permanent "I do not want this"; the row survives only so the next sweep does not recreate it.
   scope :catalogued, -> { where(dismissed_at: nil) }
 
   def auto? = origin == "auto"
 
-  # A SWEEP-MADE MODEL WHOSE FILES ARE ALL GONE — an emptied folder. The catalog HIDES it rather
-  # than dismissing or destroying it (docs/invariants/model-intake.md: the row keeps the title and
-  # tags and returns the moment a file does), so every place that lists models must hide it the
-  # same way: the 3D models view, a folder's model strip (Model::Folder), a project's Models
-  # panel (Project::Models) and the Add-model picker (Projects::ModelsController#new). ONE
-  # predicate, because copies of the rule are chances to disagree — the picker's is the one copy,
-  # in SQL because it must filter before its LIMIT, and it says so. Reads the loaded
+  # A sweep-made model whose files are all gone. The catalog hides it rather than dismissing or
+  # destroying it (the row returns the moment a file does; docs/invariants/model-intake.md), and
+  # every place that lists models hides it through this one predicate. The Add-model picker's SQL
+  # copy is the one exception, because it must filter before its LIMIT. Reads the loaded
   # :file_attachments when the caller included them.
   def hollow? = auto? && file_attachments.empty?
 
@@ -90,24 +70,16 @@ class Model < ApplicationRecord
     self[:cover_node_id].presence || derived_cover_node_id
   end
 
-  # WHICH FOLDER EACH MODEL SITS IN: `{ model.id => dir node_id }`. A nil VALUE is the library
-  # root; a model that cannot be placed has NO ENTRY, so a caller tells the two apart by the key.
-  # THE ONE DEFINITION. The 3D models view's project groups (Model::Projects) and its cards
-  # (card_facts below), the Add-model picker, search and a tag's page all read it. It was three
-  # rules until 2026-11-16: the groups read this one, the card read `folder_node_id` and then the
-  # first LIVE mesh, and search read `folder_node_id` alone, so a heading, a card and a result row
-  # could each say something different about one model.
+  # Which folder each model sits in: `{ model.id => dir node_id }`. A nil value is the library
+  # root; a model that cannot be placed has no entry. The one definition: project groups, cards,
+  # the Add-model picker, search and a tag's page all read it, so they cannot disagree.
   #
-  # A model's KEY is `auto_node_id` for a sweep-made model (a FOLDER for a folder model, the FILE
-  # for a one-file model: Model::Intake), else an import's `folder_node_id`, else its first
-  # file. A key that is a live folder is the place. Any other key is placed in the folder that
-  # holds it, read from `nodes` UNSCOPED, so a key in the trash keeps the folder that held it
-  # until FileAttachment::Reaper clears the model's rows. model_placements_test.rb pins that.
+  # A model's key is `auto_node_id` for a sweep-made model (a folder, or the file of a one-file
+  # model), else an import's `folder_node_id`, else its first file. A key that is a live folder is
+  # the place; any other key is placed in the folder that holds it, read from `nodes` unscoped, so
+  # a key in the trash keeps its folder until FileAttachment::Reaper clears the model's rows.
   #
-  # CONSTANT IN QUERIES, WHATEVER THE CALLER LOADED: one pluck for the keys that are not folders,
-  # and one read of the files of the models with neither key when the caller has not loaded them
-  # (search and a tag's page have not). The preloader reads nothing for a record whose files are
-  # loaded already, and nothing for an empty list. `tree` is the caller's Library::Tree.
+  # Constant in queries whatever the caller loaded. `tree` is the caller's Library::Tree.
   def self.placements(user, models, tree:)
     keyless = models.select { |m| m.auto_node_id.nil? && m.folder_node_id.nil? }
     ActiveRecord::Associations::Preloader.new(records: keyless, associations: :file_attachments).call
@@ -122,17 +94,13 @@ class Model < ApplicationRecord
     end
   end
 
-  # WHAT TELLS ONE CARD FROM ANOTHER ON THE 3D MODELS VIEW (UX audit 2026-11-01, E1): the formats
-  # of the model's own meshes and the folder it sits in. The sweep makes one model per file on a
-  # shelf (docs/invariants/model-intake.md), so `tetra.stl`, `tetra.obj` and `tetra.off` side by
-  # side are three models titled "tetra", and the cards were identical. `folder` is the path of
-  # the model's place (`placements` above): "" is the library root, and nil means the model has
-  # no place or its chain could not be resolved (a tombstoned ancestor), which the card leaves out.
+  # What tells one card from another on the 3D models view: the formats of the model's meshes and
+  # the folder it sits in. The sweep makes one model per file on a shelf, so `tetra.stl` and
+  # `tetra.obj` are two models titled "tetra". `folder` is the path of the model's place: "" is the
+  # library root, nil means no place or an unresolvable chain, which the card leaves out.
   #
-  # CONSTANT IN QUERIES, whatever the number of models: one pluck of the live meshes' names, and
-  # what `placements` and Library::Tree cost. A caller that also groups the models
-  # (Files::ModelsController#index) hands in the `tree` and the `places` it already built, so the
-  # page reads each once. Reads the LOADED :file_attachments, as `hollow?` and the cover do.
+  # Constant in queries; a caller that already built `tree` and `places` hands them in. Reads the
+  # loaded :file_attachments, as `hollow?` and the cover do.
   CardFacts = Data.define(:extensions, :folder)
 
   def self.card_facts(user, models, tree: nil, places: nil)

@@ -2,28 +2,20 @@
 
 module FileLayer
   class ChunkRemote
-    # THE SYNC GRANT A DEVICE RECEIVES WHEN IT SIGNS IN TO THE MAKER APP (D1, 2026-10-13).
+    # The sync grant a device receives when it signs in to the maker app (§8). The desktop app signs
+    # in here and syncs against the sync server, which has no password login, so this app brokers:
+    # with the user's bootstrap token (users.sync_device_token, from Provisioning) it mints a sibling
+    # device for the signing-in machine, then reads head_seq back with the new token, which also
+    # proves the server accepts it. A token the server refuses never leaves this class.
     #
-    # The desktop app signs in HERE (V1::Devices::LoginsController#create, email + password) and syncs against
-    # the sync server, which has no password login of its own. So this app brokers. It holds each
-    # user's bootstrap device token on the sync server (users.sync_device_token, minted by
-    # Provisioning through the operator door), and with it mints a SIBLING device for the signing-in
-    # machine (POST /v1/devices {name}), then reads head_seq back with the NEW token
-    # (GET /v1/devices/whoami) -- which is also the proof the server accepts that token before it is
-    # handed out. A token the server refuses never leaves this class.
+    # Nothing is cached (§14a's transport rule): each call builds transports from the tokens it is
+    # handed, so one instance cannot carry one user's credential into another's request.
     #
-    # NOTHING IS CACHED, by §14a's transport rule: each call builds its transports from the tokens it
-    # is handed, so one instance serving two users cannot carry the first user's credential into the
-    # second's request. A device that signs in twice is two sync devices, as it is two maker devices.
+    # Two addresses on purpose: this app dials CHUNK_REMOTE_URL (an internal alias); the grant hands
+    # out SYNC_PUBLIC_URL, where devices reach the same server. It is read first, so a deployment
+    # that cannot name the devices' door mints nothing on the sync server.
     #
-    # TWO ADDRESSES, ON PURPOSE. This app dials CHUNK_REMOTE_URL (on a Kamal box, the internal alias
-    # http://tinkerex-sync:3000); the grant hands out SYNC_PUBLIC_URL, the address DEVICES reach the
-    # same server at (lib/library_backend_check.rb). It is read FIRST, so a deployment that cannot
-    # name the devices' door mints nothing on the sync server.
-    #
-    # `provisioning:` and `transport_for:` -- a (token) -> transport builder -- are injectable the way
-    # Provisioning's own `admin_transport:` is, so a unit test can hand in a fake wire
-    # (test/models/file_layer/chunk_remote/sync_grant_test.rb).
+    # `provisioning:` and `transport_for:` (a token -> transport builder) are injectable for tests.
     class SyncGrant
       def initialize(provisioning: Provisioning.new, transport_for: nil)
         @provisioning = provisioning
@@ -31,11 +23,10 @@ module FileLayer
                          ->(token) { Transport.new(base_url: ENV.fetch("CHUNK_REMOTE_URL"), token:) }
       end
 
-      # -> { url:, device_token:, user_id:, device_id:, head_seq: }. The ids and the cursor are the
-      # SYNC SERVER's, not this app's. Raises FileLayer::FetchError when the sync server cannot be
-      # reached, errors, or rejects a credential (Transport#interpret's mapping), and when
-      # Provisioning cannot provision the user's library. A 2xx missing a field is a contract
-      # violation and raises KeyError, loudly, as Provisioning#provision_remote! does.
+      # -> { url:, device_token:, user_id:, device_id:, head_seq: }; the ids and the cursor are the
+      # sync server's. Raises FetchError when the server is unreachable, errors, or rejects a
+      # credential, or when Provisioning fails. A 2xx missing a field is a contract violation and
+      # raises KeyError, loudly.
       def call(user, device_name:)
         url = ENV.fetch("SYNC_PUBLIC_URL")
         bootstrap = @provisioning.call(user)

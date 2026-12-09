@@ -1,21 +1,14 @@
 module Tools
-  # GET /tools/:key/states — an addon's saved states for the current user.
+  # GET /tools/:key/states: an addon's saved states for the current user. A bundle has no database
+  # access, so this is how it lists, and relinks the output files of, a user's prior saves. Scoped by
+  # `states_key` and by current_user (AddonDoor#addon_states owns that argument).
   class AddonStatesController < BaseController
     include AddonDoor
 
-    # The addon's own saved states, for the current user, as JSON. A bundle has no database access —
-    # this is how it lists (and relinks the output files of) a user's prior saves. Scoped BOTH ways,
-    # by `states_key` AND by current_user — see AddonDoor#addon_states, which owns that argument for
-    # every state read and write in the addon doors, including what the addon_key half is NOT (a
-    # boundary between addons).
-    #
-    # ONE ENTRY PER SAVED ITEM, AND `revision` IS AN ADDITIVE KEY ON IT — never a `revisions` array.
-    # A revision must not look like a second saved thing here, or a gallery built from this list
-    # turns one design back into the growing pile the revision feature exists to end; and the
-    # history is served lazily by Tools::AddonStateRevisionsController rather than inlined, so a
-    # gallery does not pay for
-    # histories nobody expanded. Both halves are what keep every already-published bundle working
-    # across the change (§14c: publishing a bundle IS the deploy, Rails is never rebuilt).
+    # One entry per saved item, with `revision` as an additive key, never a `revisions` array: a
+    # revision must not look like a second saved thing, or a gallery turns one design back into a
+    # pile. The history is served lazily by AddonStateRevisionsController. Both keep already-published
+    # bundles working, since publishing a bundle is the deploy and Rails is never rebuilt (§14c).
     def index
       states = addon_states.includes(:files).order(updated_at: :desc, id: :desc)
       render json: states.map { |s|

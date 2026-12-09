@@ -1,14 +1,14 @@
 module Xlsx
-  # THE TEXT A CACHED NUMBER IS SHOWN AS, AND THE ONE QUESTION A SAVE ASKS OF A FORMAT.
+  # The text a cached number is shown as, and the one question a save asks of a format.
   #
   # An .xlsx stores a number as a number and a date as a number too (days since 1900); only the
   # cell's number format says "this is the 15th of March" or "27.7%". The grid shows what Excel
   # would show for the formats a maker's sheet is made of — dates and times, percentages, fixed
   # decimals with or without thousands separators and a currency symbol — and Excel's "General"
-  # for the rest. It is a READING, deliberately partial: conditional sections, colours, fractions
+  # for the rest. It is a reading, deliberately partial: conditional sections, colours, fractions
   # and scaling commas fall back to General, which shows the true value rather than a wrong one.
   #
-  # `kind` is the half a SAVE reads: a date-formatted cell takes a typed `2026-10-21` as a date,
+  # `kind` is the half a save reads: a date-formatted cell takes a typed `2026-10-21` as a date,
   # and a Text-formatted (`@`) cell keeps a typed `007` as text (Xlsx::Edit).
   module CellFormat
     # Excel's built-in number formats a workbook may name by id alone. 14-22 and 45-47 are dates

@@ -1,28 +1,26 @@
 module Material
-  # RECTANGLES ONTO SHEETS, for the Material estimate tool (2026-11-22; spec
-  # docs/superpowers/specs/2026-11-22-material-estimate-design.md, "Packing").
+  # Rectangles onto sheets, for the Material estimate tool.
   #
-  # MAXRECTS, BEST SHORT SIDE FIT: every sheet keeps the list of maximal free rectangles; each part
+  # MaxRects, best short side fit: every sheet keeps the list of maximal free rectangles; each part
   # goes where the shorter leftover side is smallest, ties to the lower then the leftmost spot. It
-  # places a part ANYWHERE on a sheet, which is what a laser or a CNC can cut. The Cut List add-on's
-  # guillotine shelves are the right model for a saw and overcount for these machines.
+  # places a part anywhere on a sheet, which is what a laser or a CNC can cut. Guillotine shelves
+  # (the Cut List add-on's model) suit a saw and overcount for these machines.
   #
-  # THE GAP INFLATES EVERY PART by `gap` on each side's length and packs into a usable sheet of
-  # (W - gap) x (H - gap) offset by (gap, gap). That keeps `gap` between neighbours AND from every
+  # The gap inflates every part by `gap` on each side's length and packs into a usable sheet of
+  # (W - gap) x (H - gap) offset by (gap, gap). That keeps `gap` between neighbours and from every
   # edge, and a part fits only if w <= W - 2·gap in some allowed orientation.
   #
   # Largest area first, and a part never moves between sheets once placed. Ties in the order break
   # on the longer side, then the label, then input order, so a layout is a function of its input.
   class SheetPack
     EPS = 1e-9
-    # THE LEAST A PLACEMENT TAKES FROM THE FREE LIST, per side (mm). A part with a side of zero (one
-    # line in an SVG measures 50 x 0, and the measurer accepts it) overlaps nothing at gap 0: taken
-    # at its own size it splits no free rectangle, and every copy lands on the same spot. Far above
-    # EPS, so the split sees it; far below anything a drawing or a sum can. The Placement keeps the
-    # item's own size, and zero-area parts are placed last, so the sliver never moves a real part.
+    # The least a placement takes from the free list, per side (mm). A zero-width part (an SVG line
+    # measures 50 x 0) would otherwise split no free rectangle at gap 0, and every copy would land on
+    # the same spot. Far above EPS so the split sees it, far below anything a drawing shows. The
+    # Placement keeps the item's own size, and zero-area parts are placed last.
     CLAIM = 1e-6
 
-    # x/y/width/height are the PART's own (mm, rotated when `rotated`), on the full sheet.
+    # x/y/width/height are the part's own (mm, rotated when `rotated`), on the full sheet.
     Placement = Data.define(:item, :x, :y, :width, :height, :rotated)
     # `sheets` is an Array of Arrays of Placement; `unplaced` the items no sheet can hold.
     Result = Data.define(:sheets, :unplaced)
@@ -96,7 +94,7 @@ module Material
       _score, free, ow, oh, rotated = best
       used = Rect.new(x: free.x, y: free.y, w: [ ow, CLAIM ].max, h: [ oh, CLAIM ].max)
       sheet[:free] = carve(sheet[:free], used)
-      # The part's own size from the ITEM, never `ow - @gap`: (62.9 + 3.0) - 3.0 is
+      # The part's own size from the item, never `ow - @gap`: (62.9 + 3.0) - 3.0 is
       # 62.900000000000006, and that noise would reach the utilization sum and the drawing.
       part_w, part_h = rotated ? [ item.height, item.width ] : [ item.width, item.height ]
       sheet[:placements] << Placement.new(item:, x: @gap + used.x, y: @gap + used.y,
@@ -106,13 +104,11 @@ module Material
 
     # Takes `used` out of the free list and drops every piece that is no longer maximal.
     #
-    # ONLY THE PIECES THIS PLACEMENT SPLIT OFF ARE CHECKED, which is what keeps a large layout
-    # inside a web request: comparing every rectangle with every other on every placement was
-    # roughly cubic (2000 parts of 10-500 mm on a 10 m sheet took 72 s). An untouched rectangle
+    # Only the pieces this placement split off are checked, which keeps a large layout inside a web
+    # request; comparing every rectangle with every other is roughly cubic. An untouched rectangle
     # was maximal before and still is, and no piece can contain one, since every piece lies inside
     # a rectangle that was already maximal. The list keeps its order and the check its tie-break,
-    # so the layout is the one the full comparison gives. A piece is most often inside another
-    # piece, so those are asked first; the answer is the same either way.
+    # so the layout is the one the full comparison gives.
     def carve(free_rects, used)
       rects = []
       fresh = []

@@ -1,57 +1,39 @@
 module Previews
   # LightBurn (.lbrn/.lbrn2) and MillMage (.mage) -> the Measure view's geometry payload.
   #
-  # This is the SECOND artifact derived from one project file, alongside the thumbnail: same
-  # file, same traversal, different shape. It exists because a measuring client needs coordinates
-  # and the thumbnail is a PNG — the app's own embedded render, which has no mapping back to mm.
+  # The second artifact derived from one project file, beside the thumbnail: a measuring client
+  # needs coordinates, and the thumbnail is the app's own embedded PNG with no mapping back to mm.
   #
-  # ONE MODULE FOR BOTH FORMATS BECAUSE THEY SHARE A GEOMETRY DIALECT, which is the same reason
-  # `Mage` renders through `Lbrn2.to_svg`. Measured on a real 0.8.01 export: `<XForm>` as a child
-  # element, real-style vert lists, VertID/PrimID instancing and L/B/LineClosed prims — the same
-  # four things `Lbrn2` was rewritten for. What differs is everything AROUND the geometry, and
-  # for this payload that is exactly one thing: where a layer's colour comes from (see `colors_for`).
+  # One module for both formats because they share a geometry dialect (the same reason `Mage`
+  # renders through `Lbrn2.to_svg`). They differ, for this payload, only in where a layer's colour
+  # comes from (see `colors_for`).
   #
-  # BUILT ON `Lbrn2.each_geometry`, NEVER ON A PRIVATE WALK. That is CLAUDE.md's one-traversal
-  # rule and it is not stylistic: `LbrnMetadata` once kept a second copy of this traversal and
-  # independently inherited every dialect bug the parser had, so a file could render one way and
-  # report a size computed from different geometry with nothing to catch it. The test asserting
-  # this payload's bboxes union to `Lbrn2.job_size` is what keeps the two tied together.
-  #
-  # THE PAYLOAD'S SHAPE LIVES IN `Geometry`, not here — see that module. This file is the
-  # LightBurn/MillMage traversal and nothing else.
+  # Built on `Lbrn2.each_geometry`, never a private walk (§14h's one-traversal rule): a second
+  # copy inherits every dialect bug independently, and a file could render one way and report a
+  # size computed from other geometry. The test that this payload's bboxes union to
+  # `Lbrn2.job_size` keeps them tied. The payload's shape lives in `Geometry`.
   module LbrnGeometry
     module_function
 
-    # WHICH BUILD OF *THIS FILE* PRODUCED A STORED PAYLOAD. Bump on ANY change here that alters
-    # the output, whether or not the schema moves: `Previews::Enqueue` compares
-    # PAYLOAD_REVISION below against `previews.renderer_revision` and re-renders whatever
-    # no longer matches. A CHANGE IN `Geometry` IS NOT ONE OF THESE — that file carries its own
-    # term, and bumping this one for a shared change leaves .dxf and .svg stale forever.
+    # Which build of this file produced a stored payload. Bump on any change here that alters the
+    # output: `Enqueue` compares PAYLOAD_REVISION with `previews.renderer_revision` and re-renders
+    # what no longer matches. A change in `Geometry` is not one of these; it has its own term.
     #
-    # THIS IS THE ONE TO BUMP, and `Geometry::SCHEMA_VERSION` is the easy thing to reach for
-    # instead. They answer different questions — the schema says whether the CLIENT can parse a
-    # payload, this says whether the SERVER should still be serving one. Revision 2 changed every
-    # coordinate while touching no key at all: a schema bump would have been wrong (shipped
-    # clients read it fine), and having neither is what left four already-measured files serving
-    # mangled curves after the fix deployed, until they were found and destroyed by hand.
+    # Not `Geometry::SCHEMA_VERSION`, which says whether the client can parse a payload. This says
+    # whether the server should still serve one; a change can move every coordinate and no key.
     #
-    #   1  index-stride thinning — mangled any contour mixing straight and curved edges
+    #   1  index-stride thinning
     #   2  error-bounded simplification against SIMPLIFY_TOLERANCE
     #   3  carries per-layer colours so the Measure view draws in LightBurn's palette
-    #   4  a MillMage shape's layer reads from OpIndex, so .mage shapes stop reporting layer nil
-    #   5  a bezier contour carries the `"p"` descriptor — the cubics the file itself wrote,
-    #      where every curve used to reach the client as a run of short chords. NOT a shared
-    #      bump, though the wire form is `Geometry.path_curve`'s: see `Geometry::SHARED_REVISION`,
-    #      which spells out why an ADDITIVE helper is versioned by its callers and not by the
-    #      file it lives in.
-    #   6  multi-page files (LightBurn 2.2, MillMage 0.9) carry `"pages"`/`"page"` and a `"pg"` per
-    #      shape, so the Measure view shows one page at a time instead of every page stacked. A
-    #      one-page payload's bytes do not move. NOT a shared bump: `Geometry.build`'s `pages:` is
-    #      additive, and only this format passes it.
+    #   4  a MillMage shape's layer reads from OpIndex
+    #   5  a bezier contour carries the `"p"` descriptor (the file's own cubics). Not a shared bump:
+    #      an additive helper is versioned by its callers (`Geometry::SHARED_REVISION`).
+    #   6  multi-page files carry `"pages"`/`"page"` and a `"pg"` per shape. A one-page payload's
+    #      bytes do not move. Not a shared bump: only this format passes `pages:`.
     FORMAT_REVISION = 6
 
-    # What `Enqueue` actually reads. The shared term is added rather than remembered — see
-    # `Geometry::SHARED_REVISION`. Mage delegates to THIS constant, so .mage moves with it too.
+    # What `Enqueue` actually reads; see `Geometry::SHARED_REVISION`. Mage delegates to this
+    # constant, so .mage moves with it.
     PAYLOAD_REVISION = Geometry::SHARED_REVISION + FORMAT_REVISION
 
     # Returns { bytes:, content_type: } — the shape GeneratePreviewJob attaches.
@@ -60,37 +42,26 @@ module Previews
     end
 
     def build(doc)
-      # A rootless document means parse_document could not make sense of the bytes at all — the
-      # SAME condition Lbrn2.to_svg raises ParseError for, and this artifact must match it.
-      # Without this check, each_geometry's own `return if doc.root.nil?` yields nothing,
-      # silently, and the method below returns the ordinary empty-payload shape — turning a
-      # corrupt upload into a READY Measure view claiming "No measurable geometry in this file"
-      # instead of a failed preview: a lie about the file. A document that DOES have a root but
-      # genuinely contains no shapes is a DIFFERENT, honest case — it reaches that same empty
-      # payload by actually walking a real (if sparse) document, and the client has a message
-      # for it. Keep the two distinct; do not collapse an empty project into a parse failure.
+      # A rootless document is the condition Lbrn2.to_svg raises ParseError for, and this artifact
+      # must match it. Without the check a corrupt upload becomes a ready Measure view claiming
+      # "No measurable geometry". A document with a root but no shapes is a different, honest
+      # case that reaches the empty payload by walking; do not collapse the two.
       raise Lbrn2::ParseError, "not a LightBurn project" if doc.root.nil?
 
-      # A one-page file passes no pages, so its shapes carry no `"pg"` and its payload is what it
-      # always was; `Geometry.build` would drop a one-name list anyway, but `"pg" => 0` on every
-      # shape would not be dropped.
+      # A one-page file passes no pages: `Geometry.build` would drop a one-name list anyway, but
+      # not a `"pg" => 0` on every shape.
       names = Lbrn2.pages(doc).map(&:name)
       paged = names.length > 1
 
       Geometry.build(colors: colors_for(doc), pages: (names if paged), page: Lbrn2.current_page(doc)) do |out|
-        # `ellipse` IS ALREADY IN CLIENT SPACE and needs no conversion, unlike DxfGeometry's.
-        # `Lbrn2.each_geometry` yields points with the composed affine and the Y-flip already
-        # applied, and `Lbrn2.ellipse_from` derives the descriptor from those same points — so
-        # adding a transform here would apply the flip twice. `Lbrn2` also suppresses the
-        # descriptor for a rotated XForm (`axis_aligned?`), which is what keeps a rotated ellipse
-        # a polygon rather than an upright ellipse the file does not contain.
+        # `ellipse` is already in client space, unlike DxfGeometry's: `each_geometry` yields
+        # points with the affine and Y-flip applied, and `Lbrn2.ellipse_from` derives the
+        # descriptor from those points, so a transform here would flip twice. `Lbrn2` suppresses
+        # the descriptor for a rotated XForm (`axis_aligned?`).
         #
-        # ONE DESCRIPTOR PER CONTOUR, AND THE `||` IS UNAMBIGUOUS RATHER THAN A PRIORITY.
-        # `each_geometry` produces the two from different arms of one case — an <Ellipse> yields
-        # an ellipse and no segments, a <Path> yields segments and no ellipse — so there is no
-        # shape for which this chooses. It is written as a fallthrough anyway because a THIRD
-        # form arriving with an ordering question would then have to answer it here, where the
-        # comment is, rather than silently in whichever arm ran last.
+        # One descriptor per contour: an <Ellipse> yields an ellipse and no segments, a <Path>
+        # segments and no ellipse, so the `||` never chooses. A third form would have to decide
+        # its ordering here.
         Lbrn2.each_geometry(doc) do |cut, points, closed, ellipse, image, object_id, segments, page|
           out.add(layer: cut, points:, closed:, image: !image.nil?, object_id:,
                   curve: (ellipse && Geometry.ellipse_curve(*ellipse)) ||
@@ -100,33 +71,23 @@ module Previews
       end
     end
 
-    # THE ONE PLACE THE TWO FORMATS DIVERGE, and the divergence is a refusal.
+    # The one place the two formats diverge, and the divergence is a refusal.
     #
-    # A LightBurn layer's colour comes from the file's own `<CutSetting>` where it has one, else
-    # from `LAYER_PALETTE` — a table whose values were RECOVERED from the embedded thumbnails of
-    # 58 real exports, which is what makes hard-coding them defensible at all.
+    # A LightBurn layer's colour comes from the file's `<CutSetting>` where it has one, else from
+    # `LAYER_PALETTE`, recovered from real exports' embedded thumbnails.
     #
-    # MILLMAGE GETS NO COLOURS, deliberately, and reusing LightBurn's palette here would be the
-    # exact mistake §14h already names in the other direction: `Lbrn2.layer_name` returns nil for
-    # a file-supplied colour because printing "Blue" beside a green swatch is a label
-    # contradicting the thing it labels. MillMage is a DIFFERENT APPLICATION with its own layer
-    # bar; we have no measurements of it and its `<Operation>` elements carry no colour field, so
-    # painting OpIndex 2 in LightBurn's red would be a claim about MillMage that nothing supports.
-    # The client falls back to black, which claims nothing. Colour here is cosmetic by
-    # construction — nothing measures or decides anything from it — so the cost of refusing is a
-    # monochrome drawing, and the cost of guessing is a drawing that lies.
+    # MillMage gets no colours, on purpose. It is a different application, we have no measurements
+    # of its palette and its `<Operation>` carries no colour field, so painting it in LightBurn's
+    # colours would be a claim nothing supports. The client falls back to black. Colour is
+    # cosmetic, so refusing costs a monochrome drawing; guessing costs a drawing that lies (§14h).
     #
-    # Detected by the ROOT ELEMENT rather than the file extension, because this module is handed
-    # a parsed document and the extension is three frames up. `cut_colors` walking up empty on a
-    # MillMage file would reach the same answer by accident today; asking outright means a future
-    # MillMage that DOES emit `<CutSetting>`-shaped elements cannot silently acquire LightBurn's
-    # palette.
+    # Detected by the root element, not the extension, so a future MillMage file with
+    # `<CutSetting>`-shaped elements cannot silently acquire LightBurn's palette.
     def colors_for(doc)
       return nil if doc.root&.name == "MillMageProject"
 
       lambda do |layers|
-        # `cut_colors` is resolved ONCE, not per layer: it walks every CutSetting element, so
-        # calling it inside the map would re-walk them for each distinct layer in the file.
+        # Resolved once, not per layer: `cut_colors` walks every CutSetting element.
         from_file = Lbrn2.cut_colors(doc)
         layers.to_h { |cut| [ cut, from_file[cut] || Lbrn2.layer_color(cut) ] }
       end

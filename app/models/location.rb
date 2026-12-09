@@ -3,19 +3,16 @@ class Location < ApplicationRecord
   belongs_to :parent, class_name: "Location", optional: true
   has_many :children, class_name: "Location", foreign_key: :parent_id,
            dependent: :nullify
-  # The `children` nullify above covered only the self-reference; inventory items pointing here
-  # were stranded AND locked, because `InventoryItem#location_belongs_to_user` runs whenever
-  # `location_id` is present and a dangling id is present. Emptying a shelf must not make every
-  # item that sat on it permanently unsavable.
+  # Without this, a deleted location leaves its items' `location_id` dangling, and
+  # `InventoryItem#location_belongs_to_user` (which runs whenever the id is present) then refuses
+  # every later save of those items.
   has_many :inventory_items, foreign_key: :location_id,
            dependent: :nullify
 
   validates :name, presence: true
   validate :parent_belongs_to_user, if: -> { parent_id.present? }
-  # A LOCATION CANNOT SIT INSIDE ITSELF. Reachable since a location can be re-placed on its edit
-  # page (UX audit 2026-11-01, E5): choosing a drawer as its own cabinet's parent would make a ring
-  # every "in X" walk loops on. The page offers no such choice; this is the door's answer to a
-  # crafted one.
+  # A location cannot sit inside itself: the ring would loop every "in X" walk. The edit page
+  # offers no such choice; this refuses a crafted request.
   validate :parent_is_not_inside_this, if: -> { parent_id.present? && persisted? }
 
   private

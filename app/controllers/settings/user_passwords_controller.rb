@@ -5,14 +5,11 @@ module Settings
     before_action :set_user
 
     # PATCH /settings/users/:id/reset_password {user: {password}}. Also confirms the account and
-    # clears a lock left from before 2026-10-22, when failed attempts still locked accounts. Devise
-    # keeps the password's salt in the session, so the account's other browser sessions end, and the
-    # new password signs out its desktop devices too (User#revoke_devices_after_password_change),
-    # which the page says.
+    # clears any old lock. The new password ends the account's other browser sessions and signs out
+    # its desktop devices (User#revoke_devices_after_password_change).
     #
-    # A REFUSED RESET PUTS THE ROW BACK BEFORE THE PAGE RE-RENDERS (found in review): the unlock and
-    # the confirmation are assigned in memory before Devise validates the password, so without the
-    # restore the page reported "unlocked" over an account the database still holds locked.
+    # A refused reset restores the row before re-rendering: the unlock and confirmation were assigned
+    # in memory, and the page would otherwise report a state the database does not hold.
     def update
       password = params.require(:user)[:password].to_s
       @user.assign_attributes(password:, locked_at: nil, failed_attempts: 0, unlock_token: nil)

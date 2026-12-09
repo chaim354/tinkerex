@@ -2,20 +2,20 @@ require "cgi"
 require "nokogiri"
 
 module Xlsx
-  # WHAT THE GRID SHOWS, AND WHAT A SAVE IS ALLOWED TO DO — read from a Package, never written.
+  # What the grid shows, and what a save is allowed to do: read from a Package, never written.
   #
-  # THE VALUES ARE THE ONES EXCEL LAST CALCULATED. A formula cell's `<v>` is the result Excel (or
+  # The values are the ones Excel last calculated. A formula cell's `<v>` is the result Excel (or
   # LibreOffice) stored when it last saved the file, and that is what the grid shows; nothing here
   # evaluates a formula, which is why a save asks the next Excel to recalculate on open
   # (Edit's `fullCalcOnLoad`) instead of writing a result. A formula with no stored result — one
   # this editor wrote — shows as its own text.
   #
-  # BOUNDED BY ROWS, COLUMNS AND A WHOLE-WORKBOOK CELL BUDGET. A sheet is streamed with
+  # Bounded by rows, columns and a whole-workbook cell budget. A sheet is streamed with
   # Nokogiri::XML::Reader and the read stops at the row cap, so a 200,000-row log costs the first
   # thousand rows, not a DOM of the lot; the payload says how many rows the file has so the page
   # can say "showing the first 1,000". The budget keeps ten big sheets from becoming one huge page.
   #
-  # THE POLICY IS DERIVED HERE AND ENFORCED BY Edit, and the grid only reflects it. A sheet is
+  # The policy is derived here and enforced by Edit; the grid only reflects it. A sheet is
   # editable unless it is protected or is not a worksheet; it may gain or lose rows only where every
   # row-addressed thing in it is something Edit knows how to move (#row_ops_refusal says which).
   class Workbook
@@ -30,10 +30,10 @@ module Xlsx
       "dialogsheet" => :dialogsheet, "xlMacrosheet" => :macrosheet
     }.freeze
 
-    # EVERY PART A ROW OPERATION CAN LEAVE ALONE. A chart, a pivot table, a table, a drawing or a
+    # Every part a row operation can leave alone. A chart, a pivot table, a table, a drawing or a
     # comment addresses cells by row, and Edit moves only cells, merges, the dimension and
     # formulas — so a workbook holding any other part keeps its rows where they are (cell edits
-    # still work: they move nothing). An ALLOWLIST rather than a list of the dangerous parts,
+    # still work: they move nothing). An allowlist rather than a list of the dangerous parts,
     # because the part a list forgot is the one that ends up pointing at the wrong row.
     ROW_SAFE_PARTS = [
       %r{\A\[Content_Types\]\.xml\z}, %r{\A_rels/\.rels\z}, %r{\AdocProps/[^/]+\z}, %r{\AcustomXml/},
@@ -53,7 +53,7 @@ module Xlsx
       %r{\Axl/vbaProject\.bin\z} => "macros"
     }.freeze
 
-    # EVERY ELEMENT A ROW OPERATION CAN LEAVE ALONE OR MOVE, anywhere in a worksheet's XML: the
+    # Every element a row operation can leave alone or move, anywhere in a worksheet's XML: the
     # worksheet's own structure, the cell grammar inside sheetData, merges, page set-up. The same
     # allowlist argument as the parts: conditional formatting, data validation, hyperlinks, a
     # filter, page breaks, an extension list all hold row numbers Edit does not rewrite.
@@ -257,7 +257,7 @@ module Xlsx
       end
     end
 
-    # STREAMED, because the shared-string table is the one part that grows with the whole workbook.
+    # Streamed, because the shared-string table is the one part that grows with the whole workbook.
     # A rich-text string is its runs joined; a phonetic guide (`rPh`) is not part of the text.
     def read_shared_strings(xml_bytes)
       out = []
@@ -311,7 +311,7 @@ module Xlsx
     end
 
     # A defined name scoped to this sheet, or one whose formula names it. Read generously: a
-    # name that only LOOKS like it mentions the sheet (`MyParts!` for a sheet `Parts`) costs the
+    # name that only looks like it mentions the sheet (`MyParts!` for a sheet `Parts`) costs the
     # maker the row buttons on that sheet, where missing a real one would leave a name pointing at
     # the wrong rows.
     def names_mention?(sheet)

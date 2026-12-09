@@ -1,27 +1,17 @@
-# WHAT A FILE'S PAGE AND THE LIBRARY'S INSPECTOR PANEL BOTH SAY ABOUT ONE FILE: the attach control's
-# two halves and the file's path in the library. Asked by FilesController#show and
-# Files::InspectorsController#show, which render them through the same partials (files/_attach,
-# files/_meta), so they live here once rather than in either controller.
+# What a file's page and the Library's inspector both say about one file: the attach control's two
+# halves and the file's path in the library. Both render these through the same partials.
 module FileDetails
   extend ActiveSupport::Concern
 
   private
 
-  # The ONE comparator behind both halves of the attach control (see #attach_choices_for).
-  # Case-insensitive so the Ruby sort matches what a reader expects from Postgres' default
-  # collation, with the raw name as the tie-break so "beta"/"Beta" still order deterministically.
+  # The one comparator behind both halves of the attach control. Case-insensitive, with the raw name
+  # as the tie-break so "beta"/"Beta" order deterministically.
   def name_key(project) = [ project.name.downcase, project.name ]
 
-  # THE ATTACH CONTROL'S TWO HALVES — what the file is already in, and the rest — shared by #show
-  # and Files::InspectorsController, which render them through the one partial (files/_attach). Answers
-  # `[attached, projects]`: `attached` is what the file is already in — a file can be in several
-  # projects, and until now the page gave no sign it was in any. The dropdown then offers the REST:
-  # re-attaching to a project it is already in is a no-op, so listing it would be an option that
-  # does nothing.
-  #
-  # Two queries however many projects or attachments there are (the attachments with their
-  # projects eager-loaded, then the remaining projects) — page_query_budget_test.rb pins that for
-  # both callers.
+  # `[attached, projects]`: the projects the file is already in, and the rest for the dropdown
+  # (re-attaching to one it is in would be a no-op). Two queries however many projects or
+  # attachments there are; page_query_budget_test.rb pins that.
   def attach_choices_for(node)
     attachments = current_user.file_attachments
                               .where(node_id: node.node_id, attachable_type: "Project")
@@ -30,36 +20,20 @@ module FileDetails
       [ a.attachable, a ] if a.attachable && a.attachable.status != "archived"
     }.sort_by { |project, _| name_key(project) }
     scope = current_user.projects.where.not(status: "archived")
-    # Guarded: `where.not(id: [])` is a no-op clause in Rails, but writing it unconditionally
-    # invites the reader to assume it filters. Say what happens.
     attached_ids = attachments.map(&:attachable_id)
     scope = scope.where.not(id: attached_ids) if attached_ids.any?
-    # BOTH LISTS SORT IN RUBY, and NO TEST LEG CAN CATCH A REGRESSION HERE. The chips must sort
-    # in Ruby (they come from attachments, not a query), so an SQL `order(:name)` on the dropdown
-    # beside them would mean two collations on one line: SQLite is binary and agrees, but
-    # production is managed Postgres, where ORDER BY under a non-C locale is effectively
-    # case-insensitive — chips reading "Alpha, Bravo, beta" next to a dropdown reading "Alpha,
-    # beta, Bravo". One comparator, applied to both.
+    # Both lists sort in Ruby with one comparator, never an SQL `order(:name)` on the dropdown: the
+    # chips must sort in Ruby, and Postgres under a non-C locale collates differently from SQLite, so
+    # the two lists would disagree in production only. No test leg can catch that.
     [ attached, scope.to_a.sort_by { |p| name_key(p) } ]
   end
 
-  # WHERE THIS FILE IS, IN THE LIBRARY'S OWN TERMS (stage 4, S4-3; story 2.10), for #show and
-  # Files::InspectorsController. The SAME reader FilesController#index uses for its folder column (#folder_paths_for) —
-  # Library::Tree is ONE pluck of this user's dir rows and an in-memory walk: constant in QUERY
-  # COUNT and in the number of FILES, linear in the number of DIRECTORIES (a 10k-folder library
-  # materialises 10k tuples per file page, the same price #index already pays), and no port read at
-  # all. Asking `folder_crumbs`-style, one find_by per level, would be a query per ancestor for the
-  # same answer.
+  # Where this file is, root-relative. Library::Tree is one pluck of the user's dirs and an
+  # in-memory walk, not a query per ancestor, and no port read.
   #
-  # NIL WHEN THE CHAIN IS BROKEN, AND THE VIEW RENDERS NOTHING THEN. `path_for` answers nil for a
-  # tombstoned or missing ancestor (its own contract: "nil IS AN ANSWER, NOT AN ERROR"), and
-  # falling back to the bare name would say the file sits at the library root — a confident wrong
-  # answer to the one question this row exists to answer.
-  #
-  # ROOT-RELATIVE, WITH NO SCHEME. `path_for(nil)` is "" for a file at the root, so the join
-  # drops it. This app cannot know what the share is mounted as on the maker's machine, so an
-  # smb:// or file:// here would be a guess printed as a fact; the maker pastes this into
-  # whatever their own Finder/Explorer path is.
+  # nil when the chain is broken, and the view then renders nothing: falling back to the bare name
+  # would claim the file sits at the root. No scheme (smb://, file://), because the app cannot know
+  # where the share is mounted on the maker's machine.
   def library_path_for(node, tree = current_user.library_tree)
     folder_path = tree.path_for(node.parent_node_id)
     folder_path && [ folder_path.presence, node.name ].compact.join("/")

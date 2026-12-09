@@ -2,20 +2,15 @@ require "securerandom"
 require "fileutils"
 
 module Tinkerex
-  # THE SESSION SECRET, GENERATED ON FIRST BOOT AND KEPT IN THE VOLUME (I, 2026-10-14). Rails refuses
-  # to boot in production without a secret_key_base, and a stranger's image has no master key for
-  # the committed credentials, so until now every install began with `openssl rand -hex 64` pasted
-  # into .env. The order now: SECRET_KEY_BASE from the environment -- a BLANK counts as unset, because
-  # .env.example shipped `SECRET_KEY_BASE=` as a line to fill in and an old .env may still carry it --
-  # else the credential (the author's deployments, which hold the master key), else a file in
-  # storage/, read if present and generated once if not. storage/ is the persistent volume, beside
-  # production.sqlite3: whoever holds the volume holds the database already, and restoring the
-  # volume restores sessions with it.
+  # The session secret, generated on first boot and kept in the volume. Rails refuses to boot in
+  # production without one, and a stranger's image has no master key for the committed credentials.
+  # The order: SECRET_KEY_BASE from the environment (blank counts as unset, because .env.example once
+  # shipped `SECRET_KEY_BASE=` to fill in), else the credential, else a file in storage/, read if
+  # present and generated once if not. storage/ is the persistent volume beside the database: whoever
+  # holds it holds the database already, and restoring it restores sessions with it.
   #
-  # production.rb assigns the result to config.secret_key_base, whose setter takes any non-blank
-  # String; Devise derives its own key from it. SKIPPED under SECRET_KEY_BASE_DUMMY, the image
-  # build's assets:precompile: Rails generates a throwaway there, and a secret written during the
-  # build would bake into the image layer.
+  # Skipped under SECRET_KEY_BASE_DUMMY, the image build's assets:precompile: a secret written
+  # during the build would bake into the image layer.
   #
   # Failure is loud. A storage directory that cannot be written raises with the path and the
   # override, never a per-boot random value that would sign everyone out on every restart.

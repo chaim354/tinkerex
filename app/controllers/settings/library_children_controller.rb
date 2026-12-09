@@ -9,7 +9,7 @@ module Settings
 
     # GET /settings/library/children?parent=<relative> -> the chooser's JSON, in the shape
     # lib/file_chooser.js already consumes ({parent, crumbs, entries: [{node_id, name, kind}]}), with
-    # the path relative to the mount standing in for node_id. Directory NAMES under the mount, never
+    # the path relative to the mount standing in for node_id. Directory names under the mount, never
     # files and never contents; on share every account sees the one library already.
     def index
       listing = Tinkerex::LibraryRoot.children(params[:parent])

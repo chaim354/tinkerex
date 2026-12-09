@@ -1,9 +1,8 @@
 # A file this app wrote into a git working tree, still waiting to be committed.
 #
-# THIS TABLE IS A HINT, NEVER AN AUTHORITY. It answers "which files did tinkerex touch", and
-# nothing else -- whether a path actually differs from HEAD is asked of git every time the commit
-# box opens (spec part 6 step 5). Treating a row as proof of a pending change is how the box
-# starts lying about the repository.
+# This table is a hint, never an authority. It answers "which files did tinkerex touch", and
+# nothing else; whether a path differs from HEAD is asked of git every time the commit box opens.
+# Treating a row as proof of a pending change makes the box lie about the repository.
 class RepoEdit < ApplicationRecord
   belongs_to :user
 

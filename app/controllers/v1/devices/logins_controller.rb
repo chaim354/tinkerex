@@ -1,24 +1,18 @@
 module V1
   module Devices
-    # POST /v1/devices/login — device enrolment by login (the Dropbox model). Its sibling door,
-    # an authenticated device adding another, is V1::DevicesController#create; what the two share
-    # is V1::DeviceEnrolment.
+    # POST /v1/devices/login: device enrolment by email and password. Its sibling, an authenticated
+    # device adding another, is V1::DevicesController#create; both use V1::DeviceEnrolment.
     class LoginsController < V1::BaseController
       include V1::DeviceEnrolment
 
-      # Device-login enrollment is the ONE v1 endpoint that authenticates by human
-      # credentials, not a device token — so skip the Bearer gate here.
+      # The one v1 endpoint that authenticates by human credentials, so no device token is required.
       skip_before_action :authenticate_device!
 
-      # THE SAME TWO THROTTLES AS THE WEB SIGN-IN (users/sessions_controller.rb), from the same
-      # numbers (Tinkerex::SignInThrottle), so the two human-credential doors agree: per SOURCE, and per
-      # ACCOUNT PER SOURCE. THEY REPLACED DEVISE :lockable's LOCK, AND THIS COMMENT USED TO CLAIM THE
-      # PER-IP LIMIT ALONE STOPPED "an attacker from locking a known account over and over". It did
-      # not. The limit allowed ten attempts per window, and the lock fired at ten, so one IP locked
-      # any known account, here and on the web, and could re-lock it every hour (pentest M4b). Nothing
-      # locks now, and a stranger's misses cost only the stranger's own source. They gate the ACTION,
-      # not just failures: a correct guess on attempt 11 is still refused. Pinned by
-      # test/integration/v1/device_login_throttle_test.rb and device_login_test.rb.
+      # The same two throttles as the web sign-in, from Tinkerex::SignInThrottle, so both
+      # human-credential doors agree: per source, and per account per source. No failed sign-in
+      # locks an account (CLAUDE.md §8), so a stranger's misses cost only the stranger's own source.
+      # They gate the action, not just failures: a correct guess past the limit is still refused
+      # (device_login_throttle_test.rb).
       TOO_MANY = -> { render json: { error: "too_many_attempts" }, status: :too_many_requests }
       rate_limit(**Tinkerex::SignInThrottle::PER_SOURCE, only: :create, name: "per-source",
                  by: -> { Tinkerex::SignInThrottle.source(request.remote_ip) }, with: TOO_MANY)
@@ -27,18 +21,16 @@ module V1
                  with: TOO_MANY)
 
       # POST /v1/devices/login { email, password, device_name } -> a device token, the library it
-      # opens, and a sync grant where there is something to sync.
-      # Authenticates the human credentials via Devise (confirmable enforced; no account locks), then
-      # mints a Device. One generic 401 for unknown/bad/unconfirmed (no enumeration). The password
-      # crosses the wire once (TLS); the client stores only the returned token.
+      # opens, and a sync grant where there is something to sync. One generic 401 for unknown, wrong
+      # or unconfirmed (no enumeration). The client stores only the returned token.
       def create
         email    = params.require(:email)
         password = params.require(:password)
         user = User.find_for_authentication(email: email)
         return render(json: DEMO_REFUSAL, status: :forbidden) if Tinkerex::Demo.demo?(user)
 
-        # valid_for_authentication? runs the password check (lockable's bookkeeping is off:
-        # lock_strategy :none). active_for_authentication? enforces confirmable. Both must pass.
+        # valid_for_authentication? runs the password check; active_for_authentication? enforces
+        # confirmable. Both must pass.
         authed =
           user&.valid_for_authentication? { user.valid_password?(password) } &&
           user.active_for_authentication?

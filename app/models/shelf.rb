@@ -1,9 +1,8 @@
-# A SHELF IS A FOLDER INSIDE EVERY PROJECT (2026-10-20): `Projects/<project>/<name>/`, where the
-# intake sweep files whatever FilingRule rows name it. Its `name` IS that folder name and
-# joins the rules by string, so the sweep (Project::Folders.folder_for) did not change.
-# `default_view` is how the folder's panel opens on a project page (nil = automatic), and a
-# group puts its shelves' panels under one heading there. Rows are made on read by
-# Shelf::Catalog.ensure!. NOT the model catalog's shelves: those are Model::Intake::SHELVES.
+# A shelf is a folder inside every project, `Projects/<project>/<name>/`, where the intake sweep
+# files whatever FilingRule rows name it. Its `name` is that folder name and joins the rules by
+# string. `default_view` is how the folder's panel opens on a project page (nil = automatic), and
+# a group puts its shelves' panels under one heading. Rows are made on read by
+# Shelf::Catalog.ensure!. Not the model catalog's shelves (Model::Intake::SHELVES).
 class Shelf < ApplicationRecord
   belongs_to :user
   belongs_to :shelf_group, optional: true
@@ -14,7 +13,7 @@ class Shelf < ApplicationRecord
   validates :name, presence: true, uniqueness: { scope: :user_id }
   validates :default_view, inclusion: { in: Project::VIEWS }, allow_nil: true
   validate :name_is_a_folder_name
-  # GUARDED ON PRESENCE, AND SAFE ONLY BECAUSE ShelfGroup NULLIFIES (§14d): a dangling id would
+  # Guarded on presence, and safe only because ShelfGroup nullifies (§14d): a dangling id would
   # be present and lock every later edit of this row.
   validate :group_is_this_users, if: -> { shelf_group_id.present? }
 

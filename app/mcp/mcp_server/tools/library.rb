@@ -2,10 +2,10 @@
 
 module McpServer
   module Tools
-    # THE LIBRARY TREE AND ITS TEXT (spec §4, §5): a folder's entries, one text file's bytes, and one
-    # search across everything. The tree is read from the catalog alone (LibraryPath); the ONE port
-    # read is the bytes of the one file the model asked for, bounded by the catalog's size first --
-    # the same allowance MarkdownFile has on a GET, and the same cap (§2, §14a).
+    # The library tree and its text: a folder's entries, one text file's bytes, and one search
+    # across everything. The tree is read from the catalog alone (LibraryPath); the one port read is
+    # the bytes of the one file asked for, bounded by the catalog's size first, with MarkdownFile's
+    # cap (§2).
     module Library
       def self.all = [ ListFolder, ReadTextFile, Search ]
 
@@ -52,7 +52,7 @@ module McpServer
           raise Refused, too_large(node.name, node.size.to_i) if node.size.to_i > READ_LIMIT
 
           bytes = FileLayer.current.read(user, node_id: node.node_id)
-          # THE CATALOG CAN LAG THE STORE (a share file grown since the last scan): measured again.
+          # The catalog can lag the store (a share file grown since the last scan), so measure again.
           raise Refused, too_large(node.name, bytes.bytesize) if bytes.bytesize > READ_LIMIT
 
           text = bytes.dup.force_encoding(Encoding::UTF_8).scrub

@@ -1,10 +1,8 @@
-# A FOLDER PINNED TO THE SIDEBAR'S PLACES (structural redesign spec §4.1, 2026-10-08).
+# A folder pinned to the sidebar's places.
 #
-# KEYED BY `node_id`, NEVER BY PATH: a move keeps a node's id (§14b), so a renamed or moved
-# folder keeps its pin. A pin whose folder is tombstoned is HIDDEN, not deleted — the sidebar
-# reads only live folders (ShellHelper#sidebar_pins) — so restoring the folder restores the pin.
-# FileAttachment::Reaper removes it only once the node is reapable (Node::Dead), the same
-# grace an attachment gets.
+# Keyed by `node_id`, never by path: a move keeps a node's id (§14b), so a renamed or moved folder
+# keeps its pin. A pin whose folder is tombstoned is hidden, not deleted, so restoring the folder
+# restores the pin. FileAttachment::Reaper removes it only once the node is reapable (Node::Dead).
 class Pin < ApplicationRecord
   CAP = 12
 

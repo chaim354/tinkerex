@@ -1,16 +1,14 @@
 # How a Node moves, and the questions a door asks before it mints or moves a name. Every method
-# here delegates to Node::Move, which stays the implementation and carries the whole argument
-# (the one door, the input guards, the collision pre-check, the reload); this is only the shape a
-# caller outside the models reads: `node.move_to(...)`, `Node.valid_leaf_name?(name)`.
+# delegates to Node::Move, which implements it and holds the rules.
 module Node::Movable
   extend ActiveSupport::Concern
 
   class_methods do
-    # THE ONE DEFINITION OF "this is a single, storable path segment" (Node::Move.valid_leaf_name?).
+    # The one definition of "a single, storable path segment" (Node::Move.valid_leaf_name?).
     # The syntax half of the door check CLAUDE.md §14b names; Library::ReservedNames is the other.
     def valid_leaf_name?(name) = Node::Move.valid_leaf_name?(name)
 
-    # Is `name` already held under `parent_node_id` by a LIVE node that is not `except_node_id`?
+    # Is `name` already held under `parent_node_id` by a live node that is not `except_node_id`?
     # The exact predicate a move raises Node::Move::Collision on (Node::Move.collision?).
     def name_taken?(user, parent_node_id:, name:, except_node_id:)
       Node::Move.collision?(user, parent_node_id:, name:, except_node_id:)

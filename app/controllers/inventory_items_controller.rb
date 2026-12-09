@@ -1,7 +1,6 @@
-# Inventory on the web (stage 2, S2-3). Session-authed (§14d), on the same models and the same one
-# door the v1 API uses: EVERY stock change is InventoryTransaction.apply!, and
-# quantity_cached is never assigned here. The ledger is immutable — this controller has no
-# transaction update or destroy, and config/routes.rb draws none.
+# Inventory on the web. Every stock change goes through InventoryTransaction.apply!, the same door
+# the v1 API uses, and quantity_cached is never assigned here. The ledger is immutable: there is no
+# transaction update or destroy, and the routes draw none.
 class InventoryItemsController < ApplicationController
   include InventoryLedger
 
@@ -20,24 +19,18 @@ class InventoryItemsController < ApplicationController
     @q = params[:q].to_s.strip.first(QUERY_MAX)
     if @q.present?
       like = "%#{InventoryItem.sanitize_sql_like(@q.downcase)}%"
-      # THE COLUMNS ARE NAMED WITH THEIR TABLE, and it is not style: `tagged_with` below joins
-      # tags, which has a `name` of its own, so a bare `name` made a search inside a tag an
-      # "ambiguous column name" 500.
+      # Table-qualified columns, not style: `tagged_with` below joins tags, which has a `name` too.
       items = items.where("LOWER(inventory_items.name) LIKE ? ESCAPE '\\' OR " \
                           "LOWER(inventory_items.part_number) LIKE ? ESCAPE '\\'", like, like)
     end
-    # `?tag=` (stage 2, S2-5): same tagged_with idiom as ModelsController/ProjectsController.
     @tag = params[:tag].presence
     items = items.tagged_with(@tag) if @tag
     @category = params[:category].presence
     items = items.where(category: @category) if @category
     @low = params[:low] == "1"
     items = items.low_stock if @low
-    # `?supplier=` / `?location=` (UX audit 2026-11-01, E5): the Suppliers and Locations pages' item
-    # counts link here. Composable facets, carried by every chip and sort header like `tag`, and
-    # resolved THROUGH current_user, so a foreign or unknown id names nothing and narrows to nothing.
-    # A non-String (a crafted `?supplier[a]=b`) is simply absent, as Files::ModelsController's are;
-    # an id that resolves to nothing of this user's narrows to NOTHING, never to every item.
+    # `?supplier=` and `?location=` are resolved through current_user: a foreign or unknown id
+    # narrows to nothing, never to every item. A non-String is ignored.
     supplier_id = params[:supplier].presence if params[:supplier].is_a?(String)
     location_id = params[:location].presence if params[:location].is_a?(String)
     if supplier_id
@@ -48,14 +41,13 @@ class InventoryItemsController < ApplicationController
       @location = current_user.locations.find_by(id: location_id)
       items = @location ? items.where(location_id: @location.id) : items.none
     end
-    # ANY FACET SET is what tells "nothing matches" from "nothing yet" in the empty state.
+    # Tells "nothing matches" from "nothing yet" in the empty state.
     @filtered = [ @q, @tag, @category, supplier_id, location_id ].any?(&:present?) || @low
     @sort = SORTS.key?(params[:sort]) ? params[:sort] : "name"
     @dir = params[:dir] == "desc" ? "desc" : "asc"
     @items = items.order(Arel.sql("#{SORTS[@sort]} #{@dir}"), :id).to_a
     @categories = current_user.inventory_items.where.not(category: [ nil, "" ]).distinct.order(:category).pluck(:category)
-    # Tags in use across the user's items, for the filter chips in the toolbar's span.chips --
-    # ONE query. Mirrors ProjectsController#index's @project_tags.
+    # Tags in use across the user's items, for the filter chips: one query.
     @item_tags = current_user.tags.joins(:taggings)
                              .where(taggings: { taggable_type: "InventoryItem" })
                              .distinct.order(:name).pluck(:name)
@@ -63,8 +55,8 @@ class InventoryItemsController < ApplicationController
   end
 
   def show
-    # A door may preselect the reason (Recent\x27s "Restock" lands on a composer set to Restocked);
-    # anything outside ADJUST_REASONS falls back to Consumed rather than echoing the param.
+    # A link may preselect the reason; anything outside ADJUST_REASONS falls back to Consumed rather
+    # than echoing the param.
     reason = params[:reason].to_s
     @adjust = { reason: InventoryTransaction::ADJUST_REASONS.include?(reason) ? reason : "consumed" }
     load_ledger
@@ -77,9 +69,8 @@ class InventoryItemsController < ApplicationController
   def edit
   end
 
-  # `initial_quantity` is a FORM-ONLY field, never assigned to the model (it is not in
-  # `item_params`'s permit list) — an initial balance is posted through the SAME ledger door as
-  # every other stock change, never written to quantity_cached directly.
+  # `initial_quantity` is form-only and not permitted: an initial balance is posted through the
+  # ledger like every other stock change, never written to quantity_cached.
   def create
     @item = current_user.inventory_items.new(item_params)
     if @item.save
@@ -98,10 +89,9 @@ class InventoryItemsController < ApplicationController
     end
   end
 
-  # `release_bom_lines` (InventoryItem, CLAUDE.md §14d) hands any BOM line pointing at this
-  # item a free-text `part_name` BEFORE the pointer is dropped; `dependent: :delete_all` on
-  # `transactions` removes the ledger row-level (never record-level — the ledger's before_destroy
-  # would raise on anything else, see that association's comment).
+  # InventoryItem copies its name into any BOM line pointing at it before the pointer is dropped
+  # (CLAUDE.md §14d), and deletes its ledger rows with delete_all, since a ledger row refuses
+  # record-level destruction.
   def destroy
     name = @item.name
     @item.destroy!
@@ -121,10 +111,8 @@ class InventoryItemsController < ApplicationController
     nil
   end
 
-  # The v1 API's own permit list (V1::InventoryItemsController#item_params) is the web
-  # form's field list too — one vocabulary for what an inventory item's facts are.
-  # `quantity_cached` is deliberately ABSENT: the balance is never assigned directly, only ever
-  # moved by InventoryTransaction.apply!.
+  # The same fields as V1::InventoryItemsController#item_params. `quantity_cached` is absent on
+  # purpose: only InventoryTransaction.apply! moves the balance.
   def item_params
     params.require(:inventory_item).permit(
       :name, :part_number, :category, :unit, :min_quantity, :unit_cost,

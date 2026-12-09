@@ -1,17 +1,15 @@
-# A CONTENT BLOCK ON A PROJECT'S PAGE (2026-09-09, content blocks; spec §2, §4). Three kinds in
-# one table because they are arranged as one thing — a block sits in the page's order beside the
-# panels under `block:<key>` — and the kind decides which columns mean anything. The fields are
-# checked AGAINST the kind here, the second lock behind Project::LayoutDocument's first, so no door
-# (Save, a console, the v1 API later) can store a link without a URL.
+# A content block on a project's page. All kinds share one table because they are arranged as one
+# thing (a block sits in the page's order beside the panels under `block:<key>`), and the kind
+# decides which columns mean anything. Fields are checked against the kind here, the second lock
+# behind Project::LayoutDocument's, so no door can store a link without a URL.
 #
-# `key` IS THE LAYOUT'S HANDLE, not `id`: it is minted here, it appears in the YAML as `id:` so a
-# pasted layout can name a block it came from, and a row id would leak ordinal facts about the
-# database into a shareable text.
+# `key` is the layout's handle, not `id`: it appears in the YAML as `id:` so a pasted layout can
+# name a block, and a row id would leak ordinal facts about the database into shareable text.
 #
 # Markdown in `body` is rendered on every read through Markdown, which sanitises; nothing
 # here is trusted as HTML.
 class ProjectBlock < ApplicationRecord
-  # `file` (2026-11-19, embedded files): any file from the project folder, shown INLINE through its
+  # `file`: any file from the project folder, shown inline through its
   # own viewer — the file page's preview area in a frame, or an HTML file running in the sandbox
   # (projects/_block_panel). An `image` block stays its own kind: a figure with a caption, not a viewer.
   KINDS = %w[text link image file].freeze
@@ -20,8 +18,8 @@ class ProjectBlock < ApplicationRecord
   BODY_MAX = 20 * 1024
   CAP = 40
   KEY_FORMAT = /\A[0-9a-f]{12}\z/
-  # CASE-INSENSITIVE: RFC 3986 makes the scheme so, and a pasted `HTTPS://…` is a URL a maker
-  # cannot see anything wrong with (found in review). `JAVASCRIPT:` still fails either way.
+  # Case-insensitive: RFC 3986 makes the scheme so, and a pasted `HTTPS://…` looks right to a
+  # maker. `JAVASCRIPT:` still fails either way.
   URL_FORMAT = %r{\Ahttps?://[^\s/]+\S*\z}i
   URL_MAX = 2048
 
@@ -36,7 +34,7 @@ class ProjectBlock < ApplicationRecord
   validates :key, presence: true, format: { with: KEY_FORMAT }, uniqueness: { scope: :project_id }
   validates :heading, length: { maximum: HEADING_MAX }
   # Unconditional, like every other bound on this row: `url` is storable on any kind through a
-  # hand-posted draft, and it was the one free-text column with no cap (found in review).
+  # hand-posted draft.
   validates :url, length: { maximum: URL_MAX }
   validates :line, :caption, length: { maximum: LINE_MAX }
   validates :body, length: { maximum: BODY_MAX }
@@ -63,9 +61,8 @@ class ProjectBlock < ApplicationRecord
     end
   end
 
-  # THE RESCUE SITS AROUND THE PARSE, NOT THE METHOD: a method-level rescue unwound past the
-  # heading check, so a link with a malformed URL and no title reported one error of two
-  # (found in review).
+  # The rescue sits around the parse, not the method: a method-level rescue would skip the
+  # heading check, reporting one error of two.
   def valid_link_url?
     url.to_s.match?(URL_FORMAT) && URI.parse(url).host.present?
   rescue URI::InvalidURIError

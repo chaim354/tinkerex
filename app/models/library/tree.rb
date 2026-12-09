@@ -1,11 +1,6 @@
-# An in-memory index of one user's live DIRECTORY nodes, built with ONE pluck.
-#
-# WHY IT EXISTS: Model::Intake has to ask "what is the nearest shelf above this file" for
-# every model-role file in the library. Walking parent_node_id per file is a query per level per
-# file. Dirs are a small fraction of any library, so loading all of them once and walking in
-# memory makes the sweep's query count constant in the number of files.
-#
-# IT READS `nodes`, THE CATALOG ALL THREE BACKENDS POPULATE, and touches the port not at all.
+# An in-memory index of one user's live directory nodes, built with one pluck, so that asking "the
+# nearest shelf above this file" for every file in a sweep costs a constant number of queries
+# rather than one per level per file. Reads the `nodes` catalog only, never the port.
 class Library::Tree
   Entry = Data.define(:node_id, :parent_node_id, :name)
 
@@ -16,28 +11,23 @@ class Library::Tree
     @paths = {}
   end
 
-  # Every live dir the user owns. THE PICKER'S SET, so a caller that already holds a tree never
-  # needs a second `where(kind: "dir")` pluck to enumerate the same rows this one indexed.
+  # Every live dir the user owns, so a caller holding a tree needs no second pluck of the same rows.
   def dir_ids = @dirs.keys
 
-  # The dir Entries directly under one dir (nil = the library root). Built ONCE, lazily, from the
-  # rows the constructor already plucked — a second `where(parent_node_id:)` per level is exactly
-  # the per-file query this class exists to avoid. Order is the pluck's; callers that care sort.
+  # The dir Entries directly under one dir (nil = the library root), grouped once from the
+  # constructor's rows; a query per level is what this class exists to avoid. Unsorted.
   def children_of(node_id)
     @children ||= @dirs.values.group_by(&:parent_node_id)
     @children.fetch(node_id, [])
   end
 
-  # "" for the library root (node_id nil). nil when the chain is broken -- a tombstoned or
-  # missing ancestor, or a cycle. NIL IS AN ANSWER, NOT AN ERROR: a caller sweeping a whole
-  # library must skip an unresolvable node, not abort the pass over the other ten thousand.
+  # "" for the library root (node_id nil). nil when the chain is broken (a tombstoned or missing
+  # ancestor, or a cycle). nil is an answer, not an error: a sweep must skip an unresolvable node,
+  # not abort.
   #
-  # MEMOIZED, AND THE MEMO'S SHAPE IS THE WHOLE RISK. Resolve the chain FIRST, then write the
-  # answer for every id the walk visited at once -- never per hop. A per-hop write caches a
-  # PARTIAL PREFIX, so a folder whose grandparent is tombstoned reads back as a top-level folder
-  # that does not exist: the same quiet-wrong-path failure the sentinel comment below describes,
-  # arriving through the cache instead. Every id on one walk shares that walk's suffix, so on
-  # success each gets its own path and on `:broken` every one of them gets nil.
+  # Memoized, and the memo's shape matters: resolve the whole chain first, then write every visited
+  # id at once, never per hop. A per-hop write caches a partial prefix, so a folder whose
+  # grandparent is tombstoned would read back as a top-level folder that does not exist.
   def path_for(node_id)
     return @paths[node_id] if @paths.key?(node_id)
 
@@ -45,10 +35,8 @@ class Library::Tree
     visited  = []
     broken   = false
     each_ancestor(node_id) do |entry|
-      # BOTH CALLERS MUST CHECK THE SENTINEL, AND FORGETTING IT FAILS QUIETLY HERE. `:broken`
-      # answers `.name` too (Ruby 3+), so an unchecked sentinel becomes an ordinary-looking path
-      # segment rather than an error -- a wrong path, silently. In ancestors_of the same omission
-      # raises NoMethodError instead. Both are mutation-checked.
+      # Both callers must check the sentinel. Here an unchecked `:broken` answers `.name` (Ruby 3+) and
+      # becomes a plausible path segment, a silently wrong path.
       if entry == :broken
         broken = true
         next
@@ -63,8 +51,8 @@ class Library::Tree
       return @paths[node_id] = nil
     end
 
-    # visited runs nearest-first and segments furthest-first, so the i-th visited id owns the
-    # first (size - i) segments -- its OWN path, not the leaf's.
+    # visited is nearest-first and segments furthest-first, so the i-th visited id owns the first
+    # (size - i) segments: its own path, not the leaf's.
     visited.each_with_index { |id, i| @paths[id] = segments.first(segments.size - i).join("/") }
     @paths[node_id] = segments.join("/")
   end
@@ -84,24 +72,20 @@ class Library::Tree
 
   def dir?(node_id) = @dirs.key?(node_id)
 
-  # The LEAF name of one dir, nil for an id this index does not hold. For the one caller that
-  # cannot skip an unresolvable chain (Tools::LibraryFolders' picker) and needs something to
-  # label the folder with anyway; nil is how it tells "a folder with a broken chain" from "not a
-  # folder of this user's at all", which are different answers on that surface.
+  # The leaf name of one dir, nil for an id this index does not hold. For a caller that must label a
+  # folder even when its chain is broken; nil tells it "not a folder of this user's at all".
   def name_of(node_id) = @dirs[node_id]&.name
 
-  # The PARENT of one dir: nil for a dir at the library root, and nil for an id this index does not
-  # hold. One step at a time, for a caller whose walk must STOP at a dir it knows rather than reach
-  # the root. `#ancestors_of` answers nil for the whole chain when ANY ancestor is missing,
-  # including one above the dir that caller stops at (Project::Publication.depth_one_dir).
+  # The parent of one dir: nil at the library root and for an id this index does not hold. For a
+  # walk that must stop at a known dir rather than reach the root, since #ancestors_of answers nil
+  # when any ancestor up to the root is missing.
   def parent_of(node_id) = @dirs[node_id]&.parent_node_id
 
   private
 
-  # Climbs parent_node_id, yielding each dir Entry nearest-first, stopping at the root. Yields
-  # :broken exactly once instead if the chain hits a missing dir or revisits a node -- a cycle is
-  # unrepresentable on a mount but perfectly representable in a row set, and an unguarded walk
-  # HANGS the sweep rather than failing it.
+  # Climbs parent_node_id, yielding each dir Entry nearest-first, stopping at the root. Yields :broken
+  # once instead on a missing dir or a revisited node: a cycle is representable in a row set, and an
+  # unguarded walk would hang the sweep.
   def each_ancestor(node_id)
     seen = Set.new
     current = node_id

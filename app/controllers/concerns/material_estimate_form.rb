@@ -24,10 +24,9 @@ module MaterialEstimateForm
     end
   end
 
-  # The "Add a project" menu's options, each `[name, id, attributes]`. A project whose library folder
-  # is live carries it as `data-folder-id`, which is what the chooser opens inside. A project with no
-  # folder, or one whose folder is in the Trash, carries none and adds whole at once, as before:
-  # a chooser opened on a dead folder would list nothing.
+  # The "Add a project" menu's options, each `[name, id, attributes]`. A project whose folder is
+  # live carries it as `data-folder-id`, which the chooser opens inside. One with no folder, or a
+  # trashed one, carries none and adds whole: a chooser opened on a dead folder would list nothing.
   def projects
     rows = current_user.projects.where.not(status: "archived").order(:name).pluck(:name, :id, :folder_node_id)
     live = current_user.nodes.present.where(kind: "dir", node_id: rows.filter_map(&:last)).pluck(:node_id).to_set

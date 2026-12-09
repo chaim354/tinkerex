@@ -1,19 +1,15 @@
 require "rugged"
 
 module Git
-  # A git repository the maker brought, opened IN PLACE.
+  # A git repository the maker brought, opened in place. There is a local filesystem
+  # (`local_worktree`), or there is no commit button. No file under app/models/git/ reuses a name
+  # an earlier, reverted design used (docs/invariants/git-editing.md).
   #
-  # NOT tinkerex#161's Git::Repo. That class hydrated an ephemeral cache, wrote packs and
-  # persisted them back, because it had to make git work where there is no filesystem. This one
-  # answers `local_worktree` instead: there is a filesystem, or there is no commit button. The
-  # filename differs from `repo.rb` deliberately — spec part 10.
+  # Nothing here writes. Opening, inspecting and refusing live here; the write is Git::CommitPaths,
+  # so every refusal is decided before any object exists.
   #
-  # NOTHING HERE WRITES. Opening, inspecting and refusing live here; the write is
-  # Git::CommitPaths, so every refusal in this class is decided before any object exists.
-  #
-  # THE PATH COMES FROM THE PORT, NEVER FROM A REBUILT STRING. FileLayer::Share#absolute_path
-  # resolves inside the library root and raises on a NULL storage_path — §14b records that
-  # resolving one to the library ROOT once handed a whole directory to send_file.
+  # The path comes from the port, never from a rebuilt string: FileLayer::Share#absolute_path
+  # resolves inside the library root and raises on a NULL storage_path (§14b).
   class LocalRepo
     # Operations that leave a marker in .git and mean "a human is halfway through something".
     # Half-finished operations belong to real git, not a web form.
@@ -25,8 +21,8 @@ module Git
       "BISECT_LOG"        => "a bisect"
     }.freeze
 
-    # §8 rule 2. `index.lock` is the common one; a ref lock is the one that bites during a
-    # concurrent commit.
+    # A lock is refused, never deleted (git-editing.md). `index.lock` is the common one; a ref lock
+    # is the one that bites during a concurrent commit.
     LOCK_FILES = %w[index.lock HEAD.lock].freeze
 
     def self.open(user, root_node, adapter: FileLayer.current)
@@ -46,7 +42,7 @@ module Git
     def rugged = @rugged ||= Rugged::Repository.new(workdir)
 
     # nil when this repository can be committed to; otherwise a sentence the UI shows verbatim.
-    # ONE METHOD, so `committable?` and the message can never disagree about why.
+    # One method, so `committable?` and the message can never disagree about why.
     def refusal
       return @refusal if defined?(@refusal)
 
@@ -66,10 +62,8 @@ module Git
     # :ignored or :missing; only the first three can be committed. `binary` is true when the
     # content cannot be handed to a diff view, and is false for a path with no bytes on disk.
     #
-    # EVERYTHING THE BOX KNOWS ABOUT A PATH IS ON THIS ROW, AND THE ROW IS COMPUTED ONCE PER
-    # REQUEST. `binary` used to be a separate set, built by re-opening every listed file for an 8 kB
-    # sniff right after #row_for had read it in full; a second structure keyed by path is a second
-    # thing that has to agree with this one (F-S13-1).
+    # Everything the box knows about a path is on this row, computed once per request; a second
+    # structure keyed by path would be a second thing that has to agree with it.
     Row = Data.define(:path, :state, :additions, :deletions, :binary) do
       def committable? = state == :modified || state == :added || state == :deleted
     end
@@ -78,29 +72,23 @@ module Git
 
     DEFAULT_STATUS_LIMIT = 500
 
-    # CONTENT AGAINST HEAD'S BLOB, NEVER A STAT COMPARISON — §8 rule 1, and the reason is the
-    # backend rather than fussiness: `share` is a NAS over SMB/NFS, where attribute caching can
-    # make a stat-based "unchanged" answer wrong. git's own stat cache is an optimisation it can
-    # afford because it is talking to a local disk. We are not.
+    # Content against HEAD's blob, never a stat comparison: on a NAS over SMB/NFS, attribute caching
+    # can make a stat-based "unchanged" answer wrong. git's stat cache assumes a local disk.
     def status_for(paths)
       paths.index_with { |rel| row_for(rel) }
     end
 
     # Everything git sees as changed, capped. The counterpart to #status_for, which answers about
-    # paths a caller names; this one ENUMERATES.
+    # paths a caller names; this one enumerates.
     #
-    # CAPPED FOR THE SAME REASON THE HISTORY WALK IS, and the number is not decoration: every row
-    # costs a content comparison against HEAD's blob, and over CIFS that is ~15 ms per object
-    # (the history spec's measurement). `truncated_count` reaches the view — a truncated list that
-    # does not say so is the same lie as a capped walk reporting "no history".
+    # Capped, like the history walk: every row costs a content comparison against HEAD's blob,
+    # which is a round trip per object over a network mount. Sorted before the cap, and
+    # `truncated_count` reaches the view, because a truncated list that does not say so is a lie.
     #
-    # `.gitignore`d PATHS ARE DROPPED HERE, NOT IN THE VIEW. git will not commit them without
-    # `-f`, so offering them is offering something that cannot happen.
+    # `.gitignore`d paths are dropped here, not in the view: git will not commit them without `-f`.
     #
-    # `Rugged::Repository#status` TAKES A BLOCK, as #other_dirty_count already records, so the
-    # paths are accumulated rather than filtered off an enumerator. Probed on rugged 1.9.6: an
-    # ignored path arrives as exactly `[:ignored]` and never alongside another flag, so one
-    # `include?` is the whole filter.
+    # `Rugged::Repository#status` takes a block (see #other_dirty_count). An ignored path arrives as
+    # exactly `[:ignored]`, never beside another flag, so one `include?` is the whole filter.
     def full_status(limit: DEFAULT_STATUS_LIMIT)
       return FullStatus.new(rows: [], truncated_count: 0) unless committable?
 
@@ -112,13 +100,11 @@ module Git
       FullStatus.new(rows:, truncated_count: [ paths.size - limit, 0 ].max)
     end
 
-    # How many OTHER paths git sees as dirty. Counted, never listed: listing them is the staging
+    # How many other paths git sees as dirty. Counted, never listed: listing them is the staging
     # panel, and hiding them entirely would let the box misrepresent the repository.
     #
-    # `Rugged::Repository#status` TAKES A BLOCK AND RETURNS NO ENUMERATOR. Called without one it
-    # raises "A block was expected for iterating through the repository contents." (rugged
-    # 1.9.6), so `rugged.status.count { … }` — the obvious spelling, and the plan's — cannot
-    # work. Accumulate inside the block instead.
+    # `Rugged::Repository#status` takes a block and returns no enumerator (it raises without one),
+    # so `rugged.status.count { … }` cannot work. Accumulate inside the block.
     def other_dirty_count(known_paths)
       known = known_paths.to_set
       return 0 if unborn?
@@ -132,9 +118,8 @@ module Git
       count
     end
 
-    # HEAD's bytes for one path, or nil when HEAD does not carry it (an untracked file). PUBLIC
-    # because the browser diffs against it: RepoCommitsController ships this blob and the working
-    # tree's, and diffs neither.
+    # HEAD's bytes for one path, or nil when HEAD does not carry it (an untracked file). Public
+    # because the browser diffs against it; the server ships both blobs and diffs neither.
     def head_blob_for(rel)
       entry = rugged.head.target.tree.path(rel)
       rugged.lookup(entry[:oid]).content
@@ -154,19 +139,12 @@ module Git
     # `@user.email` from CommitPaths so that class needs no User at all.
     def user_email = @user.email
 
-    # HEAD's facts for a repository CARD (stage 3, S3-2) — oid, summary, author, time.
-    # `short_oid` is 8 hex characters, NOT git's traditional 7: Git::History::Entry
-    # already made that choice (`oid[0, 8]`, pinned by repo_history_flow_test.rb's "history JSON
-    # lists the commits that touched this path" — `assert_equal 8, …["short_oid"].length`) and a
-    # card sitting next to a commit list that trims to a different length would be a visible,
-    # pointless inconsistency.
+    # HEAD's facts for a repository card. `short_oid` is 8 hex characters, not git's 7, to match
+    # Git::History::Entry beside it.
     Head = Data.define(:oid, :short_oid, :summary, :author, :time)
 
-    # nil when HEAD is unborn — there is no commit for a card to summarise. READS RUGGED ONLY; a
-    # repository whose `refusal` is set (not local, no .git, locked, mid-operation) must not
-    # reach here — the caller asks `refusal`/`committable?` FIRST, the same order
-    # `Git::History.new` is required to keep (git-editing.md) and for the identical
-    # reason: constructing anything here dereferences the port's `workdir` on the way to rugged.
+    # nil when HEAD is unborn. The caller must ask `refusal`/`committable?` first, as for
+    # `Git::History.new` (git-editing.md): reaching rugged dereferences the port's `workdir`.
     def head_summary
       return nil if unborn?
 
@@ -175,11 +153,8 @@ module Git
               author: c.author[:name], time: c.time)
     end
 
-    # Tag names whose target is HEAD — a lightweight tag's own target, or an annotated tag's
-    # PEELED target (the annotation object sits between the ref and the commit) — sorted; []
-    # when none. `[] if unborn?` for the same reason `head_summary` returns nil: nothing here
-    # needs the working tree, only the ref database, but an unborn HEAD has no target to compare
-    # tags against at all.
+    # Tag names whose target is HEAD (a lightweight tag's own target, or an annotated tag's peeled
+    # target), sorted; [] when none or when HEAD is unborn.
     def tags_at_head
       return [] if unborn?
 
@@ -191,31 +166,21 @@ module Git
     Tag = Data.define(:name, :oid)
     TAG_CAP = 200
 
-    # EVERY tag with the COMMIT it resolves to — an annotated tag's PEELED target, a lightweight
-    # tag's own target — name-sorted, for the release picker (stage 3, S3-5). The peel is the same
-    # one `tags_at_head` above makes and for the same reason: the annotation object sits between
-    # the ref and the commit, so an unpeeled `target_id` records the TAG object's oid, which is
-    # not a commit and matches nothing a maker can look up.
+    # Every tag with the commit it resolves to, name-sorted, for the release picker. Peeled, because
+    # an annotated tag's own `target_id` is the tag object's oid, which matches no commit.
     #
-    # CAPPED, LIKE EVERY WALK IN THIS CLASS, AND SORTED BEFORE THE CAP (git-editing.md): a
-    # repository with more tags than this lists the alphabetical first TAG_CAP and the picker
-    # says so. The sort comes first for the reason `full_status` sorts before it caps -- an
-    # unsorted cap keeps an arbitrary subset, and two renders of one repository could offer
-    # different tags with nothing reporting it (S3-5's review; an earlier version of this method
-    # capped first and cited `full_status` as precedent for doing so, which was false). Sorting
-    # names costs nothing; the peel is what the cap bounds, and it still runs TAG_CAP times.
+    # Capped like every walk in this class, and sorted before the cap (git-editing.md): an unsorted
+    # cap keeps an arbitrary subset, so two renders could offer different tags.
     #
-    # THIS LIST IS FOR THE PICKER ONLY. Verifying a tag the maker chose goes through `tag(name)`
-    # below -- a direct lookup, uncapped -- because a real tag past the cap must never be refused
-    # as "no such tag".
+    # For the picker only. Verifying a chosen tag goes through `tag(name)`, uncapped, so a real tag
+    # past the cap is never refused as "no such tag".
     def tags
       return [] if unborn?
 
       rugged.tags.sort_by(&:name).first(TAG_CAP).map { |t| peel(t) }
     end
 
-    # ONE tag by exact name, or nil. Rugged's collection resolves the ref directly, so this is
-    # O(1) and sees every tag, past any cap.
+    # One tag by exact name, or nil. A direct ref lookup, so it sees every tag past any cap.
     def tag(name)
       return nil if unborn? || name.blank?
 
@@ -225,8 +190,8 @@ module Git
 
     private
 
-    # The PEEL both readers share: an annotated tag's target is the annotation object, and the
-    # commit sits one hop behind it; a lightweight tag points at the commit itself.
+    # An annotated tag's target is the annotation object, with the commit one hop behind it; a
+    # lightweight tag points at the commit itself.
     def peel(tag)
       Tag.new(name: tag.name, oid: tag.annotated? ? tag.annotation.target_id : tag.target_id)
     end
@@ -257,18 +222,18 @@ module Git
     def row_for(rel)
       abs = File.join(workdir, rel)
 
-      # TWO SITUATIONS, NOT ONE, AND CONFLATING THEM IS SILENT EITHER WAY. In HEAD and gone from
-      # the worktree is a real DELETION the maker may want to commit; in neither is a stale
-      # repo_edits row the commit box already drops. One `:missing` for both means either
-      # every stale row becomes a committable deletion, or every real deletion vanishes.
+      # Two situations, and conflating them is silent either way. In HEAD and gone from the
+      # worktree is a real deletion the maker may commit; in neither is a stale repo_edits row the
+      # commit box drops. One state for both would either make every stale row a committable
+      # deletion or hide every real one.
       unless File.file?(abs)
         in_head = !unborn? && !head_blob_for(rel).nil?
         return Row.new(path: rel, state: in_head ? :deleted : :missing, additions: 0, deletions: 0, binary: false)
       end
 
-      # THE ONE ROW NOT READ IN FULL, SO IT SNIFFS ITS OWN 8 kB. It still needs the answer: the box
-      # mounts a diff for an ignored path that has a catalog node. An unreadable file is listed,
-      # not binary, rather than failing the whole box.
+      # The one row not read in full, so it sniffs its own 8 kB: the box mounts a diff for an
+      # ignored path that has a catalog node. An unreadable file is listed as not binary rather
+      # than failing the whole box.
       if rugged.path_ignored?(rel)
         return Row.new(path: rel, state: :ignored, additions: 0, deletions: 0, binary: binary?(sniff(abs)))
       end
@@ -283,17 +248,13 @@ module Git
       Row.new(path: rel, state: :modified, additions: added, deletions: removed, binary:)
     end
 
-    # Which bytes cannot be diffed, by CONTENT: git's own rule, a NUL in the first 8 kB.
+    # Which bytes cannot be diffed, by content: git's own rule, a NUL in the first 8 kB.
     #
-    # DELIBERATELY NOT `FileAttachment.text?`, AND THIS IS NOT THE SECOND-VOCABULARY MISTAKE
-    # §14d warns about. That predicate answers a NAME question ("should the file page offer a source
-    # viewer") off an extension allowlist, and it answers FALSE for `.svg`. The measured repository
-    # this whole feature exists for (`catan`, spec part 1) is 58 dirty paths of which the design files
-    # are `.svg`, so the name-based answer would print "binary — no diff" over every one of them. The
-    # question here is whether CodeMirror can be handed these bytes, which is a CONTENT axis
-    # (files-preview.md's own distinction), and answering it the way git does keeps the panel and the
-    # terminal saying the same thing. Adding `.svg` to `ROLE_BY_EXT` is still the fix for the file
-    # page; it is not the fix for this.
+    # Deliberately not `FileAttachment.text?`, which answers a name question off an extension
+    # allowlist and says false for `.svg`, a common design file. Whether CodeMirror can take these
+    # bytes is a content question (the content-versus-name distinction in
+    # docs/invariants/files-preview.md), and answering it as git does keeps the panel and the
+    # terminal agreeing.
     def binary?(bytes) = bytes.byteslice(0, BINARY_SNIFF_BYTES).include?("\x00".b)
 
     # `File.binread` with a length answers nil for an empty file, hence `.to_s`.
@@ -303,23 +264,9 @@ module Git
       ""
     end
 
-    # A COUNT, NOT A DIFF -- but it must be the count GIT would report, and for eight months of
-    # this file's life it was not.
-    #
-    # THIS WAS `(b & a).size` AND THAT IS WRONG ON ALMOST EVERY REAL FILE. `Array#&` returns
-    # UNIQUE elements, so every repeated line -- blank lines above all, but also `}`, `end`,
-    # `---` -- collapses to one, `common` is undercounted, and BOTH numbers are inflated.
-    # Measured on the live share deployment against a real repository: appending two lines to a
-    # 23-line README with 8 blank lines reported `+9 -7`, where git 2.50.1 said
-    # `1 file changed, 2 insertions(+)` (tinkerex#185).
-    #
-    # ITS OWN COMMENT IS WHY IT SURVIVED. "A count, not a diff" argued that a real diff would
-    # rebuild the server-side text diff this design deletes -- true, and irrelevant to whether the
-    # count is right. libgit2 is already in the process and will do it exactly, so the cheap
-    # approximation bought nothing.
-    #
-    # NO NEW DEPENDENCY: Rugged::Patch.from_strings is the same libgit2 diff the rest of this
-    # class uses, and `stat` returns [additions, deletions] directly.
+    # A count, not a diff, but it must be the count git would report. Do not approximate with array
+    # set operations: `Array#&` collapses repeated lines (blank lines, `end`) and inflates both
+    # numbers. libgit2's own diff is already here and exact; `stat` is [additions, deletions].
     def line_delta(before, after)
       Rugged::Patch.from_strings(before, after).stat
     end

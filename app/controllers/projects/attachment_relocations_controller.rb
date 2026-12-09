@@ -1,7 +1,7 @@
 module Projects
   # Finish an attach whose auto-move hit a name collision: move the file into the project's folder
-  # under a new name. Split out of Projects::AttachmentsController; the policy is still
-  # Project::Attacher, reached through the project (Project::Filing) exactly as that controller reaches it.
+  # under a new name. The policy is Project::Attacher, reached through the project as
+  # Projects::AttachmentsController reaches it.
   class AttachmentRelocationsController < ApplicationController
     include Attaching
 
@@ -9,40 +9,23 @@ module Projects
 
     # POST /projects/:project_id/attachments/relocate  { node_id, new_name? }
     #
-    # The "Move it in as …" button on the collision prompt — the retry for the one
-    # Projects::AttachmentsController#create outcome that leaves something for the user to decide. `new_name` is SERVER-SUGGESTED
-    # (Node::Move.available_name labels the button), but it comes back as a request param, so
-    # Node::Move validates its shape, its length and its type, and the service maps every refusal to
-    # a symbol: a crafted name gets a flash, never a traversal and never a 500.
+    # `new_name` is server-suggested but comes back as a param, so Node::Move validates it and the
+    # service maps every refusal to a symbol: a crafted name gets a flash, never a traversal or a 500.
     #
-    # IT TAKES A node_id, NOT THE ATTACHMENT ID the prompt was built from — the attach is already
-    # committed and all that is left is the move — but the service still REQUIRES the attachment to
-    # exist (:not_attached). An earlier draft of this comment argued the opposite, that a stale
-    # prompt should "still finish the move it offered rather than 404 on a row nobody needs". That
-    # was wrong twice over: without an attachment the file has not joined the project, so there is
-    # no rule saying it belongs in that folder, and the endpoint created Projects/<slug> as a side
-    # effect of being POSTed to.
+    # It takes a node_id, not the attachment id, but the service still requires the attachment to
+    # exist (:not_attached): without it the file has not joined the project, and nothing says it
+    # belongs in that folder.
     def create
-      # kind: "file" IS A GUARD, NOT A FILTER. Projects::AttachmentsController#create reaches the
-      # move behind the service's own `node.file?` rule, but here BOTH ids come from the request — and Node::Move
-      # deliberately has no cycle check (see its header). A crafted node_id naming a DIRECTORY would
-      # move a dir under its own descendant on share and chunk_remote (s3 alone refuses it, via
-      # movable_file!), and a cycle in `nodes` makes an unbounded tree walk spin — fatal on SQLite,
-      # which has no statement timeout (the walks here are depth-capped or cycle-guarded for exactly
-      # this reason: Project::Intake's cap, Library::Tree#path_for). The web rename/move doors
-      # refuse directories too (FileRenaming::FOLDERS_NOT_YET); a project folder only ever holds
-      # files, so refusing is cheaper than detecting. (The service answers :not_a_file for the same
-      # input; this stops it a query earlier and with the plainer sentence.)
-      #
-      # `current_user.nodes.present` is the rest of it: another tenant's node and a tombstone both
-      # resolve to nil here, so neither reaches the service at all.
+      # `kind: "file"` is a guard. Both ids come from the request, and Node::Move has no cycle check,
+      # so a crafted directory id could be moved under its own descendant (share, chunk_remote), and a
+      # cycle in `nodes` makes tree walks spin, fatally on SQLite. A project folder only holds files,
+      # so refusing directories is cheaper than detecting cycles. `.present` keeps out tombstones and
+      # other tenants' nodes.
       node = current_user.nodes.present.find_by(node_id: node_id_param, kind: "file")
       return redirect_back_or_to(project_path(@project), alert: "That file isn't in your library.") unless node
 
-      # EVERY SYMBOL Project::Attacher#relocate CAN ANSWER HAS A SENTENCE. The `else` raises
-      # rather than guessing: a symbol nobody worded is a programming error, and the loud version
-      # is the one that gets fixed (the same argument LibraryCapabilities makes for leaving
-      # NotImplementedError un-rescued).
+      # Every symbol Project::Attacher#relocate can answer has a sentence. The `else` raises rather
+      # than guessing: an unworded symbol is a programming error and should be loud.
       case @project.relocate(node, new_name: params[:new_name].presence)
       when :moved              then relocated notice: "Moved #{node.name} into #{@project.name}."
       when :already_there      then relocated notice: "#{node.name} is already in #{@project.name}."
@@ -59,17 +42,14 @@ module Projects
 
     private
 
-    # Land back where the button was pressed. `redirect_back_or_to` is the house pattern in
-    # Projects::AttachmentsController (#destroy uses it) and needs no `return_to` plumbing: Rails refuses a cross-host
-    # referer by default, so it cannot become an open redirect. Returning to the page the prompt
-    # was on is safe now that the prompt stops rendering once the move it offered has happened.
+    # Back to where the button was pressed. Rails refuses a cross-host referer, so this cannot be an
+    # open redirect, and the prompt stops rendering once its move has happened.
     def relocated(**flash_args)
       redirect_back_or_to project_path(@project), **flash_args
     end
 
-    # Asks the SERVICE for the model rather than re-running its query here: that duplication is
-    # what this whole refactor removed. `&.` because the row can vanish between the refusal and
-    # this sentence, and a flash must not 500.
+    # Asks the service for the model rather than repeating its query. `&.` because the row can vanish
+    # between the refusal and this sentence, and a flash must not 500.
     def model_bundle_alert(node)
       model = @project.model_owning(node)
       "#{node.name} is part of #{model&.title || 'a model'} — a model's files stay together in " \

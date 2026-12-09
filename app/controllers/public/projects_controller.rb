@@ -1,12 +1,9 @@
 module Public
-  # GET /u/:handle/:slug — one project, read-only, for anyone (stage 3, S3-4).
+  # GET /u/:handle/:slug: one project, read-only, for anyone.
   #
-  # EVERY QUESTION THE PAGE ASKS GOES TO ONE OBJECT. `Project::Publication` is loaded here and
-  # rendered through; the view reads `@pub` and nothing else off this controller except the project
-  # itself, so the page and the file route (Public::FilesController) can never disagree about what
-  # is public. Deliberately NOT a controller full of ivars mirroring ProjectsController#show: that
-  # page's ivars carry editing affordances (composers, selects, addon origins) a visitor has no
-  # business seeing at all.
+  # Every question the page asks goes to one object, `Project::Publication`, so the page and the file
+  # route (Public::FilesController) can never disagree about what is public. Deliberately not a
+  # mirror of ProjectsController#show's ivars, which carry editing affordances a visitor must not see.
   class ProjectsController < BaseController
     def show
       @pub = public_project!

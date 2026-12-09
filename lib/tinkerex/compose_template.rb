@@ -2,33 +2,31 @@ require "yaml"
 require "uri"
 
 module Tinkerex
-  # THE COMPOSE GENERATOR'S TEMPLATE IS docker-compose.yml ITSELF, READ AT RENDER TIME (2026-10-21;
-  # docs/superpowers/plans/2026-10-21-compose-generator.md). The page at /install/compose builds a
-  # visitor's compose file in the browser from what this hands it, so there is NO SECOND COPY of the
-  # file to drift: a new environment line, setting or comment reaches the generated file on the next
-  # render with no edit anywhere else. `.dockerignore` re-includes the file for this reason
-  # (deploy_hygiene_test.rb); the image excluded every compose file until this page existed.
+  # The compose generator's template is docker-compose.yml itself, read at render time. The page at
+  # /install/compose builds a visitor's compose file in the browser from what this hands it, so
+  # there is no second copy to drift: a new line, setting or comment reaches the generated file on
+  # the next render. `.dockerignore` re-includes the file for this reason (deploy_hygiene_test.rb).
   #
-  # WHAT IT HANDS THE BROWSER (`to_h`):
+  # What it hands the browser (`to_h`):
   #   tree      the parsed YAML, `${VAR:-default}` left in for the browser to resolve
   #   leading   comment lines that precede a key or sequence item, by "/"-joined path
   #   trailing  comment lines that close a block: indented past the key after them, or at the end
   #   flow      the paths the file writes as `[a, b]`
-  #   tools     the services the app reaches through a Tools key -- a sidecar's
-  #             `<SERVICE>_SIDECAR_URL` or ADDON_SOURCE_URL -- those env keys, and the volumes only
+  #   tools     the services the app reaches through a Tools key (a sidecar's
+  #             `<SERVICE>_SIDECAR_URL` or ADDON_SOURCE_URL), those env keys, and the volumes only
   #             they mount: what the Tools switch removes
   #   share     the network-share switch: which web volume is the library bind, the volume's name,
   #             the prose that explains it and the commented example parsed back into YAML
   #
-  # WHAT THE GENERATOR KNOWS BY HAND is only this: the app service is `web`, the library is the bind
+  # What the generator knows by hand is only this: the app service is `web`, the library is the bind
   # whose target is `/library`, the commented block that closes `volumes:` is the share example, a
   # Tool is reached through a Tools key, and the COMPANIONS below run beside the app whatever is
-  # chosen. A file whose shape stops matching any of it RAISES, naming
-  # the line, rather than guessing -- a service reached any other way, an end-of-line comment, a
-  # comment under a scalar -- and test/lib/compose_template_test.rb reads the real file, so that
-  # raise is a red build, never a visitor's wrong file.
+  # chosen. A file whose shape stops matching raises, naming the line, rather than guessing (a
+  # service reached any other way, an end-of-line comment, a comment under a scalar), and
+  # test/lib/compose_template_test.rb reads the real file, so that raise is a red build, never a
+  # visitor's wrong file.
   #
-  # THE TOOLS ARE READ OFF THE FILE, NEVER Tinkerex::Sidecars: /sidecar/ is dockerignored, so
+  # The tools are read off the file, never Tinkerex::Sidecars: /sidecar/ is dockerignored, so
   # `Sidecars#names` is [] in the image. The test cross-checks the two in a checkout.
   class ComposeTemplate
     Error = Class.new(StandardError)
@@ -52,7 +50,7 @@ module Tinkerex
 
     attr_reader :tree, :header, :leading, :trailing, :flow, :markers, :tools, :share
 
-    # True when `path` names a node of `tree` (a nil VALUE still counts, which `dig` cannot tell apart).
+    # True when `path` names a node of `tree` (a nil value still counts, which `dig` cannot tell apart).
     def self.dig?(tree, path)
       path.reduce(tree) do |node, seg|
         case node
@@ -93,7 +91,7 @@ module Tinkerex
 
     def path_of(key) = key.split("/").map { |seg| seg.match?(/\A\d+\z/) ? seg.to_i : seg }
 
-    # ONE PASS OVER THE LINES, keeping a stack of [indent, path] for every open key and sequence item.
+    # One pass over the lines, keeping a stack of [indent, path] for every open key and sequence item.
     # A comment block is held until the next key, item or the end decides whose it is: the next key's
     # when it sits at that key's indent, the deepest open block's when it is indented past it.
     def walk(lines)
@@ -146,7 +144,7 @@ module Tinkerex
       settle(pending, nil, stack)
     end
 
-    # Returns the comments that LEAD the next node, or files them as the closing comments of an open
+    # Returns the comments that lead the next node, or files them as the closing comments of an open
     # block. `indent` is the next node's, nil at the end of the file.
     def settle(pending, indent, stack)
       return [] if pending.empty?
@@ -192,7 +190,7 @@ module Tinkerex
       env = app["environment"] || {}
       raise Error, "the #{APP} service's environment must be a mapping" unless env.is_a?(Hash)
 
-      # A Tools key NAMES its service (BOXES_SIDECAR_URL -> boxes), so a DATABASE_URL pointing at a
+      # A Tools key names its service (BOXES_SIDECAR_URL -> boxes), so a DATABASE_URL pointing at a
       # `db` service is not one, and `db` is refused below rather than dropped with the Tools.
       reached = env.filter_map do |key, value|
         host = url_host(value)

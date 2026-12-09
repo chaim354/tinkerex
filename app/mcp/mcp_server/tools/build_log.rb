@@ -2,8 +2,8 @@
 
 module McpServer
   module Tools
-    # THE BUILD LOG: read newest first, add a note or a milestone. The body crosses this wire as
-    # PLAIN TEXT in both directions, as it does on v1 (BuildLogEntriesController#entry_json).
+    # The build log: read newest first, add a note or a milestone. The body crosses this wire as
+    # plain text in both directions, as it does on v1 (BuildLogEntriesController#entry_json).
     module BuildLog
       def self.all = [ ListBuildLog, AddBuildLogEntry ]
 
@@ -63,7 +63,7 @@ module McpServer
           raise Refused, "logged_at must be an ISO-8601 time, like 2026-11-04T10:00:00Z."
         end
 
-        # Plain text in, the editor's paragraphs out: the text is ESCAPED first, so a "<" in a note
+        # Plain text in, the editor's paragraphs out: the text is escaped first, so a "<" in a note
         # stays a "<", then each blank-line-separated block becomes a <p> and a single newline a
         # <br>. TextOnlyRichText then runs as on every door.
         def self.html_from_plain(text)

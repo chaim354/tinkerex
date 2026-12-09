@@ -1,14 +1,12 @@
 class Readme
   module Live
-    # `image <node_id> [caption]` (spec §4): one project file BY IDENTITY, so a rename follows. The
-    # caption defaults to the file's name.
+    # `image <node_id> [caption]`: one project file by identity, so a rename follows. The caption
+    # defaults to the file's name.
     #
-    # THE ONE PLACE THE FILE AND THE PAGE DIFFER. A picture (Live.picture?: the inline-image list plus
-    # SVG) is an image in both. Any other file is a LINK in the file — an image tag whose source is an STL is a
-    # broken picture on GitHub — and an image on the page once its thumbnail is ready, which the
-    # maker's node-aware image arm (ProjectsHelper#maker_image_link) resolves to that thumbnail. With
-    # no thumbnail ready yet the page gets the link form too; the next load, after the render job,
-    # shows the picture.
+    # The one place the file and the page differ. A picture (Live.picture?) is an image in both.
+    # Any other file is a link in the file (an image tag whose source is an STL is a broken picture
+    # on GitHub), and on the page an image of its thumbnail once one is ready, the link form until
+    # then.
     module ImageLine
       def self.call(args, context:, mode:)
         node_id, caption = args.to_s.split(/\s+/, 2)

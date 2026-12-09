@@ -3,22 +3,19 @@ class Project < ApplicationRecord
 
   STATUSES = %w[planning active paused done archived].freeze
 
-  # `autofile` (stage 4, S4-2; story 4.3): may Project::Intake MOVE files inside this
-  # project's folder? Default true — every project did this before the column existed. Off, the
-  # sweep still ATTACHES what it finds; see Project::Intake#call for why those two halves split.
+  # `autofile`: may Project::Intake move files inside this project's folder? Off, the sweep still
+  # attaches what it finds (Project::Intake#call says why the two halves split).
   #
-  # `last_swept_at` / `last_sweep_moves` are what the LAST sweep did, written by
-  # Project::Intake#record_sweep! and read by the Files panel. `last_sweep_moves` is nil until a
-  # sweep that was allowed to file has finished once — nil and 0 are different facts.
+  # `last_swept_at` / `last_sweep_moves` record the last sweep, written only by
+  # Project::Intake#record_sweep!. `last_sweep_moves` stays nil until a sweep allowed to file has
+  # finished once: nil and 0 are different facts.
 
-  # `discovered_at` / `opened_at` (stage 4, S4-6): see the migration for the full argument.
-  # WRITTEN BY EXACTLY TWO PLACES AND NOWHERE ELSE — Project::Discovery stamps the first as
-  # it creates a row, ProjectsController#show stamps the second once. Projects::AdoptionsController
-  # leaves discovered_at nil ON PURPOSE and says so at its own create!: an adopted project is one
-  # the maker made, so it is never "new to you" and never wears the badge.
+  # `discovered_at` is stamped only by Project::Discovery, `opened_at` only by
+  # ProjectsController#show. An adopted project keeps `discovered_at` nil on purpose: the maker
+  # made it, so it is never "new to you".
 
-  # PUBLISHING (stage 3, S3-4; spec §2.5). private is the default and the only state with no
-  # public URL; unlisted needs the token; public is listed on /u/:handle and /explore.
+  # private is the default and the only state with no public URL; unlisted needs the token;
+  # public is listed on /u/:handle and /explore.
   VISIBILITIES = %w[private unlisted public].freeze
   # SPDX ids → labels. Hardware-first: the three CERN OHL v2 flavours, then the usual suspects.
   LICENSES = {
@@ -34,54 +31,31 @@ class Project < ApplicationRecord
     "GPL-3.0-or-later" => "GNU GPL v3 or later"
   }.freeze
 
-  # THE PROJECT'S TYPE (stage 4, S4-7; decision D4). Suggested from what the folder holds when
-  # the app creates the project (Project::Discovery, S4-6's adoption door), editable on the
-  # edit form, and never re-derived afterwards — re-suggesting would silently rearrange a page
-  # the maker may have arranged themselves, and nothing could tell the two apart.
+  # The project's type. Suggested from the folder's contents when the app creates the project,
+  # editable afterwards, and never re-derived: re-suggesting would silently rearrange a page the
+  # maker may have arranged themselves.
   KINDS = %w[laser print cnc electronics mixed other].freeze
 
-  # THE PROJECT PAGE'S PANEL LIST, AS DATA (stage 4, S4-7; story 6.5). This order IS `other`'s
-  # preset, and `other` is the column default, so a migration alone changes no page (spec §4).
+  # The project page's panels. This order is `other`'s preset, and `other` is the column default,
+  # so a migration alone changes no page.
   #
-  # ADD A PANEL HERE OR IT RENDERS FOR NOBODY. projects/show.html.erb loops over
-  # `Project#visible_panels` and renders `projects/_<key>`; a new partial dropped into
-  # the view directory with no entry here is a file no page reaches, and a `render` appended
-  # under the loop is a panel the chooser cannot list — one question with two answers (§14a).
-  # The key IS the partial's basename; keep them equal.
+  # Add a panel here or it renders for nobody: projects/show.html.erb renders `projects/_<key>`
+  # for each visible key, so the key must equal the partial's basename. Nothing outside this
+  # constant may reach that loop: Project::Kind.layout_for and Projects::PanelsController both
+  # intersect with it, so `render` is never handed a partial that does not exist.
   #
-  # `publish` WAS A MEMBER FROM S4-4 UNTIL 2026-10-26 (the edit area; spec
-  # 2026-10-26-project-edit-area §4): its settings moved to the Publishing tab, so it is not a panel.
-  # A stored order that still names it reads without it (Project::Kind.layout_for intersects),
-  # and a pasted YAML that names it is skipped with a note (Project::LayoutDocument::RETIRED_PANELS).
-  #
-  # NOTHING OUTSIDE THIS CONSTANT MAY REACH THE LOOP. Project::Kind.layout_for intersects
-  # every stored override with it and Projects::PanelsController intersects every write, so a
-  # crafted request cannot put an unknown key in the `panels` column and `render` can never be
-  # handed a partial name that does not exist.
-  # `models` (2026-10-21): the project's 3D models as cards — projects/_models, Project::Models.
-  # `calculations` (2026-10-21): results saved from the calculator modal — projects/_calculations.
-  # `readme` (2026-11-05): the folder's README as its own panel — projects/_readme, Readme::Live.
+  # `publish` is not a panel (its settings live on the Publishing tab); a stored order naming it
+  # reads without it, and a pasted YAML naming it is skipped (LayoutDocument::RETIRED_PANELS).
   PANELS = %w[readme attachments photos models schematics build_log tasks bom wiring releases sheets calculations].freeze
 
-  # HOW ONE PANEL DRAWS WHAT IT HOLDS (2026-09-08, folder panels; spec decision 6). Per panel and
-  # persisted in `panels["views"]`, which is what retired the page-wide `project_view` cookie: a
-  # maker who wants their models as tiles and their firmware checkout as the Finder browser could
-  # not have both while one cookie answered for every section.
-  #
-  # `browser` IS THE MILLER-COLUMNS BROWSER AND IT NEEDS A SESSION (LibraryChildrenController), so
-  # the visitor's page reads it as `list` (spec decision 7) rather than mounting a control that
-  # would ask for a route no anonymous request may take. Project::Kind.default_view says
-  # which of the three a panel opens in when the maker has not chosen; this list is the whole
-  # vocabulary, and layout_for drops any value outside it.
+  # How one panel draws what it holds, chosen per panel and stored in `panels["views"]`.
+  # `browser` (Miller columns) needs a session, so a visitor's page reads it as `list`.
+  # This is the whole vocabulary; layout_for drops any other value.
   VIEWS = %w[tiles list browser].freeze
 
-  # What the chooser calls each one. Its own map rather than `key.humanize`, because five of the
-  # thirteen disagree with what humanize would say: `readme` is "README" (the file's own spelling,
-  # not "Readme"), `attachments` is "Files" (the panel has been
-  # headed Files since S2-2 — the key is the partial's name, and renaming the partial would touch
-  # eight call sites), `models` is "3D models" (the rail's word for that catalog, UX audit H),
-  # `bom` is "Bill of materials", and `build_log` is "Build log", not "Build Log". A chooser whose labels differ from the headings above them is a chooser nobody
-  # trusts. Totality pinned in project_kind_test.rb.
+  # The chooser's label for each panel. Its own map rather than `key.humanize`, because the labels
+  # must match the panels' headings and several do not humanize (`attachments` is "Files").
+  # Totality pinned in project_kind_test.rb.
   PANEL_LABELS = {
     "readme" => "README",
     "attachments" => "Files", "photos" => "Photos", "models" => "3D models", "schematics" => "Schematics",
@@ -92,53 +66,34 @@ class Project < ApplicationRecord
   has_many :build_log_entries, -> { order(:logged_at) }, dependent: :destroy
   has_many :file_attachments, -> { order(:position) },
            as: :attachable, dependent: :destroy
-  # Tags (stage 2, S2-5): taggings/tags, tag_list, tag_list=, tagged_with -- Taggable,
-  # shared with Model (where it shipped first) and InventoryItem.
   include Taggable
   include Project::Filing
   include Project::Page
   has_many :tasks, as: :taskable, dependent: :destroy
   has_many :boms, foreign_key: :project_id, dependent: :destroy
   has_many :sheets, -> { order(:position, :id) }, foreign_key: :project_id, dependent: :destroy
-  # THE WIRING TABLE (stage 3, S3-3): connections between two labelled ends, in position order.
   has_many :connections, -> { order(:position, :id) }, foreign_key: :project_id, dependent: :destroy
-  # SAVED CALCULATIONS (2026-10-21): the calculator modal's results, oldest first, for the
-  # Calculations panel. `:destroy`, not `:nullify`: the row names the project in its own
-  # `project_belongs_to_user` validation, so a nulled pointer would be an unsaveable row (§14d).
+  # `:destroy`, not `:nullify`: the row validates `project_belongs_to_user`, so a nulled pointer
+  # would be an unsaveable row (§14d). The same holds for releases below.
   has_many :calculations, -> { ordered }, foreign_key: :project_id, dependent: :destroy
-  # CONTENT BLOCKS (2026-09-09): text, link and image blocks the page editor arranges beside the
-  # panels. Row order is creation order; the LAYOUT orders them on the page.
+  # Row order is creation order; the layout orders blocks on the page.
   has_many :blocks, -> { order(:id) },
            class_name: "ProjectBlock", foreign_key: :project_id, dependent: :destroy
-  # RELEASES (stage 3, S3-5), newest first — the order both panels read, stated once here rather
-  # than in each. `:destroy` rather than `:nullify`: a release names the project in its own
-  # `project_belongs_to_user` validation, so a nulled pointer would be an unsaveable row (§14d).
+  # Newest first, stated once here for every panel that lists releases.
   has_many :releases, -> { order(published_at: :desc, id: :desc) }, foreign_key: :project_id, dependent: :destroy
-  # `:nullify`, AND IT IS THE ONLY OPTION THAT WORKS — do not "normalise" it onto the
-  # `:destroy` lines above. The ledger outlives the project on purpose: a transaction records
-  # that stock actually moved, and `InventoryItem#quantity_cached` was computed from it, so
-  # destroying the rows would silently desynchronise every item the project ever consumed.
-  # `:destroy` is not merely wrong here, it RAISES — InventoryTransaction's unconditional
-  # `before_destroy` refuses any record-level delete, which would take the whole project
-  # deletion down with it (mutation-checked). `:nullify` writes through `update_all`, below the
-  # `before_update` guard, and touches only the provenance pointer; delta and reason are
-  # untouched.
-  #
-  # WITHOUT THIS LINE, DESTROYING A PROJECT LEFT ITS TRANSACTIONS POINTING AT NOTHING —
-  # tinkerex#152 part (b) predicted an orphan of exactly this shape and
-  # test/models/structural_orphan_test.rb found it. Neither side declared an association at all,
-  # which is why nothing anywhere went red for it.
+  # `:nullify` is the only option that works; do not normalise it to `:destroy`. The ledger
+  # outlives the project on purpose: `InventoryItem#quantity_cached` was computed from these rows,
+  # and InventoryTransaction's `before_destroy` refuses any delete, so `:destroy` would raise and
+  # abort the project's deletion. `:nullify` writes through `update_all`, below the
+  # `before_update` guard, and touches only the provenance pointer.
   has_many :inventory_transactions,
            foreign_key: :project_id, dependent: :nullify
 
   before_validation :ensure_slug
   before_validation :mint_unlisted_token
-  # `archived_at` IS DERIVED FROM `status`, HERE AND NOWHERE ELSE: an archived project carries the
-  # moment it was archived (kept through later saves, and kept as handed in by a device that
-  # knows it), and any other status carries none. Two columns record one fact, and every reader
-  # asks `status`; the stamp is only ever shown. Each writer used to guard the pair itself and
-  # the v1 API guarded nothing, so both mismatches were storable. Do not derive the stamp in a
-  # controller or a tool again; a row from before this rule mends itself at its next save.
+  # `archived_at` is derived from `status` here and nowhere else: an archived project keeps the
+  # moment it was archived (or the one a device handed in), any other status carries none. Do not
+  # derive the stamp in a controller or tool.
   before_save { self.archived_at = (status == "archived" ? archived_at || Time.current : nil) }
 
   normalizes :license, with: ->(l) { l.to_s.strip.presence }
@@ -147,9 +102,8 @@ class Project < ApplicationRecord
   validates :slug, presence: true, uniqueness: { scope: :user_id }
   validates :status, inclusion: { in: STATUSES }
   validates :visibility, inclusion: { in: VISIBILITIES }
-  # NO VALIDATION ON `panels`, AND THAT IS DELIBERATE: the READ is what has to be safe, and
-  # Project::Kind.layout_for is total (its own comment says why). A write-time validation
-  # could be bypassed by the v1 API, a console or a later migration; the read cannot.
+  # No validation on `panels`, on purpose: the read (Project::Kind.layout_for) is total, and a
+  # write-time validation could be bypassed by the v1 API, a console or a migration.
   validates :kind, inclusion: { in: KINDS }
   validates :license, inclusion: { in: LICENSES.keys }, allow_nil: true
   validate :publishing_needs_a_handle
@@ -165,130 +119,77 @@ class Project < ApplicationRecord
   def publicly_listed? = visibility == "public"
   def license_label    = LICENSES[license]
 
-  # Friendly, user-scoped URLs (/projects/desk-lamp). Slugs are unique per user, so a
-  # current_user-scoped find_by(slug:) is unambiguous. Does NOT change JSON `id` (the v1 API
-  # serializes explicit fields / #id), only URL generation.
+  # URLs use the slug, unique per user. JSON `id` is unchanged.
   def to_param = slug
 
-  # The node_id whose thumbnail represents this project on the list.
-  #
-  # THE USER'S CHOICE WINS; THE DERIVED PICK IS THE FALLBACK. The column is nullable and a blank
-  # value means "nobody has chosen", which is the state every project was in before the column
-  # existed — so adding it changed no project's appearance, it only made the choice expressible.
-  # Overriding the generated attribute reader (rather than naming the method something else) is
-  # what keeps `ProjectsController#index`, `ThumbnailMap` and every view working unchanged.
-  #
-  # A CHOSEN COVER WHOSE NODE HAS SINCE BEEN DELETED IS NOT CHECKED HERE, deliberately: liveness
-  # is a query, and this is called once per card on the index, so asking would turn one page into
-  # an N+1. It degrades honestly instead — `Previews::ThumbnailMap` is best-effort and a
-  # dead node simply yields no thumbnail, so the card falls back to its placeholder — and
-  # `FileAttachment::Reaper` NULLs the column once the node's undo window has closed, at which
-  # point the derived pick takes over again.
+  # The node_id whose thumbnail represents this project on the list: the user's choice, else the
+  # derived pick. A chosen cover whose node was deleted is not checked here, on purpose: this runs
+  # once per card, so a liveness query would be an N+1. A dead node just yields no thumbnail, and
+  # `FileAttachment::Reaper` clears the column once the undo window closes.
   def cover_node_id
     self[:cover_node_id].presence || derived_cover_node_id
   end
 
-  # The kind's preferred roles first, then the first attachment by position, else nil. Reads the
-  # loaded/queried file_attachments; callers that render many cards should
-  # include(:file_attachments).
+  # The kind's preferred roles first, then the first attachment by position, else nil. Callers
+  # rendering many cards should preload with `includes(:file_attachments)`.
   #
-  # THE KIND ONLY REORDERS THE PREFERENCE; IT ADDS NO QUERY AND NO NEW SOURCE (stage 4, S4-7;
-  # story 6.3). `hero_roles("other")` is `%w[image model]`, which is exactly what this method did
-  # before — first image, else first model, else the first attachment — so every existing project
-  # picks the cover it always picked. A 3D-print project prefers a model and an electronics
-  # project a board.
-  #
-  # IT STILL READS THE RELATION, NEVER THE FOLDER, and must keep doing so: #cover_node_id is
-  # called once per card on the index, and the comment above forbids a query here for that
-  # reason. A discovered project's folder files ARE attachments (Project::Intake attaches
-  # everything it finds), so the preference has real material to choose from.
-  #
-  # A STORED `cover_node_id` STILL WINS, because #cover_node_id checks the column first: a preset
-  # is a guess about a project, a chosen cover is an answer to the same question, and a guess must
-  # never overrule an answer. The stored one is also stable while this one moves as attachments
-  # change — which is the asymmetry the column exists to give.
+  # It reads the relation, never the folder, and adds no query: #cover_node_id runs once per card
+  # on the index. A stored `cover_node_id` still wins: a preset is a guess, a chosen cover is an
+  # answer, and a guess must never overrule an answer.
   def derived_cover_node_id
     atts = file_attachments.sort_by { |a| [ a.position, a.id ] }
     pick = Project::Kind.hero_roles(kind).filter_map { |role| atts.find { |a| a.role == role } }.first
     (pick || atts.first)&.node_id
   end
 
-  # THE BOM ON THE WEB: the latest revision, or nil if the project has none yet. ONE query
-  # (`ORDER ... LIMIT 1`) -- Projects::BomLinesController#create is the only writer that MINTS
-  # one, lazily, on the first line's POST; every reader (this method, ProjectsController#show,
-  # Projects::BomsController#show) calls this rather than repeating the ORDER clause, so "latest
-  # revision" has one definition (stage 2, S2-4).
+  # The latest BOM revision, or nil. The one definition of "latest revision"; every reader calls
+  # this rather than repeating the ORDER clause.
   def current_bom
     boms.order(revision: :desc, id: :desc).first
   end
 
-  # THE PAGE'S LAYOUT: this kind's preset with this project's own overrides on top (stage 4,
-  # S4-7). ProjectsController#show, projects/_panel_slot and Project::Publication all read
-  # THIS, so the maker's page and a visitor's cannot disagree about what is hidden.
+  # The page's layout: this kind's preset with the project's overrides on top. The maker's page,
+  # the panel slots and Project::Publication all read this, so the maker's page and a visitor's
+  # cannot disagree about what is hidden.
   #
-  # NOT MEMOIZED. It is array arithmetic over ten strings, and a memo on a mutable attribute is a
-  # stale read waiting for the first caller that writes `panels` and reads the layout back in the
-  # same request — which is exactly what Projects::PanelsController does.
-  # `folders:` IS THE PROJECT'S CURRENT DEPTH-ONE FOLDERS — Project::FolderListing
-  # #panel_folders, `[[node_id, repo?, shelf], …]` (the shelf, 2026-10-20, carries the folder's
-  # default view and group; nil for none) — and it DEFAULTS TO `[]` so a caller holding no
-  # listing keeps the fixed-key layout it has always had. A caller that HAS one passes it: the
-  # layout's totality is against the folders that exist NOW (Project::Kind's header), so a
-  # page that renders folder panels and a chooser that lists them must both say which folders
-  # they are, or the folder keys drop out as stale and the panels vanish.
-  # `blocks:` IS THE SAME DEAL AS `folders:` (2026-09-09, content blocks): `[[key, kind], …]` for
-  # this project's ProjectBlock rows, defaulting to `[]` so a caller that renders no
-  # blocks keeps exactly the layout it has always had. The block keys are part of the vocabulary,
-  # so a caller that does render them must say which they are or they drop out as stale — the
-  # totality rule the folder keys already run on.
-  # `root_repo:` (2026-11-19) is Project::FolderListing#root_repo? from the same listing, so
-  # Files keeps the full width its repository card needs; false for a caller with no listing.
-  # `stacks:` (2026-11-24) is #stacking?, the project's one answer for every panel that can stack;
-  # no caller passes it, so no page can draw a panel's stacks against a different answer.
+  # Not memoized: a memo on a mutable attribute goes stale for a caller that writes `panels` and
+  # reads the layout back in the same request, which Projects::PanelsController does.
+  #
+  # `folders:` (Project::FolderListing#panel_folders) and `blocks:` (`[[key, kind], …]`) default
+  # to `[]`. A caller that renders folder panels or blocks must pass them, or their keys drop out
+  # as stale and the panels vanish. `root_repo:` is FolderListing#root_repo?. `stacks:` is never
+  # passed by a caller, so no page can draw stacks against a different answer than #stacking?.
   def panel_layout(folders: [], blocks: [], root_repo: false) =
     Project::Kind.layout_for(kind:, overrides: self[:panels], folders:, blocks:, root_repo:,
                                   stacks: stacking?)
 
-  # DOES THIS PROJECT DRAW ITS VERSIONS AS STACKS (2026-11-24)? Its own choice when it made one
-  # (the Edit page), the owner's master default otherwise (Settings). NOT `stack_versions?` —
-  # that is ActiveRecord's own query method for the column, and nil reads false there.
+  # The project's own choice when it made one, the owner's default otherwise. Not
+  # `stack_versions?`: that is ActiveRecord's query method, where nil reads false.
   def stacking? = stack_versions.nil? ? user.stack_versions : stack_versions
 
-  # THE PANELS A CALLER MAY RENDER BY KEY, so a tab separator is filtered out (2026-09-09, tabs):
-  # the two pages read Layout#groups instead, and every other caller of this method looks a panel
-  # up by name. `grep -rn "visible_panels(" app/ lib/` before changing this.
+  # The panels a caller may render by key, with tab separators filtered out. The two pages read
+  # Layout#groups instead.
   def visible_panels(folders: [], blocks: []) = panel_layout(folders:, blocks:).visible.reject { |k| k.start_with?(Project::Kind::TAB_PREFIX) }
 
   def archive!
     update!(status: "archived")
   end
 
-  # The inverse of archive!. "active" rather than the "planning" column default: a project you
-  # deliberately pull back out of the archive is one you are working on again. The web UI shows
-  # neither value — it reads status as archived-or-not (spec decision #1) — but the v1 API and
-  # the desktop app still see the full vocabulary, so this has to name a real member of STATUSES.
+  # "active" rather than the "planning" default: a project pulled back out of the archive is one
+  # you are working on again. The web UI shows archived-or-not, but the v1 API sees the full
+  # vocabulary, so this must name a real member of STATUSES.
   def unarchive!
     update!(status: "active")
   end
 
-  # Return the project's library folder node, or NIL. Idempotent — Library::Folder.ensure_path!
-  # is — and called best-effort at create time (the controller rescues) and authoritatively at
-  # upload time.
+  # The project's library folder node, or nil. Idempotent.
   #
-  # IT MINTS `Projects/<slug>` ONLY WHEN `folder_node_id` IS NIL (stage 4, S4-6; decision 2), and
-  # A TOMBSTONED FOLDER IS NEVER SILENTLY RE-MINTED, for any project. It used to re-mint whenever
-  # the column named a missing or tombstoned node, which meant deleting a project's folder in
-  # Finder — the maker's own act — was answered by a new empty `Projects/<slug>` appearing behind
-  # their back on the next page view, and the files they deleted were still in the trash under the
-  # OLD node_id where `undelete` could still find them (§14a's two tombstone kinds). Since S4-6 a
-  # project's folder can also be a folder ANYWHERE in the library, so re-minting would additionally
-  # mint a SECOND folder in a place the maker never chose.
+  # Mints `Projects/<slug>` only when `folder_node_id` is nil. A tombstoned folder is never
+  # re-minted: deleting the folder is the maker's own act, its files still wait in the trash under
+  # the old node_id, and the folder may live anywhere in the library, so re-minting would put a
+  # second folder where the maker never chose.
   #
-  # NIL IS PART OF THE CONTRACT, not a failure: every caller answers it as "no folder yet" —
-  # ProjectsController#show renders the Files panel's "in the trash or was removed" sentence,
-  # Project::FolderListing answers `available? == false`, and an upload falls back to the
-  # library root. A project whose folder_node_id was never set (the form path) still mints, which
-  # is what #create depends on.
+  # Nil is part of the contract: every caller reads it as "no folder yet".
   def ensure_library_folder!(acting_user)
     return acting_user.nodes.present.find_by(node_id: folder_node_id, kind: "dir") if folder_node_id.present?
 
@@ -297,24 +198,16 @@ class Project < ApplicationRecord
     folder
   end
 
-  # THE ONE NORMALIZATION. Extracted from #ensure_slug so Project::Discovery can reuse it
-  # without a second copy of the regex.
+  # The one slug normalization, shared with Project::Discovery.
   def self.slugify(str)
     str.to_s.strip.downcase.gsub(/[^a-z0-9]+/, "-").gsub(/\A-+|-+\z/, "")
   end
 
-  # A SLUG AN UNATTENDED RUN CANNOT FAIL ON — the treatment Model#ensure_slug already gives
-  # import, for the reason its own comment states: "Project fails validation on collision; import
-  # can't afford that." A sweep can't afford it either, because nobody is there to read the error.
+  # A slug an unattended run cannot fail on: nobody is there to read a validation error. Covers a
+  # collision (`Projects/desk-lamp` beside `Projects/Desk Lamp`) and a blank slug (a purely
+  # non-Latin name slugifies to "").
   #
-  # TWO REACHABLE FAILURES, both of which raise inside a recurring job:
-  #   * COLLISION — `Projects/desk-lamp` (a project's own folder) beside `Projects/Desk Lamp`
-  #     (one the user made by hand). Both slugify to `desk-lamp`.
-  #   * BLANK — slugify keeps only [a-z0-9], so ANY purely non-Latin name reduces to "":
-  #     プロジェクト, Проект, 模型. `validates :slug, presence: true` then raises.
-  #
-  # #ensure_slug IS DELIBERATELY LEFT ALONE. A human typing a duplicate name into the web form
-  # SHOULD be told; only the sweep gets the import treatment.
+  # #ensure_slug is deliberately left alone: a human typing a duplicate name should be told.
   def self.available_slug(user, from:)
     base = slugify(from)
     base = "project" if base.blank?
@@ -329,17 +222,17 @@ class Project < ApplicationRecord
 
   private
 
-  # A HANDLE BEFORE A URL. The public URL is /u/<handle>/<slug>; with no handle there is no URL,
-  # so the switch away from private refuses rather than minting a page nobody can reach.
+  # The public URL is /u/<handle>/<slug>, so leaving private without a handle is refused rather
+  # than minting a page nobody can reach.
   def publishing_needs_a_handle
     return unless published? && user&.handle.blank?
 
     errors.add(:visibility, "needs a handle first — choose one under Settings → Account")
   end
 
-  # MINTED THE FIRST TIME A PROJECT LEAVES private AND NEVER CLEARED OR ROTATED: an unlisted link
-  # someone was given keeps working across unlisted → public → unlisted. 32 hex = 128 bits.
-  # `||=`, NOT `=` -- reminting on every save would silently invalidate a link already handed out.
+  # Minted the first time a project leaves private and never cleared or rotated, so an unlisted
+  # link keeps working across unlisted → public → unlisted. `||=`, not `=`: reminting would
+  # silently invalidate a link already handed out.
   def mint_unlisted_token
     self.unlisted_token ||= SecureRandom.hex(16) if published?
   end

@@ -1,18 +1,15 @@
 module InventoryHelper
-  # WHAT NARROWS THE LIST. "All" drops exactly these, and is lit exactly when none is set.
+  # What narrows the list. "All" drops exactly these, and is lit exactly when none is set.
   INVENTORY_FACETS = %i[category low tag supplier location].freeze
 
-  # THE INDEX PAGE'S FILTER STATE, BUILT ONCE. Every chip, the toolbar form's hidden fields and the
-  # sort headers start from this hash and state only their difference (`merge`, `except`). They
-  # each used to rebuild the parameter set by hand, eight times with eight sets of exclusions, and
-  # they disagreed: a column header kept the category and the tag, while searching or re-sorting
-  # from the select dropped both; with only a tag set, "All" and the tag were both lit. A new
-  # facet is one key here.
+  # The index page's filter state, built once. Every chip, the toolbar form's hidden fields and the
+  # sort headers start from this hash and state only their difference (`merge`, `except`), so they
+  # cannot disagree about what is carried. A new facet is one key here.
   #
-  # Only what is SET is in it, so a plain first visit stamps nothing on a link or the form.
-  # `sort` and `dir` are the request's own, not the normalized @sort/@dir, which are always
-  # concrete ("name"/"asc") and would freeze `&sort=name&dir=asc` into every chip. The supplier and
-  # location are the RESOLVED ones (inventory_place_params): a foreign id names nothing to carry.
+  # Only what is set is in it, so a first visit stamps nothing on a link. `sort` and `dir` are the
+  # request's own, not the normalized @sort/@dir, which are always concrete and would stamp
+  # `&sort=name&dir=asc` on every chip. Supplier and location are the resolved ones: a foreign id
+  # names nothing to carry.
   def inventory_filters
     @inventory_filters ||= {
       q: @q.presence, category: @category, low: (@low ? 1 : nil), tag: @tag,
@@ -22,10 +19,8 @@ module InventoryHelper
     }.compact
   end
 
-  # A sortable column header for the inventory index, the same shape as FilesHelper#sort_header
-  # but reading the request state off the controller's own ivars (@sort/@dir) rather than taking
-  # it as arguments — this index has one params set, not files_query_base's per-view extras, so
-  # there is nothing a caller would ever pass differently.
+  # A sortable column header, the same shape as FilesHelper#sort_header but reading @sort/@dir off
+  # the controller, since this index has one params set.
   def inventory_sort_header(label, key, col: nil)
     active = @sort == key
     next_dir = (active && @dir == "asc") ? "desc" : "asc"
@@ -36,9 +31,7 @@ module InventoryHelper
     end
   end
 
-  # The supplier and location facets (UX audit 2026-11-01, E5), as they sit in inventory_filters —
-  # composable like `tag`, so narrowing by category inside one supplier keeps the supplier. "All"
-  # is the one control that drops them.
+  # The supplier and location facets, composable like `tag`; "All" is the one control that drops them.
   def inventory_place_params
     { supplier: @supplier&.id, location: @location&.id }.compact
   end

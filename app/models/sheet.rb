@@ -11,23 +11,17 @@ class Sheet < ApplicationRecord
   DEFAULT_ROWS    = 20
   DEFAULT_COLUMNS = 6
 
-  # The blob is embedded into the page HTML on EVERY view with no truncation (see
-  # projects/sheets/show.html.erb), so this bounds the PAGE, not just the row.
-  #
-  # The arithmetic, so the number is not mistaken for a guess: `blank_data` (20x6) is ~600 bytes;
-  # a large but genuinely plausible sheet — 1000 rows x 20 columns, cells averaging 8 characters —
-  # is ~220 KB. 1 MB is ~4.5x that.
-  #
-  # BYTESIZE, NOT ROW/COLUMN CAPS: one number, and it is the quantity that actually hurts. Row and
-  # column caps reject legitimately-shaped sheets while still permitting an enormous one.
+  # The blob is embedded into the page HTML on every view, untruncated, so this bounds the page.
+  # About 4.5x a large plausible sheet (1000 rows x 20 columns). A byte size rather than row and
+  # column caps: it is the quantity that hurts, and shape caps reject legitimate sheets.
   MAX_DATA_BYTES = 1_048_576
 
   validates :name, presence: true
   validate  :project_belongs_to_user
   validate  :data_within_size_limit
 
-  # A…Z, then AA, AB, … — spreadsheet convention. NOT `("A".."Z").first(columns)`: Range#first
-  # silently returns fewer than asked past Z, which produced 26 headers over 30-wide rows.
+  # A..Z, then AA, AB, ... Not `("A".."Z").first(columns)`: Range#first silently returns fewer than
+  # asked past Z.
   def self.column_title(index)
     title = +""
     n = index
@@ -47,26 +41,16 @@ class Sheet < ApplicationRecord
     }
   end
 
-  # Defensive readers, TOTAL over the ELEMENT shapes their consumers already assume. `data` is
-  # written by the browser and permitted whole (`sheet_params`), so a malformed or half-written
-  # blob must render an empty grid rather than 500 the page — and checking only the OUTER shape
-  # (is `data["columns"]` an Array at all) did not deliver that. `to_csv` calls `c["title"]` on
-  # every column entry, so an Integer or Array entry raises TypeError there and a Float or `true`
-  # raises NoMethodError. ALL FOUR SURVIVE A REAL OWNER PATCH — measured over HTTP, not reasoned
-  # about. (`nil` raises too but is NOT wire-reachable: Rails' deep_munge compacts nils out of
-  # every request array, JSON bodies included, so a PATCH sending `[null, {"title":"Z"}]` stores
-  # `[{"title":"Z"}]`. It arrives only via update_column/console/SQL, which is still a shape the
-  # readers have to survive.)
+  # Defensive readers, total over the element shapes their consumers assume. `data` is written by
+  # the browser and permitted whole, so a malformed blob must render an empty grid rather than 500
+  # the page; checking only the outer shape is not enough, since `to_csv` calls `c["title"]` on
+  # every column entry.
   #
-  # A ROW OF THE WRONG SHAPE IS NORMALISED TO `[]`, NEVER DROPPED. `projects/_sheets.html.erb`
-  # renders `cells.size` as "N rows", so a `select` here would silently shrink the count the
-  # project page shows for a blob the user can still repair in the grid.
+  # A row of the wrong shape is normalised to `[]`, never dropped: the project page shows
+  # `cells.size` as "N rows", and dropping would silently shrink it.
   #
-  # `grep(Hash)` IS SAFE ONLY BECAUSE THIS READS THE CAST ATTRIBUTE. `permit(data: {})` yields
-  # nested `ActionController::Parameters`, and `Parameters.is_a?(Hash)` is FALSE;
-  # `ActiveRecord::Type::Json#cast` is what turns the assignment into a plain Hash, before and
-  # after reload alike. A future reader who reaches for `sheet_params[:data]` directly instead
-  # gets a silently EMPTY `columns` — the same outer check above already inherits that hazard.
+  # `grep(Hash)` is safe only because this reads the cast attribute: `ActionController::Parameters`
+  # is not a Hash, so reading `sheet_params[:data]` directly would yield silently empty `columns`.
   def cells   = data.is_a?(Hash) && data["cells"].is_a?(Array) ? data["cells"].map { |r| r.is_a?(Array) ? r : [] } : []
   def columns = data.is_a?(Hash) && data["columns"].is_a?(Array) ? data["columns"].grep(Hash) : []
 
@@ -87,15 +71,11 @@ class Sheet < ApplicationRecord
     end
   end
 
-  # Deliberately says NOTHING about shape. `data` is permitted whole by the controller and
-  # defended at render time by the `cells`/`columns` readers; a validation that also rejected a
-  # malformed blob would turn a recoverable empty grid into a save the user cannot complete.
+  # Deliberately says nothing about shape: the readers defend at render time, and rejecting a
+  # malformed blob here would turn a recoverable empty grid into a save the user cannot complete.
   #
-  # RAW DELIMITED BYTES, NOT number_to_human_size: the sheet grows by debounced autosave one
-  # keystroke at a time, so a user's first rejection is always just a few bytes over the cap —
-  # and number_to_human_size rounds both sides identically for roughly the first 5,242 bytes of
-  # overage, producing "is too large (1 MB; limit 1 MB)" for exactly the case that hits first.
-  # `precision:` does not fix this; it is the same rounding at a different threshold.
+  # Raw delimited bytes, not number_to_human_size: autosave grows a sheet a few bytes at a time, so
+  # the first rejection is just over the cap, and a rounded size would read "1 MB; limit 1 MB".
   def data_within_size_limit
     return if data.nil?
     size = data.to_json.bytesize

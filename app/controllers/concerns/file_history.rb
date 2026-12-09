@@ -1,8 +1,6 @@
-# --- History and restore (tinkerex#178) -----------------------------------------------------
-#
-# The repository lookups the three history doors share — Files::HistoriesController (the list),
-# Files::RevisionsController (one commit's bytes) and Files::RestoresController (put them back) —
-# so the three cannot disagree about which repository a file is in or what git calls it.
+# The repository lookups the three history doors share (the list, one commit's bytes, restore), so
+# they cannot disagree about which repository a file is in or what git calls it
+# (docs/invariants/git-editing.md).
 module FileHistory
   extend ActiveSupport::Concern
 
@@ -13,27 +11,16 @@ module FileHistory
     [ node, Library::WorkingTree.new(current_user).root_for(node) ]
   end
 
-  # [Git::History, nil, nil] for a repository this deployment can read, or
-  # [nil, code, sentence] saying why not. The code is what the panel branches on; the sentence is
-  # what it shows.
+  # [Git::History, nil, nil] for a repository this deployment can read, or [nil, code, sentence]
+  # saying why not. The panel branches on the code and shows the sentence.
   #
-  # THE CAPABILITY IS ASKED FOR ITS OWN CODE, not for safety: `LocalRepo#refusal` below asks it
-  # first too and would answer anyway. The panel needs to tell "this deployment holds no working
-  # tree" (nothing to offer, ever) from "this repository is busy right now" (come back), and one
-  # sentence cannot say both. chunk_remote MIRRORS a repository's `.git` directory into the catalog
-  # (§14b), so `root` is non-nil there and this is a live path rather than a hypothetical.
+  # The capability is asked for its own code, so the panel can tell "never" from "busy right now".
+  # It is a live path: chunk_remote mirrors `.git` into the catalog (§14b), so `root` is non-nil there.
   #
-  # THE ORDER OF THE LAST TWO LINES IS THE ONE THAT MATTERS. `Git::History.new` dereferences
-  # `local.rugged` in its constructor, which resolves the port's `absolute_path` -- and
-  # FileLayer::Share is the only adapter that has one, so constructing it before the refusal check
-  # is a NoMethodError 500 rather than a refusal.
-  #
-  # THE REFUSAL IS THE COMMIT BOX'S OWN rather than a second opinion about one repository (§14a:
-  # one condition, one answer). It is also what turns a `.git` row over a directory git cannot open
-  # into a sentence instead of an unrescued Rugged error -- and it is deliberately the WHOLE
-  # refusal, lock files and half-finished merges included: a page whose first affordance overwrites
-  # a working tree mid-rebase is not one this app should render, however readable the history
-  # behind it happens to be.
+  # The refusal check must come before `Git::History.new`, whose constructor resolves the port's
+  # `absolute_path`; only FileLayer::Share has one, so the wrong order is a 500. The refusal is the
+  # commit box's own, whole: lock files and half-finished merges included, because the page's first
+  # affordance can overwrite a working tree.
   def open_history(root)
     return [ nil, "no_repo", "This file is not inside a git repository." ] if root.nil?
 
@@ -47,18 +34,12 @@ module FileHistory
     [ Git::History.new(local), nil, nil ]
   end
 
-  # The path git knows this file by. DERIVED FROM THE CATALOG, never rebuilt from names: it is the
-  # same source RepoCommitsController#reconcile resolves against, so the history panel and the
-  # commit box cannot disagree about what a file is called.
+  # The path git knows this file by, derived from the catalog like RepoCommitsController#reconcile,
+  # never rebuilt from names. Library::Tree indexes directories only, so ask about the parent and
+  # append the name.
   #
-  # `Library::Tree` INDEXES DIRECTORIES ONLY, so the tree is asked about the PARENT and the
-  # file's own name is appended -- asking it about the file's own node_id answers nil for every
-  # file in the library.
-  #
-  # NIL IS AN ANSWER, NOT A CRASH. `path_for` answers nil for a broken ancestor chain (a tombstoned
-  # intermediate directory), which Library::WorkingTree's own walk does not refuse; without the
-  # guard the interpolation below builds "/name", `delete_prefix("/")` turns it into a
-  # plausible-looking path at the repository ROOT, and git answers about a different file.
+  # nil for a broken ancestor chain. Without the guard the path would collapse to "/name", which
+  # becomes a plausible path at the repository root, and git would answer about a different file.
   def repo_relative_path(node, root)
     tree = current_user.library_tree
     parent = tree.path_for(node.parent_node_id)

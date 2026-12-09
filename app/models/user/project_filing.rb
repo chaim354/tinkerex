@@ -1,7 +1,7 @@
-# THE USER-LEVEL HALF OF HOW PROJECT FOLDERS FILE THEMSELVES: the sweeps that run over every project
-# a user has, and the questions asked before a project is known. Each method hands its arguments to
-# the nested Project object that does the work and answers exactly what it answers. The project-level
-# half is Project::Filing; the rules are docs/invariants/project-intake.md's.
+# The user-level half of how project folders file themselves: the sweeps over every project a user
+# has, and the questions asked before a project is known. Each method delegates to the Project
+# object that does the work. The project-level half is Project::Filing; the rules are
+# docs/invariants/project-intake.md's.
 module User::ProjectFiling
   extend ActiveSupport::Concern
 

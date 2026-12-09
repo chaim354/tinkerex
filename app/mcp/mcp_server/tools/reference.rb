@@ -2,7 +2,7 @@
 
 module McpServer
   module Tools
-    # REFERENCE DATA: suppliers and locations, listed and added. Both are small per user, so no cap.
+    # Reference data: suppliers and locations, listed and added. Both are small per user, so no cap.
     module Reference
       def self.all = [ ListSuppliers, CreateSupplier, ListLocations, CreateLocation ]
 

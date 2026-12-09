@@ -1,20 +1,14 @@
 module Projects
-  # A THIRD READ-ONLY HELPER JOINED THE DRAWER'S TWO CONVERSIONS (2026-09-09, content blocks; spec
-  # §6): `preview` renders a text block's Markdown. It is the same thing the other two are
-  # (Projects::LayoutTextsController, Projects::LayoutDraftsController) — a conversion the editor
-  # asks for and nothing writes — and it is project-scoped for the same reason they are: the door
-  # must be the owner's alone.
+  # Renders a text block's Markdown for the page editor. Like the drawer's two conversions, it is
+  # read-only and project-scoped, so the door is the owner's alone.
   class BlockPreviewsController < ApplicationController
-    # PREVIEW NEEDS THE PROJECT AND NOTHING ELSE: Projects::LayoutScoped's filter also builds the
-    # folder listing, a files query a Markdown render does not want to pay per keystroke (found in
-    # review).
+    # Only the project: Projects::LayoutScoped's filter also builds the folder listing, a files
+    # query not worth paying per keystroke.
     before_action :set_project_only
 
-    # THE TEXT BLOCK'S PREVIEW (2026-09-09, content blocks; spec §6): the SAME Markdown both
-    # pages render a block with, so what the maker sees while typing is what the page will show —
-    # a second renderer here would be a preview that lies. 422 over the body cap rather than a
-    # truncated render, for the same reason: a truncated preview says the block is shorter than it
-    # is. Read-only, owner-scoped by #set_project_only's `find_by!`, and it writes nothing.
+    # The same Markdown renderer the pages use, so the preview cannot differ from the page. 422 over
+    # the body cap rather than a truncated render, which would misstate the block's length. Writes
+    # nothing; owner-scoped by #set_project_only's `find_by!`.
     def create
       markdown = params[:markdown].to_s
       return head :unprocessable_entity if markdown.bytesize > ProjectBlock::BODY_MAX

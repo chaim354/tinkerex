@@ -1,15 +1,14 @@
-# Devise session controller. Default behavior (authenticate email+password, reject unconfirmed
-# via :confirmable); no account locks (config/initializers/devise.rb). Subclassed for the throttles.
+# Devise's session controller with default behaviour (unconfirmed accounts refused); subclassed
+# only for the throttles. No failed sign-in locks an account (CLAUDE.md §8).
 module Users
   class SessionsController < Devise::SessionsController
-    # THE TWO THROTTLES THAT REPLACED DEVISE :lockable's LOCK (pentest M4b; Tinkerex::SignInThrottle
-    # has the argument and the numbers, shared with V1::Devices::LoginsController#create). Per SOURCE, they
-    # stop one guess each at ten thousand addresses. Per ACCOUNT PER SOURCE, they stop ten an hour
-    # at one address. Neither can keep the owner out from anywhere else, which the lock could, from
-    # one IP. Both count in config.action_controller.cache_store (Solid Cache in production).
+    # Two throttles instead of an account lock, from Tinkerex::SignInThrottle and shared with
+    # V1::Devices::LoginsController. Per source, and per account per source; neither can keep the
+    # owner out from another address, which a lock could. Both count in
+    # config.action_controller.cache_store.
     #
-    # They gate the ACTION, not just failures: an attacker who guesses correctly on attempt 11 must
-    # not be let through. Pinned by test/integration/web/auth_throttle_test.rb.
+    # They gate the action, not just failures: a correct guess past the limit is still refused
+    # (auth_throttle_test.rb).
     TOO_MANY = -> {
       redirect_to new_user_session_path, alert: "Too many sign-in attempts. Try again later."
     }
@@ -21,9 +20,8 @@ module Users
 
     private
 
-    # `user[email]`, or nil when `user` is not a hash at all. A hand-made POST can send `user=x`, and
-    # `params.dig` would raise on the String inside this before_action, a 500 where Devise answers
-    # a malformed sign-in with its own refusal.
+    # `user[email]`, or nil when `user` is not a hash. A hand-made POST can send `user=x`, and
+    # `params.dig` would raise on the String, a 500 where Devise would refuse the sign-in itself.
     def attempted_email
       user = params[:user]
       user[:email] if user.respond_to?(:key?)

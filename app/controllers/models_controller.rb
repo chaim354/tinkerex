@@ -1,40 +1,28 @@
-# Server-rendered web UI for the 3D-print model library. Session auth (NOT the device-token v1
-# API). Reads file metadata + capabilities through FileLayer.current; `create` writes FOLDERS only
-# (via Library::Folder), never bytes — the importer uploads files through the existing /files
-# endpoints, so §15/§10 are untouched here.
-#
-# SINCE SLICE 5 THE LIST IS A LIBRARY VIEW (Files::ModelsController, /files/models) and `#index` only
-# 301s there. SINCE 2026-10-21 `#show` RENDERS EVERY MODEL'S OWN PAGE — its files on the left, a pane
-# on the right — and no longer sends a folder model to its folder; the Library's strip stays above
-# that folder's files and its title links here. What else stays here is the import, edit and destroy.
+# A model's own page, plus import, edit and destroy. The list is a Library view
+# (Files::ModelsController). `create` writes folders only, never bytes: the importer uploads
+# files through the /files endpoints (§15).
 class ModelsController < ApplicationController
   before_action :set_model, only: %i[show edit update destroy]
 
-  # The page's assembly (the live-node index, the pane, the file list), shared with the print log's
-  # refusal so that door can re-render this page (Models::Page).
+  # The page's assembly, shared with the print log's refusal so that door can re-render this page.
   include Models::Page
 
-  # /models IS THE LIBRARY'S 3D MODELS VIEW NOW (slice 5): Files::ModelsController#index, which this
-  # action's body moved to verbatim with SORTS. Permanent, keeping the filters a bookmark or a "See
-  # all" link carries; anything else in the query is dropped.
+  # /models is the Library's 3D models view (Files::ModelsController#index). Permanent, keeping the
+  # filters a bookmark or "See all" link carries; anything else in the query is dropped.
   def index
     filters = request.query_parameters.slice(*Files::ModelsController::FILTERS).select { |_, value| value.is_a?(String) }
     redirect_to files_models_path(filters),
                 status: :moved_permanently
   end
 
-  # EVERY MODEL HAS ITS OWN PAGE (2026-10-21): its files on the left, a pane on the right
-  # (models/_stage), Printables-style. Until then a model whose folder showed the Library's strip was
-  # sent there with a 302 (Model::Folder's second answer, deleted with it); the owner asked for a
-  # model with several files to open a page of its own instead.
+  # Every model's own page: its files on the left, a pane on the right (models/_stage).
   def show
     load_model_stage(params[:file])
     # The print log's composer opens when asked to (`?log=1`, Recent's "Log a print").
     @print_log_open = params[:log].present?
-    # A FRAME REQUEST IS THE PANE ALONE: the list sits outside the frame (its scroll survives a click),
-    # so a switch needs one pane's setup and nothing else, not the tree walk. models/pane renders in
-    # this app's turbo_rails/frame layout, whose real <head> is what lets Turbo record the promoted
-    # visit (layouts/_head says why; a bare partial here broke Back).
+    # A frame request is the pane alone, without the tree walk; the list outside the frame keeps its
+    # scroll. A template, not a partial: the frame layout's real <head> lets Turbo record the
+    # promoted visit, without which Back breaks (layouts/_head).
     return render(:pane) if turbo_frame_request_id == "model_stage"
 
     load_model_files
@@ -48,14 +36,9 @@ class ModelsController < ApplicationController
   # POST /models (JSON only) — import step 1: create the record + ensure Models/<slug> and every
   # requested subfolder, returning a folder map the browser uploads each file into.
   #
-  # DEVIATION FROM THE PLAN: reads params[:title] rather than params.require(:title). require
-  # raises ActionController::ParameterMissing on a BLANK string (not just a missing key — Rails'
-  # own #require treats "".present? as false), which Rails' default exception wrapper maps to 400,
-  # not 422 — and ParameterMissing is a KeyError, not an ActiveRecord::RecordInvalid, so the
-  # rescue below never sees it. The models_import_test.rb "a blank title is a 422, not a 500" test
-  # caught this. Falling through to save! lets Model's own `validates :title, presence:
-  # true` raise RecordInvalid instead, which IS rescued here — one path, 422 either way (blank or
-  # missing key).
+  # `params[:title]`, not `params.require(:title)`: require raises ParameterMissing on a blank
+  # string, which becomes a 400 the rescue below never sees. Letting the model's presence
+  # validation raise RecordInvalid gives one path, 422 for blank or missing.
   def create
     @model = current_user.models.new(title: params[:title], source_url: params[:source_url])
     @model.save!
@@ -82,13 +65,9 @@ class ModelsController < ApplicationController
     end
   end
 
-  # AN AUTO MODEL IS DISMISSED, NOT DESTROYED, AND THE ASYMMETRY IS THE POINT. Model::Intake
-  # recreates any auto row whose node still holds a model file, so destroying one means the user
-  # deletes it again on the next tick -- §14f's fight-the-user failure, which on chunk_remote costs
-  # a changelog entry per round. The row IS the memory. Nothing recreates an imported model, so
-  # that one keeps today's behaviour: delete the CATALOG ENTRY (record + attachments + print
-  # runs), leaving the library files at Models/<slug>/ deliberately intact — same stance as
-  # archiving a Project.
+  # An auto model is dismissed, not destroyed: Model::Intake recreates any auto row whose node still
+  # holds a model file, so the dismissed row is the memory (docs/invariants/model-intake.md).
+  # Nothing recreates an imported model, so it is destroyed, catalog entry only: its files stay.
   def destroy
     if @model.auto?
       @model.update!(dismissed_at: Time.current)
@@ -100,7 +79,7 @@ class ModelsController < ApplicationController
     end
   end
 
-  # An unmounted NAS / bucket blip while ensuring folders: 503, not a 500 or a fake "gone".
+  # An unreachable library while ensuring folders: 503, not a 500 or a false "gone".
   rescue_from FileLayer::FetchError do
     respond_to do |format|
       format.html { redirect_to files_models_path, alert: "Couldn't reach your library. Try again." }
@@ -108,8 +87,7 @@ class ModelsController < ApplicationController
     end
   end
 
-  # Defense in depth: ensure_folders filters traversal/reserved segments before they reach the
-  # port, but other port ops can raise NotFound too — never let it reach the default 500.
+  # ensure_folders filters bad segments first, but other port ops can raise NotFound too; never a 500.
   rescue_from FileLayer::NotFound do
     respond_to do |format|
       format.html { redirect_to files_models_path, alert: "That location isn't valid." }
@@ -133,10 +111,9 @@ class ModelsController < ApplicationController
     map = { "" => root.node_id }
     dirs.select { |d| d.is_a?(String) }.reject(&:blank?).uniq.each do |rel|
       segs = rel.split("/").reject(&:blank?)
-      # Skip traversal ("..", ".") and any dot-prefixed segment: besides being unusual for a
-      # model's own files, ".trash"/".maker-tmp-*" are reserved skip-list paths whose creation
-      # would wedge the share/s3 library scan. Files under a skipped dir fall back to the model
-      # root in the importer (folder_map[""]), so nothing is lost.
+      # Skip traversal and any dot-prefixed segment: ".trash" and ".maker-tmp-*" are reserved, and
+      # creating them would wedge the share/s3 scan (§14b). Files under a skipped dir fall back to
+      # the model root in the importer, so nothing is lost.
       next if segs.empty? || segs.any? { |s| s.start_with?(".") }
       map[rel] = current_user.ensure_library_path!([ "Models", model.slug, *segs ]).node_id
     end

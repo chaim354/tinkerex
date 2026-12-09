@@ -1,16 +1,14 @@
 module Material
-  # WHERE THE MATERIAL ESTIMATE'S PARTS COME FROM (2026-11-22; spec
-  # docs/superpowers/specs/2026-11-22-material-estimate-design.md, "Adding parts, three ways").
+  # Where the material estimate's parts come from.
   #
-  # UPLOADS ARE MEASURED AND THROWN AWAY. Their bytes reach `Dimensions.measure` and nothing else:
+  # Uploads are measured and thrown away. Their bytes reach `Dimensions.measure` and nothing else:
   # not the port, not the library, not Active Storage, not a preview row. That is a deliberate,
-  # scoped departure from §15's "bytes out of Rails", chosen by the owner; Rack's multipart tempfile
-  # is the only copy and it dies with the request.
+  # scoped departure from §15's "bytes out of Rails"; Rack's multipart tempfile is the only copy
+  # and it dies with the request.
   #
-  # A LIBRARY FILE READS ITS STORED SIZE when its thumbnail row is a current build of its current
-  # content — a measurement is data, and §14h says a consumer that measures asks `current_build?` —
-  # and otherwise reads its bytes through the port and measures them with the same function the
-  # thumbnail job uses. Nothing is enqueued from here.
+  # A library file reads its stored size when its thumbnail row is a current build of its current
+  # content (§14h: a consumer that measures asks `current_build?`), and otherwise reads its bytes
+  # through the port and measures them with the thumbnail job's function. Nothing is enqueued here.
   #
   # Every lookup starts from the user, so another user's project, folder or file answers exactly
   # like a missing one.
@@ -76,13 +74,12 @@ module Material
       Added.new(parts: library_parts(user, [ node ]), notes: [])
     end
 
-    # `SystemStackError` IS NAMED in this rescue and in `library_part`'s because it is not a
-    # `StandardError`. `SvgGeometry.walk` recurses once per nested `<g>`, so a deeply nested SVG
-    # overflows a Puma request thread's stack. Unnamed, it would escape both rescues and 500 the
-    # page. Rescuing it is safe, because the stack has unwound by the time it arrives here.
+    # `SystemStackError` is named here and in `library_part` because it is not a `StandardError`:
+    # `SvgGeometry.walk` recurses per nested `<g>`, so a deeply nested SVG overflows the request
+    # thread's stack and would otherwise 500 the page. Safe to rescue: the stack has unwound by now.
     def upload_parts(file)
-      # `scrub`: a multipart filename is the browser's bytes, tagged UTF-8 whether or not they are,
-      # and `basename` raises on an invalid one — which turned a good SVG into "could not be read".
+      # `scrub`: a multipart filename is tagged UTF-8 whether or not it is, and `basename` raises
+      # on an invalid one.
       name = File.basename(file.original_filename.to_s.scrub).first(255).presence || "upload"
       return [ Part.refused(name:, reason: Previews::Dimensions::UNSUPPORTED) ] unless Previews::Dimensions.measurable_name?(name)
       return [ Part.refused(name:, reason: too_big) ] if file.size.to_i > max_bytes
@@ -119,7 +116,7 @@ module Material
       [ Part.refused(name: node.name, node_id: node.node_id, reason: UNREADABLE) ]
     end
 
-    # The row's size, when the row is THIS build of THIS content; else nil, and the bytes decide.
+    # The row's size, when the row is this build of this content; else nil, and the bytes decide.
     def stored(row, node, info)
       return nil unless row&.current_build?
       return nil unless Previews::Enqueue.current_preview?(row, name: node.name, version_id: info.content_token)

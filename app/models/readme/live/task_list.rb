@@ -1,7 +1,7 @@
 class Readme
   module Live
-    # `tasks` (spec §4): a GFM task list in position order — `- [x]` done, `- [ ]` open, a "doing"
-    # task open and marked. kramdown's GFM parser renders these as disabled checkboxes (probed).
+    # `tasks`: a GFM task list in position order: `- [x]` done, `- [ ]` open, a "doing" task open
+    # and marked. kramdown's GFM parser renders these as disabled checkboxes.
     module TaskList
       def self.call(_args, context:, mode:)
         tasks = context.tasks

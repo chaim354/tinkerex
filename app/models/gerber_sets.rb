@@ -1,41 +1,23 @@
-# WHAT A `.gbrjob` SAYS A BOARD IS MADE OF. The Gerber job file is the export's own manifest —
-# `FilesAttributes[].Path` names exactly the layers that belong to the board — so where one exists
-# and parses, its list is what a job file's own page stacks (FilesController#gerber_layers_for,
-# the one caller). Where there is no job, or it does not parse, every pcb-role sibling is the set:
-# the honest answer when nothing has told us otherwise, and the one that keeps a hand-made export
-# working. `GerberArchive` applies the same rule to a `.gbrjob` INSIDE a zip.
+# What a `.gbrjob` says a board is made of. The job file is the export's own manifest
+# (`FilesAttributes[].Path` names the board's layers), so where one exists and parses, its list is
+# what a job file's page stacks. Otherwise every pcb-role sibling is the set, which keeps a
+# hand-made export working. `GerberArchive` applies the same rule inside a zip.
 #
-# THE JOB IS MATCHED BY BASENAME AMONG THE DIRECTORY'S OWN SIBLINGS, NEVER BY PATH. `Path` is
-# written by the CAM tool and may carry any prefix the exporter felt like (KiCad writes a bare
-# name, some tools write `./name`, some an absolute path from the author's machine). Resolving it
-# as a path would reach outside the folder — or, on a library where a name repeats, at the wrong
-# file. `File.basename` against the rows already in hand cannot do either, and a name the
-# directory does not hold is simply dropped.
-#
-# THIS CLASS USED TO GROUP A FOLDER'S GERBERS INTO BOARDS for the project pages' Fabrication
-# panels (one board per folder, a zip a board of its own, the list and the stack two different
-# lists). The panels went on 2026-09-06 — a Gerber is a file like any other on a project page and
-# the board renders on its own file page — and the grouping went with them; `git show
-# 2addf8f:app/models/gerber_sets.rb` holds it should a board mode on a layer's page ever
-# want it back.
+# The job is matched by basename among the directory's own siblings, never by path: `Path` may
+# carry any prefix the CAM tool chose, including an absolute path from the author's machine, and
+# resolving it would reach outside the folder or at the wrong file. A name the directory does not
+# hold is dropped.
 class GerberSets
-  # A `.gbrjob` past this is not read. It is JSON naming a few dozen files; anything larger is not
-  # a job file, and reading it would be a stream of arbitrary length off the user's NAS into this
-  # request for nothing (`Readme::READ_LIMIT` makes the identical argument, and for the
-  # identical reason: the catalog already knows the size, so the check costs no read at all).
+  # A `.gbrjob` past this is not read: a real one is JSON naming a few dozen files, and the catalog
+  # already knows the size, so the check costs no read.
   READ_LIMIT = 512 * 1024
 
-  # THE BASENAMES ONE `.gbrjob` NAMES, as a Set, or nil when there is nothing usable.
+  # The basenames one `.gbrjob` names, as a Set, or nil when there is nothing usable. Every failure
+  # collapses to nil on purpose: the caller answers them all the same way (use the directory).
   #
-  # EVERY FAILURE MODE COLLAPSES TO nil ON PURPOSE — an unreadable file, an unmounted share,
-  # invalid JSON, a JSON document that is not an object, a missing or wrongly-shaped
-  # `FilesAttributes`. The caller answers all of them the same way (use the directory), so
-  # distinguishing them here would be a branch nothing acts on.
-  #
-  # `rescue JSON::ParserError` BESIDE THE PORT'S OWN TWO, NEVER A BARE `rescue`: a job file is
-  # user data and malformed JSON is routine, but a NoMethodError in this method is a bug and must
-  # stay loud. FetchError has an arm of its own because it is the one failure that is an OUTAGE:
-  # it also raises the layout's banner (app/models/current.rb), and the answer is still nil.
+  # `rescue JSON::ParserError` beside the port's two, never a bare `rescue`: malformed JSON is
+  # routine user data, but a NoMethodError here is a bug and must stay loud. FetchError has its own
+  # arm because it is an outage and also raises the layout's banner (Current).
   def self.job_layer_names(user:, node:)
     return nil if node.size.to_i > READ_LIMIT
 

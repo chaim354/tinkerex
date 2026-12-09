@@ -1,24 +1,20 @@
 module Addons
-  # WHAT `bin/rails "addons:check[PATH]"` RUNS — and tinkerex-addons' bin/publish runs it for the
-  # author before a bundle ships. Two halves:
+  # What `bin/rails "addons:check[PATH]"` runs; tinkerex-addons' bin/publish runs it before a
+  # bundle ships. Two halves:
   #
-  #   - `Registry.problems` — the host's OWN definition of a skipped manifest, never a second copy
-  #     (a validator in the addons repo would drift from the rules this host enforces).
+  #   - `Registry.problems`: the host's own definition of a skipped manifest, never a second copy
+  #     that could drift from the rules this host enforces.
   #   - checks only a directory on disk can answer, for each manifest that would build: its
-  #     `<key>/` folder, its `entry` and every `pins` file exist AND RESOLVE INSIDE PATH. Over HTTP
-  #     these would be a request per file, which is why they live here and not in Registry.
+  #     `<key>/` folder, its `entry` and every `pins` file exist and resolve inside PATH.
   #
-  # THE KEY IS ONE PATH SEGMENT, REFUSED BEFORE ANY JOIN, AND NOTHING MAY RESOLVE OUTSIDE PATH.
-  # `/tools/:key` is one URL segment and `<key>/` one folder, but Registry never validated `key`,
-  # so `../elsewhere` or an absolute key made this check stat files outside PATH and pass a tool
-  # the host can never serve; it is refused HERE, because refusing it in Registry would change
-  # what production serves. Symlinks are compared by realpath on BOTH sides (macOS's /var is itself
-  # a link): one that stays inside PATH is fine, one reaching outside is refused, because Docker's
-  # COPY carries a link as a link — in the addons image it dangles and the host 404s a file this
-  # check saw exist.
+  # The key must be one path segment, refused before any join, and nothing may resolve outside
+  # PATH. It is refused here rather than in Registry, because refusing it there would change what
+  # production serves. Symlinks are compared by realpath on both sides (macOS's /var is a link);
+  # one reaching outside PATH is refused because Docker's COPY carries it as a link, which dangles
+  # in the addons image.
   #
-  # READS PATH THROUGH Source::Local, NEVER Source.current: a check must not touch the network, a
-  # cache, or whichever source this process happens to be configured with.
+  # Reads PATH through Source::Local, never Source.current: a check must not touch the network, a
+  # cache, or whichever source this process is configured with.
   class Check
     Result = Data.define(:count, :problems) do
       def ok? = problems.empty?
@@ -43,10 +39,9 @@ module Addons
 
     private
 
-    # AN `opens` ENTRY REGISTRY DROPS, NAMED WITH ITS SPELLING. Registry serves the rest and says
-    # nothing (one bad entry must not take a tool down); this is the one place the author learns
-    # `"g code"` is not an extension. The same `opens_partition` decides both, so this reports
-    # exactly what production drops and never a second reading of the rule.
+    # An `opens` entry Registry drops silently (one bad entry must not take a tool down); this is
+    # where the author learns of it. The same `opens_partition` decides both, so this reports
+    # exactly what production drops.
     def dropped_opens_for(addon, manifest)
       Registry.opens_partition(manifest["opens"]).last.map do |entry|
         { key: addon.key, reason: "opens: #{entry.inspect} is not an extension" }
@@ -73,10 +68,9 @@ module Addons
 
     def segment?(key) = !key.empty? && !key.include?("/") && !key.include?("\0") && !%w[. ..].include?(key)
 
-    # THE ROUTER DECIDES WHETHER /tools/<key> REACHES THIS TOOL — never a list of reserved names
-    # here, which would drift the day a route is added. A key the router splits (`a.b` -> key "a",
-    # format "b") or an earlier route shadows (`new_menu`) builds, lists and links fine, then opens
-    # a different page. Asked of the real route set, so it answers for exactly this host.
+    # The real router decides whether /tools/<key> reaches this tool, never a list of reserved names
+    # that would drift when a route is added. A key the router splits (`a.b` -> format "b") or an
+    # earlier route shadows builds and lists fine, then opens a different page.
     def routable?(key)
       route = Rails.application.routes.recognize_path("/tools/#{ERB::Util.url_encode(key)}")
       route[:controller] == "tools/addons" && route[:action] == "show" && route[:key] == key
@@ -84,8 +78,8 @@ module Addons
       false
     end
 
-    # REJECT, NEVER NORMALIZE — the same guard the asset proxy uses, so a path this check passes is
-    # one the host will actually serve.
+    # Reject, never normalize: the same guard the asset proxy uses, so a path this check passes is
+    # one the host will serve.
     def file_problem(dir, file)
       Source.validate_asset_path!(file)
       return "#{file} does not exist" unless dir.join(file).file?

@@ -1,12 +1,9 @@
-# A FILE PULLED OUT OF ITS VERSION STACK, to be shown alone (shop-manual spec §9, "a way to pull
-# one file out"). Node::VersionStacks sets these aside before it groups, so a stack of three
-# with one pulled out is a stack of two and that file, and a stack of two is no stack at all.
+# A file pulled out of its version stack, to be shown alone. Node::VersionStacks sets these aside
+# before it groups, so a stack of two with one pulled out is no stack at all.
 #
-# KEYED BY `node_id`, NEVER BY NAME OR PATH: a move or rename keeps a node's id (§14b), so a
-# pulled-out file stays out. A tombstoned file is in no stack (only live files are grouped), so
-# its row simply waits: restoring the file restores the pull-out. FileAttachment::Reaper removes
-# it once the node is reapable (Node::Dead), the grace every node-keyed maker row gets, and
-# Library::Reset forgets it with the file.
+# Keyed by `node_id`, never by name or path: a move or rename keeps a node's id (§14b), so a
+# pulled-out file stays out. A tombstoned file's row waits, so restoring the file restores the
+# pull-out; FileAttachment::Reaper removes it only once the node is reapable (Node::Dead).
 class StackExclusion < ApplicationRecord
   belongs_to :user
 

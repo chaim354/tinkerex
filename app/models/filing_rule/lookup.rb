@@ -1,47 +1,31 @@
-# THE EXTENSION MAP, PER USER (stage 3, S3-1): which subfolder of Projects/<slug>/ the intake
-# sweep files each extension into. Seeded ONCE from the thirteen-role default
-# (Project::Folders::ROLE_FOLDERS over FileAttachment::ROLE_BY_EXT) PLUS `BEYOND_ROLE_BY_EXT`, the
-# keys the vocabulary itself cannot carry (stage 4, S4-2), on the first read; from then on the
-# user's rows are the truth — the seed is a starting point, never a fallback that would silently
+# The extension map, per user: which subfolder of Projects/<slug>/ the intake sweep files each
+# extension into. Seeded once, on the first read, from the role default
+# (Project::Folders::ROLE_FOLDERS over FileAttachment::ROLE_BY_EXT) plus `BEYOND_ROLE_BY_EXT`;
+# from then on the user's rows are the truth. The seed is never a fallback that would silently
 # overrule an edit.
 class FilingRule::Lookup
   def self.for(user) = new(user).to_h
 
-  # KEYS THE VOCABULARY CANNOT CARRY, SEEDED BESIDE IT (stage 4, S4-2; story 2.8).
-  # `kicad_sch`/`kicad_pcb` fail `FilesController::EXT_RE`, so they can never be
-  # `FileAttachment::ROLE_BY_EXT` entries and this map — built from ROLE_BY_EXT — could
-  # never reach them. `FilingRule::KEY_RE` admits them, so a destination is expressible;
-  # this is where a NEW user gets one, and db/migrate/20260907120100 is where an existing one does.
+  # Keys the vocabulary cannot carry: `kicad_sch`/`kicad_pcb` fail `FilesController::EXT_RE`, so
+  # they can never be ROLE_BY_EXT entries, but `FilingRule::KEY_RE` admits them. A migration seeds
+  # them for existing users.
   #
-  # `pcb`, NOT `cad`: a schematic and a board layout are the project the fabrication outputs came
-  # from, and the folder holds the whole board — the same argument `.gbrjob` carries for being
-  # `pcb` rather than `document`. Spelled as a literal folder name rather than through
-  # ROLE_FOLDERS because there is no ROLE here to look one up by; the totality test in
-  # project_folders_test.rb has nothing to say about these two, so filing_rules_test.rb asserts
-  # they pass FilingRule's own validation instead.
+  # `pcb`, not `cad`: a schematic and a board layout belong with the board's fabrication outputs.
+  # A literal folder name because there is no role to look one up by, so filing_rules_test.rb
+  # asserts they pass FilingRule's validation.
   #
-  # KEEP THIS SMALL. Every entry is a claim that a real format exists whose extension the Files
-  # page cannot filter by. Two today.
+  # Keep this small: every entry claims a real format whose extension the Files page cannot filter.
   BEYOND_ROLE_BY_EXT = { "kicad_sch" => "pcb", "kicad_pcb" => "pcb" }.freeze
 
-  # IDEMPOTENT, AND "NEVER SEEDED" IS NO RULES AND NO SHELVES (2026-10-20). Rules alone cannot
-  # tell "never seeded" from "seeded, then every row removed" -- `exists?` reads false in both --
-  # and the Shelves page REACHES the second: remove every shelf but `other` and its rules go with
-  # them. Guarded on rules alone, the next read reseeded all of them, and Shelf::Catalog.ensure!
-  # then brought back every shelf the maker had just removed, under a flash that said their
-  # extensions now file into `other` (found in review). A user who has opened the Shelves page
-  # holds at least `other`, which cannot be removed, so a shelf row is the stamp. A user emptied
-  # by the console with no shelf rows still reseeds, which is the honest reading of that state.
+  # Idempotent, and "never seeded" means no rules and no shelves. Rules alone cannot tell "never
+  # seeded" from "every row removed", which the Shelves page reaches (removing a shelf takes its
+  # rules); reseeding then would bring back every shelf the maker just removed. A user who has
+  # opened the Shelves page holds at least `other`, which cannot be removed, so a shelf row is
+  # the stamp.
   #
-  # WHAT `exists?` DOES PROTECT, MUTATION-CHECKED RATHER THAN ASSUMED: a user who holds ANY row
-  # at all, seeded or not. Dropping this guard lets `seed!` attempt all
-  # FileAttachment::ROLE_BY_EXT.size rows on EVERY read — and `insert_all`'s own default
-  # `ON CONFLICT DO NOTHING` (no `unique_by:`/`on_duplicate:` given) quietly no-ops the ones that
-  # already exist, so a FULLY seeded user's count does not move and an edited row is not
-  # overwritten either way. What the guard alone stops is a user holding only SOME rows — the
-  # rules left after removing shelves, or one custom rule made before ever visiting the Shelves
-  # page by a direct POST or the console — from silently getting every MISSING extension topped
-  # up from the seed instead of staying at exactly the rows they kept.
+  # `exists?` on rules keeps a user holding only some rows at exactly those rows, rather than
+  # having every missing extension topped up from the seed (`insert_all` skips existing rows, so
+  # without the guard it would add only the missing ones).
   def self.seed!(user)
     return if user.filing_rules.exists? || user.shelves.exists?
 
@@ -58,7 +42,7 @@ class FilingRule::Lookup
 
   def initialize(user)
     self.class.seed!(user)
-    @map = user.filing_rules.pluck(:ext, :folder).to_h # ONE query after the seed
+    @map = user.filing_rules.pluck(:ext, :folder).to_h # one query after the seed
   end
 
   def to_h = @map

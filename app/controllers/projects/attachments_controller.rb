@@ -1,26 +1,17 @@
 module Projects
-  # Attach an EXISTING library file to a project (or detach it). Finishing an attach whose
-  # auto-move hit a name collision is Projects::AttachmentRelocationsController.
+  # Attach an existing library file to a project, or detach it. Finishing an attach whose auto-move
+  # hit a name collision is Projects::AttachmentRelocationsController.
   #
-  # THE POLICY IS NOT HERE — it is Project::Attacher, and that is the point. What "attach"
-  # means (create a reference AND, on a file's first project, relocate it into that project's
-  # folder; a model's file brings the whole bundle and moves nothing) is a decision with TWO doors
-  # now, and while the rules lived inline in #create the second door was written below all of them:
-  # the relocate door (Projects::AttachmentRelocationsController#create) pulled one file out of a
-  # model's bundle folder and reported success. Both doors call the same object (the project's
-  # Project::Filing methods build it for each), so a rule cannot be missed by a door again without someone writing down
-  # that they are opting out.
+  # The policy lives in Project::Attacher, not here, so every attach door applies the same rules (on
+  # a file's first project, relocate it into the project's folder; a model's file brings its whole
+  # bundle and moves nothing).
   #
-  # Ownership is a DB fact (current_user.nodes) — deliberately NOT a FileLayer.stat check, so an
-  # unmounted backend cannot block attaching a file the user demonstrably owns.
+  # Ownership is a database fact (current_user.nodes), not a FileLayer.stat check, so an unmounted
+  # backend cannot block attaching a file the user owns. No capability gate even though it moves
+  # bytes: every backend has a move, so there is nothing to 501.
   #
-  # NO CAPABILITY GATE, even though it moves bytes: Node::Move picks the door this deployment
-  # has (port move on share/s3, Sync::Mutation on chunk) and every backend has one, so there is
-  # nothing to 501. The §10 boundary holds the same way Library::Folder's does — this
-  # controller calls maker services and never reaches into Sync:: or the port itself.
-  #
-  # #create answers JSON as well as HTML: the chunk inline-upload flow (uploader_controller.js)
-  # uploads via /files/{begin,finalize}_upload, then POSTs the node_id here to finish the attach.
+  # #create also answers JSON, for the chunk_remote inline upload (uploader_controller.js), which
+  # uploads via /files/{begin,finalize}_upload and then posts the node_id here.
   class AttachmentsController < ApplicationController
     include Attaching
 
@@ -28,15 +19,10 @@ module Projects
 
     RECENT_LIMIT = 40
 
-    # GET /projects/:project_id/attachments/new?q= — the picker: search by name + recent files.
-    # `ESCAPE '\'` is SearchController's idiom: SQLite has no default LIKE escape character, so
-    # without it sanitize_sql_like's backslash is matched literally and "100%" finds nothing.
-    #
-    # EACH ROW SAYS WHERE THE FILE IS AND WHAT ATTACH WILL DO (2026-11-02, the UX audit's C9):
-    # Project::AttachPicker gives the folder and whether the attach moves the file into this project's
-    # folder, and ThumbnailMap the picture — three "tetra" rows or forty bare names could not be
-    # told apart. A build-log entry's photo is attached to the ENTRY and never moves, so that arm
-    # asks no prediction.
+    # The picker: search by name plus recent files. `ESCAPE '\'` is required because SQLite has no
+    # default LIKE escape, so sanitize_sql_like's backslash would match literally and "100%" would
+    # find nothing. Each row says where the file is and whether attaching will move it, so
+    # same-named files can be told apart.
     def new
       scope = current_user.nodes.present.where(kind: "file")
       scope = scope.where("name LIKE ? ESCAPE '\\'", "%#{ActiveRecord::Base.sanitize_sql_like(params[:q])}%") if params[:q].present?
@@ -48,17 +34,8 @@ module Projects
     # POST /projects/:project_id/attachments  { node_id }
     # POST /attachments                       { project_id, node_id, return_to? }
     #
-    # Four of its own attach paths reach this action — the file page's dropdown, the Library
-    # inspector's (the same files/_attach partial, `return_to: "library"`) and the project page's
-    # picker (HTML), and the project page's inline upload (JSON, uploader_controller.js) — so the
-    # verb means the same thing in each. That upload posts a `parent_node_id` of the project
-    # folder, so it arrives in place and the relocate short-circuits on :already_there.
-    #
-    # "ATTACHED ⇒ IN THE FOLDER" IS NOT AN INVARIANT, and must not be read as one. One attach path
-    # never reaches this action at all: the model importer, which posts to
-    # Models::AttachmentsController, attaches to a Model and does not move. So this
-    # action enforces the rule for the files that pass through it; nothing enforces it
-    # library-wide. Project::Attacher#refusal_for holds the exceptions INSIDE it.
+    # "Attached implies in the project folder" is not an invariant: the model importer attaches to a
+    # Model elsewhere and does not move, and Project::Attacher#refusal_for holds the exceptions.
     def create
       node = current_user.nodes.present.find_by(node_id: node_id_param)
       unless node
@@ -72,31 +49,17 @@ module Projects
 
       respond_to do |format|
         format.html { redirect_to attach_redirect_path(node, conflict_id(result)), notice: attach_notice(node, result) }
-        # 200, not 201, when find_or_create_by found: the whole point of the dedupe is that the
-        # second attach creates nothing, so claiming Created would be a lie.
-        #
-        # `relocation` is here so the JSON door tells the SAME truth as the HTML one: the status
-        # code cannot carry it, because the attach really did succeed and that is what the code is
-        # about.
-        #
-        # NO CALLER READS EITHER OF THEM TODAY, and an earlier version of this comment claimed
-        # otherwise ("the only caller that reads the status", "without it uploader_controller.js
-        # reports 'Done.' for a file that never moved"). Both were false: the one JSON caller is
-        # uploader_controller.js#postAttach, which checks `res.ok` and nothing else — it reports
-        # "Done." either way, so `relocation` did not fix that and the 200/201 split is read by
-        # nobody. They are kept because the honest answer is cheap and a caller that wants to say
-        # "attached, but it stayed where it was" then needs no redesign; not because anything
-        # downstream breaks without them.
+        # 200, not 201, when the attachment already existed: the dedupe created nothing. `relocation`
+        # tells the JSON caller what the HTML flash says. No caller reads either yet; they are kept
+        # because the honest answer is cheap.
         format.json { render json: attach_json(node, result), status: result.created ? :created : :ok }
       end
     end
 
-    # DELETE /attachments/:id (shallow) — remove the reference only; the library file is untouched.
+    # Removes the reference only; the library file is untouched.
     def destroy
       att = current_user.file_attachments.find(params[:id])
       project = att.attachable
-      # THE NOTICE NAMES WHAT LEFT (2026-11-02, the UX audit's B7: "Detached." was one of the two
-      # bare notices). The file itself is untouched, so its name is still there to read.
       name = current_user.nodes.where(node_id: att.node_id).pick(:name) || "the file"
       owner = project.try(:name) || project.try(:title)
       att.destroy!
@@ -105,8 +68,7 @@ module Projects
 
     private
 
-    # THE SERVICE DECIDES, THE CONTROLLER WORDS IT. Kept apart so a change of copy cannot change a
-    # rule, and so the policy is unit-testable without a request.
+    # The service decides and the controller words it, so a change of copy cannot change a rule.
     def attach_notice(node, result)
       if result.model
         count = result.attachments.size
@@ -117,27 +79,20 @@ module Projects
       when :moved
         "Attached #{node.name} and moved it into #{@project.name}."
       when :conflict
-        # TWO CHANNELS, NEITHER REDUNDANT. The attachment id also rides back as ?move_conflict=<id>,
-        # which the MoveConflicts concern resolves into the rename prompt on whichever page this
-        # attach came from; this sentence says the same thing in words, because the flash is what a
-        # user reads first and the prompt alone would let a collision look like an ordinary attach
-        # until they noticed a panel further down the page.
+        # Says in words what ?move_conflict=<id> shows as a rename prompt, because the flash is read
+        # first and the prompt alone would let a collision look like an ordinary attach.
         "Attached #{node.name} — #{@project.name} already has a file with that name, so it stayed put."
       when :unavailable, :bad_name
-        # One sentence for both, unlike Projects::AttachmentRelocationsController#create: here the
-        # name is the node's OWN, so a user has nothing to correct and the distinction would only
-        # puzzle them.
+        # One sentence for both: the name is the node's own, so there is nothing for the user to fix.
         "Attached #{node.name} — couldn't move it into the project folder right now."
       else
-        # nil (never tried — a directory, or a file another project claims) and :already_there.
+        # nil (never tried: a directory, or a file another project claims) and :already_there.
         "Attached #{node.name}."
       end
     end
 
     def attach_json(node, result)
-      # Never nil: the single-file path holds this node's own row, and on the bundle path the
-      # triggering node is a live member by construction (the service resolved the bundle from a
-      # model attachment for THIS node).
+      # Never nil: either path's attachments include this node's own row.
       att = result.attachments.find { |a| a.node_id == node.node_id }
       { node_id: att.node_id, role: att.role, relocation: result.relocation }
     end
@@ -146,28 +101,19 @@ module Projects
       result.attachments.first.id if result.relocation == :conflict
     end
 
-    # Where to send a user whose node is gone. NOT file_path: the node just failed to resolve, so
-    # FilesController#show (find_by! on nodes.present) would 404 on exactly the condition that got
-    # us here, and take the alert down with it. The library browser is the nearest page that
-    # renders — and it is a great deal closer to where the user was than another project's picker.
-    # The inspector ("library") is ON the library browser, so it lands there for the same reason.
+    # Not file_path: the node just failed to resolve, so the file page would 404 and take the alert
+    # with it. The library browser is the nearest page that renders.
     def not_found_return_path
       %w[file library].include?(params[:return_to]) ? files_path : new_project_attachment_path(@project)
     end
 
-    # Where to land after an attach. `return_to` IS AN ALLOWLISTED FLAG, NOT A URL, so it cannot
-    # become an open redirect — a caller-supplied redirect target is one. "file" is the file page;
-    # "library" is the inspector, which returns to the file's folder with the file still selected —
-    # UNLESS the attach raised a move conflict, whose prompt (projects/_move_conflict) the Library
-    # does not render, so a conflict falls back to the file page. Anything else is the project
-    # page. (Projects::AttachmentRelocationsController#create needs none of this: it is only ever
-    # reached from a form on a page we rendered, so its Referer is enough.) A collision rides back as ?move_conflict=<attachment
-    # id>, which the MoveConflicts concern renders the rename prompt from — on the file page and
-    # the project page, which is why the param travels rather than the prompt living on one.
+    # `return_to` is an allowlisted flag, never a URL, so it cannot become an open redirect. "file" is
+    # the file page; "library" returns to the file's folder with it selected, except on a move
+    # conflict, whose prompt the Library does not render, so that falls back to the file page.
+    # Anything else is the project page. A collision rides back as ?move_conflict=<attachment id>
+    # for MoveConflicts to render.
     #
-    # "THE FILE'S FOLDER" IS THE ONE IT IS IN NOW. A first attach moves the file into the project's
-    # folder, and Node::Move reloads the node it was handed, so `node.parent_node_id` here is
-    # the post-move parent — the listing that actually holds the file being selected.
+    # `node.parent_node_id` is the post-move parent, because Node::Move reloads the node it was handed.
     def attach_redirect_path(node, conflict_id)
       case params[:return_to]
       when "library"

@@ -1,18 +1,15 @@
-# THE TWO DOORS IN — #parse (pasted YAML) and #from_draft (the browser's JSON) — and the ONE merge
-# both share, with every per-entry rule it applies. One algorithm, so one file: the merge, its
-# key resolution and its attribute checks are not split further. Moved out of
-# app/models/project/layout_document.rb verbatim.
+# The two doors in, #parse (pasted YAML) and #from_draft (the browser's JSON), and the one merge
+# both share with every per-entry rule. One algorithm, so one file.
 #
-# NESTED INSIDE `class Project::LayoutDocument`, NOT `module Project::LayoutDocument::…`: the
-# methods below read the document's constants (VERSION, RETIRED_PANELS, Result, …) by their bare
-# names, and constant lookup is lexical, so the class has to be in the lexical scope.
+# Nested inside `class Project::LayoutDocument`, not `module Project::LayoutDocument::…`: the
+# methods read the document's constants by bare name, and constant lookup is lexical.
 class Project::LayoutDocument
   module Merge
     # --- parse: YAML text in ---------------------------------------------------------------------
 
-    # `base:` IS THE BROWSER'S DRAFT when Apply supplies one — already validated through #from_draft
-    # by the caller — so a hide made with the eye a moment ago survives an Apply whose text does not
-    # name that panel. nil means the saved layout (the browser suite found the difference).
+    # `base:` is the browser's draft when Apply supplies one (already validated through
+    # #from_draft), so an unsaved hide survives an Apply whose text does not name that panel. nil
+    # means the saved layout.
     def parse(text, base: nil)
       text = text.to_s
       return failure("The layout is over #{MAX_BYTES / 1024} KB.") if text.bytesize > MAX_BYTES
@@ -28,8 +25,8 @@ class Project::LayoutDocument
       return failure("The layout must be a mapping with `layout` and `panels`.") unless data.is_a?(Hash)
 
       version = data["layout"]
-      # `Numeric`, not `Integer`: `layout: 2.0` is a newer document too, and the honest message is
-      # "newer than this server", not "`layout: 1` is required" (found in review).
+      # `Numeric`, not `Integer`: `layout: 2.0` is a newer document too, and deserves the "newer
+      # than this server" message.
       if version.is_a?(Numeric) && version > VERSION
         return failure("`layout: #{version}` is newer than this server, which reads version #{VERSION}.")
       end
@@ -65,9 +62,8 @@ class Project::LayoutDocument
       base_draft = base || draft
       current = base_draft["panels"].to_h { |e| [ e["key"], e ] }
       listed = []
-      # THE NEW-KEY COUNTER STARTS ABOVE THE BASE DRAFT'S OWN `new-` KEYS: a block added with the
-      # button a moment ago is `block:new-1` and is not in the text being applied, so allocating
-      # from 1 again would hand a pasted block the unsaved one's key and merge the two.
+      # The new-key counter starts above the base draft's own `new-` keys, or a pasted block would
+      # take an unsaved block's key and merge with it.
       next_new = next_new_index(current.keys)
 
       raw_entries.each_with_index do |raw, i|
@@ -80,12 +76,10 @@ class Project::LayoutDocument
         key, kind = source == :yaml ? key_from_yaml(raw, n, notes, errors, current, -> { next_new += 1 }) : key_from_draft(raw, n, notes, errors)
         next unless key
 
-        # THE ATTRIBUTE CHECK COMES BEFORE THE DUPLICATE GUARD, as it did in slice 1: an entry that
-        # is both a repeat and misspelled reports both, not one reason per round trip (found in
-        # review — the block branch had put it after the `next`).
-        # A TAB'S CHECK IS ITS OWN because its answer is: `BLOCK_FIELDS.fetch("tab")` would raise,
-        # and "unknown attribute “hidden”" is the wrong sentence for an attribute that exists
-        # everywhere else and is refused only here (2026-09-09, tabs; spec §7).
+        # The attribute check comes before the duplicate guard, so an entry that is both a repeat
+        # and misspelled reports both in one round trip. A tab has its own check:
+        # `BLOCK_FIELDS.fetch("tab")` would raise, and "unknown attribute" is the wrong sentence
+        # for an attribute refused only on tabs.
         if kind == "tab"
           unknown = raw.keys - (source == :yaml ? %w[tab id] : %w[key kind name])
           errors << "Entry #{n}: a tab takes only a name (“#{unknown.first}” is not allowed)." if unknown.any?
@@ -118,21 +112,18 @@ class Project::LayoutDocument
       return Result.new(draft: draft, notes: notes, errors: errors) if errors.any?
 
       ordered = listed.map(&:last) + (current.keys - listed.map(&:first)).map { |k| current[k] }
-      # THE CAP IS COUNTED ON THE RESULT, NOT ON WHAT THE TEXT LISTS: the blocks the text does not
-      # mention keep their place, so a paste of forty into a project that already holds three is
-      # forty-three blocks. An error, never a truncation — which of them to drop is not ours to pick.
-      # A BLOCK IS ASKED FOR BY KIND (2026-09-09, tabs; sharpened in review): a separator carries a
-      # `kind` too, so counting every kinded entry would let eight tabs eat eight of the forty block
-      # slots — and an exclusion (`!= "tab"`) would leak the NEXT entry kind the same way.
+      # The cap is counted on the result, not the text: blocks the text does not mention keep their
+      # place. An error, never a truncation; which blocks to drop is not ours to pick. Count by
+      # block kind by name: a tab carries a `kind` too, and an exclusion (`!= "tab"`) would leak
+      # the next entry kind the same way.
       if ordered.count { |e| ProjectBlock::KINDS.include?(e["kind"]) } > ProjectBlock::CAP
         return Result.new(draft: draft, notes: notes, errors: [ "That would leave more than #{ProjectBlock::CAP} blocks on the page." ])
       end
-      # TWO CHECKS ON THE RESULT, NOT THE TEXT, for the block cap's reason: the tabs the text does not
-      # mention keep their place. Names are compared ignoring case because the slug and the match
-      # by name both do (spec §3, §4).
+      # Two checks on the result, for the block cap's reason. Names compare ignoring case because
+      # the slug and the match by name both do.
       tabs = ordered.select { |e| e["kind"] == "tab" }
       if (dup = tabs.map { |e| e["name"].to_s.downcase }.tally.find { |_, c| c > 1 })
-        # THE NAME AS THE MAKER WROTE IT, not the downcased key the tally grouped on (found in review).
+        # The name as the maker wrote it, not the downcased key the tally grouped on.
         as_written = tabs.find { |e| e["name"].to_s.downcase == dup.first }["name"]
         return Result.new(draft: draft, notes: notes, errors: [ "Two tabs are named “#{as_written}”; tab names must differ." ])
       end
@@ -151,8 +142,8 @@ class Project::LayoutDocument
         return nil
       end
       if raw.key?("tab")
-        # BY ID, THEN BY NAME, THEN NEW (spec §4, decision 4). `current` is the base draft, so a tab
-        # added with the button a moment ago is matchable by name too.
+        # By id, then by name, then new. `current` is the base draft, so an unsaved tab is
+        # matchable by name too.
         id = raw["id"].to_s
         return [ Project::Kind.tab_key(id), "tab" ] if id.present? && current[Project::Kind.tab_key(id)]&.dig("kind") == "tab"
 
@@ -168,9 +159,8 @@ class Project::LayoutDocument
           errors << "Entry #{n}: unknown block kind “#{kind}”."
           return nil
         end
-        # AN ID THIS PROJECT KNOWS UPDATES; ANYTHING ELSE CREATES (spec §5). The kind has to match
-        # too: `id: <a text block>` under `block: link` is a layout pasted from elsewhere whose id
-        # happens to collide, and updating across kinds would rewrite an unrelated block.
+        # An id this project knows updates; anything else creates. The kind must match too, or a
+        # colliding id from another project's layout would rewrite an unrelated block.
         id = raw["id"].to_s
         known = id.present? && current.key?(Project::Kind.block_key(id)) && current[Project::Kind.block_key(id)]["kind"] == kind
         return [ known ? Project::Kind.block_key(id) : Project::Kind.block_key("new-#{allocate.call}"), kind ]
@@ -198,8 +188,8 @@ class Project::LayoutDocument
     def key_from_draft(raw, n, notes, errors)
       key = raw["key"].to_s
       if @layout.tab?(key)
-        # A `new-` KEY IS THE BROWSER'S OWN; ANY OTHER TAB KEY MUST BE ONE OF THIS LAYOUT'S — the
-        # same rule a block key follows, so a posted `tab:<invented>` is refused, not created.
+        # A `new-` key is the browser's own; any other tab key must be one of this layout's, so a
+        # posted `tab:<invented>` is refused, not created.
         return [ key, "tab" ] if raw["kind"].to_s == "tab" && (new_key?(key) || @layout.order.include?(key))
 
         errors << "Entry #{n}: unknown tab “#{key}”."
@@ -211,9 +201,8 @@ class Project::LayoutDocument
           errors << "Entry #{n}: unknown block kind “#{kind}”."
           return nil
         end
-        # A `new-` KEY IS THE BROWSER'S OWN AND HAS NO ROW YET; ANY OTHER BLOCK KEY MUST BE A BLOCK
-        # OF THIS PROJECT, of this kind — a posted `block:<someone else's key>` is refused rather
-        # than created, so the draft can never name a row the layout does not know.
+        # A `new-` key has no row yet; any other block key must be a block of this project, of this
+        # kind, so the draft can never name a row the layout does not know.
         return [ key, kind ] if new_key?(key) || @layout.block_kind(key) == kind
 
         errors << "Entry #{n}: unknown block “#{key}”."
@@ -223,8 +212,8 @@ class Project::LayoutDocument
       return retired(key, notes) if RETIRED_PANELS.key?(key)
 
       if @layout.folder?(key)
-        # A FOLDER RENAMED ON DISK MID-EDIT (share/s3 mint a new dir id on rename — the layout's
-        # own header): the key left the vocabulary between the page render and this Save.
+        # A folder renamed on disk mid-edit (share/s3 mint a new dir id on rename) left the
+        # vocabulary between the page render and this Save.
         notes << "A folder changed on disk while you were editing; its panel keeps its defaults."
       else
         errors << "Entry #{n}: unknown panel “#{key}”."
@@ -232,10 +221,8 @@ class Project::LayoutDocument
       nil
     end
 
-    # A key the BROWSER minted for a block or a tab that Save has not keyed yet — ONE COUNTER OVER
-    # BOTH PREFIXES (2026-09-09, tabs), so a session that adds a block and then a tab gets
-    # `block:new-1` and `tab:new-2` rather than two entries both allocating 1 and a paste merging
-    # them. Save turns each into a real key.
+    # A key the browser minted for a block or tab that Save has not keyed yet. One counter over
+    # both prefixes, so a block and a tab never both allocate 1. Save turns each into a real key.
     NEW_KEY = /\A(?:block|tab):new-(\d+)\z/
 
     # Skips a RETIRED_PANELS key: one note however many entries name it, and no key to resolve.
@@ -245,7 +232,7 @@ class Project::LayoutDocument
     end
     def next_new_index(keys) = keys.filter_map { |k| k[NEW_KEY, 1]&.to_i }.max || 0
 
-    # An attribute GIVEN replaces; one absent keeps `base`'s value. A given blank title or intro
+    # An attribute given replaces; one absent keeps `base`'s value. A given blank title or intro
     # clears it. `hidden: true` on an always-shown panel is a note, never an error, because a
     # shared layout may reasonably carry it.
     def apply(base, raw, key, n, notes, errors)
@@ -276,11 +263,8 @@ class Project::LayoutDocument
           errors << "Entry #{n}: width must be full or half."
         end
       end
-      # A nil `view` IS SKIPPED, NOT AN ERROR, because a browser draft may carry `"view": null` (ours
-      # omits the key — layout_editor_controller.js's `entry` — but the tolerance costs nothing)
-      # for a panel that offers none. The cost, accepted: a hand-typed bare `view:` with no value
-      # does nothing, silently — the one blank this grammar lets through, where every misspelling
-      # is an error.
+      # A nil `view` is skipped, not an error: a draft may carry `"view": null` for a panel that
+      # offers none. Accepted cost: a hand-typed bare `view:` silently does nothing.
       if raw.key?("view") && !raw["view"].nil?
         view = raw["view"].to_s
         offered = Project::Kind.offered_views(key)
@@ -308,14 +292,12 @@ class Project::LayoutDocument
       e
     end
 
-    # A BLOCK'S ATTRIBUTES, THE SAME MERGE RULE AS #apply: given replaces, absent keeps, blank
-    # clears. `new_block:` is the one thing that reads differently — a file this folder does not
-    # hold is an ERROR for a block being created (it would have no picture at all) and a NOTE for
-    # one that already has one (it keeps it), which is spec §5's rule 3.
+    # A block's attributes, the same merge rule as #apply: given replaces, absent keeps, blank
+    # clears. A file the folder does not hold is an error for a new block (it would have no file)
+    # and a note for an existing one (it keeps its own).
     #
-    # THE FIELDS ARE CHECKED HERE AND AGAIN IN ProjectBlock: this is the door's answer, in
-    # the entry's own words ("Entry 3: a link needs a title"), and the model is the lock no door
-    # can bypass. Neither is redundant.
+    # Fields are checked here and again in ProjectBlock: this gives the answer in the entry's own
+    # words, the model is the lock no door can bypass. Neither is redundant.
     def apply_block(base, raw, kind, n, notes, errors, new_block:)
       e = base.dup
       e["kind"] = kind
@@ -338,8 +320,8 @@ class Project::LayoutDocument
       when "text"
         set_text(e, raw, "heading", ProjectBlock::HEADING_MAX, n, errors, "the heading")
         if raw.key?("body")
-          # STRIPPED, NEVER COLLAPSED, unlike every other text here: the body is Markdown and its
-          # blank lines are what separate its paragraphs.
+          # Stripped, never collapsed, unlike every other text here: the body is Markdown and its
+          # blank lines separate its paragraphs.
           body = raw["body"].to_s.strip
           errors << "Entry #{n}: the body is over #{ProjectBlock::BODY_MAX / 1024} KB." if body.bytesize > ProjectBlock::BODY_MAX
           body.empty? ? e.delete("body") : e["body"] = body
@@ -348,10 +330,8 @@ class Project::LayoutDocument
       when "link"
         if raw.key?("url")
           url = text(raw["url"])
-          # THE URL IS CAPPED HERE TOO, like every other field with a bound on the row: a draft
-          # posted straight at the door has no byte cap of its own (only pasted TEXT does), so
-          # without this the one field whose cap lives only in ProjectBlock would be
-          # answered by the model at Save instead of by the entry that named it.
+          # Capped here too: a posted draft has no byte cap of its own (only pasted text does), so
+          # otherwise the model would answer at Save instead of the entry that named it.
           errors << "Entry #{n}: the url is over #{ProjectBlock::URL_MAX} characters." if url.length > ProjectBlock::URL_MAX
           if url.match?(ProjectBlock::URL_FORMAT)
             e["url"] = url
@@ -361,13 +341,12 @@ class Project::LayoutDocument
         end
         set_text(e, raw, "title", ProjectBlock::HEADING_MAX, n, errors, "the title")
         set_text(e, raw, "line", ProjectBlock::LINE_MAX, n, errors, "the line")
-        # A NEW LINK WITH NO `url:` AT ALL — the branch above answers only a url that was given.
+        # A new link with no `url:` at all; the branch above answers only a url that was given.
         errors << "Entry #{n}: url must be an http or https URL." if e["url"].blank? && !raw.key?("url")
         errors << "Entry #{n}: a link needs a title." if e["title"].blank?
       when "image"
         if raw.key?("file")
-          # A NODE ID FROM THE BROWSER, A PATH FROM THE YAML, and both are one lookup: the draft
-          # names what the picker clicked, the text names what a reader can see in the folder.
+          # A node id from the browser or a path from the YAML, in one lookup.
           given = raw["file"].to_s
           node_id = @images.key?(given) ? given : @paths[given]
           if node_id
@@ -381,8 +360,7 @@ class Project::LayoutDocument
         set_text(e, raw, "caption", ProjectBlock::LINE_MAX, n, errors, "the caption")
         errors << "Entry #{n}: an image block needs a file." if e["file"].blank?
       when "file"
-        # THE IMAGE ARM'S ONE LOOKUP, AGAINST EVERY FILE IN THE FOLDER (2026-11-19, embedded files):
-        # a node id from the editor's picker, a path from the text.
+        # The image arm's lookup, against every file in the folder.
         if raw.key?("file")
           given = raw["file"].to_s
           node_id = @files.key?(given) ? given : @file_paths[given]
@@ -400,9 +378,8 @@ class Project::LayoutDocument
       e
     end
 
-    # A TAB'S ONE ATTRIBUTE. The name is always GIVEN (it is the `tab:` value itself in the YAML and
-    # the `name` field in the draft), so there is no absent-keeps arm: blank is an error, never a
-    # default (spec decision 6).
+    # A tab's one attribute. The name is always given (the `tab:` value or the draft's `name`), so
+    # there is no absent-keeps arm: blank is an error, never a default.
     def apply_tab(base, raw, source, n, errors)
       name = text(source == :yaml ? raw["tab"] : raw["name"])
       errors << "Entry #{n}: a tab needs a name." if name.empty?
@@ -418,9 +395,8 @@ class Project::LayoutDocument
       value.empty? ? e.delete(field) : e[field] = value
     end
 
-    # THE PAGE MERGES LIKE AN ENTRY: what the document gives replaces, what it omits keeps. `raw`
-    # nil is a document with no `page` at all — an older browser's draft, or a layout text that
-    # says nothing about the intro — and must leave the project's own description alone.
+    # The page merges like an entry: given replaces, omitted keeps. `raw` nil is a document with no
+    # `page` at all, which must leave the project's description alone.
     def merge_page(base_page, raw, notes, errors)
       out = (base_page || @page).dup
       return out if raw.nil?
@@ -428,12 +404,12 @@ class Project::LayoutDocument
       raw = raw.to_h { |k, v| [ k.to_s, v ] }
       unknown = raw.keys - PAGE_KEYS
       errors << "Unknown key “#{unknown.first}” under `page`." if unknown.any?
-      # STRIPPED, NOT COLLAPSED: the description keeps its line breaks (the page renders it pre-wrap).
+      # Stripped, not collapsed: the description keeps its line breaks (rendered pre-wrap).
       out["description"] = raw["description"].to_s.strip.presence if raw.key?("description")
       if raw.key?("cover")
         given = raw["cover"]
-        # AN EXPLICIT NULL CLEARS THE COVER — the Remove button's answer, and the one case where a
-        # blank is a value rather than an omission.
+        # An explicit null clears the cover (the Remove button): the one case where a blank is a
+        # value rather than an omission.
         if given.nil? || given.to_s.empty?
           out["cover"] = nil
         else
@@ -451,11 +427,9 @@ class Project::LayoutDocument
     def text(value) = value.to_s.gsub(/\s+/, " ").strip
 
     def label(key)
-      # A TAB IS NAMED BY WHAT IT IS, like a block: the duplicate-entry message reads "Entry 4 names
-      # the tab a second time", and a tab's own NAME has its own message (two tabs, one name).
+      # Tabs and blocks have no panel label; they are named by what they are ("Entry 4 names the
+      # link block a second time").
       return "the tab" if @layout.tab?(key)
-      # A BLOCK HAS NO PANEL LABEL — it is named by what it is, which is all the duplicate-entry
-      # message needs ("Entry 4 names the link block a second time").
       return "the #{@layout.block_kind(key) || 'new'} block" if @layout.block?(key)
 
       @layout.folder?(key) ? @names.fetch(@layout.folder_id(key), key) : Project::PANEL_LABELS.fetch(key, key)

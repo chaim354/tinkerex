@@ -1,15 +1,10 @@
 module Files
-  # PULL ONE FILE OUT OF ITS VERSION STACK, AND PUT IT BACK (Shop manual spec §9: "a way to pull one
-  # file out"). Session-authed and current_user-scoped like the other per-file doors beside it
-  # (Files::LinksController, Files::PreviewsController); the row itself is StackExclusion,
-  # keyed by node_id so a pulled-out file stays out through a rename or a move (§14b).
+  # Pull one file out of its version stack, and put it back. The row is StackExclusion, keyed by
+  # node_id so a pulled-out file stays out through a rename or a move (§14b).
   #
-  # BOTH ANSWERS GO BACK TO THE PAGE THE BUTTON WAS ON — the Library, a project panel, Search — so
-  # the maker sees the file standing alone (or back in its stack) where they pressed. A Turbo form
-  # follows the redirect, so the page redraws with the notice and nothing else changes.
-  #
-  # BOTH ARE IDEMPOTENT, as the model's two verbs are: a second Pull out answers the row the first
-  # made, and Put back on a file never pulled out removes nothing. Neither is an error to report.
+  # Both answers go back to the page the button was on (the Library, a project panel, Search), so the
+  # maker sees the result where they pressed. Both are idempotent, as the model's verbs are: neither
+  # a second Pull out nor a Put back on a file never pulled out is an error.
   class StackExclusionsController < ApplicationController
     # POST /files/:node_id/stack_exclusion
     def create
@@ -31,9 +26,8 @@ module Files
 
     private
 
-    # A LIVE FILE OF THIS USER, or nil: another user's node, a folder, a tombstone and a bogus id
-    # are all "not in your library" (the model's own validation, asked first so the answer is a
-    # sentence rather than a RecordInvalid).
+    # A live file of this user, or nil: another user's node, a folder, a tombstone and a bogus id are
+    # all "not in your library". Asked before the model's validation so the answer is a sentence.
     def live_file = current_user.nodes.present.find_by(node_id: params.require(:node_id).to_s, kind: "file")
 
     def refuse = redirect_back_or_to(files_path, alert: "That file isn't in your library.")

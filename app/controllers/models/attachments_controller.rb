@@ -1,8 +1,7 @@
 module Models
-  # Attach an already-uploaded library node to a model (import's final step, JSON) or detach it
-  # (HTML, from the detail page). Attaching is a reference (node_id + role); it never moves or
-  # uploads bytes, so no capability gating and no §10 surface. Role is derived SERVER-SIDE from the
-  # node name (authoritative), mirroring Projects::AttachmentsController.
+  # Attach an already-uploaded library node to a model (the import's final step, JSON) or detach it
+  # (HTML). An attachment is a reference; it never moves bytes, so no capability gate. The role is
+  # derived on the server from the node's name, never taken from the client.
   class AttachmentsController < ApplicationController
     before_action :set_model, only: %i[create destroy]
 
@@ -11,35 +10,24 @@ module Models
       node = current_user.nodes.present.find_by(node_id: params.require(:node_id))
       return render(json: { error: "not_found" }, status: :not_found) unless node
 
-      # create_or_find_by!, NOT create! (Task 9a's follow-up). A bare create! raised
-      # ActiveRecord::RecordNotUnique, UNCAUGHT, the moment file_attachments gained its
-      # unique index: a double-click on "Attach" (or an importer retry after a dropped response)
-      # that used to silently write a duplicate row now 500d instead — verified directly before
-      # this fix existed. "Already attached" is this request's intent already satisfied by
-      # whichever request won the race, not an error to surface — so this re-reads the row that
-      # won instead of raising (Project::Attacher#call's comment has the full argument,
-      # including the residual find_by!-finds-nothing race this does not special-case either).
+      # create_or_find_by!, not create!: file_attachments has a unique index, so a double-click or a
+      # retry would 500 on RecordNotUnique. "Already attached" is the request's intent satisfied, so
+      # it reads back the row that won (see Project::Attacher#call).
       att = @model.file_attachments.create_or_find_by!(user: current_user, node_id: node.node_id) do |a|
         a.role = FileAttachment.role_for(node.name)
       end
       @model.update!(cover_node_id: node.node_id) if ActiveModel::Type::Boolean.new.cast(params[:cover])
-      # GATED ON previously_new_record?, not just att.role == "instructions": if this attachment
-      # already existed — an ordinary re-attach, or the race above — extraction already ran for it
-      # when IT was created. Re-enqueuing here would be a harmless but pointless duplicate job, and
-      # the gate is what keeps "already attached" meaning nothing NEW happened, not just nothing
-      # new stored.
+      # Only for a new row: an existing attachment's extraction already ran when it was created.
       if att.previously_new_record? && att.role == "instructions"
         ExtractPdfMetadataJob.perform_later(model_id: @model.id, node_id: node.node_id)
       end
-      # 200, not 201, when the row already existed — matching Projects::AttachmentsController's
-      # own rule ("claiming Created would be a lie") rather than inventing a second one.
+      # 200, not 201, when the row already existed, as Projects::AttachmentsController answers.
       render json: { id: att.id, node_id: att.node_id, role: att.role },
              status: att.previously_new_record? ? :created : :ok
     end
 
-    # DELETE /models/:model_id/attachments/:id (non-shallow — see routes.rb) — remove the reference
-    # only; the library file is untouched. Scoped through the model so one model's URL can't detach
-    # another's attachment.
+    # DELETE /models/:model_id/attachments/:id: removes the reference only; the file is untouched.
+    # Scoped through the model, so one model's URL cannot detach another's attachment.
     def destroy
       att = @model.file_attachments.find(params[:id])
       att.destroy!

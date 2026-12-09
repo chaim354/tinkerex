@@ -2,36 +2,27 @@ require "open3"
 require "tempfile"
 
 module Previews
-  # PDF → page-1 PNG grid thumbnail via the bundled `pdfium` binary (klippa pdfium-cli: MIT wrapper +
-  # BSD-3 pdfium — permissive, CLAUDE.md §9). The self-contained WASM build embeds pdfium, so there
-  # is no libpdfium.so to ship alongside and NO GPL/AGPL PDF stack (poppler/mupdf/ghostscript).
+  # PDF -> page-1 PNG grid thumbnail via the bundled `pdfium` binary (klippa pdfium-cli: MIT wrapper
+  # + BSD-3 pdfium, CLAUDE.md §9). The self-contained WASM build embeds pdfium, so there is no
+  # shared library to ship and no GPL/AGPL PDF stack (poppler/mupdf/ghostscript).
   #
-  # This is only the GRID thumbnail. The DETAIL view embeds the whole PDF for the browser's own
-  # viewer (FilesController's :pdf kind) — that path needs no server tool at all.
+  # Grid thumbnail only: the detail view embeds the whole PDF for the browser's own viewer.
   #
-  # `available?` gates on the binary (overridable via PDFIUM_BIN); a box without it degrades PDF to
-  # `unsupported`, the same graceful path Stl/Mesh take without their binaries.
+  # A box without the binary (PDFIUM_BIN) degrades PDF to `unsupported`.
   module Pdf
     module_function
 
     RenderError = Class.new(StandardError)
 
-    # `.ai` IS A PDF WHEN ILLUSTRATOR SAVED IT AS ONE, AND ONLY THEN (stage 4, S4-2; story 2.3).
-    # "Create PDF Compatible File" is Illustrator's default and has been for two decades, so the
-    # `.ai` files on a real share (25 of them, 2026-09-07) begin `%PDF-` with Illustrator's own
-    # private stream appended — pdfium renders page 1 of one exactly as it renders any PDF. The
-    # extension alone cannot tell that from a bare PostScript save, so the bytes decide (below).
+    # `.ai` is a PDF when Illustrator saved it with "Create PDF Compatible File" (its default), and
+    # only then. The extension cannot tell that from a PostScript save, so the bytes decide (below).
     #
-    # THIS IS THE GRID/POSTER THUMBNAIL ONLY. `FilesController#preview_kind` answers `:thumbnail`
-    # for `.ai` (nothing above it claims the extension) rather than `:pdf`: the `:pdf` branch
-    # embeds the file for the BROWSER's own viewer, and a browser handed `application/…` bytes
-    # named `.ai` downloads it. Rendering the first page as a picture is the honest offer.
+    # Thumbnail only: `FilesController#preview_kind` answers `:thumbnail` for `.ai`, not `:pdf`,
+    # because a browser handed bytes named `.ai` downloads them rather than viewing them.
     EXTENSIONS = %w[pdf ai].freeze
 
-    # Byte 0. The PDF spec puts the header there; every Illustrator export this was checked
-    # against does too. A tolerant "somewhere in the first 1024 bytes" scan was considered and
-    # refused: it buys a file nobody has produced and costs the ability to say plainly what this
-    # renderer accepts.
+    # At byte 0, where the PDF spec puts the header. A tolerant scan of the first kilobyte was
+    # refused: it buys a file nobody produces and blurs what this renderer accepts.
     MAGIC = "%PDF-".b.freeze
 
     BIN = ENV.fetch("PDFIUM_BIN", "pdfium").freeze
@@ -45,16 +36,9 @@ module Previews
 
     # Page 1 → a size×size-bounded PNG (aspect preserved). Returns { bytes:, content_type:, width:, height: }.
     def render(pdf_bytes, size: 512)
-      # UNSUPPORTED, NOT FAILED, AND THE DIFFERENCE IS WHETHER IT RETRIES FOREVER.
-      # Previews::Enqueue treats `failed` as "retry me", so a PostScript `.ai` would
-      # re-render on every scan, forever, wearing an error badge over a file with nothing wrong
-      # with it. `unsupported` is this job's word for "no preview for this file here" and is
-      # terminal. Previews::Gerber makes the identical call for a layer that plots
-      # nothing, and Previews::GerberZip for a zip that is not a board.
-      #
-      # ON THE BYTES, NOT ON THE EXTENSION: a `.pdf` that is not a PDF gets the same terminal
-      # state instead of pdfium's exit code rendered as an error. That is a behaviour change for
-      # `.pdf` and it is the right one — nothing about those bytes will ever render.
+      # Unsupported, not failed: Enqueue retries `failed`, so a PostScript `.ai` would re-render
+      # forever under an error badge. `unsupported` is terminal. Checked on the bytes, not the
+      # extension, so a `.pdf` that is not a PDF gets the same terminal state.
       unless pdf_bytes.to_s.b.start_with?(MAGIC)
         raise ::GeneratePreviewJob::Unsupported,
               "not a PDF (no %PDF- header at byte 0) — an Illustrator file saved without " \

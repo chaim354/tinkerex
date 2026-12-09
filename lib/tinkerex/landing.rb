@@ -1,20 +1,16 @@
 module Tinkerex
-  # THE MARKETING LANDING (2026-10-16; docs/superpowers/specs/2026-10-16-landing-format-wall-design.md).
+  # The marketing landing.
   #
-  # ON EXACTLY WHEN DEMO MODE IS. `/` shows the landing to a signed-out visitor only where
-  # DEMO_ACCOUNT_EMAIL is set -- the public box alone (deploy_hygiene_test.rb). A self-hosted box has
-  # nobody to pitch to, and the page's one action IS the demo. Read per request, never memoized, as
-  # Tinkerex::Demo is: a test flips the variable between requests.
+  # On exactly when demo mode is: `/` shows it to a signed-out visitor only where DEMO_ACCOUNT_EMAIL
+  # is set. A self-hosted box has nobody to pitch to, and the page's one action is the demo. Read
+  # per request, never memoized, as Tinkerex::Demo is.
   #
-  # THE WALL IS RENDERED, NEVER DRAWN. Each tile is the app's own preview of one file in the demo
-  # seed, so the picture a stranger sees is the picture the library draws for that file, and the demo
-  # they click into holds the same files. `render_wall` runs every tile's source through
-  # Previews::Registry -- the calls GeneratePreviewJob makes -- and writes the PNGs the view
-  # serves. It REFUSES rather than skips (a missing source, an extension no renderer claims, a
-  # toolchain absent on this machine, a non-PNG result), and it writes NOTHING unless every tile
-  # rendered: a wall with a hole in it, or one tile left over from an older run, is the failure to
-  # fear. `bin/rails "landing:wall"` is the door; the recipe with every toolchain is Task 4 of
-  # docs/superpowers/plans/2026-10-16-landing-format-wall.md.
+  # The wall is rendered, never drawn: each tile is the app's own preview of one file in the demo
+  # seed, through Previews::Registry as GeneratePreviewJob calls it, so a stranger sees what the
+  # library draws and the demo holds the same files. `render_wall` refuses rather than skips (a
+  # missing source, no renderer, an absent toolchain, a non-PNG), and writes nothing unless every
+  # tile rendered: a wall with a hole, or a tile left from an older run, is the failure to fear.
+  # `bin/rails "landing:wall"` is the door.
   module Landing
     Error = Class.new(StandardError)
 
@@ -34,8 +30,7 @@ module Tinkerex
     SEED_DIR = Rails.root.join("db/seeds/demo").freeze
     OUT_DIR = Rails.root.join("app/assets/images/landing/wall").freeze
 
-    # Twelve files from the owner's `catan` project, a laser-cut board-game set (2026-10-16). Every
-    # file of the project is in the demo seed; these are the twelve the wall shows.
+    # Twelve files from the `catan` project in the demo seed, a laser-cut board-game set.
     TILES = [
       Tile.new(source: "Projects/catan/laser/hex tiles.lbrn2",
                alt: "A LightBurn file: the hex tiles for every resource, each engraved with its own pattern"),
@@ -59,14 +54,14 @@ module Tinkerex
                alt: "A MillMage file: a hexagonal frame and its pieces, for the CNC"),
       Tile.new(source: "Projects/catan/models/robber.3mf",
                alt: "A 3MF file: the robber, ready to slice"),
-      # macOS writes a NARROW NO-BREAK SPACE (U+202F) before AM/PM in a screenshot's name.
+      # macOS writes a narrow no-break space (U+202F) before AM/PM in a screenshot's name.
       Tile.new(source: "Projects/catan/models/Screenshot 2024-07-16 at 10.35.23\u202FAM.stl",
                alt: "An STL file: a robber figure as a print mesh")
     ].freeze
 
     def self.enabled? = Tinkerex::Demo.enabled?
 
-    # Renders every tile, THEN writes them all, so a refusal leaves the wall as it was.
+    # Renders every tile, then writes them all, so a refusal leaves the wall as it was.
     def self.render_wall(seed_dir: SEED_DIR, out_dir: OUT_DIR, tiles: TILES, size: SIZE)
       rendered = tiles.map { |tile| [ tile, render_tile(tile, seed_dir: Pathname(seed_dir), size:) ] }
       out_dir = Pathname(out_dir)
@@ -84,7 +79,7 @@ module Tinkerex
         raise Error, "#{renderer.name}'s toolchain is not on this machine, so #{tile.source} cannot render here"
       end
 
-      # A renderer's own failure is re-raised NAMING THE TILE, so `landing:wall` says which file broke.
+      # A renderer's failure is re-raised naming the tile, so `landing:wall` says which file broke.
       # StandardError, never Exception: NotImplementedError is a ScriptError and stays loud (§14a).
       result = begin
         Previews::Registry.render(renderer, path.binread, ext: tile.ext, kind: "thumbnail", size:)

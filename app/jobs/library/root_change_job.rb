@@ -1,26 +1,23 @@
 module Library
-  # WHAT A LIBRARY-FOLDER CHANGE ENQUEUES, ONE PER USER (K §5). Waits for any running scan, optionally
-  # starts the catalog over (Library::Reset), then scans the new folder INLINE.
+  # What a library-folder change enqueues, one per user. Waits for any running scan, optionally
+  # starts the catalog over (Library::Reset), then scans the new folder inline.
   #
-  # THE SCAN'S OWN SEMAPHORE: `group: "Library::ScanJob"` makes this job's concurrency key identical
-  # to Library::ScanJob's for the same user (Solid Queue keys are "<group>/<key>", and a job's
-  # default group is its class name), so a reset never runs underneath a scan and no scan starts
-  # underneath a reset. `on_conflict: :block` here where the scan says :discard: a queued scan only
+  # `group: "Library::ScanJob"` makes this job share Library::ScanJob's semaphore for the same user
+  # (Solid Queue keys are "<group>/<key>"), so a reset never runs underneath a scan and no scan
+  # starts underneath a reset. `on_conflict: :block` where the scan says :discard: a queued scan only
   # repeats the running one, but a change must happen. Pinned by concurrency_limits_test.rb.
   #
-  # INLINE, NOT ENQUEUED: Solid Queue releases a semaphore when the job FINISHES, so a scan enqueued
-  # from inside this perform would meet this job's own lock and be discarded by the scan's
-  # :discard. perform_now bypasses enqueue-time controls -- the same reason ScanJob's inline intakes
-  # are never discarded by their own limits.
+  # The scan runs inline, not enqueued: Solid Queue releases the semaphore only when this job
+  # finishes, so an enqueued scan would meet this job's lock and be discarded. perform_now bypasses
+  # enqueue-time controls.
   #
-  # SHARE ONLY, AND ASKED BEFORE THE RESET, NOT AFTER IT. The chooser is a share fact, so a job left
-  # over from a backend switch has nothing to scan -- and nothing to reset: on chunk_remote `nodes`
-  # is the sync server's MIRROR (§14a), and on s3 a wiped catalog is re-minted by the next scan with
-  # new node_ids, so either way a reset there destroys what no folder change asked about.
+  # Share only, and checked before the reset: on chunk_remote `nodes` is the sync server's mirror
+  # (§14a), and on s3 a wiped catalog is re-minted with new node_ids, so a reset there would destroy
+  # what no folder change asked about.
   #
-  # NO RESCUE: an UnsafeScan from the new folder is the mass-deletion guard refusing a "switch" onto
-  # a different library (K §5). Library::ScanJob records it for /settings/library; this job's failed
-  # execution stays the operator's report.
+  # No rescue: an UnsafeScan here is the mass-deletion guard refusing a switch onto a different
+  # library. Library::ScanJob records it for /settings/library; this job's failed execution is the
+  # operator's report.
   class RootChangeJob < ApplicationJob
     queue_as :background
     discard_on ActiveRecord::RecordNotFound

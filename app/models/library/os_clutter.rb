@@ -1,34 +1,20 @@
 module Library
-  # OS-generated clutter the library never indexes AND never accepts as a write destination.
+  # OS-generated clutter the library never indexes and never accepts as a write destination.
   #
-  # THE SINGLE SOURCE OF TRUTH FOR TWO LISTS THAT MUST BE ONE. Both halves of that are load-bearing,
-  # and pulling them apart is the exact bug this file exists to make impossible:
+  # One list for two jobs, and they must stay one:
+  #   1. The observers (Library::Scanner, Library::S3Observer) skip these so they never become
+  #      nodes.
+  #   2. The write guards (FileLayer::Share#observable!, FileLayer::S3#observable!) refuse them as
+  #      destinations for write/move/undelete.
+  # A name the observers skip but the write path accepts creates a live node the Reconciler can
+  # never pair, since pairing needs an observation. Its tombstone trips the mass-deletion guard and
+  # refuses that scan and every scan after it (§14b, the skip-list blind spot).
   #
-  #   1. The OBSERVERS skip these so they never become nodes — Library::Scanner (the share walk)
-  #      and Library::S3Observer (the bucket listing). A `.DS_Store` beside every real file, an
-  #      `__MACOSX/` tree from a zip extraction, and the macOS volume-metadata folders are noise no
-  #      maker put in their library on purpose.
-  #   2. The WRITE GUARDS reject these — FileLayer::Share#observable! and FileLayer::S3#observable!,
-  #      which every write verb (write/move/undelete) already calls to refuse `.trash`/`.maker-tmp-`.
-  #
-  # Why they MUST be the same list: the instant a name becomes UNOBSERVABLE (skipped by the
-  # observers), letting the write path create a live node there manufactures a ghost the Reconciler
-  # can NEVER pair — pairing needs an observation as the partner, and a skipped path produces none.
-  # The resulting tombstone trips the mass-deletion guard, refusing that scan and every scan after
-  # it, PERMANENTLY. That blind spot cost phase 2b/4 four separate wedges, each found only after
-  # the previous explanation said it couldn't happen (Scanner::TEMP_PREFIX documents the shape at
-  # length; Share#observable! and S3#observable! document the `.trash` instance). Adding a skipped
-  # name without adding it to the write guard is shipping the fifth. One predicate, consulted from
-  # both sides, is how the two cannot drift.
-  #
-  # SCOPE: macOS only, on purpose — that is the OS the deployment's users run. Windows clutter
-  # (`Thumbs.db`, `desktop.ini`) is deliberately NOT here; adding a name to this list is a real
-  # indexing-behavior change and a new write refusal, so it is a decision to make explicitly, not a
-  # net to widen on a hunch.
+  # macOS only, on purpose. Adding a name (e.g. Windows' `Thumbs.db`) changes indexing and adds a
+  # write refusal, so it is a decision to make explicitly.
   module OsClutter
-    # Exact-match segment names. `__MACOSX` and the volume-metadata folders are directories whose
-    # whole subtree is clutter; because #ignore? matches ANY segment, naming the directory here
-    # skips everything beneath it without a separate rule.
+    # Exact-match segment names. Naming a directory skips its whole subtree, because #ignore?
+    # matches any segment.
     NAMES = Set.new(%w[
       .DS_Store
       __MACOSX
@@ -40,16 +26,11 @@ module Library
       .apdisk
     ]).freeze
 
-    # AppleDouble resource forks: a `._`-prefixed sidecar the Finder writes next to a real file on
-    # non-native filesystems (SMB/NFS/FAT). Matched by PREFIX because the suffix is the real file's
-    # name (`._bracket.stl`), so there is no fixed set to enumerate.
+    # AppleDouble resource forks (`._bracket.stl`), written by the Finder on SMB/NFS/FAT. Matched by
+    # prefix because the suffix is the real file's name.
     APPLE_DOUBLE_PREFIX = "._".freeze
 
-    # True if any path segment is OS clutter. Checked over EVERY segment, not just the leaf, so the
-    # write guards catch a destination like `__MACOSX/foo.stl` (the leaf is innocent; the parent is
-    # not) and the observers skip a whole clutter subtree. The observers happen to only ever have a
-    # newly-clutter leaf — they never descend into a skipped directory — but consulting the full
-    # path here is what lets the ONE predicate serve both callers without a second variant.
+    # Checks every segment, not just the leaf, so a write guard catches `__MACOSX/foo.stl`.
     def self.ignore?(rel)
       rel.to_s.split("/").any? { |segment| clutter_segment?(segment) }
     end

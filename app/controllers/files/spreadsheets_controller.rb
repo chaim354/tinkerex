@@ -1,30 +1,22 @@
 module Files
-  # THE WORKBOOK VIEWER'S TWO DOORS (2026-10-21): GET hands the grid its payload, PATCH writes a list
-  # of edits back to the SAME library file. JSON both ways, for spreadsheet_controller.js.
+  # The workbook viewer's two doors, JSON both ways for spreadsheet_controller.js: GET hands the grid
+  # its payload, PATCH writes a list of edits back to the same library file.
   #
-  # THE SAVE IS Node::TextSave, NOT A FOURTH COPY OF IT. Its name says text and its body takes bytes;
-  # what must not drift between the doors that rewrite a library file in place is all there — the
-  # stale check against the catalog AND the store (`expect_token:`), `replace: true` so the node and
-  # everything keyed on it survives, the pending git edit inside a working tree, the preview
-  # re-enqueue — and it reaches all three backends through LibraryOutput.write_bytes!: the port's
-  # write on share and s3, the two-phase commit on chunk_remote (§14a, git-editing.md's opening
-  # rule). This door adds only what is a workbook's: reading the bytes, applying the operations
-  # (Xlsx::Edit), and the bounds.
+  # The save is the shared in-place save (`save_library_file`, Node::TextSave), never a copy of it:
+  # the stale check against catalog and store, `replace: true` so the node survives, the pending git
+  # edit and the preview re-enqueue all live there, on every backend (§14a, git-editing.md). This door
+  # adds only the workbook parts: reading, applying the operations (Xlsx::Edit) and the bounds.
   #
-  # THE TOKEN IS CHECKED HERE BEFORE THE READ, AND AGAIN BY Node::TextSave AT THE WRITE. The operations
-  # were made against one version of the file; applied to another they would edit cells the maker
-  # never saw. The early check answers the common case — the file changed since the page loaded —
-  # before paying for a read and a rebuild; Node::TextSave's two arms close the window between this read
-  # and the write. The share caveat git-editing.md records holds here too: on share and s3 the
-  # catalog answers from the last scan, and the store arm is what catches a desktop edit made since.
+  # The token is checked here before the read and again at the write. Operations made against one
+  # version would edit cells the maker never saw in another; the early check saves a read, the save's
+  # check closes the window after it. On share and s3 the catalog answers from the last scan, so the
+  # store arm is what catches a desktop edit.
   #
-  # BYTES THROUGH RAILS, AS EVERY SERVER-SIDE REWRITE HAS THEM (§15's stated departures): the editor
-  # cannot change a zip it has not read, so the read is a port read (a file read on share, a GET on
-  # s3, a chunk download on chunk_remote) bounded by Package::MAX_BYTES on the catalog's own size
-  # before any byte moves.
+  # Bytes pass through Rails, as in every server-side rewrite (§15's stated departures), bounded by
+  # Package::MAX_BYTES on the catalog's size before any byte moves.
   class SpreadsheetsController < ApplicationController
-    # A save is a list of small operations; 5,000 of them at a typical value size is well under a
-    # megabyte. The cap stops a body that is something else from being parsed at all.
+    # A save is a list of small operations; the cap stops a body that is something else from being
+    # parsed at all.
     MAX_BODY = 8 * 1024 * 1024
 
     def show
@@ -73,8 +65,8 @@ module Files
 
     private
 
-    # The maker's own live file, and a workbook by name — the same vocabulary the file page asked
-    # (FilePreview::SPREADSHEET_EXTS), so the two cannot disagree about which files have this door.
+    # The maker's own live file, and a workbook by the same vocabulary the file page asks, so the two
+    # cannot disagree about which files have this door.
     def workbook_node
       node = current_user.nodes.present.find_by(node_id: params[:file_id], kind: "file")
       return node if node && FilePreview::SPREADSHEET_EXTS.include?(File.extname(node.name).downcase.delete("."))

@@ -1,63 +1,49 @@
 module Projects
-  # Two of the bill of materials' three write doors (stage 2, S2-4); the third, consume, is
-  # Projects::BomLineConsumptionsController. Session-authed, like every
-  # Projects::* controller — the same Bom / BomLine models the v1 BomLines API
-  # writes, never the device-token API. ONE bom per project on the web: the latest revision
-  # (Project#current_bom), created here by the FIRST line's POST and never by a reader —
-  # ProjectsController#show and Projects::BomsController#show both only ever READ current_bom.
+  # Two of the bill of materials' three write doors; consume is Projects::BomLineConsumptionsController.
+  # One BOM per project on the web, the latest revision (Project#current_bom), created by the first
+  # line's POST and never by a reader.
   #
-  # PLAIN FORMS + REDIRECTS ON SUCCESS, no turbo_stream — unlike Projects::TasksController, which
-  # answers twice to avoid a full-page repaint on every check-off. A BOM line is added, removed or
-  # consumed far less often than a task is toggled, so the no-JS path IS the path here, not a
-  # fallback. A REFUSED LINE KEEPS WHAT WAS TYPED (2026-11-02, the UX audit's B3): it comes back as
-  # the open composer with its error and every field as posted (Projects::ComposerRefusal), 422 —
-  # where a redirect with an alert used to hand back an empty form, the part name gone.
+  # Plain forms and redirects, no turbo_stream: lines change rarely, so the no-JS path is the path.
+  # A refused line answers 422 with the composer open and every field as posted, through the
+  # Projects::ComposerRefusal concern.
   class BomLinesController < ApplicationController
     include Projects::ComposerRefusal
     include BomLineNotices
 
-    # The project panel's row cap — ProjectsController#show slices @bom_lines to this many for the
-    # table and points "Showing N of M" at the full page. Shared with the panel view via this
-    # constant rather than a duplicated literal.
+    # The project panel's row cap, shared with the panel view rather than repeated as a literal.
     PANEL_CAP = 8
     TARGETS = %w[stock file text].freeze
 
     def create
       project = current_user.projects.find_by!(slug: params[:project_id])
-      # `posted` IS WHAT THE MAKER TYPED, KEPT WHOLE for a refusal to hand back; `attrs` is what
-      # the line is built from, with the unchosen targets dropped below.
+      # `posted` is what the maker typed, kept whole for a refusal; `attrs` drops the unchosen targets.
       posted = line_params.to_h.symbolize_keys
       attrs = posted.dup
       kind = params.dig(:bom_line, :target_kind).to_s
       unless TARGETS.include?(kind)
         return refuse(project, posted, kind, "Pick what the line points at: stock, a file, or a part name.")
       end
-      # EXACTLY ONE TARGET, CHOSEN BY THE RADIO: the other two inputs are dropped here so a
-      # filled-in but unchosen field can never make the model's exactly_one_target refuse a line
-      # the user meant (e.g. an item left selected from a previous add while "Part name" is what
-      # was actually filled in and chosen this time).
+      # Exactly one target, chosen by the radio. The other inputs are dropped so a filled-in but
+      # unchosen field cannot make the model's exactly_one_target refuse the line.
       attrs[:inventory_item_id] = nil unless kind == "stock"
       attrs[:node_id] = nil unless kind == "file"
       attrs[:part_name] = nil unless kind == "text"
       case kind
       when "stock"
-        # The composer's unit field is for file and text lines. A stock line is counted in its
-        # item's unit, which BomLine#unit reads from the item at every door (audit F-S16-2),
-        # so nothing is looked up or copied here; a foreign item is the model's to refuse.
+        # A stock line is counted in its item's unit, which BomLine#unit reads from the item, so
+        # nothing is copied here. A foreign item is the model's to refuse.
         return refuse(project, posted, kind, "Pick a stock item.") if attrs[:inventory_item_id].blank?
       when "file"
-        # SCOPED TO THIS USER'S LIVE NODES, not a bare Node.find_by — an unscoped lookup would let
-        # a crafted node_id point a line at another tenant's file (CLAUDE.md §8).
+        # Scoped to this user's live nodes, so a crafted node_id cannot point at another tenant's
+        # file (CLAUDE.md §8).
         node = current_user.nodes.present.find_by(node_id: attrs[:node_id], kind: "file")
         return refuse(project, posted, kind, "That file isn't in your library. Choose another.") unless node
       when "text"
         return refuse(project, posted, kind, "Enter a part name.") if attrs[:part_name].blank?
       end
 
-      # THE BOM AND ITS FIRST LINE LAND TOGETHER OR NOT AT ALL. The bom is minted lazily by the
-      # first line, so a line the MODEL refuses (a foreign item or supplier — the doors above catch
-      # only the shapes they can see) must not leave an empty bom behind: the create and the save
-      # share one transaction, rolled back when the line fails.
+      # The BOM and its first line land together or not at all, so a line the model refuses never
+      # leaves an empty BOM behind.
       line = nil
       Bom.transaction do
         bom = project.current_bom || project.boms.create!(user: current_user)
@@ -81,9 +67,8 @@ module Projects
 
     private
 
-    # The composer again, open, holding what was posted — the draft line (never saved, never
-    # attached to a bom), the chosen radio, and the chosen file's name for the chooser's label. Its
-    # two pick lists are re-read here, the queries the panel's own render pays.
+    # The composer again, open, holding the unsaved draft line, the chosen radio and the chosen
+    # file's name for the chooser's label.
     def refuse(project, posted, kind, error)
       file_name = posted[:node_id].presence && current_user.nodes.present.find_by(node_id: posted[:node_id])&.name
       refuse_in_composer(project, id: "bom-composer", partial: "projects/bom_composer",

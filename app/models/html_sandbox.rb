@@ -1,47 +1,37 @@
-# WHO MAY READ WHAT THROUGH THE SANDBOX DOOR (2026-11-19, embedded files; SandboxController,
-# docs/invariants/files-preview.md "The sandbox door"). An HTML file from the library runs its own
-# scripts, so it is served from `/sandbox/<token>/<path>` under an enforcing CSP `sandbox` policy
-# that gives the document an OPAQUE origin. This class answers the two questions that door asks:
-# is this token good, and which file does this path name.
+# Who may read what through the sandbox door (SandboxController, docs/invariants/files-preview.md
+# "The sandbox door"). A library HTML file runs its own scripts, so it is served from
+# `/sandbox/<token>/<path>` under an enforcing CSP `sandbox` policy that gives the document an
+# opaque origin. This class answers: is this token good, and which file does this path name.
 #
-# THE TOKEN IS THE CREDENTIAL, NEVER THE SESSION. A sandboxed document's own requests carry no
-# `SameSite=Lax` cookie — its origin is opaque, so every request it makes is cross-site — and a
-# cookie-checked door would serve the HTML and then refuse every file beside it. The token names the
-# OWNER, the HTML FILE and, on a visitor's page, the PROJECT that page is about. It is signed with
-# this app's key generator under its own purpose (a token minted for anything else never verifies
-# here) and expires in TTL; each page render mints a fresh one, so a long-open tab is the only thing
-# that outlives it.
+# The token is the credential, never the session: a sandboxed document's requests are all
+# cross-site and carry no `SameSite=Lax` cookie, so a cookie-checked door would refuse every file
+# beside the HTML. The token names the owner, the HTML file and, on a visitor's page, the project.
+# It is signed under its own purpose and expires in TTL; each page render mints a fresh one.
 #
-# A PATH NAMES THE HTML FILE ITSELF OR A FILE IN ITS FOLDER AND BELOW — never above, so a token for
-# `out/viewer/case.html` reaches `out/viewer/**` and nothing else of the library. Resolved through the
-# catalog by PARENT EDGE AND NAME, never a `storage_path` (chunk_remote nodes have none, and a moved
-# child's path is stale until a scan pairs it — §14a). A segment that is empty, `..`, or starts with
-# a dot is REFUSED, never normalised (`FileLayer::S3#key_for`'s rule): normalising `a/../b` would
-# turn a refusal into a valid read of something else, and the dot rule keeps `.git`, `.trash` and
-# every dot-file out without a list of names.
+# A path names the HTML file or a file in its folder and below, never above. Resolved by parent
+# edge and name, never a `storage_path` (chunk_remote nodes have none, and a moved child's path is
+# stale until a scan; §14a). A segment that is empty, `..`, or starts with a dot is refused, never
+# normalised: normalising `a/../b` would turn a refusal into a read of something else, and the dot
+# rule keeps `.git`, `.trash` and every dot-file out.
 #
-# A PUBLIC TOKEN RE-ASKS THE PAGE'S OWN QUESTION FOR EVERY FILE: the project must still be published
-# and `Project::Publication#permits?` must pass for the HTML file and for each file it loads. Unpublishing
-# therefore closes the door on the next request, not twelve hours later, and a viewer can never pull
-# a file through the door that the public file page would refuse.
+# A public token re-asks the page's question for every file: the project must still be published
+# and `Project::Publication#permits?` must pass. So unpublishing closes the door on the next
+# request, and the door never serves a file the public file page would refuse.
 class HtmlSandbox
   PURPOSE = "html_sandbox".freeze
   TTL = 12.hours
 
-  # THE CATALOG'S SIZE IS THE GATE, BEFORE ANY READ (MarkdownFile's shape): the port's `read`
-  # takes no byte limit and holds the whole file in memory. The motivating viewer is 4.2 MB of mesh
-  # data inlined into one page; 32 MB leaves it room to grow without letting one request pull a
-  # 256 MB file (FileLayer::MAX_BYTES) through a Puma thread.
+  # The catalog's size is the gate, before any read: the port's `read` takes no byte limit and holds
+  # the whole file in memory. Room for mesh-heavy viewers without letting one request pull a
+  # FileLayer::MAX_BYTES file through a Puma thread.
   MAX_BYTES = 32 * 1024 * 1024
 
-  # WHAT THE FRAME MAY DO, ONE STRING FOR THE RESPONSE HEADER AND THE <iframe> ATTRIBUTE ALIKE.
-  # `allow-popups-to-escape-sandbox` is what lets an outbound link in the page open a working site
-  # in a new tab — without it the new tab inherits the sandbox and a stranger's site runs with no
-  # scripts. It cannot reopen THIS door unsandboxed: every response from it carries the header.
+  # What the frame may do: one string for the response header and the <iframe> attribute alike.
+  # `allow-popups-to-escape-sandbox` lets an outbound link open a working site in a new tab; it
+  # cannot reopen this door unsandboxed, because every response from it carries the header.
   #
-  # NEVER `allow-same-origin`. That one token hands the document this app's origin back — the
-  # session, every page, every door — which is the whole of what the sandbox exists to withhold.
-  # test/integration/web/sandbox_test.rb refuses it in both places.
+  # Never `allow-same-origin`: it hands the document this app's origin back (the session, every
+  # page), which is what the sandbox exists to withhold. sandbox_test.rb refuses it in both places.
   PERMISSIONS = %w[
     allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox
     allow-downloads allow-pointer-lock
@@ -101,8 +91,8 @@ class HtmlSandbox
     node
   end
 
-  # URL-SAFE because the token rides a PATH SEGMENT: standard base64's `/` would split it into two
-  # segments and `+` would be read back as a space by anything form-decoding the path.
+  # URL-safe because the token rides a path segment: standard base64's `/` would split it and `+`
+  # would be read back as a space by anything form-decoding the path.
   def self.verifier
     @verifier ||= ActiveSupport::MessageVerifier.new(
       Rails.application.key_generator.generate_key(PURPOSE), digest: "SHA256", serializer: JSON, url_safe: true

@@ -1,30 +1,29 @@
 require "yaml"
 
 module Tinkerex
-  # WHAT A SIDECAR IS, AND EVERYTHING ONE NEEDS — the one definition. A sidecar is a GPL service an
+  # What a sidecar is, and everything one needs: the one definition. A sidecar is a GPL service an
   # addon reaches over HTTP through the host's proxy, never a library this app links (CLAUDE.md §9,
-  # §14c). It is discovered as `sidecar/<name>/Dockerfile` — the licence guard's own discovery — and
-  # each one needs nine touchpoints in the six FILES (`problems_for`), which used to be remembered by hand.
+  # §14c). It is discovered as `sidecar/<name>/Dockerfile`, the licence guard's own discovery, and
+  # needs nine touchpoints in the six FILES (`problems_for`).
   #
-  # THREE READERS, ONE ANSWER: test/sidecar_hygiene_test.rb (bin/ci), `bin/rails sidecars:check`
-  # (bin/publish-sidecar runs it) and `bin/rails generate sidecar`, which INSERTS `snippets` — the
-  # same text a problem prints — so the generator and the guard cannot disagree about what complete
-  # means. The env name comes from Addons::Services.env_key_for, never a second spelling.
+  # Three readers, one answer: test/sidecar_hygiene_test.rb (bin/ci), `bin/rails sidecars:check` and
+  # `bin/rails generate sidecar`, which inserts `snippets`, the same text a problem prints, so the
+  # generator and the guard cannot disagree about what complete means. The env name comes from
+  # Addons::Services.env_key_for, never a second spelling.
   #
-  # A CHECKOUT-ONLY OBJECT: /sidecar/ is dockerignored, so in the production image `names` is []. No
-  # request path calls this.
+  # Checkout-only: /sidecar/ is dockerignored, so in the production image `names` is []. No request
+  # path calls this.
   #
-  # NO URL CONVENTION FALLBACK, deliberately: a sidecar's URL stays explicit per deployment, because
-  # an implied `http://tinkerex-<name>:8000` would make every declared service read "available"
-  # before its accessory exists — and on OVH every call would fail instead of greying out.
+  # No URL convention fallback, deliberately: an implied `http://tinkerex-<name>:8000` would make
+  # every declared service read "available" before its accessory exists, and on a deployment without
+  # it every call would fail instead of greying out.
   class Sidecars
     Problem = Data.define(:sidecar, :file, :missing, :snippet) do
-      # ONE SENTENCE for every reader (sidecars:check, the bin/ci guard, the generator). A stray is not
-      # missing from a file, so it reads as what it is.
+      # One sentence for every reader. A stray is not missing from a file, so it reads as what it is.
       def message = file == "(stray)" ? "#{sidecar}: stray — #{missing}" : "#{sidecar}: #{file} is missing #{missing}"
 
-      # A touchpoint's snippet is TEXT for its file, exact to the byte (indentation included); a
-      # stray's or a misnamed directory's is an INSTRUCTION. sidecars:check prints the two differently.
+      # A touchpoint's snippet is text for its file, exact to the byte (indentation included); a
+      # stray's or a misnamed directory's is an instruction. sidecars:check prints the two differently.
       def touchpoint? = FILES.value?(file)
     end
 
@@ -35,7 +34,7 @@ module Tinkerex
       compose_build: "docker-compose.build.yml", install: "docs/INSTALL.md", help: "app/views/help/show.html.erb"
     }.freeze
     # Where `bin/rails generate sidecar` inserts each YAML snippet: one comment line per point, each
-    # present EXACTLY ONCE in its file (the generator refuses before writing anything otherwise).
+    # present exactly once in its file (the generator refuses before writing anything otherwise).
     MARKERS = {
       deploy_env:       [ :deploy,        "# bin/rails generate sidecar inserts sidecar URLs above this line" ],
       deploy_accessory: [ :deploy,        "# bin/rails generate sidecar inserts sidecar accessories above this line" ],
@@ -47,10 +46,10 @@ module Tinkerex
     SIDECAR_IMAGE = %r{\A#{Regexp.escape(REGISTRY)}/.+-sidecar:latest\z}
     NAME = /\A[a-z][a-z0-9-]*\z/
 
-    # A NAME IS VALID ONLY IF YAML READS IT BACK AS ITSELF. Each snippet inserts the name as a bare
-    # key (`<name>:`), and YAML 1.1 reads `no:` as `false:`, `on:` as `true:`, `null:` as `nil:` —
-    # so such a sidecar's touchpoints could never match and its problems never clear. The reserved
-    # set is ASKED of Psych, the parser every reader here uses, never a hand list.
+    # A name is valid only if YAML reads it back as itself. Each snippet inserts the name as a bare
+    # key, and YAML 1.1 reads `no:` as `false:`, `on:` as `true:`, `null:` as `nil:`, so such a
+    # sidecar's problems could never clear. The reserved set is asked of Psych, the parser every
+    # reader here uses, never a hand list.
     def self.valid_name?(name)
       return false unless name.is_a?(String) && name.match?(NAME)
 
@@ -111,8 +110,8 @@ module Tinkerex
       }
     end
 
-    # A sidecar/<name>/ whose name YAML cannot keep is ONE problem — rename it — rather than nine
-    # snippets that could never clear.
+    # A sidecar/<name>/ whose name YAML cannot keep is one problem (rename it), not nine snippets
+    # that could never clear.
     def problems = names.flat_map { |name| self.class.valid_name?(name) ? problems_for(name) : [ misnamed(name) ] } + strays
 
     # Every service key already in use — Kamal accessories, compose services, build-overlay services.
@@ -153,16 +152,16 @@ module Tinkerex
       end
     end
 
-    # THE REVERSE DIRECTION: config naming a sidecar with no sidecar/<name>/ behind it — what a
-    # removal leaves behind. One problem per stray NAME, however many files carry it.
+    # The reverse direction: config naming a sidecar with no sidecar/<name>/ behind it, what a removal
+    # leaves behind. One problem per stray name, however many files carry it.
     #
-    # The accessories and the compose services are scanned SEPARATELY and concatenated, never
-    # merged: a merge lets a compose service hide a same-named stray accessory. And `select`, never
+    # Accessories and compose services are scanned separately and concatenated, never merged: a merge
+    # lets a compose service hide a same-named stray accessory. And `select`, never
     # `filter_map { svc if … }`, which drops a stray whose key YAML read as `false` or `nil`.
     def strays
       known = names
-      # The two prose touchpoints count too: a removed sidecar's name left in the INSTALL row or the
-      # Help list is the same leftover as one left in env, and the generator's insert sits beside it.
+      # The prose touchpoints count too: a removed sidecar's name left in the INSTALL row or the Help
+      # list is the same leftover as one left in env.
       prose_keys = (text(:install) + text(:help)).scan(/\b[A-Z][A-Z0-9_]*_SIDECAR_URL\b/)
       stray_keys = (deploy_env.keys + web_env.keys + ovh_env.keys).grep(/_SIDECAR_URL\z/)
         .concat(prose_keys).uniq - known.map { |n| env_key(n) }
@@ -195,10 +194,9 @@ module Tinkerex
     def web_env = @web_env ||= environment(at(compose, "services", "web", "environment"))
     def compose_build = @compose_build ||= yaml(:compose_build)
 
-    # MALFORMED CONFIG IS ANSWERED, NEVER RAISED: every traversal goes through `at`, which is nil at
-    # any level that is not a Hash, so a list or a scalar where a map belongs reads as "missing" and
-    # comes back as problems. A YAML SYNTAX ERROR still raises, naming its file — a guard must not
-    # read a broken file as an empty one.
+    # Malformed config is answered, never raised: every traversal goes through `at`, which is nil at
+    # any level that is not a Hash, so a misplaced list or scalar comes back as problems. A YAML
+    # syntax error still raises, naming its file: a guard must not read a broken file as an empty one.
     def at(obj, *keys) = keys.reduce(obj) { |o, k| o.is_a?(Hash) ? o[k] : nil }
 
     def hash_at(obj, *keys)
@@ -215,7 +213,7 @@ module Tinkerex
     end
 
     # No Hash check here: every reader goes through `at`/`hash_at`, which already answer nil for a
-    # file that parsed to a list or a scalar, so a second check could never fail (mutation-checked).
+    # file that parsed to a list or a scalar, so a second check could never fail.
     def yaml(file) = YAML.safe_load(text(file), aliases: true, filename: FILES.fetch(file))
 
     def text(file)

@@ -1,32 +1,18 @@
-# A PROJECT'S 3D MODELS, FOR ITS MODELS PANEL (2026-10-21; docs/superpowers/specs/
-# 2026-10-20-attach-model-to-project-design.md). Derived on every render from rows that already
-# exist — there is no project↔model table, by decision:
+# A project's 3D models, for its Models panel, derived on every render from existing rows; there is
+# no project-model table, by decision.
 #
-#   IN THE FOLDER — a catalogued model Model::Projects places in this project (the nearest
-#     project folder at-or-above it: a folder or a lone file under `Projects/<x>/models/`). Asked
-#     of Model::Projects rather than re-derived, so this panel and the 3D models view's grouping
-#     cannot disagree about where a model is.
-#   LINKED — a catalogued model that owns one of the project's attached files, by
-#     Project::Attacher's rule (the oldest model row per file). A bundle attach writes those
-#     rows; so did every bundle attached before this panel existed, which is why they show as cards
-#     with no migration.
+#   In the folder: a catalogued model Model::Projects places in this project, asked of it rather
+#     than re-derived so this panel and the 3D models view cannot disagree.
+#   Linked: a catalogued model that owns one of the project's attached files, by
+#     Project::Attacher's rule (the oldest model row per file).
 #
-# A model that is both shows once, as in the folder: it is the project's by where it is, and a
-# Detach there would delete rows and change nothing a maker can see.
+# A model that is both shows once, as in the folder. A hollow model (Model#hollow?) never shows.
 #
-# A HOLLOW MODEL (Model#hollow?: a sweep-made model whose files are all gone) never shows,
-# exactly as the 3D models view and a folder's strip hide it.
+# `attached_node_ids` must be the project's live attachments only, so a model linked only through
+# a deleted file gets no card. `owned_node_ids` is the attached files whose owner is shown here,
+# which the page drops from "Linked from elsewhere" so each file appears once.
 #
-# THE CALLER PASSES THE PROJECT'S LIVE ATTACHED NODE IDS as `attached_node_ids` — the attachments
-# whose files still exist (ProjectsController#show's @attachments, which already set the dead
-# ones aside), so a model linked only through a deleted file gets no card.
-#
-# `owned_node_ids` is the attached files whose owner is shown here — ProjectsController#show drops
-# them from "Linked from elsewhere" so each file appears once, inside its model.
-#
-# CONSTANT IN QUERY COUNT: the owner pluck, the catalogued models with their attachments, and
-# Model::Projects' own three (none for a project with no folder, which can hold no model). It loads
-# every catalogued model, as the 3D models view does.
+# Constant query count. It loads every catalogued model, as the 3D models view does.
 class Project::Models
   Result = Data.define(:models, :linked_ids, :owned_node_ids)
 

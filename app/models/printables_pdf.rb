@@ -1,11 +1,9 @@
-# Parse a Printables model PDF's TEXT (as produced by pdfium) into model metadata. PURE:
-# (text, filename, title) -> a Hash of only the fields it found. Tuned to how pdfium reads a
-# Printables PDF (values exploded across lines, icon-font glyphs as stray single letters, the
-# title/author block emitted AFTER the changelog), so every field is anchored by pattern, never
-# by absolute position; a miss omits the key instead of raising. A non-Printables PDF yields
-# little, gracefully. Tuned against a real Printables PDF's pdfium dump; the suite now pins it with
-# test/fixtures/files/printables_pdfium_synthetic.txt, which keeps that dump's LINE STRUCTURE with
-# every word replaced (the original was a third-party CC BY-NC page).
+# Parse a Printables model PDF's text (as produced by pdfium) into model metadata. Pure:
+# (text, filename, title) -> a Hash of only the fields it found. pdfium explodes values across
+# lines, emits icon-font glyphs as stray letters, and puts the title/author block after the
+# changelog, so every field is anchored by pattern, never by position; a miss omits the key
+# instead of raising. Pinned by test/fixtures/files/printables_pdfium_synthetic.txt, which keeps a
+# real dump's line structure with every word replaced (the original is third-party CC BY-NC).
 module PrintablesPdf
   module_function
 

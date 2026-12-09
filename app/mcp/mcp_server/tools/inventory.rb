@@ -2,14 +2,14 @@
 
 module McpServer
   module Tools
-    # INVENTORY: the items, their ledger, and the one way the balance moves --
+    # Inventory: the items, their ledger, and the one way the balance moves --
     # InventoryTransaction.apply!, exactly as v1's adjust and the web's composer post it.
     module Inventory
       def self.all = [ ListInventory, GetInventoryItem, CreateInventoryItem, UpdateInventoryItem, AdjustInventory ]
 
       CAP = 200
 
-      # The editable columns, shared by create and update. `quantity` is NOT one: the balance is
+      # The editable columns, shared by create and update. `quantity` is not one: the balance is
       # the ledger's sum and only a transaction moves it.
       FIELDS = {
         part_number: { type: "string", maxLength: 100 },

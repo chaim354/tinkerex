@@ -1,9 +1,8 @@
 module Material
-  # ONE MATERIAL ESTIMATE, BUILT FROM ONE REQUEST (2026-11-22; spec
-  # docs/superpowers/specs/2026-11-22-material-estimate-design.md). The server keeps no state: the
-  # parts list rides in the form as hidden fields and every request rebuilds the estimate from it.
-  # Those fields are user-supplied, so every number is re-read and bounded HERE; a forged value can
-  # only change its forger's own estimate, and the limits keep it from tying up the server.
+  # One material estimate, built from one request. The server keeps no state: the parts list rides
+  # in the form as hidden fields and every request rebuilds the estimate from it. Those fields are
+  # user-supplied, so every number is re-read and bounded here; a forged value can only change its
+  # forger's own estimate, and the limits keep it from tying up the server.
   class Estimate
     MAX_PARTS = 200
     MAX_QTY = 500

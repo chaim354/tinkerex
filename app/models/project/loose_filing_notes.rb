@@ -1,23 +1,14 @@
-# WHY A LOOSE FILE WILL STILL BE LOOSE AFTER THE NEXT SCAN (2026-11-02, the UX audit's C3). The
-# Files panel's Loose group promised "filed on the next sweep" over `harbor-number-v4.svg`, which
-# the filing pass refuses every time because `design/harbor-number-v4.svg` already exists
-# (Project::Intake#place's `:conflict`) — so the file sat under a promise that never came
-# true, and nothing said why. This answers, per loose row, the one refusal a maker can act on: the
-# destination is taken. The row then says so ("design/harbor-number-v4.svg already exists —
-# rename one to file it") instead of the panel promising the next pass.
+# Why a loose file will still be loose after the next scan. For each loose row this answers the one
+# refusal a maker can act on, a taken destination ("design/x.svg already exists — rename one to
+# file it"), instead of the panel promising a filing that will never happen.
 #
-# A PREDICTION, AND IT READS WHAT THE FILING PASS READS. The destination folder comes from the
-# user's filing rules exactly as Project::Intake#folder_for takes it — the rules HASH fetched once
-# (FilingRule::Lookup.for, an `exists?` and a `pluck`) and asked per name with
-# Project::Folders.ext_of, never Project::Folders.folder_for per row, which would pay
-# that pair per file (docs/invariants/project-intake.md, "#place DOES NOT CALL folder_for"). The
-# occupant is looked for in the listing's own tree — the depth-one folder of that name and what
-# it holds — so the check costs no query beyond the rules. Two things it deliberately does not
-# predict, both failing toward the panel's ordinary caption rather than a wrong sentence: a
-# `.zip`, because whether it files with the board is a CONTENT question (#board_folder_for reads
-# the archive), and a destination past the listing's FILE_CAP, which the tree does not hold.
+# A prediction that reads what the filing pass reads: the user's rules hash fetched once and asked
+# per name with Project::Folders.ext_of, never Project::Folders.folder_for per row (a query pair
+# each). The occupant is looked for in the listing's own tree, so no further query. It
+# deliberately does not predict a `.zip` (whether it files with the board is a content question)
+# or a destination past FILE_CAP; both fall back to the ordinary caption, never a wrong sentence.
 #
-# IT NEVER FILES, MOVES OR CREATES ANYTHING, and never calls the port.
+# It never files, moves or creates anything, and never calls the port.
 class Project::LooseFilingNotes
   def self.for(user:, listing:, rows:)
     return {} if rows.empty?

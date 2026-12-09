@@ -2,7 +2,7 @@
 
 module McpServer
   module Tools
-    # PROJECTS: list, read, create, update. Never delete (spec §4): archiving is a status.
+    # Projects: list, read, create, update. Never delete: archiving is a status.
     module Projects
       def self.all = [ ListProjects, GetProject, CreateProject, UpdateProject ]
 

@@ -1,10 +1,8 @@
-# THE YAML A MAKER COPIES OUT OF THE EDITOR — a draft as text, folders and files by NAME and PATH,
-# never node ids, and anything it cannot name said in the header. Moved out of
-# app/models/project/layout_document.rb verbatim.
+# The YAML a maker copies out of the editor: a draft as text, folders and files by name and path,
+# never node ids, and anything it cannot name said in the header.
 #
-# NESTED INSIDE `class Project::LayoutDocument`, NOT `module Project::LayoutDocument::…`: the
-# methods below read the document's constants (VERSION, RETIRED_PANELS, Result, …) by their bare
-# names, and constant lookup is lexical, so the class has to be in the lexical scope.
+# Nested inside `class Project::LayoutDocument`, not `module Project::LayoutDocument::…`: the
+# methods read the document's constants by bare name, and constant lookup is lexical.
 class Project::LayoutDocument
   module Export
     # --- export ------------------------------------------------------------------------------
@@ -14,8 +12,7 @@ class Project::LayoutDocument
       dropped_files = []
       panels = draft["panels"].filter_map do |e|
         out = {}
-        # A SEPARATOR IN PLACE, TWO LINES AND NO MORE (2026-09-09, tabs; spec §4): `next out` leaves
-        # before the width/view/hidden tail below, which a tab has none of.
+        # A tab is two lines: `next out` leaves before the width/view/hidden tail, which a tab lacks.
         if e["kind"] == "tab"
           out["tab"] = e["name"]
           out["id"] = e["key"].delete_prefix(Project::Kind::TAB_PREFIX) unless new_key?(e["key"])
@@ -23,7 +20,7 @@ class Project::LayoutDocument
         end
         if e["kind"]
           out["block"] = e["kind"]
-          # A `new-` KEY CARRIES NO `id:`: it names nothing outside this browser session, and a
+          # A `new-` key carries no `id:`: it names nothing outside this browser session, and a
           # pasted `id: new-1` would read as an unknown id and create a second block.
           out["id"] = e["key"].delete_prefix(Project::Kind::BLOCK_PREFIX) unless new_key?(e["key"])
           case e["kind"]
@@ -31,16 +28,15 @@ class Project::LayoutDocument
             out["heading"] = e["heading"] if e["heading"]
             out["body"] = e["body"] if e["body"]
           when "link"
-            # GUARDED LIKE THE OTHER TWO ARMS (found in review): a row gone between two reads leaves
-            # a kind-less entry with no url, and a bare `url:` null re-applies as an error.
+            # Guarded like the other arms: a row gone between two reads leaves no url, and a bare
+            # `url:` null re-applies as an error.
             out["url"] = e["url"] if e["url"]
             out["title"] = e["title"] if e["title"]
             out["line"] = e["line"] if e["line"]
           when "image"
-            # TOTAL like the folder branch below: an image whose file has left the project folder
-            # has no shareable name, so it is left out of the text rather than exported as a node
-            # id another project could not resolve — and SAID in the header, like the cover, because
-            # a silent drop re-applied to this same page moved the block to the end (found in review).
+            # Total like the folder branch: an image outside the project folder has no shareable
+            # name, so it is left out rather than exported as a node id, and said in the header,
+            # because a silent drop re-applied to this page would move the block to the end.
             path = @images[e["file"].to_s]
             unless path
               dropped << e["key"]
@@ -50,8 +46,8 @@ class Project::LayoutDocument
             out["file"] = path
             out["caption"] = e["caption"] if e["caption"]
           when "file"
-            # THE IMAGE ARM'S RULE, AGAINST THE MAP OF EVERY FILE IN THE FOLDER: no shareable path,
-            # no entry — and the header says so.
+            # The image arm's rule, against every file in the folder: no shareable path, no entry,
+            # and the header says so.
             path = @files[e["file"].to_s]
             unless path
               dropped_files << e["key"]
@@ -62,10 +58,8 @@ class Project::LayoutDocument
             out["heading"] = e["heading"] if e["heading"]
           end
         elsif @layout.folder?(e["key"])
-          # TOTAL, LIKE #label BELOW (found in review): a folder key with no name — the layout and
-          # the names built from two different reads, a folder gone between them — is left out of
-          # the text rather than a KeyError on every editor render. The layout's own totality
-          # argument (its header), applied to the export.
+          # Total: a folder gone between the two reads has no name, and is left out of the text
+          # rather than raising on every editor render.
           name = @names[@layout.folder_id(e["key"])]
           next unless name
 
@@ -92,9 +86,8 @@ class Project::LayoutDocument
       doc["panels"] = panels
       body = Psych.dump(doc, line_width: -1).delete_prefix("---\n")
       header = "# #{project_name.to_s.gsub(/\s+/, ' ').strip}, page layout. Paste into another project's editor to reuse it.\n"
-      # A COVER THE PICKER CANNOT NAME IS SAID OUT LOUD RATHER THAN DROPPED SILENTLY: the file is
-      # outside the project folder (a hero chosen before the folder moved), so there is no path to
-      # write, and a reader who pastes this text elsewhere should know why their cover did not come.
+      # A cover outside the project folder has no path to write, so the header says so rather than
+      # dropping it silently.
       header += "#{COVER_OUTSIDE_NOTE}\n" if cover && !cover_path
       dropped.each do |key|
         header += format(IMAGE_OUTSIDE_NOTE, new_key?(key) ? "new" : key.delete_prefix(Project::Kind::BLOCK_PREFIX)) + "\n"

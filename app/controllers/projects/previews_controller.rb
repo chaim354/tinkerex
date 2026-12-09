@@ -5,25 +5,19 @@ module Projects
 
     before_action :set_project
 
-    # GET /projects/:id/preview — what a visitor sees, at any visibility, for the owner (story 5.1).
+    # GET /projects/:id/preview: what a visitor sees, at any visibility.
     #
-    # THE SAME OBJECT THE PUBLIC PAGE USES, BUILT DIRECTLY. Project::Publication takes the project
-    # alone, reads `project.user` for every query and port call, and consults no session anywhere —
-    # so building one here needs no change to Public::BaseController and no session-aware branch
-    # inside it. What this route does NOT do is relax the public gate: /u/:handle/:slug still 404s a
-    # private project to everyone, its owner included, and project_preview_test.rb asserts both
-    # halves in the same file so the pair cannot drift.
+    # Builds the same Project::Publication the public page uses; it reads `project.user` and no
+    # session, so nothing public needs a session-aware branch. This route does not relax the public
+    # gate: /u/:handle/:slug still 404s a private project to everyone, its owner included
+    # (project_preview_test.rb asserts both).
     #
-    # THE LINKS ARE THE VISITOR'S, NOT THE OWNER'S. `Project::Publication#file_url_for` is the ONE
-    # answer to "where does this file's link point" — the reason that class exists — so the preview
-    # does not rewrite them to /files/:id. For an unlisted or public project they work identically
-    # for the maker and for a stranger, which is the case a maker previews for; for a private one
-    # they 404, which is precisely what a visitor gets, and the banner says so.
+    # The links are the visitor's, not rewritten to /files/:id: `Publication#file_url_for` is the one
+    # answer to where a file link points. On a private project they 404, as a visitor's would, and
+    # the banner says so.
     #
-    # NO HANDLE, NO PREVIEW. Every URL on the page is /u/<handle>/<slug>, and `public_file_path(nil,
-    # …)` raises UrlGenerationError against the route's own handle constraint. Project already
-    # refuses to PUBLISH without a handle; refusing to preview is the same rule, and the refusal lands
-    # ON the edit area's Publishing tab, whose form claims one, rather than at a dead end.
+    # No handle, no preview: every URL is /u/<handle>/<slug> and a nil handle raises
+    # UrlGenerationError. The refusal lands on the Publishing tab, where one can be claimed.
     def show
       if current_user.handle.blank?
         return redirect_to publishing_project_path(@project),

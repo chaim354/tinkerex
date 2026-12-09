@@ -1,7 +1,6 @@
 module Settings
-  # THE ADMIN GATE AND THE ACCOUNT LOOKUP, shared by Settings::UsersController and the three doors on
-  # an account's own page (Settings::UserPasswordsController, Settings::UserAdminsController,
-  # Settings::UserDevicesController). The gate comes first in every one of them.
+  # The admin gate and the account lookup, shared by Settings::UsersController and the doors on an
+  # account's own page. The gate comes first in every one of them.
   module ManagesAccounts
     extend ActiveSupport::Concern
 
@@ -25,10 +24,10 @@ module Settings
                   alert: "Your own account is changed here, behind your current password."
     end
 
-    # A BLANK PASSWORD IS REFUSED HERE, NOT LEFT TO DEVISE: User#password_required? answers false when
-    # there is neither a password nor a digest (the single sign-on seam), so a blank one would make a
-    # new account nobody can sign in to, or "reset" a passwordless account to nothing, and report
-    # success either way. True when the password may go on to validation.
+    # A blank password is refused here, not left to validation: User#password_required? is false when
+    # there is no password and no digest (the single sign-on seam), so a blank one would create an
+    # account nobody can sign in to, or reset one to nothing, and report success. True when the
+    # password may go on to validation.
     def password_given?(user, password)
       return true if password.to_s.present?
 

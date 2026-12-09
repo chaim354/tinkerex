@@ -1,23 +1,17 @@
 require "csv"
 
-# THE PUBLIC BILL OF MATERIALS AS CSV (stage 3, S3-6) — five columns and nothing else.
+# The public bill of materials as CSV: five columns and nothing else.
 #
-# IT IS THE PUBLIC PARTIAL'S RULE, IN A SECOND MEDIUM, WHICH IS EXACTLY THE PAIR THAT DRIFTS.
-# `public/projects/_bom.html.erb` decides what a line's PART is worth saying, and it makes one
-# decision that is a privacy rule rather than a display choice: a design-file line whose node the
-# project does NOT permit is rendered as the line's own free text or a dash, NEVER as the node's
-# name — because a BOM line may point anywhere in the owner's library, and naming a file the
-# route would 404 publishes a private filename. This class repeats that rule and nothing else;
-# `pub.permits?` is the same object the page and the file route ask, so the three cannot disagree.
+# It repeats the privacy rule of `public/projects/_bom.html.erb`: a design-file line whose node
+# the project does not permit is written as the line's own free text, never as the node's name,
+# because a BOM line may point anywhere in the owner's library and naming it would publish a
+# private filename. `pub.permits?` is the same object the page and the file route ask, so the
+# three cannot disagree.
 #
-# NO STOCK, NO SUPPLIER, NO NOTES, for the partial's own reasons: how many the maker has on hand
-# is their inventory, who they buy from is a private business relationship, and neither is this
-# project's description. A CSV is the easiest place for one of them to be added back "because it
-# was in the model anyway", which is why the column list is a frozen constant and the test asserts
-# the header exactly.
+# No stock, supplier or notes: on-hand counts and suppliers are private. The column list is a
+# frozen constant and the test asserts the header exactly, so none is added back.
 #
-# AN EMPTY BOM IS A HEADER-ONLY FILE, not an empty one: a spreadsheet that opens on named columns
-# says "this project publishes no parts", where zero bytes says "something went wrong".
+# An empty BOM is a header-only file, not an empty one: zero bytes reads as "something went wrong".
 class Bom::Csv
   HEADERS = %w[reference part quantity unit file].freeze
 
@@ -39,18 +33,16 @@ class Bom::Csv
 
   def row_for(line)
     node = permitted_node(line)
-    # `file` NAMES THE PATH INSIDE THE BUNDLE where the listing holds this node, so a row of the
-    # CSV points at a file sitting beside it in the same zip. A permitted file the listing does
-    # not hold (attached from elsewhere in the library, or past FILE_CAP) still gets its name.
+    # `file` names the path inside the bundle, so a row points at a file beside it in the same zip.
+    # A permitted file the bundle does not hold (from elsewhere, or past FILE_CAP) gets its name.
     file = node && (@pub.bundle_path_for(node.node_id) || node.name)
     [ defuse(line.reference), defuse(part_for(line, node)), line.quantity, defuse(line.unit), defuse(file) ]
   end
 
-  # A STRANGER OPENS THIS FILE IN A SPREADSHEET. A cell beginning `=`, `+`, `-`, `@`, a tab or a
-  # carriage return is a FORMULA to Excel and Sheets, so a published part name of `=HYPERLINK(…)`
-  # would run in the visitor's sheet. A leading apostrophe makes it text again — the standard
-  # defusal — and only this export needs it: `Sheet#to_csv` preserves formulas on purpose,
-  # because that is the owner downloading their own sheet (S3-6's review).
+  # A stranger opens this file in a spreadsheet, where a cell beginning `=`, `+`, `-`, `@`, a tab
+  # or a carriage return is a formula that would run in the visitor's sheet. A leading apostrophe
+  # makes it text again. Only this export needs it: `Sheet#to_csv` preserves formulas on purpose,
+  # because that is the owner downloading their own sheet.
   FORMULA_LEAD = /\A[=+\-@\t\r]/
 
   def defuse(value)
@@ -59,8 +51,8 @@ class Bom::Csv
     "'#{value}"
   end
 
-  # The node this line points at, ONLY when the project permits it. Resolved through the page's
-  # own live-node index (`page_nodes`), which is where the partial resolves it too.
+  # The node this line points at, only when the project permits it. Resolved through the same
+  # live-node index (`page_nodes`) the partial uses.
   def permitted_node(line)
     return nil unless line.target_kind == :design_file
 

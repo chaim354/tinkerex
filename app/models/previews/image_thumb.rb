@@ -2,28 +2,23 @@ require "open3"
 require "tempfile"
 
 module Previews
-  # Raster image (png/jpg/gif/webp/bmp, and since tinkerex#285 heic/heif/tif/tiff) → a downscaled
-  # PNG grid thumbnail via the `vipsthumbnail` binary (libvips-tools). The first six already preview
-  # verbatim in the DETAIL view (SAFE_INLINE_TYPES inlines them) and the GRID wants one uniform,
-  # size-bounded raster instead of full-res photos in the cards; the last four are NOT inline
-  # anywhere — no browser this app targets renders them — so this thumbnail IS the picture every
-  # page shows of them (FileAttachment::INLINE_IMAGE_EXTS is the split).
+  # Raster image -> a downscaled PNG grid thumbnail via the `vipsthumbnail` binary. The grid wants
+  # one uniform, size-bounded raster rather than full-res photos. heic/heif/tif/tiff are not inline
+  # anywhere (no target browser renders them), so this thumbnail is the only picture of them
+  # (FileAttachment::INLINE_IMAGE_EXTS is the split).
   #
-  # Deliberately a SUBPROCESS, not the ruby-vips FFI binding: in-process libvips spins up a thread
-  # pool, and Rails' parallel test runner fork()s workers → libvips-in-a-forked-process deadlocks
-  # (VIPS_CONCURRENCY=1 doesn't fix it). Every other renderer here shells out to a binary for the
-  # same isolation; this matches them and keeps the Ruby process fork-safe.
+  # A subprocess on purpose, not the ruby-vips binding: in-process libvips starts a thread pool,
+  # and the parallel test runner forks workers, which deadlocks (VIPS_CONCURRENCY=1 does not fix
+  # it). CLAUDE.md §14e.
   #
-  # `available?` gates on the binary (overridable via VIPSTHUMBNAIL_BIN); a box without it degrades
-  # these to `unsupported`, the same graceful path Stl/Mesh take without their binaries.
+  # A box without the binary (VIPSTHUMBNAIL_BIN) degrades these to `unsupported`.
   module ImageThumb
     module_function
 
     RenderError = Class.new(StandardError)
 
-    # heic/heif/tif/tiff since 2026-09-08 (tinkerex#285): decoded by libvips through libheif and
-    # libtiff, both present in the shipped image; the fixtures in image_thumb_test.rb are what
-    # proves the decoders are wired on the box that runs the suite.
+    # heic/heif decode through libheif and tif/tiff through libtiff, both in the shipped image;
+    # image_thumb_test.rb's fixtures prove the decoders are wired.
     EXTENSIONS = %w[png jpg jpeg gif webp bmp heic heif tif tiff].freeze
 
     BIN = ENV.fetch("VIPSTHUMBNAIL_BIN", "vipsthumbnail").freeze

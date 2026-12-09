@@ -1,17 +1,11 @@
-# WHAT THE "ATTACH A FILE" PICKER SAYS ABOUT EACH RESULT (2026-11-02, the UX audit's C9): where the
-# file is, and whether attaching it will also MOVE it into the project's folder. The picker listed
-# forty bare names with one "Attach" each, and Attach moved the file without saying so until the
-# flash afterwards ("Attached X and moved it into Y").
+# What the "attach a file" picker says about each result: where the file is, and whether
+# attaching it will also move it into the project's folder.
 #
-# THE MOVE IS PREDICTED FROM Project::Attacher's OWN RULES, asked for the whole page at once:
-# a file moves on attach unless it belongs to a model's bundle (`:model_bundle`, which attaches
-# the bundle and moves nothing), another project already claims it (`:attached_elsewhere`), it is
-# inside a git working tree (`:in_working_tree`), or it is already in the project's folder. Each
-# rule is one query for every row rather than #refusal_for per row — the model owners through
-# Project::Attacher.owners_by_node, the other projects' claims in one pluck, and the working trees
-# as the parents of every live `.git` marker, walked up the Library::Tree in memory — so the page
-# costs a handful of queries whatever it lists. A PREDICTION: Project::Attacher decides at the click,
-# and a name collision there still answers "attached, left where it was" with its own prompt.
+# The move is predicted from Project::Attacher's own rules (`:model_bundle`, `:attached_elsewhere`,
+# `:in_working_tree`, already in the folder), each asked once for the whole page rather than
+# #refusal_for per row, so the page costs a handful of queries whatever it lists. It is a
+# prediction: Project::Attacher decides at the click, and a name collision there still gets its
+# own prompt.
 #
 # Reads only; never attaches, moves or creates anything, and never calls the port.
 class Project::AttachPicker
@@ -28,9 +22,9 @@ class Project::AttachPicker
     repo_roots = user.nodes.present.where(kind: "dir", name: Library::RepoMetadata::DIR_NAME)
                      .pluck(:parent_node_id).to_set
     folder_id = project.folder_node_id.presence
-    # A folder named but no longer a live dir is in the trash: the attach then moves nothing
-    # (Project::Attacher#move's `:unavailable`). A project with no folder yet gets one minted on the
-    # first attach, so its files do move.
+    # A folder named but no longer a live dir is in the trash, so the attach moves nothing
+    # (Attacher#move's `:unavailable`). A project with no folder yet gets one minted on the first
+    # attach, so its files do move.
     folder_gone = folder_id && !tree.dir?(folder_id)
 
     nodes.map do |node|

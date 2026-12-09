@@ -1,45 +1,31 @@
 module Tools
-  # THE generic addon surface. Nothing here knows about any particular addon — that is precisely why
-  # shipping a new addon needs no Rails redeploy (spec §3.1).
+  # The generic addon surface. Nothing here knows about any particular addon, which is why shipping
+  # a new addon needs no Rails redeploy.
   class AddonsController < BaseController
     include Tools::LibraryFolders
     include AddonDoor
 
-    # TODAY'S NUMBERS, KEPT AS THE DEFAULTS SO NO PUBLISHED BUNDLE CHANGES BEHAVIOUR (spec §10.3).
-    # Both are per-REQUEST: at most this many files in one save, and at most this many bytes ACROSS
-    # ALL OF THEM. `ADDON_SAVE_MAX_BYTES` is deliberately NOT a per-file cap — making it one would
-    # LOOSEN today's rule (8 files × 4 MB = 32 MB where 4 MB is refused now), and a cap that grows
-    # when it is made explicit is not the same cap.
+    # The defaults keep every published bundle's behaviour. Both are per request: at most this many
+    # files in one save, and at most this many bytes across all of them. `ADDON_SAVE_MAX_BYTES` is
+    # deliberately not a per-file cap; making it one would loosen the rule eightfold.
     DEFAULT_MAX_FILES = 8
-    # 4 MB, and the number is chosen against Rack rather than picked. THE TWO WIRE SHAPES HIT
-    # DIFFERENT RACK LIMITS, WHICH IS THE WHOLE REASON THIS COMMENT SURVIVES THE CAP BECOMING
-    # TUNABLE — verified against rack 3.2.6, not assumed:
+    # 4 MB, chosen against Rack. The two wire shapes hit different Rack limits:
     #
-    #   url-encoded POST -> Rack::QueryParser::BYTESIZE_LIMIT, 4_194_304 (4 MiB), env
-    #                       RACK_QUERY_PARSER_BYTESIZE_LIMIT. A body at or above it never reaches
-    #                       this action: each_query_pair raises QueryLimitError ->
-    #                       ActionController::BadRequest (400) while parsing params, before
-    #                       load_addon or create runs. So for THIS shape, raising
-    #                       ADDON_SAVE_MAX_BYTES past ~4 MiB buys nothing — the app-level 422 is
-    #                       simply replaced by Rack's bare 400.
-    #   multipart POST   -> a DIFFERENT limit entirely, Rack::Multipart::Parser's own
-    #                       RACK_MULTIPART_PARSER_BYTESIZE_LIMIT, default 10 GiB. The query
-    #                       parser's 4 MiB never applies, INCLUDING to the JSON `files` text field
-    #                       inside a multipart body — multipart fields are parsed by the multipart
-    #                       parser, not by each_query_pair.
+    #   url-encoded POST -> Rack::QueryParser::BYTESIZE_LIMIT, 4 MiB (env
+    #                       RACK_QUERY_PARSER_BYTESIZE_LIMIT). A larger body is a 400 while params
+    #                       are parsed, before this action runs, so raising ADDON_SAVE_MAX_BYTES past
+    #                       ~4 MiB buys nothing for this shape.
+    #   multipart POST   -> RACK_MULTIPART_PARSER_BYTESIZE_LIMIT, default 10 GiB. The query
+    #                       parser's limit never applies, including to the JSON `files` field
+    #                       inside a multipart body.
     #
-    # So an operator raising ADDON_SAVE_MAX_BYTES gets what they asked for from the SDK (which
-    # always sends multipart) and not from a hand-rolled url-encoded POST. That asymmetry is Rack's,
-    # not ours, and it fails LOUDLY (a 400) rather than silently.
+    # So raising the cap works for the SDK (always multipart) and not for a hand-rolled url-encoded
+    # POST, which fails loudly with a 400.
     DEFAULT_MAX_BYTES = 4_000_000
 
-    # READ PER REQUEST, NOT FROZEN AT BOOT, and that is for the tests as much as the operator: a
-    # guard whose limit cannot be moved from a test is a guard that gets exercised with a 4 MB
-    # payload or not at all. The cost is two ENV reads per save.
-    #
-    # A GARBAGE VALUE FALLS BACK TO THE DEFAULT RATHER THAN TO 0. `"four".to_i` is 0, and a 0 cap
-    # refuses every save in the deployment — an operator typo must not be able to turn the save
-    # door off, and must certainly not be able to turn the cap off either.
+    # Read per request, not frozen at boot, so tests can move the limit. A garbage value falls back to
+    # the default, never to 0: `"four".to_i` is 0, and an operator typo must not turn the save door
+    # off, or the cap off.
     def self.max_files = positive_env_int("ADDON_SAVE_MAX_FILES", DEFAULT_MAX_FILES)
     def self.max_bytes = positive_env_int("ADDON_SAVE_MAX_BYTES", DEFAULT_MAX_BYTES)
 
@@ -51,57 +37,36 @@ module Tools
     def show
       @importmap = merged_importmap
       @default_parent_node_id = tool_destination_node_id
-      # BOTH shapes of "where does this save go?", because a bundle may be built against either.
-      # `folders` is the flat [label, node_id] list the shipped bundles build a <select> from;
-      # `default_folder_label` is the one path a chooser trigger shows. This repo cannot know which
-      # a given bundle reads — publishing the bundle image is the addon deploy and Rails is never
-      # rebuilt (§14c) — so it answers both until the addons repo says otherwise.
+      # Both shapes of "where does this save go?", because a bundle may be built against either: the
+      # flat `folders` list for a <select>, and the one path a chooser trigger shows. Rails cannot
+      # know which a published bundle reads (§14c).
       @folders = folder_options
       @default_folder_label = folder_path_label(@default_parent_node_id)
       # The top bar's Upload starts where this tool's save starts, so the two agree on the page.
-      # `path_for` answers "" for the root and nil for a broken chain; `.to_s` (inside
-      # use_folder_destination) folds the second into the root caption.
+      # `path_for` answers "" for the root and nil for a broken chain; both read as the root caption.
       use_folder_destination(@default_parent_node_id, path: library_tree.path_for(@default_parent_node_id))
       @service_url = service_base_url
       @ctx = addon_ctx
     end
 
-    # The ONE save door for every addon. Generation happens in the browser, so the bytes arrive in
-    # the request — bounded here, because a client-supplied body is not a trusted size.
+    # The one save door for every addon. Generation happens in the browser, so the bytes arrive in
+    # the request, bounded here because a client-supplied body is not a trusted size.
     #
-    # THE STATE AND ITS FILES ARE ONE UNIT OF WORK. Before this transaction, a save whose second
-    # file collided left the AddonState row committed with the AddonFile rows of however many
-    # writes happened to land first — probed on share: four files with a collision at #2 and #3
-    # produced two written files, an orphan state, and a 500. The state row is the addon's own
-    # record of "this save happened"; committing it for a save that did not is worse than failing.
-    #
-    # WHAT THE TRANSACTION DOES NOT COVER, STATED PLAINLY SO NOBODY READS MORE INTO IT: on
-    # share/s3 the bytes already written are FILES/OBJECTS in the user's library and a DB rollback
-    # does not remove them. They become ordinary library files (the scan indexes them on its next
-    # pass), which is the honest outcome — and deliberately not "fixed" by a compensating delete
-    # here, because §14a's copy->delete->tombstone landmine is exactly what inventing one produces.
-    # What the rollback buys is that no AddonState/AddonFile row claims a save that did not
-    # complete, and that the caller gets a routine 422 naming the collision instead of a 500.
+    # The state and its files are one unit of work: no AddonState/AddonFile row may claim a save that
+    # did not complete, and a collision is a routine 422, not a 500. The transaction does not cover
+    # bytes already written on share/s3: they become ordinary library files. That is deliberately
+    # not "fixed" with a compensating delete, which is §14a's copy->delete->tombstone landmine.
     def create
       files = parse_files
       return head(:unprocessable_entity) if files.nil?
 
-      # THE TARGET OF A REVISION, or nil for a new box — resolved BEFORE any write, so an id this
-      # door cannot honour costs nothing. #find_addon_state renders nothing and raises nothing, which
-      # is what lets THIS caller answer 404 while the deep link answers a null and renders the page;
-      # the `if` around it is what keeps its nil to one meaning here.
+      # The target of a revision, or nil for a new box, resolved before any write.
       #
-      # 404 AND NOT A SILENT FALLBACK TO CREATING: an id that does not resolve is a bundle bug or a
-      # stale tab, and creating a new box instead would file a revision of an existing design as an
-      # unrelated one — the pile-up this whole feature exists to end, reintroduced by its own error
-      # path.
+      # An id that does not resolve is a 404, not a fallback to creating: creating would file a
+      # revision of an existing design as an unrelated one.
       #
-      # `present?` AND NOT `!params[:state_id].nil?`, WHICH IS THE TIDY-UP TO REFUSE. A bundle
-      # rendering an EMPTY hidden `state_id` field is the natural way to say "no target yet", and
-      # `""` must therefore CREATE — that is the §14c compatibility promise this whole method rests
-      # on. The `!nil?` spelling turns every one of those saves into a 404, and left the entire
-      # suite green until "an empty state_id creates, exactly as an absent one does" was written
-      # for it.
+      # `present?`, not `!nil?`: a bundle's empty hidden `state_id` field means "no target yet" and
+      # must create (§14c). The `!nil?` spelling turns every such save into a 404.
       state = nil
       if params[:state_id].present?
         state = find_addon_state(params[:state_id])
@@ -109,74 +74,47 @@ module Tools
       end
 
       parent_node_id = chosen_parent_node_id
-      # WHAT THIS REVISION MAY OVERWRITE — `{}` for a new box, so a save sending no `state_id` hands
-      # LibraryOutput a byte-identical argument to before.
+      # What this revision may overwrite; `{}` for a new box, so a save with no `state_id` is unchanged.
       owned = owned_destinations(state)
-      # TWO COLLISION CHECKS, AGAINST TWO DIFFERENT FOLDERS, AND THAT IS THE POINT rather than
-      # redundancy: #refuse_taken_names! asks about the folder the user PICKED and is terminal,
-      # #resolve_placements asks about the CATEGORY folder the sweep will file into and is
-      # answerable. Both take `owned` because a revision meets whichever one its own file is
-      # sitting in. Each method states its own half at length — deliberately not restated here,
-      # since the argument moving in three places at once is how it drifts.
+      # Two collision checks against two different folders, not redundancy: #refuse_taken_names! asks
+      # about the picked folder and is terminal; #resolve_placements asks about the category folder
+      # the sweep will file into and is answerable. Each method states its own half.
       refuse_taken_names!(files, parent_node_id, owned)
       placements = resolve_placements(files, parent_node_id, owned)
       return if render_would_replace(files, placements)
 
-      # HOISTED OUT OF BOTH BRANCHES so they cannot drift on what a save's name and data are. Kept
-      # HERE, immediately before the transaction rather than at the top of the action, because
-      # `require` raises ParameterMissing (-> 400) and these used to be the transaction's first
-      # statement: moving them any earlier would answer 400 where a nameless save with a taken
-      # filename answers 422 today.
+      # Here, just before the transaction and shared by both branches: `require` raises
+      # ParameterMissing (400), and any earlier would answer 400 where a nameless save with a taken
+      # filename answers 422.
       name = params.require(:name)
       data = parse_data
 
       addon_files = nil
       ApplicationRecord.transaction do
         if state
-          # A REVISION RENAMES THE BOX when the name changed — `name` is a property of the design,
-          # not of one snapshot, so a rename has nowhere else to land. The snapshot below records
-          # `data` only.
+          # A revision renames the box when the name changed: `name` belongs to the design, not one
+          # snapshot.
           #
-          # THE INCREMENT IS A READ-MODIFY-WRITE AND IS DELIBERATELY NOT LOCKED. `state.revision`
-          # was read before this transaction opened, so two concurrent revisions of the SAME item
-          # by the SAME user — a double-click — both compute N+1. What the snapshot row's unique
-          # index on [addon_state_id, revision] buys is that the loser gets a RecordNotUnique 500
-          # instead of the two things that would otherwise both happen: a DUPLICATE REVISION NUMBER
-          # (two rows at N+1 carrying different `data`, with nothing to say which is the real one)
-          # and a LOST UPDATE on the state row itself. ACCEPTED: the transaction rolls back before
-          # `LibraryOutput.write` runs, so nothing reaches the library, no snapshot is lost, and a
-          # retry succeeds. A `state.lock!` here would buy that at the price of a NEW LOCK-ORDERING
-          # EDGE inside a transaction that goes on to take `Sync::`'s own `FOR UPDATE` on the users
-          # row via `next_seq!` (chunk mode) — precisely where §14e's deadlock rule lives, and a
-          # deadlock this repo has already paid for once. Small race, right failure direction, not
-          # worth a new lock next to that one.
+          # The increment is an unlocked read-modify-write, on purpose. A double-click computes N+1
+          # twice; the snapshot table's unique index on [addon_state_id, revision] turns the loser
+          # into a RecordNotUnique 500 that rolls back before any write, and a retry succeeds. A
+          # `state.lock!` would add a lock-ordering edge inside a transaction that can go on to
+          # lock the users row (§14e's deadlock rule), which is not worth it for this race.
           state.update!(name:, data:, revision: state.revision + 1)
         else
-          # THROUGH #addon_states, WHICH IS THE ONE SITE WHERE A DIVERGENCE WOULD FILE ROWS UNDER
-          # THE WRONG KEY — the read side merely fails to find them, this side creates them there.
-          # `for_addon`'s `where(addon_key:)` populates the attribute through the relation, so this
-          # is the same row the hand-built `create!(addon_key: @addon.states_key, …)` produced.
+          # Through #addon_states, the one place a scope divergence would file rows under the wrong key.
           state = addon_states.create!(name:, data:)
         end
-        # THE CREATE BRANCH TAKES THIS LINE TOO, so a state's history is complete from its first
-        # save — revision 1 is the schema default on `addon_states.revision`, and the
-        # migration's backfill wrote the same row for every state that predates this door. A
-        # history that starts at 2 would make "restore the original" impossible for exactly the
-        # designs a user has revised most.
+        # The create branch takes this line too, so a history is complete from its first save
+        # (revision 1). A history starting at 2 could not restore the original.
         state.revisions.create!(revision: state.revision, data: state.data)
         addon_files = Addons::LibraryOutput.write(
           user: current_user, state:, parent_node_id:,
           files: files.each_with_index.map do |f, i|
-            # AN ALLOWLIST OF THE TWO KEYS LibraryOutput ACTUALLY READS, not a skip-list of the
-            # ones it does not — §14b's blind spot is this repo's recorded failure shape, and a
-            # placement key this method does not read would be silently ignored downstream rather
-            # than refused, with no test able to go red. TWO ARE DROPPED HERE TODAY, both for the
-            # same reason: `:folder` is #render_would_replace's business (it names the folder in
-            # the 409 body) and `:owned` is too (it suppresses that 409 for a revision landing on
-            # its own file). Neither means anything to a WRITE. A non-colliding file's placement is
-            # `{}`, and
-            # `{}.slice` is `{}`, so `fetch(:parent_node_id, …)`'s absent-vs-nil distinction over
-            # in LibraryOutput survives this untouched.
+            # An allowlist of the placement keys LibraryOutput reads, not a skip-list (§14b): an
+            # unread key would be silently ignored downstream. `:folder` and `:owned` belong to the
+            # 409 decision and mean nothing to a write. `{}.slice` is `{}`, so LibraryOutput's
+            # absent-vs-nil distinction for `:parent_node_id` survives.
             { name: f.name, bytes: f.bytes, content_type: f.content_type, role: "output" }
               .merge(placements[i].slice(:parent_node_id, :replace))
           end
@@ -184,36 +122,14 @@ module Tools
       end
       record_source_links(state, addon_files)
 
-      # THE EAGER NUDGE, and this door was the last browser-facing one without it. §14f names seven
-      # ways a file reaches `Projects/<slug>/`; the three web upload doors call this inline and a
-      # device push got one in 2b9ca85, but an addon save — where the user is watching the redirect
-      # land, often in a project folder (#tool_destination_node_id starts a tool whose last output
-      # was filed inside a project at that project's folder) — left its output at the project root
-      # until the next sweep. That is up to 15 minutes on chunk, and on share/s3 there is no
-      # `project_folder_intake` schedule at all (ProjectIntakeJob.sweep_all! declines on a
-      # scannable backend), so the wait is on Library::ScanJob's own poll.
-      #
-      # THE SWEEP IS ALSO HOW A SAVE REACHES A PROJECT (structural redesign spec §7): it attaches every
-      # file under the owning project's folder, and this door attaches nothing itself. The retired
-      # current project used to attach every output to whichever project was current, whatever
-      # folder the save had landed in.
-      #
-      # ONE SWEEP FOR THE WHOLE SAVE. Every file in a save shares `parent_node_id`, and .for_node
-      # sweeps the OWNING PROJECT rather than the one node, so the first written file covers all of
-      # them — calling it per file would re-sweep the same project N times for one request.
-      #
-      # AFTER record_source_links, AND NO LONGER BECAUSE A RULE SAYS SO. ProjectFolderIntake's
-      # call-site rule binds a door that makes its OWN `file_attachments.create!` for these files —
-      # that create! must come first, or it lands second on the sweep's identical row and raises
-      # RecordNotUnique. This door made one until the current project's attach was retired, and makes
-      # none now. record_source_links writes `file_links`, which the sweep never touches and
-      # which are keyed on node_id, which a filing move keeps — so either order is correct, and this
-      # one means a link write that raises does so before the sweep has moved anything.
+      # The eager intake nudge (§14f): without it an output saved at a project root waits for the
+      # next sweep or scan. The sweep is also how a save reaches a project; this door attaches nothing
+      # itself. One sweep per save: every file shares `parent_node_id` and the sweep covers the
+      # owning project. After record_source_links, so a link write that raises does so before the
+      # sweep has moved anything.
       intake_result = intake_project_folder(addon_files.first&.node_id)
 
-      # @addon.key here, NOT states_key — this builds a ROUTE (back to this addon's own page), not a
-      # data scope. The state was just filed under states_key above; conflating the two here would
-      # send the user to the wrong addon's page after a states_key-diverging save.
+      # `@addon.key`, not `states_key`: this builds a route back to this addon's page, not a data scope.
       redirect_to tools_addon_path(@addon.key),
                   notice: project_intake_sentence("Saved “#{state.name}”", intake_result,
                                                   unfiled_by_conflict(intake_result, files.map(&:name)))
@@ -221,35 +137,28 @@ module Tools
 
     private
 
-    # WHERE A SAVE STARTS (structural redesign spec §7, as slice 4's plan amended it). The bundle shows
-    # this folder in its OWN "Save into" field and the user changes it there; this decides only where
-    # that field begins. Five steps, first answer wins:
+    # Where a save starts. The bundle shows this folder in its own "Save into" field and the user
+    # changes it there; this decides only where the field begins. First answer wins:
     #
-    #   1. `?in=` naming a live folder of this user's (New ▸ <tool> from a folder sets it).
-    #   2. `?file=` naming a live file of this user's (a file page's "Open in <tool>" sets it, host
-    #      level 4): the folder that file sits in, MAPPED UP to its owning project's folder for step
-    #      4's reason — a tool opened on `Projects/<slug>/models/part.stl` saves beside the project,
-    #      where a same-name save meets the 409 question rather than the category folder's 422.
-    #   3. `?state=` naming one of this tool's saved states: the folder its LATEST save's output lives
-    #      in now. Every reopen link ("Edit in Boxes") already carries `state=`, so a revision starts
-    #      where its file is and #resolve_placements' owned arm replaces it in place there.
-    #   4. The folder of this tool's most recent live output, MAPPED UP to its owning project's folder
-    #      when it sits inside one. The eager intake nudge files `Projects/<slug>/x.svg` into
-    #      `design/`; a same-name save into `design/` is #refuse_taken_names!'s terminal 422, where the
-    #      project root reaches #resolve_placements' 409 "save as revision 2" offer —
-    #      test/system/box_revisions_test.rb's join test reaches that offer through this step.
+    #   1. `?in=` naming a live folder of this user's (New ▸ <tool> from a folder).
+    #   2. `?file=` naming a live file of this user's ("Open in <tool>"): that file's folder, mapped
+    #      up to its owning project's folder for step 4's reason.
+    #   3. `?state=` naming one of this tool's saved states: the folder its latest output is in now,
+    #      so a revision starts where its file is and #resolve_placements' owned arm replaces it there.
+    #   4. The folder of this tool's most recent live output, mapped up to its owning project's
+    #      folder. Intake files outputs into category folders, where a same-name save is a terminal
+    #      422; at the project root it reaches the 409 "save as revision" offer.
     #   5. nil, the library root.
     #
-    # NEVER SESSION OR USER STATE: this replaced the global current project, whose names
-    # test/architecture_invariants_test.rb now forbids.
+    # Never session or user state (architecture_invariants_test.rb forbids a current project).
     def tool_destination_node_id
       return @tool_destination_node_id if defined?(@tool_destination_node_id)
 
       @tool_destination_node_id = destination_from_param || destination_from_file_or_outputs
     end
 
-    # Step 1. A String only, for #find_addon_state's reason: `?in[]=a&in[]=b` arrives as an Array, and
-    # `find_by(node_id: [...])` is an IN lookup answering whichever row the planner meets first.
+    # Step 1. A String only: `?in[]=a&in[]=b` is an Array, and `find_by(node_id: [...])` answers
+    # whichever row the planner meets first.
     def destination_from_param
       id = params[:in]
       return nil unless id.is_a?(String) && id.present?
@@ -257,16 +166,12 @@ module Tools
       current_user.nodes.present.find_by(node_id: id, kind: "dir")&.node_id
     end
 
-    # Steps 2–5. Step 2 lives HERE and not as a third `||` operand, because the library ROOT is one of
-    # its answers and nil is how this chain spells the root: a file at the root starts its tool at
-    # the root, exactly as step 3's `[nil]` does for an output saved there, rather than falling
-    # through to wherever a newer output went.
+    # Steps 2–5. Step 2 lives here, not as another `||` operand, because nil (the root) is one of its
+    # answers: a file at the root starts its tool at the root rather than falling through.
     #
-    # THE FILE'S FOLDER MUST BE A LIVE DIR, asked of the request's own Library::Tree (one pluck,
-    # already built for the picker) rather than a second query. A live file under a tombstoned folder
-    # is reachable on share and s3 between a NAS reorganisation and the scan that tombstones its
-    # children; `owning_project_folder` answers nil for that broken chain, and `|| parent` would then
-    # start the tool INSIDE THE TOMBSTONE. A folder that is gone falls through, as a stale `?in=` does.
+    # The file's folder must be a live dir. A live file under a tombstoned folder is reachable on
+    # share and s3 before the next scan; `owning_project_folder` answers nil for that broken chain,
+    # and `|| parent` would start the tool inside the tombstone. A gone folder falls through instead.
     def destination_from_file_or_outputs
       if (file = launch_file)
         parent = file.parent_node_id
@@ -277,9 +182,8 @@ module Tools
       destination_from_outputs
     end
 
-    # Steps 3–5. `empty?`, NEVER `any?`: `[nil]` is the answer "its output is at the library root",
-    # and `[nil].any?` is false — the spelling that turns a reopened box saved at the root into a
-    # fall-through to step 4, which starts it in whatever folder a newer box went to.
+    # Steps 3–5. `empty?`, never `any?`: `[nil]` means "its output is at the library root", and
+    # `[nil].any?` is false, which would fall through to another box's folder.
     def destination_from_outputs
       if (state = find_addon_state(params[:state]))
         rows = latest_output_folder(addon_states.where(id: state.id))
@@ -292,18 +196,14 @@ module Tools
       owning_project_folder(rows.first) || rows.first
     end
 
-    # `[]` when no live output exists, `[nil]` when the newest one sits at the library root, `[id]`
-    # otherwise. `pluck` + `limit(1)` rather than `pick`, because `pick` answers nil for BOTH "no row"
-    # and "a row whose folder is the root", and the caller must tell them apart.
+    # `[]` when no live output exists, `[nil]` when the newest sits at the root, `[id]` otherwise.
+    # `pluck` + `limit(1)`, not `pick`, which answers nil for both "no row" and "the root".
     #
-    # ONE STATEMENT. `[user_id, addon_key]` drives the states, `[addon_state_id, node_id]` the files,
-    # `[user_id, node_id]` both node lookups. The folder is a LEFT join so an output at the root is
-    # still a row, and a dead folder disqualifies its output rather than answering a tombstone's id.
-    # `addon_states.updated_at` orders the states because every save touches the state (create,
-    # or `revision + 1`). Within a state, `addon_files.revision DESC` takes an output its LATEST
-    # save wrote over a row an earlier revision left behind (AddonState#files's order, spelled
-    # in SQL). A file row's `updated_at` could not stand in for it: one save writes its rows one after
-    # another, so newest-first would reverse that save's own order.
+    # One statement. The folder is a LEFT join so an output at the root is still a row, and a dead
+    # folder disqualifies its output rather than answering a tombstone's id. States order by
+    # `updated_at` (every save touches the state); within a state, `addon_files.revision DESC`
+    # prefers its latest save's output. A file row's `updated_at` cannot stand in: one save writes
+    # its rows in sequence, so newest-first would reverse that save's own order.
     def latest_output_folder(states)
       states
         .joins("INNER JOIN addon_files ON addon_files.addon_state_id = addon_states.id")
@@ -319,9 +219,8 @@ module Tools
         .pluck(Arel.sql("outputs.parent_node_id"))
     end
 
-    # The nearest folder at-or-above `folder_id` that a project claims, or nil. The walk is the
-    # request's own Library::Tree (#show already builds it for the picker), so it costs one
-    # pluck of the claimed folder ids and no query per level.
+    # The nearest folder at or above `folder_id` that a project claims, or nil. Walks the request's
+    # Library::Tree, so it costs one pluck and no query per level.
     def owning_project_folder(folder_id)
       chain = library_tree.ancestors_of(folder_id)
       return nil if chain.nil?
@@ -330,42 +229,24 @@ module Tools
       chain.compact.find { |id| claimed.include?(id) }
     end
 
-    # THE `?state=` DEEP LINK, VALIDATED — the id of the saved item this page was opened for, or nil.
+    # The `?state=` deep link, validated: the id of the saved item this page was opened for, or nil.
+    # Unknown, foreign, another addon's or malformed all answer nil and the page renders normally: a
+    # stale bookmark must never 404 the tool. Here the id is a hint, where #create and
+    # AddonStateRevisionsController treat it as a target and 404 (AddonDoor#find_addon_state).
     #
-    # UNKNOWN, ANOTHER USER'S, ANOTHER ADDON'S NAMESPACE, OR A VALUE THAT IS NOT ONE ID AT ALL, ALL
-    # ANSWER nil AND THE PAGE RENDERS NORMALLY. A stale bookmark or a box the user has since deleted
-    # must never 404 the tool: the id is a HINT about which item to open, not an authorization
-    # decision — the opposite of what the same id means to #create and Tools::AddonStateRevisionsController,
-    # which 404. See AddonDoor#find_addon_state, which states that opposition once and is why it decides nothing itself.
-    # (It does NOT reject a merely ill-formed id — `1abc` casts to 1 and opens state 1; the same
-    # method's last paragraph says why that is fine.)
-    #
-    # NO `blank?` SHORT-CIRCUIT, AND ITS REMOVAL IS MEASURED RATHER THAN TIDIED. An empty `?state=`
-    # is "no hint", and `find_by(id: "")` was probed TWICE to return nil rather than raise — the
-    # cast is `WHERE id = NULL`, so it is the adapter-independent answer, not a SQLite accident.
-    # `blank?` therefore changed nothing observable and no test could tell it apart from its absence,
-    # which is the definition of a guard that has never been shown to work; it cost seven lines of
-    # comment to explain a line that did nothing. The save door's `present?` is the OPPOSITE case and
-    # STAYS: there `""` must reach the CREATE branch, and swapping it turns every save a bundle makes
-    # with an empty hidden field into a 404 — with a red mutation to prove it.
+    # No `blank?` short-circuit: `find_by(id: "")` returns nil on every adapter, so it would guard
+    # nothing. The save door's `present?` is the opposite case and stays.
     def launch_state_id = find_addon_state(params[:state])&.id
 
-    # THE `?file=` HINT (host level 4), VALIDATED — the live file of this user's that the tool was
-    # opened on, or nil. A HINT EXACTLY AS `?state=` AND `?in=` ARE: a folder's id, a tombstone, a
-    # stranger's file, an unknown id and a value that is not one id at all each answer nil, and the
-    # page renders normally with `launch.fileId` null — a link that outlived its file (a bookmark, a
-    # file since deleted) must never take the tool down. The id is never an instruction here: the
-    # bundle reads the bytes through `host.files.read`, whose own 404 answers for a file that has
-    # gone between the page and the read.
+    # The `?file=` hint: the live file of this user's the tool was opened on, or nil. A hint exactly
+    # as `?state=` and `?in=` are: a folder, a tombstone, a stranger's file or an unknown id answers
+    # nil and the page renders, so a link that outlived its file never takes the tool down.
     #
-    # A STRING ONLY, for #find_addon_state's reason: `?file[]=a&file[]=b` arrives as an Array, and
-    # `find_by(node_id: [...])` is an IN lookup that RESOLVES — to whichever of the user's own files
-    # the planner meets first, a file nobody named, which the bundle would then read and name its
-    # output after. `kind: "file"` because a directory has no bytes to read and no name worth handing
-    # over; `present` because a tombstone's bytes are in the trash.
+    # A String only: an Array is an IN lookup that resolves to a file nobody named, which the bundle
+    # would then read and name its output after. `kind: "file"` because a directory has no bytes;
+    # `present` because a tombstone's bytes are in the trash.
     #
-    # MEMOISED on `defined?`, not `||=`, because nil is the ordinary answer and must not be looked
-    # up twice: #addon_ctx and #destination_from_file_or_outputs both ask.
+    # Memoised on `defined?`, not `||=`, because nil is the ordinary answer and two methods ask.
     def launch_file
       return @launch_file if defined?(@launch_file)
 
@@ -378,13 +259,11 @@ module Tools
       current_user.nodes.present.find_by(node_id: raw, kind: "file")
     end
 
-    # THE SDK's VIEW OF THE HOST, AS ONE SERIALIZED VALUE. Everything here is data the SERVER knows;
-    # the two browser-side members of ctx (`chooseFolder`, which is a function, and the CSRF token,
-    # which lives in a meta tag) are added by addon_controller.js. Splitting it that way keeps this
-    # hash JSON-serializable and keeps the token out of a second place in the DOM.
+    # The SDK's view of the host, as one serialized value of what the server knows. addon_controller.js
+    # adds the browser-side members (`chooseFolder`, a function, and the CSRF token from its meta
+    # tag), which keeps this JSON-serializable and the token in one place.
     #
-    # The nine legacy data attributes are NOT removed and this does not replace them — see the
-    # compatibility rule in docs/addon-api-v1.md §6. This is an addition.
+    # The nine legacy data attributes stay; this is an addition (docs/addon-api-v1.md §6).
     def addon_ctx
       {
         apiVersion: Addons::Registry::API_VERSION,
@@ -394,87 +273,51 @@ module Tools
         urls: {
           save: tools_addon_path(@addon.key),
           states: tools_addon_states_path(@addon.key),
-          # A BASE, ending in "/" — a bundle builds `${service}/${path}` onto it. Derived from the
-          # real route by service_base_url, never a literal.
+          # A base ending in "/"; a bundle appends `${service}/${path}`.
           service: @service_url,
-          # ALSO A BASE, for the same reason and by the same derivation: append one node id.
-          # Emitted for EVERY addon, including one whose manifest does not declare `library:read` —
-          # the URL is not the gate (the endpoint's own check is), and withholding it would make a
-          # missing declaration surface as a broken SDK method instead of the 403 that names it.
+          # Also a base: append one node id. Emitted for every addon, declared `library:read` or not:
+          # the endpoint's own check is the gate, and withholding the URL would turn a missing
+          # declaration into a broken SDK method instead of the 403 that names it.
           file: file_base_url,
           children: library_children_path,
           create: library_folders_path
         },
         defaultFolder: { nodeId: @default_parent_node_id, label: @default_folder_label },
-        # WHICH SAVED ITEM THIS PAGE WAS OPENED FOR, from `?state=`. Resolved SERVER-SIDE so the
-        # host validates ownership before the id reaches a bundle, and so a bundle never has to
-        # learn the host's URL shape to read it — which is the reason ctx exists at all.
+        # What this page was opened for, resolved server-side so ownership is checked before an id
+        # reaches a bundle. Always present with real nulls, never missing keys: `undefined` cannot be
+        # told apart from an older host. A small object so later keys are additive.
         #
-        # ALWAYS PRESENT, `stateId` nil when there is nothing to open. A missing key reads as
-        # `undefined` in JS and cannot be told apart from a host that predates this, which is the
-        # same argument Host::CAPABILITIES makes for every capability value being a real boolean.
+        # The SDK's `host.launch` getter defaults all three to null for a host that sends no `launch`,
+        # so dropping one of them here would not surface as an error. Keep all three.
         #
-        # A HASH RATHER THAN A BARE `launchStateId`, matching `defaultFolder` above: the blob names
-        # a thing with a small object, so a key added inside it later is additive to a namespace a
-        # bundle already reads rather than a new top-level name every bundle must learn.
-        #
-        # THE SDK NOW EXPOSES THIS WHOLE HASH as `host.launch` (app/javascript/maker/addon_sdk.js),
-        # and its getter re-asserts the always-present rule from the other side — it answers
-        # `{stateId: null, fileId: null, fileName: null, ...ctx.launch}`, so a bundle running against
-        # a LEVEL-2 host, which sends no `launch` key at all, still reads an object rather than
-        # `undefined`. Note the consequence for anyone changing this line: emitting the key but
-        # dropping any of the three from inside it would NOT surface as a missing value on that
-        # path, since the getter's default would silently supply the null. Keep all three here.
-        #
-        # `fileId` AND `fileName` (host level 4), from `?file=` through #launch_file — the file a
-        # file page's "Open in <tool>" opened this tool on, or nil. THE NAME TRAVELS BECAUSE
-        # `host.files.read` ANSWERS BYTES WITH NO NAME: a bundle needs it to tell `.stl` from `.obj`
-        # and to name what it writes back, and the alternative — the bundle asking the host for a
-        # node's name — is an endpoint that does not exist and a URL shape the SDK exists to hide.
+        # `fileName` travels because `host.files.read` answers bytes with no name, and a bundle needs
+        # it to tell `.stl` from `.obj` and to name what it writes back.
         launch: { stateId: launch_state_id, fileId: launch_file&.node_id, fileName: launch_file&.name }
       }
     end
 
-    # The base URL a bundle can reach its sidecar(s) through: append `service_name/path` and fetch.
-    # Computed from the ACTUAL route (via placeholder substitution) rather than hand-duplicating its
-    # pattern as a literal string, so a future change to the service route's shape cannot silently
-    # desync this — the same reasoning as `merged_importmap` re-drawing from config rather than
-    # mutating a shared map. A bundle names its own service (from its manifest) and appends it, so it
-    # never has to know Rails' route shape at all, only string concatenation.
-    #
-    # The placeholders are synthetic and `delete_suffix` matches literally (not a regex), so this is
-    # correct even in the degenerate case where an addon's own key collides with a placeholder.
+    # The base a bundle appends `service_name/path` to. Derived from the real route by placeholder
+    # substitution, never a literal, so a change to the route's shape cannot desync it.
+    # `delete_suffix` matches literally, so an addon key equal to a placeholder is still correct.
     def service_base_url
       tools_addon_service_path(@addon.key, "__SERVICE__", "__PATH__").delete_suffix("__SERVICE__/__PATH__")
     end
 
-    # The base a bundle appends ONE node id to. Same placeholder-substitution trick as
-    # service_base_url and for the same reason: the shape of the route lives in config/routes.rb
-    # exactly once, so changing it cannot silently desync a hand-copied literal here.
+    # The base a bundle appends one node id to; derived the same way, for the same reason.
     def file_base_url
       tools_addon_file_path(@addon.key, "__NODE__").delete_suffix("__NODE__")
     end
 
-    # THE (parent, name) PAIRS THE TARGET STATE ALREADY OWNS — what a revision is entitled to
-    # overwrite, and nothing else. `{}` for a new box, which is what keeps every save that sends no
-    # `state_id` byte-identical to today: publishing a bundle IS the addon deploy and Rails is never
-    # rebuilt (§14c), so this door may never assume bundles moved with it.
+    # The (parent, name) pairs the target state already owns: what a revision may overwrite, and
+    # nothing else. `{}` for a new box, which keeps every save with no `state_id` unchanged (§14c).
+    # Keyed by (parent, name) because that is what both collision checks ask, in one query per save.
     #
-    # KEYED BY (parent, name) RATHER THAN BY node_id, because that is the question both collision
-    # checks below actually ask — "is something already sitting at this destination?" A set of
-    # node_ids would still need the destination lookup to compare against, and resolving them here
-    # means ONE query for the whole save instead of one per file.
+    # A stale row still counts: a state keeps the AddonFile row of an output a later revision stopped
+    # emitting (a save door must not delete user bytes), so re-emitting that name replaces the file
+    # this same box produced.
     #
-    # A STALE ROW STILL COUNTS, and that is the rule rather than an exception to it. A state keeps
-    # the AddonFile row of an output a later revision stopped emitting — Addons::LibraryOutput
-    # #upsert_file! leaves it alone on purpose (§14c: a save door must not delete user bytes) — so a
-    # revision that re-emits that old name replaces the file this same box produced.
-    #
-    # `.present` MATTERS: a tombstoned output is not a destination anybody can collide with, and
-    # #refuse_taken_names!'s own query scopes the same way, so the two cannot disagree about what is
-    # there. The `current_user` scope is defence in depth — `state` was already resolved through
-    # `current_user.addon_states` — kept because a node_id list is the one thing here that
-    # came out of another table.
+    # `.present` so a tombstone is not a collision, matching #refuse_taken_names!'s scope. The
+    # `current_user` scope is defence in depth for node ids that came from another table.
     def owned_destinations(state)
       return {} if state.nil?
 
@@ -486,26 +329,16 @@ module Tools
                   .to_h { |parent, name, node_id| [ [ parent, name ], node_id ] }
     end
 
-    # THE LINEAGE OF A GENERATED FILE (stage 4, S4-8; story 3.2). Until now a tool's output knew
-    # which SAVED ITEM produced it (addon_files) and nothing knew which of the maker's OWN
-    # files it was generated from — so a .scad and its 3MF sat in the library as strangers.
+    # The lineage of a generated file: which of the maker's own files it was generated from.
     #
-    # ONE DOCUMENTED CONVENTION, PROBED RATHER THAN ASSUMED. `data` is opaque JSON this app stores
-    # unexamined (#parse_data), and the openscad bundle writes the node id of the .scad the maker
-    # picked as `data["node_id"]`, beside `source_name` (chaim354/tinkerex-addons,
-    # addons/openscad/editor.js#stateData, 2026-09-07). The boxes and generators bundles write
-    # `{generator, params}` and no node id at all, so this key cannot collide with theirs — a
-    # bundled generator is a CATALOG KEY, not a file, and writes no link (plan decision 3). This is
-    # the FIRST server-side reader of any bundle key — §14c's compatibility promise is why it reads
-    # one key and refuses nothing.
+    # One documented convention: `data` is opaque JSON, and the openscad bundle writes the node id of
+    # the source .scad as `data["node_id"]`. Other bundles write no such key, and a bundled
+    # generator is a catalog key, not a file, so it writes no link. This reads one key and refuses
+    # nothing (§14c).
     #
-    # THE VALUE IS RESOLVED, NEVER TRUSTED: it arrives as user-supplied JSON, so a link is written
-    # only when it names a LIVE FILE THIS USER OWNS. One query. A bundle that starts spelling
-    # `node_id` differently therefore writes no links rather than wrong ones — the safe direction
-    # for a fact a page will present as true.
-    #
-    # THE LINK IS WRITTEN UNASKED (plan decision 2): the panel's `×` on the output's own page is
-    # what withdraws it, and an opt-in would live in the bundle repo rather than here.
+    # The value is resolved, never trusted: a link is written only when it names a live file this
+    # user owns, so a bundle that spells it differently writes no links rather than wrong ones. The
+    # link is written unasked; the `×` on the output's page withdraws it.
     def record_source_links(state, addon_files)
       source_id = state.data.is_a?(Hash) ? state.data["node_id"].to_s : ""
       return if source_id.blank?
@@ -517,74 +350,40 @@ module Tools
         current_user.file_links.create!(from_node_id: f.node_id, to_node_id: source_id,
                                               kind: "derived_from")
       rescue ActiveRecord::RecordNotUnique
-        # A REVISION REWRITES THE SAME NODE (LibraryOutput#upsert_file!), so the second save of one
-        # design meets its own link — the ORDINARY case, since this writer fires on every save.
-        # FileLink carries no uniqueness VALIDATION (only the index), so without this arm
-        # that second save is a 500 on a request whose bytes already landed. The row already states
-        # the fact; there is nothing to add and nothing to report. Rescued per file rather than
-        # around the loop so one collision does not skip the outputs after it.
+        # A revision rewrites the same node, so every second save of a design meets its own link.
+        # FileLink has only the unique index, so without this arm that save is a 500 after its bytes
+        # landed. Rescued per file so one collision does not skip the outputs after it.
       end
     end
 
-    # ALL THE NAMES, CHECKED BEFORE ANY BYTE IS WRITTEN — which closes two different defects.
+    # All the names, checked before any byte is written:
     #
-    # 1. CHUNK MODE HAD NO CLOBBER CHECK AT ALL. Share and S3 refuse a taken destination inside
-    #    FileLayer#write, so saving the same output name twice there is a refusal; on chunk the
-    #    same save SUCCEEDS TWICE and leaves two sibling nodes with the same name in one directory
-    #    — POSIX-illegal the moment a device materializes that directory on a real mount. One
-    #    condition must not have two answers across backends; that is the port's whole job.
-    # 2. IT MAKES THE PARTIAL WRITE MUCH SMALLER. LibraryOutput writes files one at a time, so a
-    #    collision discovered on file #3 has already put #1 and #2 into the library — and on
-    #    share/s3 those bytes are real files a DB rollback cannot take back. Asking first means the
-    #    common case fails before anything is written at all.
+    # 1. Chunk_remote has no clobber check of its own. Share and s3 refuse a taken destination in
+    #    FileLayer#write; without this, chunk would create two siblings with one name, illegal the
+    #    moment a device materializes the directory. One condition, one answer across backends.
+    # 2. LibraryOutput writes one file at a time, so a collision on file #3 has already written #1
+    #    and #2, which on share/s3 a rollback cannot take back. Asking first fails before any write.
     #
-    # A CHECK, NOT A LOCK — the same caveat §14a states for S3#write's head-then-put. Two
-    # simultaneous saves of the same name can both pass here; share/s3 still refuse the loser at
-    # write time (-> the same 422 via rescue_from), and chunk still permits it. Closing that
-    # remaining window means server-side adjudication of sibling names, which §5 of the audit
-    # explicitly rules out: the CLIENT adjudicates collisions by design, and a unique index on
-    # (user, parent, name) would break its displacement model.
+    # A check, not a lock (as S3#write's head-then-put, §14a): two simultaneous saves can both pass.
+    # Closing that would need server-side adjudication of sibling names, which the sync model rules
+    # out: the client adjudicates collisions, and a unique (user, parent, name) index would break it.
     #
-    # Raises UnsupportedOperation rather than returning a flag so it lands on the one mapping in
-    # AddonDoor, included at the top of this class — §14a: "the destination is taken" IS UnsupportedOperation, and a
-    # second spelling of that answer is the exact drift that bullet was written about.
+    # Raises UnsupportedOperation so it lands on AddonDoor's one mapping: "the destination is taken"
+    # is UnsupportedOperation (§14a), and a second spelling is the drift that rule forbids.
     #
-    # AN OWNED DESTINATION IS EXEMPT, AND ONLY AN OWNED ONE. Hitting the file this same state
-    # produced is what revising a design IS — naming the state is the consent — while a name held
-    # by a file this state did not produce stays the terminal 422 it has always been, because no
-    # `overwrite` can make somebody else's file the right thing to rewrite.
+    # An owned destination is exempt, and only an owned one: naming the state is the consent to
+    # rewrite its own file, and no overwrite makes somebody else's file right to rewrite. The
+    # exemption excludes one node (`except_node_id:`); it does not skip the question. On chunk_remote
+    # two live siblings can share a (parent, name), and skipping the query would rewrite and adopt
+    # the one this state does not own. Excluding only the owned node leaves the stranger's in the
+    # result, so the answer is a 422.
     #
-    # THE EXEMPTION EXCLUDES ONE NODE, IT DOES NOT SKIP THE QUESTION — `except_node_id:` is the
-    # parameter Node::Move.collision? has always had for exactly this, and it was being passed
-    # nil. Skipping the query instead ("this state owns that (parent, name), so wave it through")
-    # is not the same rule, and the difference is a live defect measured on chunk: two live
-    # siblings sharing (parent, name) are reachable there, since Sync::Commit validates a manifest
-    # exhaustively and the name not at all (§14a), so a device push can land one. With the check
-    # skipped, that save answered 302, rewrote the node this state does NOT own and adopted it into
-    # `state.files` — §14a's orphaning shape with the sign flipped. Excluding the owned node leaves
-    # the stranger's node in the result set, so the answer is the 422 it should always have been.
+    # This also makes arm 2 of #resolve_placements safe with its cheaper `.key?`: once this passes,
+    # only the owned node holds that (parent, name). Keep this check before that one.
     #
-    # §14a DOES NOT ARGUE AGAINST THIS, WHICH IS WHERE THE FIRST READING WENT WRONG. Its rule
-    # governs how a replace RESOLVES its target — `existing_at` by (parent, name) on chunk, because
-    # chunk nodes have no `storage_path` — and says nothing about how a door decides a replace is
-    # AUTHORIZED. #resolve_placements' arm 1 already does the identity comparison; this is the same
-    # question, asked the same way, on the folder that arm cannot see.
-    #
-    # IT ALSO CLOSES ARM 2 WITHOUT ARM 2 CHANGING, and that composition is why arm 2 keeps its
-    # cheaper `.key?`: arm 2 is only reachable once this check has passed, and passing it means
-    # nothing but the owned node holds that (parent, name) — so `existing_at` there can only find
-    # the owned node. Reorder the two and that stops being true.
-    #
-    # EXEMPTING HERE IS STILL ONLY HALF THE ANSWER, and the halves must move together: this check
-    # asks about the PICKED folder, and #resolve_placements has to mark that same file
-    # `replace: true` or the write lands as a CREATE. See arm 2 of its own note for what that
-    # looked like when measured.
-    # `owned` IS REQUIRED, NOT DEFAULTED, and that is the paragraph above made structural. A default
-    # would let a future caller take half the pair — and the two halves fail in opposite directions,
-    # so neither omission is a safe fallback: dropping it here fails toward a REFUSAL, dropping it
-    # on #resolve_placements fails toward arm 2 never firing, which is the CREATE that puts a second
-    # live node at one name on chunk. Both callers already pass it; the parameter is what stops the
-    # rule from living only in prose.
+    # `owned` is required, not defaulted, on both methods: the halves fail in opposite directions if
+    # one is dropped (a wrong refusal here; a create that duplicates a name on chunk there), and
+    # #resolve_placements must mark the same file `replace: true` or the write lands as a create.
     def refuse_taken_names!(files, parent_node_id, owned)
       taken = files.map(&:name).select do |name|
         Node.name_taken?(current_user, parent_node_id:, name:,
@@ -597,43 +396,26 @@ module Tools
             "folder. Rename the save or pick another folder."
     end
 
-    # Per file: where it should go and whether it replaces what is there. An EMPTY hash is "the
-    # picked folder, create" — today's behaviour, and the answer for every save that is neither a
-    # re-save into a project folder's root nor a revision landing on its own output.
+    # Per file: where it goes and whether it replaces what is there. An empty hash is "the picked
+    # folder, create". Per file, not per save, because one save can collide on some outputs and not
+    # others (boxes emits `<base>.svg` and `<base>-plan.svg` together).
     #
-    # PER FILE, NOT PER SAVE, because one save can collide on some outputs and not others: the
-    # boxes addon emits `<base>.svg` and `<base>-plan.svg` together, and a re-save can find the
-    # first name taken in its category folder and the second free. That is why
-    # Addons::LibraryOutput takes a per-file destination.
+    # Two ways to land on a replace:
     #
-    # TWO WAYS TO LAND ON A REPLACE, AND THE SECOND WAS FOUND BY MEASURING RATHER THAN BY READING:
+    #   1. The category folder the sweep would file into is occupied. The destination is the
+    #      occupant's own parent, which exists; nothing here mkdirs.
+    #   2. The picked folder already holds this state's own output. Intake's destination is nil for
+    #      anything but a project folder's root, so the ordinary re-save of a box in a plain folder
+    #      never reaches arm 1. Without this arm it lands as a create: a duplicate name on chunk, and
+    #      on share/s3 the port's clobber refusal undoes the exemption. `folder:` is absent because
+    #      an owned placement never reaches the 409 body.
     #
-    #   1. THE CATEGORY FOLDER IS OCCUPIED. The destination is then the OCCUPANT'S OWN PARENT, not
-    #      a folder this method resolves separately — there IS an occupant, so its parent is the
-    #      category folder and it already exists. Nothing here mkdirs: a save that needs a folder
-    #      made still lands at the picked folder and the sweep files it, exactly as before.
-    #   2. THE PICKED FOLDER ALREADY HOLDS THIS STATE'S OWN OUTPUT. Project::Intake
-    #      .destination_for answers nil for anything that is not a project folder's own root, so the
-    #      ordinary "re-save a box that lives in a plain library folder" — the mainline revision
-    #      flow, and the dead end spec §1.3 is about — never reaches arm 1 at all. Without this arm
-    #      such a file clears #refuse_taken_names!'s exemption and then lands as a CREATE: probed on
-    #      chunk, that is a SECOND live node with the same name in the same directory, and on
-    #      share/s3 the port's own clobber refusal turns the exemption straight back into the 422 it
-    #      exists to remove. `owned: true` is a tautology inside this arm, since its condition IS the
-    #      ownership test, and `folder:` is absent because that key exists only for the 409 body an
-    #      owned placement never reaches.
+    # Arm 1 wins when both apply (own output in the picked folder, a stranger's file of the same name
+    # in the category folder): a 409 naming the category folder and no write, rather than a silent
+    # replace of either file. Do not reorder.
     #
-    # ARM 1 WINS WHEN BOTH APPLY, AND THAT IS THE CONSERVATIVE ANSWER RATHER THAN AN ACCIDENT OF
-    # `if`/`elsif`. Both apply when the picked folder holds this state's own output while the
-    # CATEGORY folder holds a stranger's file of the same name. Taking arm 1 there yields a 409
-    # naming the category folder and writes nothing — the sweep's destination is where the file
-    # would end up, so refusing to guess is right, and the user gets the question rather than a
-    # silent replace of either file. Probed; do not "simplify" the order away.
-    #
-    # `owned` MARKS A COLLISION THE CALLER HAS ALREADY CONSENTED TO by naming this state. It still
-    # sets `replace: true` — the write is a replace either way — and is what keeps
-    # #render_would_replace from asking a question the `state_id` already answered.
-    # `owned` IS REQUIRED HERE FOR THE SAME REASON — see #refuse_taken_names!'s note on the pair.
+    # `owned` marks a collision the caller consented to by naming this state. It still sets
+    # `replace: true`, and keeps #render_would_replace from asking again.
     def resolve_placements(files, parent_node_id, owned)
       files.map do |f|
         dest = current_user.filing_destination_for(parent_node_id:, name: f.name)
@@ -652,20 +434,12 @@ module Tools
     # 409 when a save would replace something and the user has not said so. Answers true if it
     # rendered, so #create can return.
     #
-    # 409, NOT THE 422 #refuse_taken_names! RAISES, and a bundle needs the two kept apart: 422
-    # (`unsupported_operation`) means "that name is taken where you asked" and never succeeds on
-    # retry, while 409 means "this WOULD replace something — resend with overwrite and it will".
-    # One is an error to report, the other is a question to ask.
+    # 409, not #refuse_taken_names!'s 422: 422 means "that name is taken where you asked" and never
+    # succeeds on retry; 409 means "resend with overwrite and it will". One is an error, the other a
+    # question. The body names every colliding file and its folder so the dialog can say which.
     #
-    # THE BODY NAMES EVERY COLLIDING FILE AND ITS FOLDER, so the dialog can say which output it is
-    # about — a multi-file save that reported only a count would make the user guess.
-    #
-    # OLD BUNDLES DEGRADE HONESTLY. They branch on `res.ok` alone, so a 409 reads as "Save failed."
-    # — no dialog, but also no silent second copy stranded at the project root, which is what they
-    # got before. The dialog itself ships in the bundle repo.
-    #
-    # AN `owned` PLACEMENT IS NEVER ASKED ABOUT. Naming the state IS the consent, so asking again
-    # would put a confirm dialog in front of the ordinary act of saving a design a second time.
+    # Older bundles branch on `res.ok` alone and read a 409 as "Save failed.", which is honest. An
+    # owned placement is never asked about: naming the state is the consent.
     def render_would_replace(files, placements)
       return false if params[:overwrite].present?
 
@@ -678,73 +452,45 @@ module Tools
       true
     end
 
-    # ONE SAVE FILE, NORMALIZED OUT OF EITHER WIRE SHAPE. `bytes` is a String either way, so
-    # everything downstream — the name checks, the collision checks, LibraryOutput — sees exactly
-    # one shape and no branch.
+    # One save file, normalized out of either wire shape, so everything downstream sees one shape.
     SaveFile = Data.define(:name, :content_type, :bytes)
 
-    # Returns nil (-> 422) rather than raising, so a malformed or oversized payload is a routine
-    # refusal instead of a 500.
+    # Returns nil (422) rather than raising, so a malformed or oversized payload is a routine refusal.
     #
-    # TWO WIRE SHAPES, ONE ORDERED LIST, AND THE JSON ARRAY IS ALWAYS THE LIST.
+    # Two wire shapes, one ordered list, and the JSON array is always the list:
     #
-    #   {name, content_type, body}  — today's shape. `body` is a String carried INSIDE the JSON
-    #                                 field. Every published bundle sends this and it must keep
-    #                                 working: publishing a bundle is the deploy and Rails is never
-    #                                 rebuilt (§14c), so a host may never assume bundles moved.
-    #   {name, part: "f0"}          — the bytes are a REAL multipart file part, posted alongside as
-    #                                 `parts[f0]`. This is what makes binary output possible.
+    #   {name, content_type, body}  the original shape, a String inside the JSON field. Every
+    #                               published bundle sends it and it must keep working (§14c).
+    #   {name, part: "f0"}          the bytes are a real multipart file part, `parts[f0]`. This is
+    #                               what makes binary output possible.
     #
-    # WHY THE JSON ARRAY STAYS THE MANIFEST INSTEAD OF PARTS BEING THE LIST: order is load-bearing
-    # (AddonFile#position, and `placements[i]` pairs a file with the destination resolved for it),
-    # and a request carrying two collections has no ordering rule that is not implicit. One list,
-    # one index, nothing to get wrong.
+    # The JSON array stays the manifest because order matters (AddonFile#position, and
+    # `placements[i]`), and two collections have no ordering rule.
     #
-    # THE NAME ALWAYS COMES FROM THE JSON ENTRY, NEVER FROM THE PART'S OWN filename. The SDK does
-    # send a filename on the part (it makes the request readable in devtools) and this ignores it:
-    # two sources for one value is the drift shape this file already carries scars from, and the
-    # single source means valid_leaf_name? + ReservedNames below cover BOTH shapes with no second
-    # copy. THE CONTENT TYPE IS THE OPPOSITE — for a part it comes FROM THE PART and is never
-    # guessed from the name, which is spec §6.1's own words.
+    # The name always comes from the JSON entry, never the part's filename: one source, so the name
+    # checks cover both shapes. The content type is the opposite: for a part it comes from the part,
+    # never guessed from the name.
     #
-    # A TEXT FILE'S CONTENT MUST NEVER TRAVEL AS A BARE MULTIPART TEXT FIELD, and that rule is the
-    # reason there is no third shape here. multipart/form-data serialization NORMALIZES EVERY TEXT
-    # ENTRY'S NEWLINES TO CRLF (the HTML standard's own encoding algorithm), which silently
-    # corrupted a line-by-line sidecar payload once already (§14c, `service.post`). Both shapes
-    # above are safe, for two different reasons worth keeping straight: a `body` inside the JSON
-    # field is JSON-ESCAPED, so a "\n" is the two characters `\` and `n` on the wire and the
-    # serializer has no newline to rewrite; and a `parts[…]` entry is a FILE part, which the same
-    # algorithm transmits verbatim precisely because it is not a text entry. Add a shape that puts
-    # raw file content in a plain field and you reintroduce the bug.
+    # A text file's content must never travel as a bare multipart text field: multipart encoding
+    # normalizes text entries' newlines to CRLF (§14c). A `body` inside JSON is escaped, and a
+    # `parts[…]` entry is a file part sent verbatim, so both shapes are safe. Do not add a third.
     def parse_files
       parsed = JSON.parse(params[:files].to_s)
       return nil unless parsed.is_a?(Array) && parsed.any? && parsed.size <= self.class.max_files
 
-      # TWO PHASES, AND THE SPLIT IS THE POINT: sources are SIZED before any of them is read, so a
-      # save over the cap is refused without the bytes ever entering the Rails heap. Read first and
-      # the cap protects nothing it was written to protect.
+      # Two phases: sources are sized before any is read, so a save over the cap is refused without
+      # its bytes entering the Rails heap.
       sources = parsed.map { |f| file_source(f) }
       return nil if sources.any?(&:nil?)
-      # THE NAME CHECK, BACKEND-NEUTRAL AND BEFORE ANY WRITE. This used to be `f["name"].present?`,
-      # which is not a filename check — it accepted "../../escape.txt", and on chunk (the main
-      # deployment, and the one door with no name validation anywhere downstream) that produced a
-      # live node with that name, bound for every device's mount. See Node::Move.valid_leaf_name?
-      # for the full argument and why the guard belongs here rather than in the chunk adapter.
+      # Both halves of the leaf-name door check (§14b), before any write. On chunk_remote nothing
+      # downstream validates the name, so this is the guard against a live "../../escape.txt".
       return nil unless parsed.all? { |f| Node.valid_leaf_name?(f["name"]) }
-      # THE SECOND HALF OF THE SAME DOOR CHECK, and the two are always asked together: the line
-      # above is SYNTAX ("is this a storable leaf at all"), this one is the library's own reserved
-      # NAMESPACE. Identical asymmetry, identical reason it survived — share and s3 refuse these in
-      # their own `observable!` inside #write, and chunk never calls the port at all, so a
-      # `.DS_Store` / `.trash` / `.maker-tmp-x` output was a live node on the main deployment and a
-      # 422 on the other two. See Library::ReservedNames for the probe table and for why the door
-      # enforces the UNION of the two adapters' guards rather than their intersection.
+      # The library's reserved namespace (.DS_Store, .trash, .maker-tmp-*). The door enforces the
+      # union of the adapters' guards (Library::ReservedNames).
       return nil unless parsed.none? { |f| Library::ReservedNames.reserved?(f["name"]) }
-      # Within ONE save, too: #refuse_taken_names! asks the database, which cannot see two files
-      # in this same batch claiming the same name — neither exists yet, so both pass and chunk
-      # writes the duplicate pair itself.
+      # Within one save too: the database cannot see two files in this batch claiming one name.
       return nil unless parsed.map { |f| f["name"] }.uniq.size == parsed.size
-      # SIZED, NOT READ — see the two-phase note above. `UploadedFile#size` is the tempfile's stat,
-      # so a 900 MB part is refused for the price of a stat.
+      # Sized, not read: an UploadedFile's size is the tempfile's stat.
       return nil if sources.sum(&:size) > self.class.max_bytes
 
       parsed.each_with_index.map do |f, i|
@@ -754,10 +500,8 @@ module Tools
       nil
     end
 
-    # ONE FILE'S BYTES AND THEIR DECLARED TYPE, RESOLVED BUT NOT YET READ. nil means refuse.
-    #
-    # `size` answers the cap without touching the bytes; `bytes` is called only after every check
-    # has passed, exactly once per file, and only then does a part leave its tempfile.
+    # One file's bytes and declared type, resolved but not yet read; nil means refuse. `bytes` is
+    # called only after every check has passed, once per file.
     FileSource = Data.define(:content_type, :size, :reader) do
       def bytes = reader.call
     end
@@ -769,12 +513,9 @@ module Tools
       part = uploaded_part(entry["part"])
       return nil if part.nil?
 
-      # FROM THE PART, NEVER GUESSED (spec §6.1). A part whose type the browser left blank is
-      # octet-stream — which is still the PART's answer, not an inference from the filename. The
-      # JSON entry's own `content_type` is ignored for a part entry on purpose: one value, one
-      # source. (The SDK stamps the author's declared contentType onto the Blob it builds, so an
-      # author's choice still lands here — it just travels as the part's type rather than beside
-      # it, where the two could disagree.)
+      # From the part, never guessed; a blank type is octet-stream. The JSON entry's `content_type`
+      # is ignored for a part entry: one value, one source. The SDK stamps the author's type onto the
+      # part, so the author's choice still lands here.
       FileSource.new(content_type: part.content_type.presence || "application/octet-stream",
                      size: part.size, reader: -> { part.read })
     end
@@ -786,17 +527,12 @@ module Tools
       FileSource.new(content_type: entry["content_type"], size: body.bytesize, reader: -> { body })
     end
 
-    # THE PART NAMED BY A JSON ENTRY, OR nil. TWO GUARDS, AND BOTH ARE ABOUT A CLIENT-SUPPLIED KEY
-    # BEING USED TO INDEX A PARAMS HASH:
+    # The part a JSON entry names, or nil. Two guards on a client-supplied key indexing params:
     #
-    #   1. IT IS LOOKED UP INSIDE `parts[…]`, ITS OWN NAMESPACE, never at the top level of `params`.
-    #      `part: "name"` at the top level would resolve to the state's own NAME — an ordinary
-    #      String — and `part: "files"` to this very JSON blob. A namespace makes an addon unable to
-    #      name anything but a part.
-    #   2. THE VALUE MUST BE AN UploadedFile. A client can post `parts[f0]=hello` as a plain text
-    #      field, and a String answers `#size` (CHARACTER count, not bytes — so it also mis-measures
-    #      the cap) and has no `#read`, i.e. a 500 from inside the save. Refusing here makes it the
-    #      routine 422 every other malformed payload gets.
+    #   1. Looked up inside `parts[…]`, never the top level of `params`, where `part: "name"` would
+    #      resolve to the state's name and `part: "files"` to this JSON blob.
+    #   2. The value must be an UploadedFile. A plain `parts[f0]=hello` String has a character
+    #      `#size` (mis-measuring the cap) and no `#read`, which would be a 500.
     def uploaded_part(key)
       return nil unless key.is_a?(String) && key.present?
 
@@ -814,10 +550,9 @@ module Tools
       {}
     end
 
-    # The host's own pins plus the addon's, as ONE map — a document may only have one importmap, and
-    # the browser honours only the first. Built per-request because the addon's pins vary; the host's
-    # own pins are re-drawn from config.importmap.paths rather than mutating the shared
-    # Rails.application.importmap, which is process-global and must not acquire addon entries.
+    # The host's pins plus the addon's as one map: a document may have only one importmap. Built per
+    # request from config.importmap.paths, never by mutating the process-global
+    # Rails.application.importmap, which must not acquire addon entries.
     def merged_importmap
       map = Importmap::Map.new
       Rails.application.config.importmap.paths.each { |path| map.draw(path) }

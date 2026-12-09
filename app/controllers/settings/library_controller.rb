@@ -1,17 +1,12 @@
-# WHICH FOLDER IS THE LIBRARY (K, 2026-10-20). One page, two states told apart by
-# Tinkerex::LibraryRoot.pending?: the first-run confirmation, and once chosen, the change form. On s3
-# and chunk_remote it renders the "where files come from" partial with nothing to choose, so the
-# Settings link never leads to a dead end. Session-authed like every Settings page.
+# Which folder is the library (share only). One page, two states told apart by
+# Tinkerex::LibraryRoot.pending?: the first-run confirmation, then the change form. On s3 and
+# chunk_remote it explains where files come from, with nothing to choose.
 #
-# ONLY AN ADMIN CHOOSES THE FOLDER (2026-10-21, the owner's call once Settings → Users gave the server
-# an admin). On share every account indexes the one library, so a change rescans every account's
-# catalog and Start over forgets every account's files: the change is to the SERVER, not to the
-# account making it. Every other account sees the folder and its state, read-only. The gate asks
-# User#can_manage_accounts?, the Users page's own answer, so the shared demo never passes it whatever
-# its row says -- and is still refused first, by name. First run is no exception: every door that
-# makes the first account makes it the admin (sign-up, tinkerex:owner), and a plain account that
-# meets a pending library waits on the read-only page until an admin confirms it. LibraryChildren is gated
-# like `update`: it lists the MOUNT, folders outside the library, and only the change form calls it.
+# Only an admin chooses the folder: on share every account indexes the one library, so a change
+# rescans every account and Start over forgets every account's files. Other accounts see it
+# read-only. The gate is User#can_manage_accounts?, which the demo never passes (and it is refused
+# first by name anyway). Settings::LibraryChildren is gated the same way: it lists the mount,
+# including folders outside the library.
 module Settings
   class LibraryController < ApplicationController
     include Settings::LibraryGates
@@ -26,10 +21,9 @@ module Settings
       load_page
     end
 
-    # PATCH /settings/library {relative, start_over: "1"?}. Only the Start over button carries
-    # `start_over`, so a plain submit -- Switch, Use this folder, or Enter in the form -- keeps the
-    # catalog. The choice is validated, probed and written by Tinkerex::LibraryRoot.choose! before
-    # anything is enqueued, so a refused folder changes nothing.
+    # PATCH /settings/library {relative, start_over: "1"?}. Only the Start over button sends
+    # `start_over`, so any other submit keeps the catalog. LibraryRoot.choose! validates, probes and
+    # writes the choice before anything is enqueued, so a refused folder changes nothing.
     def update
       first_run = Tinkerex::LibraryRoot.pending?
       # "Start over" only means something with a catalog to forget; on an empty one it is a switch.
@@ -37,13 +31,13 @@ module Settings
       rel = Tinkerex::LibraryRoot.choose!(params[:relative])
 
       if first_run
-        # THE FIRST SCAN FOLLOWS THE CONFIRMATION, NOT THE SIGN-UP (K §3), through the sign-up
-        # form's own door. Nothing can be scanning yet: pending paused every schedule.
+        # On share the first scan follows this confirmation, not the sign-up, through the same door.
+        # Nothing can be scanning yet: pending pauses every schedule.
         Library::ScanJob.enqueue_first_for(current_user)
         redirect_to root_path, notice: "Your library is #{display(rel)}. Scanning it now."
       else
-        # ONE CHANGE PER USER, EACH BEHIND THAT USER'S RUNNING SCAN (Library::RootChangeJob): on share
-        # every account indexes the one library, so every catalog follows the folder.
+        # One job per user, each behind that user's running scan: every account's catalog follows
+        # the folder.
         User.find_each { |user| Library::RootChangeJob.perform_later(user_id: user.id, start_over:) }
         verb = start_over ? "Starting over with" : "Switching to"
         redirect_to settings_library_path(scanning: 1), notice: "#{verb} #{display(rel)}."
@@ -66,19 +60,16 @@ module Settings
       @relative = Tinkerex::LibraryRoot.relative.to_s
       @catalog_empty = Tinkerex::LibraryRoot.catalog_empty?
       @file_count = current_user.nodes.present.where(kind: "file").count
-      # The ADAPTER's root, the one actually in use, rather than a second join of the two halves.
+      # The adapter's root, the one actually in use, never a second join of mount and choice.
       @root_missing = !@pending && !FileLayer.current.root.directory?
       @refusal = current_user.library_scan_refusal
       @refusal_counts = refusal_counts(@refusal)
     end
 
-    # THE NUMBERS IN A MASS-DELETION REFUSAL, so the page can say them in a maker's words (UX audit
-    # F8) without printing the scan's own message, which is written for the failed-jobs row
-    # ("scan would tombstone 9/10 observable files (90.0% > 20%)...", Library::Reconciler
-    # #guard_mass_deletion!). {doomed:, total:, limit:} or nil -- any other refusal (a missing root)
-    # has no numbers and the page says it generically. Read from the message because the column holds
-    # nothing else; settings_library_refusal_test.rb builds its fixture with the Reconciler's own
-    # raise, so a change to that wording reddens it rather than quietly falling to the generic arm.
+    # The numbers in a mass-deletion refusal, so the page can say them in a maker's words:
+    # {doomed:, total:, limit:}, or nil for any other refusal. Parsed from the message written by
+    # Library::Reconciler#guard_mass_deletion!, the only thing the column holds;
+    # settings_library_refusal_test.rb uses the Reconciler's own raise, so a wording change fails it.
     REFUSAL_COUNTS = %r{would tombstone (\d+)/(\d+)\b.*?> (\d+(?:\.\d+)?)%}
     def refusal_counts(message)
       m = REFUSAL_COUNTS.match(message.to_s) or return nil

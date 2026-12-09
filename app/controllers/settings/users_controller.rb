@@ -1,17 +1,13 @@
-# ACCOUNTS, FOR AN ADMIN (2026-10-21; docs/superpowers/specs/2026-10-21-admin-users-design.md). The
-# browser twin of the console doors in lib/tasks/tinkerex.rake: list every account, add one confirmed
-# with a password the admin types, and on each other account's page reset its password, make or
-# unmake it an admin, sign out one of its desktop devices, or delete it.
+# Accounts, for an admin: list every account, add one confirmed with a password the admin types, and
+# manage each other account. The browser twin of the console tasks in lib/tasks/tinkerex.rake.
 #
-# EVERY ACCOUNT ON THE SERVER, NOT current_user's OWN ROWS: the controllers whose subject is other
-# accounts, which is why their lookups are User.find and the gate comes first. A non-admin -- and the
-# shared demo, whatever its row says (User#can_manage_accounts?) -- is sent back to Settings.
+# Its subject is every account on the server, not current_user's rows, which is why lookups are
+# User.find and the admin gate comes first. A non-admin, and the shared demo whatever its row says
+# (User#can_manage_accounts?), is sent back to Settings.
 #
-# NEVER THE SIGNED-IN ACCOUNT. Your password, your address and your deletion are the Account page's,
-# behind your current password (Users::RegistrationsController); every member action here sends you
-# there. That is also what keeps an admin on the server: the one acting always remains one, so
-# demoting or deleting another account can never remove the last. The only door that could is the
-# Account page's own delete, which refuses it.
+# Never the signed-in account: your own password and deletion live on the Account page, behind your
+# current password. That also keeps an admin on the server: the one acting always remains one, so
+# nothing here can remove the last.
 module Settings
   class UsersController < ApplicationController
     include Settings::ManagesAccounts
@@ -23,16 +19,15 @@ module Settings
       @new_user = User.new
     end
 
-    # POST /settings/users {user: {email, password, admin}}. Confirmed on the spot, as tinkerex:owner
-    # does: the admin chose this person, and a self-hosted server usually has no mail to confirm by.
+    # POST /settings/users {user: {email, password, admin}}. Confirmed on the spot: the admin chose
+    # this person, and a self-hosted server usually has no mail to confirm by.
     def create
       @new_user = User.new(new_user_params.merge(confirmed_at: Time.current, admin: params.dig(:user, :admin) == "1",
                                                  onboarding_pending: true))
       if password_given?(@new_user, new_user_params[:password]) && @new_user.save
-        # ON A SCANNABLE BACKEND (share, s3) EACH ACCOUNT HOLDS ITS OWN CATALOG OF THE ONE LIBRARY,
-        # filled by Library::ScanJob per user, so without this the new account opens an empty library
-        # until the next 15-minute sweep. No pending check: this page sits behind
-        # require_library_folder!, so the folder is confirmed by construction.
+        # On share and s3 each account scans its own catalog of the one library, so without this the
+        # new account opens an empty library until the next sweep. The folder is already confirmed:
+        # this page sits behind require_library_folder!.
         Library::ScanJob.enqueue_for(@new_user) if capabilities.scannable?
         redirect_to settings_users_path, status: :see_other,
                     notice: "Added #{@new_user.email}. Give them the password you set."
@@ -44,9 +39,8 @@ module Settings
 
     def edit; end
 
-    # DELETE /settings/users/:id {confirm_email}. The account's whole cascade (User's dependent: list,
-    # kept complete by test/models/tenant_cleanup_test.rb), so the admin types its address first.
-    # Files in the library are not part of it.
+    # DELETE /settings/users/:id {confirm_email}. The account's whole cascade (kept complete by
+    # tenant_cleanup_test.rb), so the admin types its address first. Library files are not part of it.
     def destroy
       unless params[:confirm_email].to_s.strip.downcase == @user.email
         @confirm_error = "Type #{@user.email} exactly to delete this account."
@@ -59,9 +53,8 @@ module Settings
 
     private
 
-    # `admin` IS READ ON ITS OWN in #create, never permitted here: a role key in a permit list is what
-    # Brakeman's PermitAttributes check exists to catch, and `== "1"` says exactly what the checkbox
-    # sends rather than leaving the cast to whatever the column accepts.
+    # `admin` is read on its own in #create, never permitted: a role key in a permit list is what
+    # Brakeman's PermitAttributes check catches, and `== "1"` states what the checkbox sends.
     def new_user_params = params.require(:user).permit(:email, :password)
   end
 end

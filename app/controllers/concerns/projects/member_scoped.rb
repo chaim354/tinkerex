@@ -1,8 +1,7 @@
 module Projects
-  # THE OWNER'S PROJECT BY THE MEMBER ROUTE'S `:id` — what ProjectsController and the member doors
-  # split out of it (Projects::ArchivesController, PreviewsController, PublishingsController) all
-  # load first. Scoped to `current_user.projects`, so another account's slug is a 404.
-  # Not a `before_action` of its own: ProjectsController runs it for four of its seven actions.
+  # The owner's project by the member route's `:id`, loaded first by ProjectsController and the member
+  # doors split out of it. Scoped to `current_user.projects`, so another account's slug is a 404. Not a
+  # `before_action` of its own, because ProjectsController runs it for only some actions.
   module MemberScoped
     private
 

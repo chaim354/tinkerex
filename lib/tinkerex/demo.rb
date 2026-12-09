@@ -1,25 +1,18 @@
 module Tinkerex
-  # THE PUBLIC DEMO: one shared account a visitor signs into with one click, reset every night (H,
-  # 2026-10-14; docs/superpowers/specs/2026-10-14-h-public-demo-design.md).
+  # The public demo: one shared account a visitor signs into with one click, reset every night.
   #
-  # ONE SETTING, AND NOTHING OF THE DEMO EXISTS WITHOUT IT. `DEMO_ACCOUNT_EMAIL` names the shared
-  # account; blank (every destination but the public box) means no button, no banner, no cap, and
-  # `POST /demo` answering 404. This module is the one place that reads it, so a door asks `demo?`
-  # and never compares an address of its own.
+  # One setting, and nothing of the demo exists without it. `DEMO_ACCOUNT_EMAIL` names the shared
+  # account; blank means no button, no banner, no cap, and `POST /demo` answering 404. This module
+  # is the one place that reads it, so a door asks `demo?` and never compares an address itself.
   #
-  # READ ON EVERY CALL, NEVER MEMOIZED, as Tinkerex::Registration is: a test flips ENV between
-  # requests, and a memo would carry one test's demo into the next.
+  # Read on every call, never memoized: a test flips ENV between requests.
   #
-  # BY ADDRESS, NOT BY ID. The nightly reset destroys the row and creates a new one with the same
-  # address, so a remembered id would name yesterday's account, and comparing addresses costs a door
-  # no query. Both sides are compared the way Devise stores the column (config/initializers/devise.rb
-  # names :email in case_insensitive_keys and strip_whitespace_keys), or `Demo@Example.com` in a
-  # deploy file would name no account at all.
+  # By address, not by id: the nightly reset recreates the row, so a remembered id would name
+  # yesterday's account. Both sides are normalized as Devise stores the column (case-insensitive,
+  # stripped), or `Demo@Example.com` in a deploy file would name no account.
   #
-  # WHAT THE DEMO MAY NOT DO IS DECIDED AT EACH DOOR, not here: changing or deleting the account
-  # (Users::RegistrationsController), a reset mail (Users::PasswordsController), publishing
-  # (ProjectsController), a file over the cap (FilesController's two upload doors) and enrolling a
-  # device (V1::DeviceEnrolment). This module says who the demo is and how large one file may be.
+  # What the demo may not do is decided at each door (account changes, reset mail, publishing, the
+  # upload cap, device enrolment). This module says who the demo is and how large one file may be.
   module Demo
     Error = Class.new(StandardError)
 
@@ -32,19 +25,16 @@ module Tinkerex
     def self.enabled? = !email.nil?
 
     # The User, or nil: demo mode off, or on before `bin/rails tinkerex:demo:setup` has created the
-    # account (and for the instant inside a reset between its destroy and its create). Off, it asks
-    # the database nothing.
+    # account (or mid-reset). Off, it asks the database nothing.
     def self.account
       address = email
       address && User.find_by(email: address)
     end
 
-    # WHETHER THE DOOR MAY OPEN: demo mode on, the account present, AND no other account sharing its
-    # library. On share and s3 every account indexes the one library (§8), so a visitor signed into
-    # the demo beside another account would be handed that account's files; the nightly reset refuses
-    # the same condition (Tinkerex::DemoReset.refusal), and this is the same rule at the front door.
-    # Behind a sync server (chunk_remote) every account has its own library and the count is 0. Costs
-    # the sign-in page one COUNT; the button, the links and POST /demo all ask this and nothing else.
+    # Whether the door may open: demo mode on, the account present, and no other account sharing its
+    # library. On share and s3 every account indexes the one library (§8), so a visitor in the demo
+    # would be handed another account's files. The nightly reset refuses the same condition
+    # (DemoReset.refusal). The button, the links and POST /demo all ask this and nothing else.
     def self.available?
        account = self.account
        !account.nil? && Tinkerex::DemoReset.accounts_sharing_library(except: account).zero?
@@ -58,9 +48,8 @@ module Tinkerex
       !configured.nil? && normalize(address) == configured
     end
 
-    # DEMO_MAX_UPLOAD_BYTES, or the 25 MB default. A WHOLE NUMBER OF BYTES OR NOTHING: `25MB` reads as
-    # 25 BYTES through `to_i`, which would refuse every upload with a limit nobody set, so anything
-    # but digits raises. validate! raises it at boot, before any visitor reaches an upload door.
+    # DEMO_MAX_UPLOAD_BYTES, or the 25 MB default. A whole number of bytes or nothing: `25MB` would
+    # read as 25 bytes through `to_i`, so anything but digits raises, at boot via validate!.
     def self.max_upload_bytes
       raw = ENV["DEMO_MAX_UPLOAD_BYTES"].to_s.strip
       return DEFAULT_MAX_UPLOAD_BYTES if raw.empty?

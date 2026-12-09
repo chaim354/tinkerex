@@ -6,32 +6,29 @@ require "resolv"
 require "io/wait"
 
 module Tinkerex
-  # ANNOUNCES THE SERVER AS <name>.local ON THE NETWORK IT IS ON (multicast DNS, RFC 6762), so a
+  # Announces the server as <name>.local on the network it is on (multicast DNS, RFC 6762), so a
   # computer or phone in the same house opens http://tinkerex.local with nobody typing an address.
-  # docker-compose.yml's `local-name` service runs it through bin/local-name, on the HOST'S network
-  # (`network_mode: host`): a question for a .local name is multicast on the local link, and a
-  # container behind Docker's bridge never hears it.
+  # docker-compose.yml's `local-name` service runs it through bin/local-name on the host's network
+  # (`network_mode: host`): a .local question is multicast on the local link, and a container behind
+  # Docker's bridge never hears it.
   #
-  # THE STANDARD LIBRARY ONLY, NEVER RAILS: it starts in a moment and loads nothing the app does.
-  # Avahi does this job and is LGPL, which CLAUDE.md section 9 keeps out of what we ship.
+  # The standard library only, never Rails: it starts in a moment. Avahi does this job and is LGPL,
+  # which CLAUDE.md section 9 keeps out of what we ship.
   #
-  # WHAT IT ANSWERS. One A record, <name>.local -> this machine's IPv4 address ON THE NETWORK THE
-  # QUESTION CAME FROM (the interface whose subnet holds the asker), so a machine on two networks
-  # gives each the address it can reach. A question for any other type of the name -- AAAA above all
-  # -- gets an NSEC saying A is all there is, which RFC 6762 section 6.1 requires and which spares a
-  # resolver that asks for both from waiting out the AAAA. No service records: the name is the point.
+  # What it answers: one A record, <name>.local -> this machine's IPv4 address on the network the
+  # question came from, so a machine on two networks gives each the address it can reach. Any other
+  # type (AAAA above all) gets an NSEC saying A is all there is, as RFC 6762 section 6.1 requires,
+  # which spares a resolver waiting out the AAAA. No service records: the name is the point.
   #
-  # IT CHECKS BEFORE IT CLAIMS. Three probes (section 8.1) ask whether anyone already answers to the
-  # name; one that does with an address that is not ours is another device, and this one then says so
-  # in its log and stays quiet rather than fight it for the name. The machine's own mDNS answering
-  # for the name with OUR address (Linux named `tinkerex`, running Avahi) is not a conflict.
+  # It checks before it claims. Probes (section 8.1) ask whether anyone already answers to the name;
+  # one answering with an address that is not ours is another device, and this one logs it and stays
+  # quiet rather than fight for the name. The machine's own mDNS answering with our address is not
+  # a conflict.
   #
-  # DOCKER DESKTOP CANNOT DO THIS, AND IT WAITS RATHER THAN EXITS. Its containers run in a VM whose
-  # network is not the house's, so a multicast question never reaches them, host networking or not.
-  # There it logs why once and sleeps: `restart: unless-stopped` restarts an exit forever, and a
-  # container restarting in a loop reads as broken in Docker Desktop's window. The computer's own
-  # name is the .local address there (docs/INSTALL.md section 2). The same holds for a bad name and
-  # a conflict: say so, then wait.
+  # On Docker Desktop it cannot work (containers run in a VM off the house's network), and it waits
+  # rather than exits: `restart: unless-stopped` would restart an exit forever, which reads as
+  # broken. It logs why once and sleeps; the computer's own name is the .local address there
+  # (docs/INSTALL.md section 2). A bad name and a conflict are handled the same way: say so, then wait.
   class LocalName
     GROUP = "224.0.0.251"
     PORT = 5353
@@ -88,7 +85,7 @@ module Tinkerex
     end
 
     # The mask's four bytes, read from the raw sockaddr rather than through Addrinfo#ip_address: BSD
-    # (macOS) TRUNCATES a netmask's sockaddr after its last non-zero byte (`255.255.255.0` arrives as
+    # (macOS) truncates a netmask's sockaddr after its last non-zero byte (`255.255.255.0` arrives as
     # seven bytes), and Addrinfo then reads past the end and answers a mask IPAddr refuses. The
     # address sits at offset 4 in both layouts (BSD: length, family, port; Linux: family, port).
     def self.netmask(sockaddr) = IPAddr.new_ntoh(sockaddr.b.byteslice(4, 4).to_s.ljust(4, "\x00"))
@@ -275,11 +272,9 @@ module Tinkerex
     # Probes 250 ms apart (section 8.1), each asking for the name with our own claim in the authority
     # section; an answer from anyone else with an address that is not ours is the conflict.
     #
-    # THE FOURTH PROBE, A SECOND LATER, IS THE ONE THAT USUALLY CATCHES IT. A responder will not
-    # multicast a record again within a second of last doing so (section 6), so an owner that
-    # announced or answered just before our three probes lets all three pass unanswered: measured
-    # against macOS's mDNSResponder holding the name, three probes in 750 ms saw nothing and the name
-    # was claimed twice; a probe after the second is up was answered every time.
+    # The fourth probe, a second later, is the one that usually catches an owner: a responder will
+    # not multicast a record again within a second of last doing so (section 6), so an owner that
+    # announced just before the first three lets them all pass unanswered.
     PROBE_AT = [ 0, 0.25, 0.5, 1.25 ].freeze
     PROBE_FOR = 2.0
 

@@ -13,11 +13,9 @@ module Welcome
     before_action :set_project
 
     def show
-      # THE CATALOG RUNS NOW ON THE 3D TRACK, NOT ON THE NEXT SCAN. On share and s3 a web upload is
-      # catalogued by Library::ScanJob every 15 minutes, so an STL uploaded a moment ago would not be in
-      # 3D models yet. The upload's filing sweep already moved it under models/ before the redirect
-      # here, which is the order model-intake.md requires; Files::UnpackedFoldersController#create enqueues the
-      # same job for the same reason. One per user, duplicates discarded, so a reload costs nothing.
+      # On the 3D track the catalog runs now, not at the next scan, or an STL uploaded a moment ago
+      # would not be in 3D models yet. The upload's filing sweep already ran before this redirect,
+      # the order docs/invariants/model-intake.md requires. One job per user, duplicates discarded.
       ModelIntakeJob.perform_later(user_id: current_user.id) if track == "models"
       @groups = landed_groups
       ids = @groups.values.flatten.map(&:node_id)
@@ -27,10 +25,9 @@ module Welcome
 
     private
 
-    # WHAT LANDED, grouped by the folder each file sits in. The project's ATTACHMENTS, because the
-    # upload's filing sweep attaches before it moves (Project::Intake), so an attachment is
-    # exactly "a file this project holds", filed or not. A nil key is the project folder itself (a
-    # README is never filed); it sorts first. Two queries, whatever the count.
+    # What landed, grouped by folder. Read from the project's attachments, because the filing sweep
+    # attaches before it moves, so an attachment is a file this project holds, filed or not. A nil
+    # key is the project folder itself, sorted first. Two queries, whatever the count.
     def landed_groups
       ids = @project.file_attachments.limit(LANDED_LIMIT).pluck(:node_id)
       nodes = current_user.nodes.present.where(node_id: ids, kind: "file").order(:name).to_a

@@ -1,10 +1,8 @@
-# Locations: the same reference-list shape as Suppliers/Shelves (§14d). A location can nest under
-# another (Location#parent, self-referential), and both its children and any inventory item
-# pointing at it are nullified on removal rather than locked or destroyed -- see that model's
-# comment. Renamed, re-placed and annotated on its own page; the column for its notes is
-# `description`, which the forms call Notes.
+# Locations: the same reference-list shape as Suppliers. A location can nest under another; its
+# children and any item pointing at it are nullified on removal (CLAUDE.md §14d). The notes column
+# is `description`, which the forms call Notes.
 #
-# A REFUSAL RE-RENDERS WITH ITS ERRORS AND WHAT WAS TYPED (UX audit 2026-11-01, B3), as Suppliers'.
+# A refusal re-renders with its errors and what was typed, 422, as Suppliers does.
 class LocationsController < ApplicationController
   before_action :find_location, only: %i[edit update destroy]
 
@@ -46,14 +44,12 @@ class LocationsController < ApplicationController
 
   def load_index
     @locations = current_user.locations.includes(:parent).order(:name)
-    # ONE GROUPED COUNT -- see SuppliersController#index for the argument; this page is budgeted
-    # the same way.
+    # One grouped count, never one per row.
     @item_counts = current_user.inventory_items.group(:location_id).count
   end
 
-  # A location's possible parents: every other location of this user's. Not its own descendants
-  # either, which would make a cycle: Location refuses one (`parent_is_not_inside_this`), and
-  # the page simply never offers it — they are left out here, walked in memory off one pluck.
+  # A location's possible parents: every other location of this user's except its own descendants,
+  # which would make a cycle the model refuses. Walked in memory off one pluck.
   def load_parents
     rows = current_user.locations.order(:name).pluck(:id, :name, :parent_id)
     children = rows.group_by(&:last)
@@ -66,8 +62,7 @@ class LocationsController < ApplicationController
     @parent_choices = rows.reject { |id, _, _| excluded.include?(id) }.map { |id, name, _| [ name, id ] }
   end
 
-  # SCOPED THROUGH current_user, NEVER Location.find -- a foreign id must 404, not resolve
-  # another user's row. Mutation-checked alongside SuppliersController#destroy.
+  # Scoped through current_user, never Location.find: a foreign id must 404.
   def find_location
     @location = current_user.locations.find(params[:id])
   end

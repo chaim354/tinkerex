@@ -1,6 +1,6 @@
 class Readme
   module Live
-    # `files <path>` (spec §4): the files directly under one folder of the project, as File / Kind /
+    # `files <path>`: the files directly under one folder of the project, as File / Kind /
     # Size / Modified, sorted by name. Kind is the role label the Files panel groups by; backups are
     # left out as the panel leaves them out; subfolders are not descended — the directive names one
     # folder and lists its own files.

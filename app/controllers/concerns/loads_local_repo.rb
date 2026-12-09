@@ -1,6 +1,5 @@
-# The repository a commit-box request is about, opened once and refused once: shared by
-# RepoCommitsController (#show, #create) and RepoHeadBlobsController (#show), so the two can never
-# disagree about whether a repository can be opened.
+# The repository a commit-box request is about, opened once and refused once, so the commit doors
+# can never disagree about whether a repository can be opened.
 module LoadsLocalRepo
   extend ActiveSupport::Concern
 

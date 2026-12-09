@@ -1,12 +1,11 @@
 module Projects
-  # What the edit area's Publishing tab renders from, shared by the two controllers that render it:
-  # Projects::PublishingsController#show (the GET) and ProjectsController#update (its refusal).
+  # What the edit area's Publishing tab renders from, shared by its GET and by
+  # ProjectsController#update's refusal.
   module PublishingTab
     private
 
-    # What the Publishing tab reads beyond the project — Projects::PublishingsController#show's own
-    # comment says why it is the tree's path — loaded by both renders of the tab: the GET, and
-    # #update's refusal.
+    # What the tab reads beyond the project (see Projects::PublishingsController#show for why the path
+    # comes from the tree).
     def load_publishing
       id = @project.folder_node_id.presence
       tree = id && current_user.library_tree

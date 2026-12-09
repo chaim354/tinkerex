@@ -1,22 +1,17 @@
 module Previews
-  # A FLAT FILE'S SIZE, IN MILLIMETRES — THE ONE MEASURER AND THE ONE READER (2026-11-22; spec
-  # docs/superpowers/specs/2026-11-22-material-estimate-design.md).
+  # A flat file's size in millimetres: the one measurer and the one reader.
   #
-  # Four formats measure: SVG, LightBurn, DXF and MillMage. Each already has a traversal that
-  # draws and measures it (§14h), and THIS MODULE ADDS NO FIFTH READING of any of them: an SVG's
-  # size is its Measure payload's job box (`SvgGeometry.build`), a DXF's is the box its thumbnail's
-  # own walk draws (`Dxf.drawing`), and LightBurn's and MillMage's are what their metadata modules
-  # already store (`Lbrn2.page_metadata`). So the facts list, the Measure view and the Material
-  # estimate tool cannot disagree about one file. A second parser here would be §14b's
-  # `LbrnMetadata` second-copy bug.
+  # It adds no parser of its own. An SVG's size is its Measure payload's job box
+  # (`SvgGeometry.build`), a DXF's is the box its thumbnail walk draws (`Dxf.drawing`), and
+  # LightBurn's and MillMage's are what their metadata modules store. So the facts list, the Measure
+  # view and the Material estimate tool cannot disagree about one file (§14h).
   #
-  # THE HASH IS THE STORED SHAPE. `measure` returns exactly what a thumbnail row's `metadata` holds
-  # for a size — `"job" => {"width", "height"}` in mm and, for a multi-page file, `"pages"` — so the
-  # tool reads an upload it just measured and a library file's stored row through ONE
-  # `from_metadata`.
+  # The hash is the stored shape: `measure` returns exactly what a thumbnail row's `metadata` holds
+  # for a size (`"job" => {"width", "height"}` in mm, plus `"pages"` for a multi-page file), so a
+  # fresh upload and a stored row are read through the one `from_metadata`.
   #
-  # IT IS THE EXTENT OF WHAT IS DRAWN, never an SVG's width/height canvas: a design exported on an
-  # A4 page measures as the design, which is what LightBurn's own job size has always meant.
+  # The size is the extent of what is drawn, never an SVG's width/height canvas: a design exported
+  # on an A4 page measures as the design, as LightBurn's job size does.
   module Dimensions
     module_function
 
@@ -53,14 +48,12 @@ module Previews
     # which the tool's caller (Material::Sources) turns into a reason of its own.
     def measure(name, bytes) = measure_ext(extension(name), bytes)
 
-    # FOR A THUMBNAIL RENDER: the same Hash, or nil, and NEVER a raise. A size is a fact beside the
+    # For a thumbnail render: the same Hash or nil, never a raise. A size is a fact beside the
     # picture, so a drawing this module cannot measure must not cost the file its thumbnail.
     #
-    # `SystemStackError` IS NAMED BECAUSE IT IS NOT A `StandardError`. `SvgGeometry.walk` recurses
-    # once per nested `<g>`, and an SVG about 830 groups deep overflows a Thread's stack, where
-    # Solid Queue runs jobs (about 1920 on the main thread). Uncaught, it escaped this rescue and
-    # `GeneratePreviewJob`'s `rescue StandardError` both, and cost the file the thumbnail resvg
-    # draws fine. Rescuing it here is safe: by the time it arrives the stack has unwound.
+    # `SystemStackError` is named because it is not a `StandardError`: `SvgGeometry.walk` recurses
+    # once per nested `<g>`, and a deeply nested SVG overflows a job thread's stack. Uncaught it
+    # would also escape `GeneratePreviewJob`'s rescue. Rescuing it is safe: the stack has unwound.
     def metadata_for(bytes, ext:)
       measure_ext(ext, bytes)
     rescue StandardError, SystemStackError => e

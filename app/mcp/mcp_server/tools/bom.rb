@@ -2,7 +2,7 @@
 
 module McpServer
   module Tools
-    # THE BILL OF MATERIALS: read one with its rollup (::Bom::Rollup, over lines loaded WITH their
+    # The bill of materials: read one with its rollup (::Bom::Rollup, over lines loaded with their
     # items so it issues no query), add a line, change a line. A line's target rules are the
     # model's (BomLine#exactly_one_target), answered in its own words.
     module Bom
@@ -66,8 +66,8 @@ module McpServer
         )
         writes!
 
-        # ONE TRANSACTION: a project with no BOM gets one here, and a line the model then refuses must
-        # not leave that empty BOM behind -- a refused call changes nothing (spec §7).
+        # One transaction: a project with no BOM gets one here, and a line the model then refuses must
+        # not leave that empty BOM behind. A refused call changes nothing.
         def self.perform(user, project:, bom_id: nil, **fields)
           p = project!(user, project)
           ::Bom.transaction do

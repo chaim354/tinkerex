@@ -1,4 +1,4 @@
-# THE MATERIAL ESTIMATE'S NUMBERS IN WORDS (tools/materials/*).
+# The Material estimate's numbers in words (tools/materials/*).
 module MaterialsHelper
   SHEETS_DRAWN = 20
   SQ_IN_PER_SQ_FT = 144

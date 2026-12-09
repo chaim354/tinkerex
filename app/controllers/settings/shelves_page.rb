@@ -1,17 +1,14 @@
 module Settings
-  # THE SHELVES PAGE'S DATA, FOR EVERY DOOR THAT RENDERS IT (UX audit B3, F3). Three controllers post
-  # from that page -- Shelves, ShelfGroups, FilingRule::Lookup -- and a refusal from any of them re-renders
-  # the page with 422, the error beside the form it came from and the typed value still in that form,
-  # where it used to redirect with a toast that dropped what was typed. So the page's loading lives
-  # here once rather than in #index alone.
+  # The Shelves page's data, for every controller that renders it. Shelves, ShelfGroups and
+  # FilingRules all post from that page, and a refusal from any of them re-renders it with 422, the
+  # error and typed value in the form they came from.
   #
-  # THE REFUSED RECORD RIDES IN ITS OWN IVAR -- @new_shelf, @failed_shelf, @new_group, @failed_group,
-  # @new_rule, @failed_rule -- and NEVER @shelf, @shelf_group or @filing_rule. Those are the names the
-  # page's scoped `form_with url:` forms fall back to for their field values, so a refused record
-  # under one of them would refill an unrelated form; each form states its value instead.
+  # The refused record rides in its own ivar (@new_shelf, @failed_shelf, @new_group, @failed_group,
+  # @new_rule, @failed_rule), never @shelf, @shelf_group or @filing_rule: the page's scoped
+  # `form_with url:` forms fall back to those names, so a refused record there would refill an
+  # unrelated form.
   #
-  # ONE QUERY PER TABLE, GROUPED IN MEMORY -- a `where(folder:)` per card is a query per shelf
-  # (page_query_budget_test.rb grows shelves to prove it does not).
+  # One query per table, grouped in memory, never a query per shelf (page_query_budget_test.rb).
   module ShelvesPage
     private
 
