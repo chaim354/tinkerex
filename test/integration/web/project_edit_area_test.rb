@@ -9,7 +9,7 @@ module Web
   # MUTATION-CHECKED (§15), each run red and restored:
   #   - PanelsController#refuse answering the redirect for JSON too: the 422 test goes red.
   #   - ProjectsController#update redirecting a Publishing refusal again: the re-render test goes red.
-  #   - CreateProject.ensure_folder returning `e.class.name` into the notice again: the
+  #   - Project::Creation.ensure_folder returning `e.class.name` into the notice again: the
   #     create test goes red on "FileLayer::".
   #   - "The link IS the credential" restored in projects/_publish: the copy test goes red.
   class ProjectEditAreaTest < ActionDispatch::IntegrationTest
@@ -174,11 +174,11 @@ module Web
       refute_match(/YAML/, css_select(".layout-bar, .layout-drawer").map(&:text).join(" "))
       assert_select ".layout-tab-cap", 0
 
-      eight = (1..8).map { |i| ProjectKind.tab_key(format("%012x", i)) }
+      eight = (1..8).map { |i| Project::Kind.tab_key(format("%012x", i)) }
       @project.update!(panels: { "order" => [ "attachments", *eight, "photos" ], "titles" => eight.to_h { |k| [ k, k.last(4) ] } })
       get edit_layout_project_path(@project)
       assert_select "button[data-action='layout-editor#addTab'][disabled]:not([title])", 1
-      assert_select ".layout-bar .layout-tab-cap", text: "This page has #{ProjectKind::TAB_CAP} tabs, the most it can hold."
+      assert_select ".layout-bar .layout-tab-cap", text: "This page has #{Project::Kind::TAB_CAP} tabs, the most it can hold."
       # Up and Down on every separator, so a tab is never drag-only — the grid's eight, and the
       # template Add tab clones (the ninth, which a parser sees and a browser keeps inert).
       assert_select "div.project-panels.layout-editing > div.panel-slot--tab", 8

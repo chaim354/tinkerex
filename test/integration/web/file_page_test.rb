@@ -85,7 +85,7 @@ module Web
       assert_select "dl.meta dd .file-path-value", text: "coaster.lbrn2"
     end
 
-    # A BROKEN ANCESTOR CHAIN IS "WE DO NOT KNOW", NOT A ROOT-LEVEL FILE. LibraryTree
+    # A BROKEN ANCESTOR CHAIN IS "WE DO NOT KNOW", NOT A ROOT-LEVEL FILE. Library::Tree
     # #path_for answers nil for a tombstoned or missing ancestor; rendering the bare name there
     # would say the file sits at the top of the library, which is a confident lie about where to
     # find it. No row at all is the honest answer.
@@ -194,7 +194,7 @@ module Web
       assert_select ".connections-depicts a[href=?]", file_path(subject.node_id), text: "lid.stl"
     end
 
-    # LIVENESS IS THE READER'S QUESTION (§14a). The row survives until AttachmentReaper's
+    # LIVENESS IS THE READER'S QUESTION (§14a). The row survives until FileAttachment::Reaper's
     # window closes; the page must stop showing it the moment the file is gone.
     test "a link whose other end is a tombstone or absent is dropped from the render" do
       subject = link_file!("n-live", "live.stl")

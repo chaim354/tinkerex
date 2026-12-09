@@ -7,7 +7,7 @@ module Web
   # blob URL, which is UNAUTHENTICATED and has NO EXPIRY (`ActiveStorage.urls_expire_in` is nil) —
   # so a cover thumbnail saved off a public page kept answering after the project went private, and
   # kept answering forever. `GET /u/:handle/:slug/files/:id/preview/:kind` asks the SAME permission
-  # the byte route asks (`PublicProject#deliverable!`) and then redirects to a service URL
+  # the byte route asks (`Project::Publication#deliverable!`) and then redirects to a service URL
   # that expires in five minutes.
   #
   # IT PINS SHARE for PublicFixture's reason (that module's header): these tests read real bytes

@@ -29,7 +29,7 @@ class ExtractPdfMetadataJob < ApplicationJob
 
   def read_pdf_text(user, node)
     return nil unless PdfText.available? # no pdfium -> skip the byte-read entirely
-    bytes = FileBytes.read(user, node_id: node.node_id) # FetchError propagates to retry_on
+    bytes = Node::Bytes.read(user, node_id: node.node_id) # FetchError propagates to retry_on
     return nil if bytes.blank?
     Tempfile.create([ "pdfmeta", ".pdf" ]) do |tmp|
       tmp.binmode

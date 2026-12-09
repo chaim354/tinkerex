@@ -75,7 +75,7 @@ module Web
       assert_select ".log-entry .entry-photo[data-node-id=?]", "img-1"
     end
 
-    # THE RACE TASK 9a's FOLLOW-UP CLOSES HERE, GENUINELY (AttachToProject#call's own
+    # THE RACE TASK 9a's FOLLOW-UP CLOSES HERE, GENUINELY (Project::Attacher#call's own
     # comment records the one place in this arc that turned out to already be safe — this is not
     # that case). Projects::EntryPhotosController#create called a BARE create!, with no find-first
     # step, so a concurrent request attaching the same photo raised ActiveRecord::RecordNotUnique

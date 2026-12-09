@@ -70,7 +70,7 @@ module Public
       project = owner.projects.published.find_by!(slug: params[:slug])
       raise ActiveRecord::RecordNotFound if project.unlisted? && !unlisted_token_ok?(project)
 
-      PublicProject.new(project)
+      Project::Publication.new(project)
     end
 
     def unlisted_token_ok?(project)

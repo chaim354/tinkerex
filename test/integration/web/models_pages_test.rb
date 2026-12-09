@@ -4,7 +4,7 @@ module Web
   # The model catalog after PR 3 (spec §8): a Files-style toolbar on the index with the status
   # filters as chips, a card with no status badge (2026-10-20), button actions on the model page, a print
   # composer that opens on demand, and a drop-zone import field. (The model catalog's shelves page
-  # moved to Settings in slice 5 and was retired on 2026-10-20 for ModelIntake::SHELVES.)
+  # moved to Settings in slice 5 and was retired on 2026-10-20 for Model::Intake::SHELVES.)
   #
   # The index is the Library's 3D models view at /files/models since slice 5; the model page is
   # asserted over a FOLDERLESS model, the kind that keeps it (a folder model redirects to its strip —

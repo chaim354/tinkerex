@@ -1,7 +1,7 @@
 # Invariants — addons and GPL sidecars (CLAUDE.md §14c)
 
 > **This is CLAUDE.md's §14c, moved out of the always-loaded file on 2026-08-25.** It is *area*
-> knowledge: it binds hard when you are in `app/services/addons/`, `app/controllers/tools/`,
+> knowledge: it binds hard when you are in `app/models/addons/`, `app/controllers/tools/`,
 > `sidecar/`, or anything the addon SDK serves — and not at all otherwise. It was being paid for on
 > every session and needed on few. **The rules did not change and nothing was dropped.**
 >
@@ -190,7 +190,7 @@
   This bullet named one, the editor's Save, and was already stale before F-S21-2 (2026-10-19)
   added two more. Two of the four write bytes through `LibraryOutput.write_bytes!`, the
   `port_writable?` branch extracted out of `#write` **in place**:
-  - `TextSave`, the one save behind the editor's Save (`FilesController#update`,
+  - `Node::TextSave`, the one save behind the editor's Save (`FilesController#update`,
     `tinkerex#178`), the project README door (`Projects::ReadmesController#update`) and New text
     file (`Files::TextFilesController#create`). It also calls `enqueue_preview` for the save.
   - `Files::RestoresController#create`, which writes an earlier git version back into the working tree as
@@ -266,7 +266,7 @@
   a future bundle needs an SVG in an `<img src>`, add it back **with a
   `Content-Security-Policy: sandbox` response header**, not by relaxing the list.
 - **An addon save validates its filenames AT THE DOOR, backend-neutrally** —
-  `MoveNode.valid_leaf_name?` in `parse_files`, not inside any adapter. Share and S3 each
+  `Node::Move.valid_leaf_name?` in `parse_files`, not inside any adapter. Share and S3 each
   refuse a traversing name in their own `leaf!`; **chunk has no name check anywhere** (
   the sync server's commit validates the manifest exhaustively and the name not at all, and `Node`
   validates `name` for **presence only**), so `"../../escape.txt"` created a live node on the
@@ -385,7 +385,7 @@
   before: `present?`, never `!nil?`, because a bundle rendering an empty hidden field is the natural
   way to say "no target yet" and the whole suite stayed green over the `!nil?` spelling.
 - **THAT EXEMPTION IS BY NODE IDENTITY, NOT BY `(parent, name)` — `except_node_id:`, the parameter
-  `MoveNode.collision?` has always had for this and was being passed nil.** Skipping the query
+  `Node::Move.collision?` has always had for this and was being passed nil.** Skipping the query
   instead ("this state owns that (parent, name), so wave it through") is a DIFFERENT rule, and the
   difference is a live defect on chunk: two live siblings sharing one `(parent, name)` are reachable
   there, since the sync server validates a manifest exhaustively and the name not at all (§14a), so a
@@ -474,7 +474,7 @@
   library root" and `[nil].any?` is false, which silently turns the root into a fall-through to an
   older output's folder; and the folder is a **LEFT** join, so an output at the root is still a row
   while a trashed folder disqualifies its output rather than answering a tombstone's id. Step 3 is
-  one statement and the mapping walks the request's own `LibraryTree`, so
+  one statement and the mapping walks the request's own `Library::Tree`, so
   `page_query_budget_test.rb` pins the page's query count constant in the number of saved states.
 - **`?in=` IS A HINT EXACTLY AS `?state=` IS: A STRING ONLY, VALIDATED AS A LIVE FOLDER OF THIS
   USER'S, AND ANY MISS FALLS THROUGH TO THE NEXT STEP — NEVER AN ERROR.** A stale bookmark, a
@@ -498,14 +498,14 @@
   owning project's folder for step 4's reason, and the ROOT is one of its answers — a file at the
   root starts its tool at the root, as `?state=`'s `[nil]` does — which is why the step lives inside
   `#destination_from_file_or_outputs` and not as a third `||` operand. The folder must be a live dir
-  of the request's own `LibraryTree`, or `owning_project_folder`'s nil for a broken chain
+  of the request's own `Library::Tree`, or `owning_project_folder`'s nil for a broken chain
   would start the tool inside the tombstone. `Tools::OpenWithMenusController#show` reads the same hint
   the same way (a String, a live file, `kind: "file"`) and renders its frame empty for every miss.
 - **THE OPEN-WITH FRAME IS LAZY, AND THE RIGHT-CLICK FILE MENU DELIBERATELY HAS NO ENTRY FOR IT.**
   `files/show.html.erb` points a `loading="lazy"` turbo-frame at `GET /tools/open_with?file=`, and
   the file page's own render never touches the addon registry — `addon_origin_surfaces_test.rb` pins
   that at zero manifest fetches for a file no addon made. Listing tools means reading the registry,
-  a manifest fetch over HTTP behind a 5-minute cache, and that is exactly why `AddonOrigin`
+  a manifest fetch over HTTP behind a 5-minute cache, and that is exactly why `AddonFile::Origin`
   consults it only when a node query found a hit: on an addon-source outage an unconditional read is
   a slow Files page for a maker who has never opened `/tools`. The file menu is built per row on the
   Files index, so an entry there would be that read on EVERY Files render; the file page already
@@ -526,13 +526,13 @@
   `opens`, reads both as null, and the tool still works through its own picker, which is what lets
   the host and the bundles deploy in either order.
 - **THE FILE→STATE REVERSE LOOKUP CONSULTS THE REGISTRY ONLY WHEN THE NODE QUERY FOUND A HIT.**
-  `AddonOrigin.for` makes no `Registry` call at all and `AddonOrigins#addon_origins_for` returns
+  `AddonFile::Origin.for` makes no `Registry` call at all and `AddonOrigins#addon_origins_for` returns
   early when it is empty, so a library with no addon output never touches the addon source — a
   manifest fetch over HTTP behind a 5-minute cache. Collapse the two steps and an addon-source outage
   becomes a slow Files page for a user who has never opened `/tools`. Pinned with a **counting**
   double, not a raising one: `Registry.manifests` rescues `StandardError` and answers `[]`, so a
   raising stub is swallowed and the regression passes.
-- **DO NOT COLLAPSE `AddonOrigin.for`'S TWO STATEMENTS INTO A JOIN.** The join never reaches
+- **DO NOT COLLAPSE `AddonFile::Origin.for`'S TWO STATEMENTS INTO A JOIN.** The join never reaches
   the `node_id` index, so its cost grows with the user's SAVED-STATE COUNT — including on the
   all-miss path, which is the ordinary library that has never saved anything from an addon — and no
   query-count test can see it, because it is all inside one statement. Measurements are in the
@@ -584,7 +584,7 @@
   it cannot parse, so a pass-through turns a typo into a default-sized model saved to the library
   with no feedback anywhere. `sidecar/openscad/coerce.py` checks every submitted value against the
   schema `schema.py` derived for that same source and **refuses** what will not coerce. It lived in
-  Rails (`app/services/openscad_params.rb`) until 2026-08-12 and was **deleted, not duplicated**, on
+  Rails (`app/models/openscad_params.rb`) until 2026-08-12 and was **deleted, not duplicated**, on
   the way out — a browser bundle cannot call a Rails service object, and a guard that runs on one
   caller's path and silently does not on another's is this repo's recorded failure shape. Four
   things travel with it: **`choices` beats `type`** (schema.py's TRAP 3 — an enum's declared type is

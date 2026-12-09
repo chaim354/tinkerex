@@ -4,7 +4,7 @@ require "support/git_repo_fixture"
 
 module Web
   # RENAME AND MOVE TO FOLDER FROM THE BROWSER (F; user stories 1.3 and 4.7 were `rough` for the
-  # lack of them). Both are MoveNode behind two member routes, for FILES: a collision and a
+  # lack of them). Both are Node::Move behind two member routes, for FILES: a collision and a
   # bad name answer the page with a sentence, not a 500, and a folder or a node inside a git working
   # tree is offered neither and refused by both (FileRenaming::FOLDERS_NOT_YET;
   # docs/invariants/git-editing.md).
@@ -73,7 +73,7 @@ module Web
       assert @root.join("laser/part.stl").file?
     end
 
-    test "a name that is not a single path segment is refused with MoveNode's own reason" do
+    test "a name that is not a single path segment is refused with Node::Move's own reason" do
       patch rename_file_path(@file.node_id), params: { name: "../escape.stl" }
 
       assert_redirected_to file_path(@file.node_id)
@@ -95,7 +95,7 @@ module Web
       end
     end
 
-    # MoveNode reads a blank name as "keep the name", which is right for a move and wrong for
+    # Node::Move reads a blank name as "keep the name", which is right for a move and wrong for
     # a rename: an emptied field would report "Renamed" and change nothing.
     test "a blank name is refused rather than read as no change" do
       patch rename_file_path(@file.node_id), params: { name: "   " }

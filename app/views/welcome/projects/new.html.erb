@@ -20,7 +20,7 @@
   <% else %>
     <label class="field">
       <span>Type</span>
-      <%= f.select :kind, options_for_select(WelcomeController::FILES_KINDS.map { |k| [ ProjectKind.label(k), k ] },
+      <%= f.select :kind, options_for_select(WelcomeController::FILES_KINDS.map { |k| [ Project::Kind.label(k), k ] },
                                              @project.kind) %>
       <span class="field-hint muted">Sets which panels the project's page shows. You can change it later.</span>
     </label>

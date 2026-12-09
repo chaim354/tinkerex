@@ -4,7 +4,7 @@ module Settings
   # Settings::ShelvesController#index): these are the doors of its extension chips, and every one
   # of them lands back there.
   # Removing a rule never breaks anything downstream: an extension with no rule simply files into
-  # "other" (ProjectFolders.folder_for), the same answer it gets if it was never seeded.
+  # "other" (Project::Folders.folder_for), the same answer it gets if it was never seeded.
   #
   # ONE CARD PER FOLDER SINCE STAGE 4, S4-2 (story 4.3). The flat 124-row table was a correct
   # reference and an unusable page: a maker asks "where does laser work go", and the answer was

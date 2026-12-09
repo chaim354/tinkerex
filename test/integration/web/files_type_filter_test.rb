@@ -268,7 +268,7 @@ module Web
     end
 
     # A corrupt parent chain must not take the page down. `folder_paths_for` asks
-    # LibraryTree, whose walk carries the cycle guard; folder_crumbs carries its own for the
+    # Library::Tree, whose walk carries the cycle guard; folder_crumbs carries its own for the
     # same reason.
     #
     # THE RENDERED CELL IS ASSERTED, NOT JUST THE STATUS. `assert_response :success` alone cannot
@@ -525,7 +525,7 @@ module Web
 
       with_flat_limit(2) do
         # STACKS OFF (the account's default, Settings): three files of one name in one folder are one
-        # part by the version-stack rule (VersionStacks), and a stack would draw its latest's
+        # part by the version-stack rule (Node::VersionStacks), and a stack would draw its latest's
         # Download beside its members'. The boundary is what this asks about, one row per file.
         @user.update!(stack_versions: false)
         get files_path(ext: "stl")
@@ -644,7 +644,7 @@ module Web
     private
 
     # The SQL a block really issues. SCHEMA/TRANSACTION and PRAGMA are excluded exactly as
-    # attach_model_bundle_test.rb and test/services/file_layer/adapter_contract.rb exclude them:
+    # attach_model_bundle_test.rb and test/models/file_layer/adapter_contract.rb exclude them:
     # they are cost by accident of being first, not cost of the code under test.
     def captured_sql
       seen = []

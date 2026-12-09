@@ -1,9 +1,9 @@
 # A SHELF IS A FOLDER INSIDE EVERY PROJECT (2026-10-20): `Projects/<project>/<name>/`, where the
 # intake sweep files whatever FilingRule rows name it. Its `name` IS that folder name and
-# joins the rules by string, so the sweep (ProjectFolders.folder_for) did not change.
+# joins the rules by string, so the sweep (Project::Folders.folder_for) did not change.
 # `default_view` is how the folder's panel opens on a project page (nil = automatic), and a
 # group puts its shelves' panels under one heading there. Rows are made on read by
-# Shelves.ensure!. NOT the model catalog's shelves: those are ModelIntake::SHELVES.
+# Shelf::Catalog.ensure!. NOT the model catalog's shelves: those are Model::Intake::SHELVES.
 class Shelf < ApplicationRecord
   belongs_to :user
   belongs_to :shelf_group, optional: true
@@ -19,7 +19,7 @@ class Shelf < ApplicationRecord
   validate :group_is_this_users, if: -> { shelf_group_id.present? }
 
   # `other` is where an extension with no shelf files, so it cannot be removed.
-  def fallback? = name == Shelves::FALLBACK
+  def fallback? = name == Shelf::Catalog::FALLBACK
 
   private
 

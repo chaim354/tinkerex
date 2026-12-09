@@ -1,4 +1,4 @@
-# The scheduled half of ProjectDiscovery. Mirrors ModelIntakeJob down to why each
+# The scheduled half of Project::Discovery. Mirrors ModelIntakeJob down to why each
 # decision is what it is — read that file, and ProjectIntakeJob before it.
 class ProjectDiscoveryJob < ApplicationJob
   queue_as :background
@@ -36,7 +36,7 @@ class ProjectDiscoveryJob < ApplicationJob
   # service's own comment demands of any nudge.
   def perform(user_id:, cap: nil)
     user = User.find(user_id)
-    run = ProjectDiscovery.for_user(user:, cap:)
+    run = Project::Discovery.for_user(user:, cap:)
     if run.created.positive? || run.status == :capped
       Rails.logger.info("ProjectDiscoveryJob: user #{user.id} created #{run.created} " \
                         "of #{run.candidates} candidates, status #{run.status}")

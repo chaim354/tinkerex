@@ -4,7 +4,7 @@ module Web
   # VERSION STACKS ON THE PAGES (Shop manual spec §9 and §10's stack-grouping guard, drawn): the
   # Library's rows and tiles, a project's panels and Search draw catan's stacks by NAME, keep
   # `game box 2` apart from `game box`, open a stack in place, and let one file be pulled out and
-  # put back. Which files group is VersionStacks' and test/services/version_stacks_test.rb
+  # put back. Which files group is Node::VersionStacks' and test/models/node/version_stacks_test.rb
   # pins it on the same names; this pins that the pages draw what the service found.
   #
   # CATALOG ROWS, NEVER THE PORT (the project-folder-fixtures pitfall): the folders and files are
@@ -187,7 +187,7 @@ module Web
     # ONE SETTING FOR THE WHOLE PROJECT (2026-11-24): the per-panel switch is gone, and whether a
     # panel stacks is Project#stacking? — the project's own choice, else the owner's default.
     test "a project's folder panel draws its stacks, and the project's setting turns them off" do
-      key = ProjectKind.folder_key(laser.node_id)
+      key = Project::Kind.folder_key(laser.node_id)
       get project_path(@project)
       assert_response :success
       panel = css_select("section[id='#{key}']").sole
@@ -206,12 +206,12 @@ module Web
       assert_select "section[id=?] .stack-item", key, 0
       # With the project's stacks off, laser's backup is back in Backups, and no other panel stacks.
       assert_select "#attachments .attachment-group summary", text: /Backups/
-      assert_select "section[id=?] .stack-item", ProjectKind.folder_key(@dirs.fetch("design").node_id), 0,
+      assert_select "section[id=?] .stack-item", Project::Kind.folder_key(@dirs.fetch("design").node_id), 0,
                     "the setting is the whole project's, not one panel's"
     end
 
     test "a project with no choice of its own follows the account's default" do
-      key = ProjectKind.folder_key(laser.node_id)
+      key = Project::Kind.folder_key(laser.node_id)
       @user.update!(stack_versions: false)
       get project_path(@project)
       assert_select "section[id=?] .stack-item", key, 0
@@ -222,7 +222,7 @@ module Web
     end
 
     test "the panels door no longer takes a stack switch" do
-      patch project_panels_path(@project), params: { stack: { ProjectKind.folder_key(laser.node_id) => "0" } }
+      patch project_panels_path(@project), params: { stack: { Project::Kind.folder_key(laser.node_id) => "0" } }
       assert_response :bad_request
       assert_nil @project.reload.panels
     end

@@ -72,7 +72,7 @@ module AddonDoor
     # The `observable!` guard in FileLayer::Share and FileLayer::S3 (§14b's skip-list rule) refuses
     # ".DS_Store", "._x", "__MACOSX", ".Trashes", (at the library root) ".trash" and — on share only
     # — ".maker-tmp-x", because a file written to a path the scan skips is a ghost the Reconciler
-    # can never pair. Those are all perfectly good LEAF names, so MoveNode.valid_leaf_name?
+    # can never pair. Those are all perfectly good LEAF names, so Node::Move.valid_leaf_name?
     # passed them, and each answered this 422 on share and s3 while CHUNK ACCEPTED THEM — the write
     # goes through Addons::LibraryOutput#write_chunk, which never calls the port at all. One
     # condition, two answers across backends, with the main deployment on the wrong side.
@@ -91,7 +91,7 @@ module AddonDoor
     # tombstoned between those two lookups (a real window on share/s3, where Library::ScanJob
     # tombstones a folder removed on the NAS). Nothing AFTER the write can reach here either:
     # #record_source_links touches no port, #intake_project_folder rescues StandardError, and
-    # ProjectIntake#place already rescues FileLayer::NotFound into a :not_found skip.
+    # Project::Intake#place already rescues FileLayer::NotFound into a :not_found skip.
     #
     # THE MESSAGE STILL NAMES THE RESERVED-NAME CAUSE, DELIBERATELY LEFT WIDER THAN THE ARM. Its
     # "rename the output" clause is now belt-and-braces for this door — #parse_files gets there

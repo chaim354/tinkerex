@@ -146,7 +146,7 @@ class FileAttachmentTest < ActiveSupport::TestCase
   # files-preview.md says one table must reach.
   test "an xlsx is a spreadsheet, files with the documents, and is not text" do
     assert_equal "spreadsheet", FileAttachment.role_for("bom.xlsx")
-    assert_equal "docs", ProjectFolders.default_folder_for("bom.xlsx")
+    assert_equal "docs", Project::Folders.default_folder_for("bom.xlsx")
     assert_not FileAttachment.text?("bom.xlsx")
     assert_nil Previews::Registry.for("xlsx")
     assert_not_includes FileAttachment::TEXT_ROLES, "spreadsheet"
@@ -168,7 +168,7 @@ class FileAttachmentTest < ActiveSupport::TestCase
   # "correcting" it on the grounds that its bytes are JSON.
   test "the Gerber job file files with the board, not with the documents" do
     assert_equal "pcb", FileAttachment.role_for("board.gbrjob")
-    assert_equal "pcb", ProjectFolders.default_folder_for("board.gbrjob")
+    assert_equal "pcb", Project::Folders.default_folder_for("board.gbrjob")
   end
 
   test "the two new roles are accepted by the validation" do
@@ -306,7 +306,7 @@ class FileAttachmentTest < ActiveSupport::TestCase
   # machine's OUTPUT — the toolpath you send; a `.mage` is the PROJECT you go back and edit, the
   # CNC sibling of `.lbrn2`. They share a FOLDER (`cnc/`) because that is where a maker looks for
   # their CNC work, and they must not share a ROLE, because a role is also what
-  # ModelIntake denies a model and what a panel heading reads.
+  # Model::Intake denies a model and what a panel heading reads.
   test "a MillMage project is not g-code" do
     assert_not_equal FileAttachment.role_for("catan.mage"),
                      FileAttachment.role_for("catan.nc")

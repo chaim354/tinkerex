@@ -14,7 +14,7 @@ class FileAttachment < ApplicationRecord
     # A WORKBOOK, AND ITS OWN ROLE RATHER THAN `document` (2026-10-21). `document` is a TEXT role
     # (TEXT_ROLES below), and every reader of that list — the file page's code viewer and the
     # TextThumb registration — would have treated an `.xlsx`, which is a zip, as source text. It
-    # files into the same `docs/` folder as `document` (ProjectFolders), the way `instructions`
+    # files into the same `docs/` folder as `document` (Project::Folders), the way `instructions`
     # already does; what differs is only that its bytes are not text.
     "spreadsheet"    => "Spreadsheets",
     "vector"         => "Vector",
@@ -25,7 +25,7 @@ class FileAttachment < ApplicationRecord
     # THE CNC PROJECT FILE, AS OPPOSED TO ITS OUTPUT (stage 4, S4-2). `.mage` is MillMage's
     # editable project — the CNC sibling of `.lbrn2` — and it files into the SAME folder as
     # g-code (`cnc/`) while keeping its own role, for the reason `vector`/`laser` are two roles
-    # sharing nothing: a role is also what ModelIntake denies a model and what a panel
+    # sharing nothing: a role is also what Model::Intake denies a model and what a panel
     # heading says. Folding it into `gcode` would make "G-code" the label on a file that is not
     # g-code; giving it its own folder would scatter one workbench across two directories.
     "cnc_design"     => "CNC design",
@@ -69,12 +69,12 @@ class FileAttachment < ApplicationRecord
     "pdf" => "instructions", "zip" => "source_archive",
     # CNC. `nc`/`tap`/`ngc` are the router/mill dialects; without them a CNC-heavy project is
     # entirely "Other". They join `gcode` rather than getting a role of their own because they
-    # ARE g-code — the folder split (cnc vs laser) is ProjectFolders' job, not a reason to
+    # ARE g-code — the folder split (cnc vs laser) is Project::Folders' job, not a reason to
     # fragment the vocabulary.
     "gcode" => "gcode", "gco" => "gcode", "nc" => "gcode", "tap" => "gcode", "ngc" => "gcode",
     # Laser / 2D vector work. `lbrn2` is LASER, not vector: `.lbrn2` is a LightBurn project —
     # vector shapes plus per-layer laser settings — while svg/dxf are drawings you might cut on
-    # anything. That distinction is what lets ProjectFolders put them in different
+    # anything. That distinction is what lets Project::Folders put them in different
     # folders — and the ONE vocabulary is where it has to live, or the panel headings and the
     # folders disagree.
     # `.lbrn` IS LIGHTBURN v1 AND IS THE SAME KIND OF FILE AS `.lbrn2` (stage 4, S4-2). It has
@@ -113,7 +113,7 @@ class FileAttachment < ApplicationRecord
     # observations. `h`/`hpp` sit with c/cpp because a firmware tree is headers and sources
     # together, and splitting them would put one project's files in two folders. The config and
     # build formats (`toml ini cfg conf yml yaml cmake`) are here rather than under `document`
-    # because they belong beside the code they configure — ProjectFolders is what that
+    # because they belong beside the code they configure — Project::Folders is what that
     # choice actually decides, and `document` means `docs/`, where the READMEs go. `log` is here
     # for the same reason: a build or serial log is an artefact of running the code, not a
     # document someone wrote.
@@ -322,7 +322,7 @@ class FileAttachment < ApplicationRecord
   # list of 26 extensions until 2026-08-25, and it had already drifted). This constant lives here,
   # beside ROLE_BY_EXT and TEXT_ROLES, in the one file that owns the vocabulary — and it exists
   # because OpenSCAD source is genuinely BOTH: it is `cad_source` for FILING (it belongs in
-  # `cad/` beside the `.f3d` it sits next to, which is what ProjectFolders
+  # `cad/` beside the `.f3d` it sits next to, which is what Project::Folders
   # decides) and it is plain source code for VIEWING. The two other candidate fixes are both
   # worse and both were rejected: adding `cad_source` to TEXT_ROLES would render `.f3d`,
   # `.sldprt` and `.sldasm` — binary formats — as text, a visible bug on the main deployment; and
@@ -352,7 +352,7 @@ class FileAttachment < ApplicationRecord
   # library really does contain both `Makefile` and `makefile`.
   #
   # THIS DOES NOT GIVE THEM A ROLE, AND THAT IS DELIBERATE — the same split `.scad` already
-  # carries. `role_for("LICENSE")` stays `"other"`, so `ProjectFolders` keeps filing it
+  # carries. `role_for("LICENSE")` stays `"other"`, so `Project::Folders` keeps filing it
   # where it files it today. Making `LICENSE` a `document` would MOVE it into `docs/` on the
   # user's NAS, which is a change to their files, not to a preview, and nobody asked for it.
   TEXT_BASENAMES = %w[
@@ -475,12 +475,12 @@ class FileAttachment < ApplicationRecord
   # The *_belongs_to_user rule (CLAUDE.md §14d; pentest I2c, tinkerex#467). Before this, the v1 API
   # wrote any posted node_id. That leaked nothing, because every node lookup is user-scoped, but it
   # left rows pointing at another tenant's id or at nothing at all. Every web door already resolves
-  # the node through `current_user` first. The bulk `insert_all` doors (ProjectIntake,
-  # AttachToProject#attach_bundle, ModelIntake) skip validations and draw their ids
+  # the node through `current_user` first. The bulk `insert_all` doors (Project::Intake,
+  # Project::Attacher#attach_bundle, Model::Intake) skip validations and draw their ids
   # from the user's own catalog by construction.
   #
   # ON A CHANGE TO node_id ONLY, NEVER ON EVERY SAVE, AND THAT IS §14d's DANGLING-ID LOCK. A node
-  # row CAN go: Library::Reset wipes the catalog, and AttachmentReaper waits out a grace
+  # row CAN go: Library::Reset wipes the catalog, and FileAttachment::Reaper waits out a grace
   # window before it reaps the attachment. A check run on every save would make such a row refuse
   # an edit to its label or position until the reaper came. Tombstoned nodes still count, because
   # the question is whose node it is, not whether it is live: a tombstone is one undo away from

@@ -1,7 +1,7 @@
 require "test_helper"
 
 module Web
-  # THE 3D MODELS VIEW IS SORTED INTO PROJECTS (2026-10-20, ModelProjects): a group per
+  # THE 3D MODELS VIEW IS SORTED INTO PROJECTS (2026-10-20, Model::Projects): a group per
   # project whose folder holds a model, by name, then "Not in a project" last; and the plain
   # ungrouped grid when no model is in any project. Same hermetic library and sign-in as
   # models_catalog_test.rb, for the same reason: a cover resolves through ThumbnailMap -> stat_all.
@@ -24,7 +24,7 @@ module Web
       @user.nodes.create!(node_id:, name:, kind: "dir", parent_node_id: parent, mtime: 1, size: 0)
     end
 
-    # A one-file auto model, keyed on its FILE the way ModelIntake keys one.
+    # A one-file auto model, keyed on its FILE the way Model::Intake keys one.
     def model_in(title, parent)
       node_id = "n-#{title.parameterize}"
       @user.nodes.create!(node_id:, name: "#{title}.stl", kind: "file", parent_node_id: parent, mtime: 1, size: 1)

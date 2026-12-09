@@ -1,4 +1,4 @@
-# The scheduled half of ModelIntake. Mirrors ProjectIntakeJob down to why each
+# The scheduled half of Model::Intake. Mirrors ProjectIntakeJob down to why each
 # decision is what it is -- read that file before changing this one.
 class ModelIntakeJob < ApplicationJob
   queue_as :background
@@ -14,7 +14,7 @@ class ModelIntakeJob < ApplicationJob
 
   def perform(user_id:)
     user = User.find(user_id)
-    run = ModelIntake.for_user(user:)
+    run = Model::Intake.for_user(user:)
     if run.created.positive? || run.status == :capped
       Rails.logger.info("ModelIntakeJob: user #{user.id} created #{run.created}, " \
                         "attached #{run.attached}, status #{run.status}")

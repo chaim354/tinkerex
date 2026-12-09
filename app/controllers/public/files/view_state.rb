@@ -7,7 +7,7 @@ module Public
     # runs on a visitor's request.
     #
     # THE PAGE AND THE BYTES ASK ONE OBJECT (stage 4, S4-5). The page permits through the same
-    # `PublicProject#deliverable!` Public::FilesController#show does — not a second check that
+    # `Project::Publication#deliverable!` Public::FilesController#show does — not a second check that
     # agrees today — so a page that renders is a page whose viewer's fetch will succeed, and a node
     # with no page has no bytes either.
     #
@@ -36,7 +36,7 @@ module Public
         # just answered: one more query on a zip's page, constant, and the price of one builder.
         @kind, @gerber_layers, @gerber_single =
           viewer_for(user: owner, node: @node, url: ->(n) { @pub.layer_url_for(n) })
-        # ONE MAP FOR ONE NODE, not the project page's: `PublicProject#thumbs` covers everything
+        # ONE MAP FOR ONE NODE, not the project page's: `Project::Publication#thumbs` covers everything
         # that page paints, entry photos and image blocks out of `page_nodes` included, and loading
         # `page_nodes` here would pull the build log, the BOM and every release onto a page that shows
         # one file. `.for` backfills, which is what makes a poster appear on a file nobody has opened

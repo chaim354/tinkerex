@@ -14,7 +14,7 @@ module Web
   # THAN MERELY PRUDENT. This paragraph has been wrong in both directions: from PR #108 to
   # 2026-08-13 it said the counts differ while `setup` pinned `pin_file_layer_backend("chunk")` and
   # all three legs measured the same adapter (11 small / 23 large with an N+1 deliberately
-  # introduced into AddonOrigin, identical on every leg); then embedded chunk was retired
+  # introduced into AddonFile::Origin, identical on every leg); then embedded chunk was retired
   # (2026-08-25, §14a: `chunk` is REFUSED), the pin went with it, and until 2026-09-07 this text
   # still described it. `setup` now only creates and signs in a user, so each leg measures ITS OWN
   # adapter — chunk_remote's `stat_all` is two queries where share and s3's is one (§14a) — and a
@@ -120,7 +120,7 @@ module Web
     test "projects#show does not grow with attachments, tasks or build-log entries" do
       project = @user.projects.create!(name: "Budgeted", status: "active")
       # THE FOLDER, NOT JUST THE RELATION, HAS TO GROW TOO. Since stage 2's S2-2 the panel's file
-      # list is ProjectFolderListing (one dirs pluck, one capped files query, one count),
+      # list is Project::FolderListing (one dirs pluck, one capped files query, one count),
       # and it is a genuinely separate code path from @attachments -- an eager load missing on
       # either side is invisible unless BOTH grow, which is the exact shape this file's own header
       # names for build-log rich text (flat, then +1 query per entry, whole suite green).
@@ -187,7 +187,7 @@ module Web
       # with N below. The three views are three different bodies — `browser` is one empty div,
       # `tiles` is a cell per file, `list` is projects/_file_rows — and only a stored override
       # reaches the third, because a plain folder defaults to tiles and a repository to the browser
-      # (ProjectKind.default_view). Without this panel `_file_rows` renders on this page in
+      # (Project::Kind.default_view). Without this panel `_file_rows` renders on this page in
       # no view at all and a per-row lookup inside it would be invisible here. ONE folder growing in
       # FILES rather than one per iteration: what a row partial can cost is per ROW, and the number
       # of list PANELS is already covered by the tiles ones below.
@@ -269,7 +269,7 @@ module Web
           project.file_attachments.create!(user: @user, node_id: id, role: "model")
           project.tasks.create!(user: @user, title: "task #{id}")
           # STAGE 4, S4-1: THE ENTRY CARRIES A PHOTO AND THE FOLDER GAINS AN IMAGE, so the Photos
-          # panel (ProjectPhotos) grows on BOTH of its inputs. The entry photo sits at the
+          # panel (Project::Photos) grows on BOTH of its inputs. The entry photo sits at the
           # library ROOT — where the upload door really puts one — so it is read out of @page_nodes
           # rather than the listing, which is precisely the lookup a per-photo `find_by` would
           # replace; the folder image grows the listing's own half.
@@ -352,7 +352,7 @@ module Web
     #
     # FOUR PANELS AND NO MORE (calculations joined 2026-10-21). @tasks and @sheets are counted by
     # the page's stats line and
-    # @entries is read by ProjectPhotos, so skipping any of those three would change a
+    # @entries is read by Project::Photos, so skipping any of those three would change a
     # surface other than its own panel — ProjectsController#show says so at each site.
     test "hiding bom, wiring, releases and calculations skips their controller loads" do
       project = @user.projects.create!(name: "Skippable", status: "active")
@@ -431,7 +431,7 @@ module Web
     # CONTENT BLOCKS ARE ONE QUERY PER RENDER, WHATEVER THEIR NUMBER (2026-09-09; spec §8), on all
     # THREE renders that draw them — and the three are budgeted in one test because they are three
     # different readers of the same rows: ProjectsController#show's ivars, the same action with the
-    # editors and the pickers on, and PublicProject, which shares no eager load with either.
+    # editors and the pickers on, and Project::Publication, which shares no eager load with either.
     #
     # WHAT COULD GROW: the blocks themselves; an image block's picture, which must join the page's
     # ONE PageNodes union and its ONE ThumbnailMap rather than being looked up per block; the
@@ -500,7 +500,7 @@ module Web
       sign_in = -> { sign_in_web!(@user, password: PASSWORD) }
 
       measure = lambda do |n|
-        keys = (1..n).map { |i| ProjectKind.tab_key(format("%012x", i)) }
+        keys = (1..n).map { |i| Project::Kind.tab_key(format("%012x", i)) }
         order = [ "attachments", "photos" ] +
                 keys.flat_map.with_index { |k, i| [ k, Project::PANELS[2 + i] ].compact } + %w[publish]
         project.update!(panels: { "order" => order.uniq, "titles" => keys.to_h { |k| [ k, "T#{k.last(2)}" ] } })
@@ -523,7 +523,7 @@ module Web
     end
 
     # STAGE 3, S3-4: THE SAME PROJECT, READ BY A STRANGER. Not a duplicate of the budget above: the
-    # public page is a DIFFERENT reader over the same rows (PublicProject, not
+    # public page is a DIFFERENT reader over the same rows (Project::Publication, not
     # ProjectsController#show's ivars), and the two share no eager load — every panel it renders is
     # its own query. It is also the page most exposed to an N+1, being the one a link on the
     # internet points at.
@@ -534,7 +534,7 @@ module Web
     # the owner would budget a session lookup no real visitor pays.
     #
     # THE SEED IS `public_page_seed!` BELOW, SHARED WITH projects/previews#show (stage 4, S4-4). The two
-    # pages render the SAME partials over the SAME PublicProject, so they must be budgeted
+    # pages render the SAME partials over the SAME Project::Publication, so they must be budgeted
     # against the same shape or the second one drifts away from the first.
     test "public projects#show does not grow with files, entries, BOM lines or connections" do
       delete destroy_user_session_path
@@ -546,7 +546,7 @@ module Web
     end
 
     # A VISITOR'S FILE PAGE COSTS THE SAME ON A BIG PROJECT AS ON A SMALL ONE (stage 4, S4-5). What
-    # could grow it: `PublicProject` builds a LibraryTree and a ProjectFolderListing in its
+    # could grow it: `Project::Publication` builds a Library::Tree and a Project::FolderListing in its
     # constructor, so a folder with more files must not cost more queries; a .gbrjob's sibling walk
     # is ONE bounded query; and `page_nodes` — the build log, the BOM, every release — must never be
     # loaded at all, which is exactly what a `permits?` answered by ancestry avoids (its own comment
@@ -617,7 +617,7 @@ module Web
           id = "#{prefix}#{i}"
           # A SUBFOLDER PER ITERATION, with a `.git` marker and a nested dir -- the projects#show
           # seed's shape above, and here it is what grows the number of REPO CARDS.
-          # PublicProject#repo_cards resolves every card's root node in ONE `WHERE node_id IN (...)`;
+          # Project::Publication#repo_cards resolves every card's root node in ONE `WHERE node_id IN (...)`;
           # written as a lookup per repo it would be invisible on a one-repo fixture and linear on a
           # folder that holds a few.
           sub = @user.nodes.create!(node_id: "#{id}-dir", name: id, kind: "dir",
@@ -683,7 +683,7 @@ module Web
           project.file_attachments.create!(user: @user, node_id: id, role: "model")
           # STAGE 3, S3-5: a release per iteration with TWO files, for the reason the private
           # budget's own comment gives -- and here the file count carries a second load too, since
-          # the public panel asks `permits?` per row. Those nodes join PublicProject#page_nodes
+          # the public panel asks `permits?` per row. Those nodes join Project::Publication#page_nodes
           # precisely so that check is answered from the page's one index rather than a query a row.
           release = project.releases.create!(user: @user, version: "v#{id}", published_at: Time.current,
                                              notes: "<div>cut #{id}</div>")
@@ -711,7 +711,7 @@ module Web
 
     # STAGE 3, S3-6: THE FEED AND THE MANIFEST ARE TWO MORE READERS OVER THE SAME ROWS, and neither
     # rides the page's eager loads — `Public::FeedsController` and `Public::BundlesController` each
-    # build their own PublicProject and read a different slice of it. They also both answer a
+    # build their own Project::Publication and read a different slice of it. They also both answer a
     # POLLER rather than a person: a feed reader fetches on a timer and the bundle button fetches
     # the manifest before every download, so a per-row query here is paid over and over by a
     # deployment nobody is even looking at.
@@ -741,7 +741,7 @@ module Web
                                 path: "#{id}.stl", content_token: "h-#{id}", size: 1)
         end
       end
-      # SMALL/LARGE (3/15) both stay under PublicProject::FEED_CAP (50) on purpose:
+      # SMALL/LARGE (3/15) both stay under Project::Publication::FEED_CAP (50) on purpose:
       # saturating the cap would hold the rendered item count still between the two measurements
       # and make a per-item query invisible.
       assert_constant_queries(public_feed_path(@user.handle, project.slug),
@@ -769,12 +769,12 @@ module Web
                               parent_node_id: sub.node_id, size: 1, mtime: 1_700_000_000_000_000_000,
                               content_hash: "h-#{id}", current_version_id: "v-#{id}")
           # A BOM LINE PER ITERATION TOO: the manifest itself does not render the BOM, but the
-          # readme/`bundle_files` pass shares one PublicProject with whatever else the
+          # readme/`bundle_files` pass shares one Project::Publication with whatever else the
           # controller touches, and a line-per-query here would grow with the same seed.
           bom.lines.create!(user: @user, part_name: "part-#{id}", quantity: 1, unit: "each")
         end
       end
-      # Under ProjectFolderListing::FILE_CAP (300) and DIR_CAP (500) at both sizes, for the reason
+      # Under Project::FolderListing::FILE_CAP (300) and DIR_CAP (500) at both sizes, for the reason
       # the feed's own comment gives about FEED_CAP.
       assert_constant_queries(public_bundle_path(@user.handle, project.slug),
                               -> { add.call("bs", SMALL) },
@@ -874,7 +874,7 @@ module Web
 
     # Same reasoning as projects#index above: a model with no attachment has no derived cover, so
     # the grid's `@covers` map was being budgeted while resolving nothing. EVERY MODEL SITS IN ITS
-    # OWN PROJECT'S FOLDER, one level down, so the page's grouping (ModelProjects) walks a
+    # OWN PROJECT'S FOLDER, one level down, so the page's grouping (Model::Projects) walks a
     # chain and forms a group per model -- a model at the root would skip the walk entirely and the
     # budget would say nothing about it.
     test "files/models#index does not grow with the number of models" do
@@ -928,7 +928,7 @@ module Web
     end
 
     # ONE FOLDER TREE FOR THE PAGE. The project groups and the cards' facts each built their own
-    # LibraryTree, so the page plucked every folder row twice; both now read the tree and the
+    # Library::Tree, so the page plucked every folder row twice; both now read the tree and the
     # placements Files::ModelsController#index builds once. The statement counted is the tree's own
     # pluck (its select list), and 1 is exact on purpose: a second tree makes it 2, and a tree whose
     # pluck stopped matching this pattern makes it 0, which fails rather than passing over nothing.
@@ -1063,7 +1063,7 @@ module Web
                               -> { add_stacks!("ps", SMALL, parent: laser); add_stacks!("pr", SMALL, parent: folder) },
                               -> { add_stacks!("pl", LARGE - SMALL, parent: laser); add_stacks!("pq", LARGE - SMALL, parent: folder) },
                               "projects#show (stacked)")
-      assert_select "section[id=?] .stack-item", ProjectKind.folder_key(laser.node_id), LARGE
+      assert_select "section[id=?] .stack-item", Project::Kind.folder_key(laser.node_id), LARGE
     end
 
     test "search#index with version stacks does not grow with stacks or their members" do
@@ -1082,7 +1082,7 @@ module Web
 
     # THE MODEL STRIP (slice 5) MUST NOT GROW WITH THE MODEL: its cover is derived from ONE load of its
     # attachments and its print log is one query, so a model folder with 15 files and 15 prints costs
-    # what one with 3 does. Whether ModelFolder.model_in's eager load holds as hidden rows pile
+    # what one with 3 does. Whether Model::Folder.model_in's eager load holds as hidden rows pile
     # up in one folder is model_folder_test.rb's to say — one model's attachments load once either way.
     test "files#index on a model folder does not grow with attachments or print runs" do
       folder = @user.nodes.create!(node_id: "budget-model-dir", name: "bracket", kind: "dir", mtime: 1, size: 0)
@@ -1284,7 +1284,7 @@ module Web
     end
 
     # A MARKDOWN FILE'S RENDERED VIEW (the UX audit's D8) RESOLVES EVERY RELATIVE LINK IN MEMORY:
-    # MarkdownFile reads the folder's files in ONE query, beside the LibraryTree pluck the Path
+    # MarkdownFile reads the folder's files in ONE query, beside the Library::Tree pluck the Path
     # row already makes, and Markdown asks that index, never the database, per link. The
     # obvious spelling — a `nodes.find_by` per href — is invisible on a README with two links.
     #
@@ -1335,7 +1335,7 @@ module Web
                               "files/inspectors#show")
     end
 
-    # THE REVERSE LOOKUP MUST NOT BE PER ROW. `AddonOrigin.for` resolves a whole page at a
+    # THE REVERSE LOOKUP MUST NOT BE PER ROW. `AddonFile::Origin.for` resolves a whole page at a
     # fixed cost; written as a per-node (or per-state) lookup it is invisible on a three-file fixture
     # and fatal on a real library, which has never had pagination in flat mode and was measured at
     # 2000 nodes. Constancy, never a literal, for the reason in this class's header: growth with row
@@ -1350,7 +1350,7 @@ module Web
     #
     # THE SOURCE IS STUBBED so `Registry.all` returns a real addon and the page renders the whole
     # feature. Unstubbed it degrades to [] (no ADDON_SOURCE_* in the test env), which still exercises
-    # `AddonOrigin.for` but stops short of `link_for` finding anything — a weaker measurement of the
+    # `AddonFile::Origin.for` but stops short of `link_for` finding anything — a weaker measurement of the
     # same page for no saving.
     test "files#index does not grow with the number of addon-produced files" do
       Addons::Source.stub = FakeAddonSource.new(manifests: [
@@ -1372,7 +1372,7 @@ module Web
     end
 
     # STEP 3 OF Tools::AddonsController#tool_destination_node_id IS ONE STATEMENT, and the project
-    # mapping walks the request's own LibraryTree — so the page's cost must not grow with how many
+    # mapping walks the request's own Library::Tree — so the page's cost must not grow with how many
     # boxes this user has saved, nor with how deep their folders sit.
     test "tools#show's default folder does not grow with saved states" do
       Addons::Source.stub = FakeAddonSource.new(
@@ -1480,7 +1480,7 @@ module Web
     # S3-1 added went with the Filing row, 2026-10-20) -- each a single `SELECT COUNT(*)`,
     # independent of how many rows it is counting, so growing all four together is what proves
     # none of them was quietly rewritten into something that scans rows. Shelves are created
-    # directly, not through Shelves.ensure! -- #show never seeds (its own header: a bare
+    # directly, not through Shelf::Catalog.ensure! -- #show never seeds (its own header: a bare
     # count must not side-effect 82 filing rules into existence), so this measures the count alone.
     test "settings#show does not grow with shelves, suppliers, locations or tags" do
       add = lambda do |prefix, count|
@@ -1532,8 +1532,8 @@ module Web
     end
 
     # THE SHELVES PAGE ON ITS RULES AXIS (stage 3, S3-1, when it was Filing). Rows are created
-    # directly (not through FilingRules.seed!) BEFORE the first request, so #index's own
-    # `seed!` call sees `exists?` true and never runs its insert_all, and Shelves.ensure!'s
+    # directly (not through FilingRule::Lookup.seed!) BEFORE the first request, so #index's own
+    # `seed!` call sees `exists?` true and never runs its insert_all, and Shelf::Catalog.ensure!'s
     # one insert (`other`) lands in the warm-up render -- the measurement below is of the steady
     # state, the same argument the thumbnail-backfill comment above makes for the file pages. Every
     # rule here files into `other`, so this grows the chips inside ONE card.
@@ -1554,7 +1554,7 @@ module Web
     # own, a group, and that folder's shelf inside the group, so the page grows one card AND one
     # group section per step: a per-card rules query, a per-group shelves query or a per-card
     # groups lookup each shows as growth. The rows exist before the first request, so the warm-up
-    # render absorbs any insert Shelves.ensure! makes.
+    # render absorbs any insert Shelf::Catalog.ensure! makes.
     test "settings/shelves#index does not grow with the number of shelves or groups" do
       add = lambda do |prefix, count|
         count.times do |i|

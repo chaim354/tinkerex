@@ -4,11 +4,11 @@ module Projects
   #
   # IT WRITES ONLY KEYS FROM THE PROJECT'S OWN VOCABULARY, and that is structural rather than a
   # validation someone can loosen: a view pair is checked against this project's vocabulary and
-  # against what THAT panel offers, and a document goes through LayoutDocument, which merges
+  # against what THAT panel offers, and a document goes through Project::LayoutDocument, which merges
   # into the CURRENT layout and so can only ever name keys the layout already holds. A crafted
   # request cannot put `../../etc/passwd` in the stored order and projects/show.html.erb's
   # `render "projects/#{key}"` can never be handed a partial name that does not exist.
-  # ProjectKind.layout_for filters again on the way OUT, for the rows this door did not
+  # Project::Kind.layout_for filters again on the way OUT, for the rows this door did not
   # write (the v1 API, a console, a later migration) — two filters, one at each end.
   #
   # ONE PATCH, TWO SHAPES. `view[<key>]=<view>` is the toggle in a panel's head and saves at once;
@@ -43,7 +43,7 @@ module Projects
 
     private
 
-    # THE EDITOR'S SAVE. The document is what the browser holds; LayoutDocument validates it against
+    # THE EDITOR'S SAVE. The document is what the browser holds; Project::LayoutDocument validates it against
     # the layout AS IT IS NOW, so a folder renamed on disk mid-edit (share/s3 mint a new dir id)
     # drops out with a note rather than refusing the whole save, and anything a browser of ours
     # would never send — an unknown fixed key, a view Files does not offer — refuses the write and
@@ -101,7 +101,7 @@ module Projects
     end
 
     # THE BROWSER'S DRAFT IS THE WHOLE TRUTH OF BLOCKS; A PASTED LAYOUT IS NOT (spec §5), AND THE
-    # TWO RULES MEET HERE. LayoutDocument#merge deliberately KEEPS an entry the document
+    # TWO RULES MEET HERE. Project::LayoutDocument#merge deliberately KEEPS an entry the document
     # does not name — that is what lets a layout shared from a smaller project leave this project's
     # own panels alone, and what makes "a block is never deleted by its absence from pasted YAML"
     # true. But the editor posts EVERY slot it holds, so a block whose slot was deleted is absent
@@ -153,7 +153,7 @@ module Projects
     # placeholder goes through. Nothing else to write — the key's presence in the order is the tab.
     def mint_tab_keys(draft)
       draft["panels"].filter_map do |e|
-        [ e["key"], ProjectKind.tab_key(ProjectKind.new_tab_key) ] if e["kind"] == "tab" && e["key"].to_s.match?(ProjectKind::NEW_TAB_KEY)
+        [ e["key"], Project::Kind.tab_key(Project::Kind.new_tab_key) ] if e["kind"] == "tab" && e["key"].to_s.match?(Project::Kind::NEW_TAB_KEY)
       end.to_h
     end
 
@@ -161,7 +161,7 @@ module Projects
     # minted. Arrays are `order` and `hidden`, hashes are `widths` (blocks carry one, a tab never
     # does) and the three sparse text maps — of which `titles` DOES carry a `new-` key now: a tab's
     # NAME is a title, so a rekey that skipped the hashes would strand a new tab's name under a key
-    # nothing else names (LayoutDocument#column says which map holds what).
+    # nothing else names (Project::LayoutDocument#column says which map holds what).
     def rekey(value, keys)
       case value
       when Array then value.map { |k| keys.fetch(k, k) }
@@ -233,13 +233,13 @@ module Projects
       pairs = raw.to_unsafe_h
       # EXACTLY ONE PAIR (found in review: two pairs wrote the first and dropped the rest), and the
       # value against what THIS panel offers rather than the global vocabulary — see
-      # ProjectKind.offered_views for why Files cannot store `browser`.
+      # Project::Kind.offered_views for why Files cannot store `browser`.
       return [ nil, nil ] unless pairs.size == 1
 
       key, view = pairs.first
       # `current_layout.order` IS THE VOCABULARY (total against the folders that exist now), so the
       # door and the document read one list rather than two that can disagree.
-      return [ nil, nil ] unless current_layout.order.include?(key.to_s) && ProjectKind.offered_views(key).include?(view.to_s)
+      return [ nil, nil ] unless current_layout.order.include?(key.to_s) && Project::Kind.offered_views(key).include?(view.to_s)
 
       [ key.to_s, view.to_s ]
     end

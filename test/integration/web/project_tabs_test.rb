@@ -18,7 +18,7 @@ module Web
       @project.tasks.create!(user: @user, title: "Print the shade")
     end
 
-    def tk(hex) = ProjectKind.tab_key(hex)
+    def tk(hex) = Project::Kind.tab_key(hex)
 
     def tabbed!
       @project.update!(panels: { "order" => [ "attachments", "photos", tk(TAB_A), "build_log", "tasks", tk(TAB_B), "bom", "publish" ],
@@ -145,10 +145,10 @@ module Web
     test "the editor renders a separator slot per tab with its name, Add tab, the cap, and the tab template" do
       tabbed!
       get edit_layout_project_path(@project)
-      assert_select "div.layout-editor[data-layout-editor-tab-cap-value=?]", ProjectKind::TAB_CAP.to_s, 1
+      assert_select "div.layout-editor[data-layout-editor-tab-cap-value=?]", Project::Kind::TAB_CAP.to_s, 1
       assert_select "div.project-panels.layout-editing > div.panel-slot.panel-slot--tab[data-key=?][data-kind=tab][data-name=Build]", tk(TAB_A) do
         assert_select "span.panel-strip-handle", 1
-        assert_select "input.tab-name[value=Build][maxlength=?]", ProjectKind::TAB_NAME_MAX.to_s
+        assert_select "input.tab-name[value=Build][maxlength=?]", Project::Kind::TAB_NAME_MAX.to_s
         assert_select "button[data-action='layout-editor#deleteTab']", text: "Delete"
       end
       assert_select "button[data-action='layout-editor#addTab']:not([disabled])", text: "Add tab"

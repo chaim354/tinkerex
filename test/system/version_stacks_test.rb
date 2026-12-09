@@ -93,7 +93,7 @@ class VersionStacksTest < ApplicationSystemTestCase
     assert_no_sideways_scroll "the Library's tiles with a stack open"
 
     visit project_path(@project)
-    find("section[id='#{ProjectKind.folder_key(@laser.node_id)}'] button.stack").click
+    find("section[id='#{Project::Kind.folder_key(@laser.node_id)}'] button.stack").click
     assert_selector ".attachments-grid > .stack-open", visible: true
     assert_fits ".attachments-grid > .stack-open h3", "the opened stack's name in a panel"
     assert_no_sideways_scroll "a project panel with a stack open"

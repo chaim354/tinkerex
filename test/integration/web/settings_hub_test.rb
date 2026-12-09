@@ -39,7 +39,7 @@ module Web
     # Version stacks follows Theme (its own test is below).
     test "the hub lists nine rows with facts and links" do
       # Three rows, `other` among them: the hub counts what the Shelves page will show
-      # (Shelves.count_for), and that page always shows `other`.
+      # (Shelf::Catalog.count_for), and that page always shows `other`.
       %w[renders prints other].each { |name| @user.shelves.create!(name:) }
       @user.suppliers.create!(name: "Acme Bolts")
       @user.suppliers.create!(name: "Bolts Co")
@@ -84,12 +84,12 @@ module Web
     # in review): every existing user had filing rules and no shelf rows the day Shelves shipped,
     # and a plain row count read "0 shelves" until they opened the page.
     test "the shelves fact counts before the Shelves page has ever been opened" do
-      FilingRules.seed!(@user)
+      FilingRule::Lookup.seed!(@user)
       assert_not @user.shelves.exists?
 
       get settings_path
 
-      assert_select ".settings-fact", text: "#{ProjectFolders::ROLE_FOLDERS.values.uniq.size} shelves"
+      assert_select ".settings-fact", text: "#{Project::Folders::ROLE_FOLDERS.values.uniq.size} shelves"
       assert_not @user.shelves.exists?, "the hub must not make the rows itself"
     end
 

@@ -6,7 +6,7 @@ module Web
   # TO A FRESH SHARE LIBRARY: these make real folders through the port, which on the s3 leg is a
   # Forbidden from the stub bucket and on chunk_remote a per-email library provisioning; what is
   # under test is where the folders go and what is refused, not which backend holds them
-  # (LibraryFolder is the one backend-neutral door and has its own tests).
+  # (Library::Folder is the one backend-neutral door and has its own tests).
   class FilesUnpackTest < ActionDispatch::IntegrationTest
     include ActiveJob::TestHelper
 
@@ -58,14 +58,14 @@ module Web
     end
 
     # THE SHELF, NOT THE FILING RULE: a maker who files `stl` into `prints/` still gets the unpacked
-    # folder in `models/`, because ModelIntake::SHELVES names `Projects/*/models` and nothing
+    # folder in `models/`, because Model::Intake::SHELVES names `Projects/*/models` and nothing
     # else under a project — a folder in `prints/` would never become a model. Mutation-checked:
-    # #destination through ProjectFolders.folder_for(current_user, "model.stl") goes RED here
+    # #destination through Project::Folders.folder_for(current_user, "model.stl") goes RED here
     # with "prints".
     test "at a project's own folder the unpack lands in models/ whatever the filing rule for stl says" do
-      FilingRules.seed!(@user)
+      FilingRule::Lookup.seed!(@user)
       @user.filing_rules.find_by!(ext: "stl").update!(folder: "prints")
-      assert_equal "prints", ProjectFolders.folder_for(@user, "gate.stl")
+      assert_equal "prints", Project::Folders.folder_for(@user, "gate.stl")
       project = @user.projects.create!(name: "Iris")
       folder = mkdir("iris", mkdir("Projects"))
       project.update_column(:folder_node_id, folder.node_id)

@@ -195,7 +195,7 @@ module Web
       assert_select ".project-folder-note a[href=?]", project_path(project), text: "Desk Lamp"
       assert_select ".project-folder-note a[href=?]", settings_shelves_path
 
-      # Off, the sweep files nothing (ProjectIntake#call), and the line must not say it will.
+      # Off, the sweep files nothing (Project::Intake#call), and the line must not say it will.
       project.update!(autofile: false)
       get files_path(folder: folder.node_id)
       note = text_of(".project-folder-note")

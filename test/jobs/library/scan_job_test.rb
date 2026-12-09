@@ -413,7 +413,7 @@ module Library
   end
 
   # The project-folder intake runs at the END of #perform. ORDER IS A CORRECTNESS CONSTRAINT, not
-  # tidiness — see ProjectIntake and the spec's §5.
+  # tidiness — see Project::Intake and the spec's §5.
   #
   # PROVED BY EFFECT, NOT BY CALL-ORDER RECORDING, and that is deliberate on two counts. `stub`
   # does not exist in this suite (minitest 6 dropped minitest/mock — see
@@ -428,7 +428,7 @@ module Library
   # SECOND time under the child's name (28 runs instead of 15) — each preceded by this class's
   # own setup building a Share root and a project folder that those inherited test bodies never
   # look at. Harmless in outcome, pure waste in the suite, and not this codebase's idiom for
-  # sharing test logic: the adapter contracts (test/services/file_layer/adapter_contract.rb) do
+  # sharing test logic: the adapter contracts (test/models/file_layer/adapter_contract.rb) do
   # that with a MODULE included into each concrete test case, never by inheriting one concrete
   # `*Test` class from another. So this repeats the one line of setup instead.
   class IntakeOrderTest < ActiveSupport::TestCase
@@ -437,7 +437,7 @@ module Library
       @user = User.create!(email: "job-#{SecureRandom.hex(6)}@example.com")
       # A Share adapter rooted at @root, so ensure_library_folder! below goes through the PORT's
       # mkdir (port_writable? true) and stamps a real storage_path under @root, AND so the intake's
-      # own file move (MoveNode -> FileLayer.current.move) lands on the same directory the
+      # own file move (Node::Move -> FileLayer.current.move) lands on the same directory the
       # scan just read. Chunk mode's mkdir never touches disk and leaves storage_path nil — the
       # file below needs a real on-disk parent to be written into.
       FileLayer.current = FileLayer::Share.new(root: @root)
@@ -468,7 +468,7 @@ module Library
                    "the intake ran after the reconcile — it filed a node the reconcile created"
     end
 
-    # THE FINDING THIS PINS: intake_project_folders used to call ProjectIntake.for_user
+    # THE FINDING THIS PINS: intake_project_folders used to call Project::Intake.for_user
     # directly and throw its RunResult away, so a cap refusal reached via a scan-triggered intake
     # logged NOTHING — reproduced by forcing PROJECT_ORGANIZE_MAX_MOVES=1 against two loose files
     # and finding no match anywhere in the log for /cap/i, /refus/i or /attached/i. The identical
@@ -504,13 +504,13 @@ module Library
     # first. WHICH model it is proves the rest: loose at `Projects/desk-lamp/`, the built-in `*`
     # shelf makes the project's own folder its key; the intake then files it into
     # `Projects/desk-lamp/models/`, under the built-in `Projects/*/models` shelf, where it is its
-    # own model titled "bracket" (ModelIntake::SHELVES).
+    # own model titled "bracket" (Model::Intake::SHELVES).
     #
     # MUTATION-CHECKED: moving intake_models(user) above intake_project_folders(user) in
     # Library::ScanJob#perform turns this RED with [] — re-measured 2026-10-19 (F-S07-1).
     #
     # THAT VALUE HAS MOVED THREE TIMES, AND THIS COMMENT TRAILED EVERY MOVE. ["Projects"] until
-    # the shelves (now `ModelIntake::SHELVES`) gained `"*"` (re-measured 2026-08-26); then
+    # the shelves (now `Model::Intake::SHELVES`) gained `"*"` (re-measured 2026-08-26); then
     # ["desk-lamp"], the project's whole folder as one model nothing reaps, until the catalog began
     # dropping a folder a project claims (2026-09-02). Since then the key it would mint is CLAIMED,
     # so the swap catalogues nothing at the old path and the model arrives a scan late: under
@@ -545,8 +545,8 @@ module Library
     # re-raise on its own terms (its discard_on covers RecordNotFound); a RuntimeError must arrive
     # at the rescue that logs it.
     test "a project discovery failure does not fail a scan that already succeeded" do
-      original = ProjectDiscovery.method(:for_user)
-      ProjectDiscovery.define_singleton_method(:for_user) { |**| raise "discovery exploded" }
+      original = Project::Discovery.method(:for_user)
+      Project::Discovery.define_singleton_method(:for_user) { |**| raise "discovery exploded" }
       begin
         log = nil
         prior = Rails.logger
@@ -564,7 +564,7 @@ module Library
         assert_match(/project discovery failed for user #{@user.id}: RuntimeError: discovery exploded/,
                      log, "the swallowed failure must still be written down somewhere")
       ensure
-        ProjectDiscovery.define_singleton_method(:for_user, original)
+        Project::Discovery.define_singleton_method(:for_user, original)
       end
     end
 
@@ -576,14 +576,14 @@ module Library
     # generate_preview_job_test.rb. The ensure is load-bearing: a leaked override would make
     # every later test in this process see a broken intake.
     test "an intake failure does not fail a scan that already succeeded" do
-      original = ProjectIntake.method(:for_user)
-      ProjectIntake.define_singleton_method(:for_user) { |**| raise "intake exploded" }
+      original = Project::Intake.method(:for_user)
+      Project::Intake.define_singleton_method(:for_user) { |**| raise "intake exploded" }
       begin
         assert_nothing_raised { Library::ScanJob.perform_now(user_id: @user.id, root: @root) }
         assert @user.nodes.present.exists?(name: "panel.svg"),
                "the reconcile's work stands — it committed before the intake ran"
       ensure
-        ProjectIntake.define_singleton_method(:for_user, original)
+        Project::Intake.define_singleton_method(:for_user, original)
       end
     end
 
@@ -597,8 +597,8 @@ module Library
     # own terms (its discard_on covers RecordNotFound); a RuntimeError must arrive at the rescue
     # that logs it.
     test "a model catalog failure does not fail a scan that already succeeded" do
-      original = ModelIntake.method(:for_user)
-      ModelIntake.define_singleton_method(:for_user) { |**| raise "catalog exploded" }
+      original = Model::Intake.method(:for_user)
+      Model::Intake.define_singleton_method(:for_user) { |**| raise "catalog exploded" }
       begin
         log = nil
         prior = Rails.logger
@@ -618,7 +618,7 @@ module Library
         assert_match(/model catalog failed for user #{@user.id}: RuntimeError: catalog exploded/,
                      log, "the swallowed failure must still be written down somewhere")
       ensure
-        ModelIntake.define_singleton_method(:for_user, original)
+        Model::Intake.define_singleton_method(:for_user, original)
       end
     end
   end
@@ -632,7 +632,7 @@ module Library
   #
   # WHAT MAKES IT WORTH A TEST RATHER THAN A COMMENT: the intake sweep's whole job is to move loose
   # files at a project root into category subfolders, and doing that to a tracked file is a delete
-  # plus an untracked add as far as git is concerned. AttachToProject's `:in_working_tree`
+  # plus an untracked add as far as git is concerned. Project::Attacher's `:in_working_tree`
   # is the only thing standing between the sweep and someone's repository, it is detected purely by
   # the `.git` MARKER NODE surviving the scan (Library::RepoMetadata), and discovery now hands the
   # sweep project folders it never had before. Three independent mechanisms, one outcome.
@@ -679,7 +679,7 @@ module Library
       end
       # `models` is where bracket.stl WOULD go, and `docs` is where README.md would — naming the two
       # the fixture can actually produce, rather than asserting over a list that would still pass if
-      # ProjectFolders grew a category tomorrow.
+      # Project::Folders grew a category tomorrow.
       %w[models docs].each do |cat|
         assert_nil @user.nodes.present.find_by(parent_node_id: firmware_dir.node_id, name: cat,
                                                kind: "dir"),
@@ -720,7 +720,7 @@ module Library
     setup do
       @root = Dir.mktmpdir
       @user = User.create!(email: "job-#{SecureRandom.hex(6)}@example.com")
-      # A Share adapter rooted at @root, so the intake's own move (MoveNode ->
+      # A Share adapter rooted at @root, so the intake's own move (Node::Move ->
       # FileLayer.current.move) lands on the same directory the scan just read.
       FileLayer.current = FileLayer::Share.new(root: @root)
 
@@ -766,7 +766,7 @@ module Library
     end
 
     # A DISCOVERED PROJECT'S MESH IS FILED AND CATALOGUED IN THE SAME PERFORM. `panel.svg` above is
-    # role "vector", so ModelIntake.classify never looks at it; `bracket.stl` it does.
+    # role "vector", so Model::Intake.classify never looks at it; `bracket.stl` it does.
     # `Projects/` is a shelf (the built-in `*`) and `Desk Lamp` is not, so while bracket.stl is
     # loose at the folder's root its key is the folder; one intake later it sits under the built-in
     # `Projects/*/models` shelf and is its own model, titled "bracket".
@@ -803,8 +803,8 @@ module Library
     # loose at its root — when #intake_models runs: the state the old assertion guarded, reached the
     # one way that is left. Which folder depends on the node_ids the reconcile mints, so the test
     # finds it rather than naming it, and asserts that precondition before the claim: without a
-    # folder left waiting, "nothing was swallowed" proves nothing (§14e). RED when ModelIntake
-    # stops asking ProjectDiscovery.positional_claims, or when that reader is capped.
+    # folder left waiting, "nothing was swallowed" proves nothing (§14e). RED when Model::Intake
+    # stops asking Project::Discovery.positional_claims, or when that reader is capped.
     test "a folder past discovery's cap is never swallowed as one model" do
       File.binwrite(File.join(@root, "Projects", "Desk Lamp", "bracket.stl"), "solid")
       FileUtils.mkdir_p(File.join(@root, "Projects", "Rack"))

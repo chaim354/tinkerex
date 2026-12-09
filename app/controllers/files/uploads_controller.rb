@@ -58,7 +58,7 @@ module Files
       #
       # Same pairing as Tools::AddonsController#parse_files and LibraryFoldersController#create:
       # syntax first, then the library's own reserved namespace. See Library::ReservedNames.
-      unless MoveNode.valid_leaf_name?(name) && !Library::ReservedNames.reserved?(name)
+      unless Node::Move.valid_leaf_name?(name) && !Library::ReservedNames.reserved?(name)
         return render json: { error: "#{name.inspect} is not a valid file name" },
                       status: :unprocessable_entity
       end

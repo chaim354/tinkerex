@@ -1,7 +1,7 @@
 <%#
   The Schematics section (stage 3, S3-2): every .kicad_sch/.kicad_pcb file anywhere in the
   project's folder — @listing.all_rows, the one place that knows the full set (loose, backups, or
-  any depth of the tree; ProjectFolderListing's own doc comment) — listed with a link to its own
+  any depth of the tree; Project::FolderListing's own doc comment) — listed with a link to its own
   file page, plus ONE inline KiCanvas preview. RENDERS NOTHING when the folder holds none: @listing
   degrades the same way on an unavailable folder (all_rows is simply empty), so this partial needs
   no availability check of its own, the same shape _attachments already relies on.

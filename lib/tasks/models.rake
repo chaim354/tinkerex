@@ -2,7 +2,7 @@ namespace :models do
   desc "Catalogue every model-role file in the library (MODEL_CATALOG_MAX_MODELS to raise the cap)"
   task catalog: :environment do
     User.find_each do |user|
-      run = ModelIntake.for_user(user:)
+      run = Model::Intake.for_user(user:)
       puts "user #{user.id}: created #{run.created}, attached #{run.attached}, " \
            "skipped #{run.skipped} (no shelf above them), status #{run.status}"
       puts "  capped at #{run.cap} - run again to continue" if run.status == :capped
@@ -10,7 +10,7 @@ namespace :models do
   end
 
   # THE REPAIR HALF of the 2026-09-02 attach-rule change. `models:catalog` only ever INSERTS, so a
-  # tightened rule cannot undo what the loose one wrote -- see ModelIntake::Prune.
+  # tightened rule cannot undo what the loose one wrote -- see Model::Intake::Prune.
   #
   # DRY BY DEFAULT. `APPLY=1` is the only thing that writes, and the dry run prints the same list,
   # so an operator sees the damage before authorising it.
@@ -20,7 +20,7 @@ namespace :models do
     apply = ENV["APPLY"].present?
     puts(apply ? "APPLYING." : "DRY RUN - re-run with APPLY=1 to write.")
     User.find_each do |user|
-      run = ModelIntake::Prune.for_user(user:, apply:)
+      run = Model::Intake::Prune.for_user(user:, apply:)
       next unless run.any?
 
       puts "user #{user.id}:"

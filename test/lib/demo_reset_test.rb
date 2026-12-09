@@ -229,7 +229,7 @@ class DemoResetTest < ActiveSupport::TestCase
   test "every name in the shipped seed is one the doors accept" do
     names = Tinkerex::DemoReset.seed_entries(SEED_DIR).flat_map { |rel, _path| rel.split("/") }.uniq
     assert_operator names.size, :>, 20, "the scan found too few names; did SEED_DIR move?"
-    refused = names.reject { |n| MoveNode.valid_leaf_name?(n) && !Library::ReservedNames.reserved?(n) }
+    refused = names.reject { |n| Node::Move.valid_leaf_name?(n) && !Library::ReservedNames.reserved?(n) }
     assert_empty refused, "the reset or the doors would refuse these seed names: #{refused.inspect}"
   end
 end

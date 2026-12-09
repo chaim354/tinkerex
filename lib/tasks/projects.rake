@@ -2,7 +2,7 @@ namespace :projects do
   desc "Create a project for every unclaimed folder under Projects/ (PROJECT_DISCOVERY_MAX raises the cap)"
   task discover: :environment do
     User.find_each do |user|
-      run = ProjectDiscovery.for_user(user:)
+      run = Project::Discovery.for_user(user:)
       # Silent for a user with nothing to adopt — ProjectIntakeJob#report's own rule, so a
       # steady-state run prints nothing rather than a row per user per invocation.
       next if run.created.zero? && run.status != :capped
@@ -34,7 +34,7 @@ namespace :projects do
     totals = { attached: 0, moved: 0, skipped: 0 }
 
     User.find_each do |user|
-      run = ProjectIntake.for_user(user:, dry_run:, cap:)
+      run = Project::Intake.for_user(user:, dry_run:, cap:)
 
       run.results.each do |project, result|
         # Silent for a project that did nothing at all — ProjectIntakeJob#report's own
@@ -71,11 +71,11 @@ namespace :projects do
     dry = ENV["DRY_RUN"] == "1"
     tally = Hash.new(0)
     User.find_each do |user|
-      tree = LibraryTree.new(user)
+      tree = Library::Tree.new(user)
       user.nodes.present.where(kind: "file").where("name LIKE '%.ptr'").find_each do |ptr|
         # UNDER Projects/ EXACTLY — a bare prefix would sweep a sibling named ProjectsArchive too.
         path = tree.path_for(ptr.parent_node_id).to_s
-        next unless path == ProjectFolders::ROOT || path.start_with?("#{ProjectFolders::ROOT}/")
+        next unless path == Project::Folders::ROOT || path.start_with?("#{Project::Folders::ROOT}/")
         real = user.nodes.present.find_by(parent_node_id: ptr.parent_node_id, name: ptr.name.delete_suffix(".ptr"))
         next (tally[:kept] += 1; puts("keep   #{ptr.name} (no real file beside it)")) unless real
         puts "#{dry ? 'would delete' : 'delete'} #{path}/#{ptr.name}"

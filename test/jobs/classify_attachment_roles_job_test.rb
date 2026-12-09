@@ -35,7 +35,7 @@ class ClassifyAttachmentRolesJobTest < ActiveJob::TestCase
     assert_equal "pcb", theirs.reload.role
   end
 
-  # ONE USER'S FAILURE MUST NOT STOP THE SWEEP FOR EVERYONE ELSE — AttachmentReaper.reap_all!'s
+  # ONE USER'S FAILURE MUST NOT STOP THE SWEEP FOR EVERYONE ELSE — FileAttachment::Reaper.reap_all!'s
   # isolation, copied. Induced for real here: the reaper's own test of the same name never makes a
   # user fail, so it would stay green with the rescue deleted.
   test "one user's failure does not stop the sweep for everyone else" do

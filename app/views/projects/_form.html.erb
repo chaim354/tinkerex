@@ -73,7 +73,7 @@
   <label class="field">
     <span>Type</span>
     <%= f.select :kind,
-                 options_for_select(Project::KINDS.map { |k| [ ProjectKind.label(k), k ] },
+                 options_for_select(Project::KINDS.map { |k| [ Project::Kind.label(k), k ] },
                                     project.kind) %>
     <span class="field-hint muted">Presets which panels this project's page shows, and which kind
       of file it uses as the cover when you have not chosen one.</span>

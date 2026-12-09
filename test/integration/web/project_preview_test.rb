@@ -6,7 +6,7 @@ module Web
   #
   # A SESSION-AUTHED ROUTE IN THE PRIVATE NAMESPACE (spec §7). Public::BaseController is untouched:
   # it still 404s a private project to everyone including its owner, and this page reaches the same
-  # partials over the same PublicProject without going through it.
+  # partials over the same Project::Publication without going through it.
   class ProjectPreviewTest < ActionDispatch::IntegrationTest
     include PublicFixture
 

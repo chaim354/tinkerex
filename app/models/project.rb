@@ -3,16 +3,16 @@ class Project < ApplicationRecord
 
   STATUSES = %w[planning active paused done archived].freeze
 
-  # `autofile` (stage 4, S4-2; story 4.3): may ProjectIntake MOVE files inside this
+  # `autofile` (stage 4, S4-2; story 4.3): may Project::Intake MOVE files inside this
   # project's folder? Default true — every project did this before the column existed. Off, the
-  # sweep still ATTACHES what it finds; see ProjectIntake#call for why those two halves split.
+  # sweep still ATTACHES what it finds; see Project::Intake#call for why those two halves split.
   #
   # `last_swept_at` / `last_sweep_moves` are what the LAST sweep did, written by
-  # ProjectIntake#record_sweep! and read by the Files panel. `last_sweep_moves` is nil until a
+  # Project::Intake#record_sweep! and read by the Files panel. `last_sweep_moves` is nil until a
   # sweep that was allowed to file has finished once — nil and 0 are different facts.
 
   # `discovered_at` / `opened_at` (stage 4, S4-6): see the migration for the full argument.
-  # WRITTEN BY EXACTLY TWO PLACES AND NOWHERE ELSE — ProjectDiscovery stamps the first as
+  # WRITTEN BY EXACTLY TWO PLACES AND NOWHERE ELSE — Project::Discovery stamps the first as
   # it creates a row, ProjectsController#show stamps the second once. Projects::AdoptionsController
   # leaves discovered_at nil ON PURPOSE and says so at its own create!: an adopted project is one
   # the maker made, so it is never "new to you" and never wears the badge.
@@ -35,7 +35,7 @@ class Project < ApplicationRecord
   }.freeze
 
   # THE PROJECT'S TYPE (stage 4, S4-7; decision D4). Suggested from what the folder holds when
-  # the app creates the project (ProjectDiscovery, S4-6's adoption door), editable on the
+  # the app creates the project (Project::Discovery, S4-6's adoption door), editable on the
   # edit form, and never re-derived afterwards — re-suggesting would silently rearrange a page
   # the maker may have arranged themselves, and nothing could tell the two apart.
   KINDS = %w[laser print cnc electronics mixed other].freeze
@@ -51,14 +51,14 @@ class Project < ApplicationRecord
   #
   # `publish` WAS A MEMBER FROM S4-4 UNTIL 2026-10-26 (the edit area; spec
   # 2026-10-26-project-edit-area §4): its settings moved to the Publishing tab, so it is not a panel.
-  # A stored order that still names it reads without it (ProjectKind.layout_for intersects),
-  # and a pasted YAML that names it is skipped with a note (LayoutDocument::RETIRED_PANELS).
+  # A stored order that still names it reads without it (Project::Kind.layout_for intersects),
+  # and a pasted YAML that names it is skipped with a note (Project::LayoutDocument::RETIRED_PANELS).
   #
-  # NOTHING OUTSIDE THIS CONSTANT MAY REACH THE LOOP. ProjectKind.layout_for intersects
+  # NOTHING OUTSIDE THIS CONSTANT MAY REACH THE LOOP. Project::Kind.layout_for intersects
   # every stored override with it and Projects::PanelsController intersects every write, so a
   # crafted request cannot put an unknown key in the `panels` column and `render` can never be
   # handed a partial name that does not exist.
-  # `models` (2026-10-21): the project's 3D models as cards — projects/_models, ProjectModels.
+  # `models` (2026-10-21): the project's 3D models as cards — projects/_models, Project::Models.
   # `calculations` (2026-10-21): results saved from the calculator modal — projects/_calculations.
   # `readme` (2026-11-05): the folder's README as its own panel — projects/_readme, Readme::Live.
   PANELS = %w[readme attachments photos models schematics build_log tasks bom wiring releases sheets calculations].freeze
@@ -70,7 +70,7 @@ class Project < ApplicationRecord
   #
   # `browser` IS THE MILLER-COLUMNS BROWSER AND IT NEEDS A SESSION (LibraryChildrenController), so
   # the visitor's page reads it as `list` (spec decision 7) rather than mounting a control that
-  # would ask for a route no anonymous request may take. ProjectKind.default_view says
+  # would ask for a route no anonymous request may take. Project::Kind.default_view says
   # which of the three a panel opens in when the maker has not chosen; this list is the whole
   # vocabulary, and layout_for drops any value outside it.
   VIEWS = %w[tiles list browser].freeze
@@ -146,7 +146,7 @@ class Project < ApplicationRecord
   validates :status, inclusion: { in: STATUSES }
   validates :visibility, inclusion: { in: VISIBILITIES }
   # NO VALIDATION ON `panels`, AND THAT IS DELIBERATE: the READ is what has to be safe, and
-  # ProjectKind.layout_for is total (its own comment says why). A write-time validation
+  # Project::Kind.layout_for is total (its own comment says why). A write-time validation
   # could be bypassed by the v1 API, a console or a later migration; the read cannot.
   validates :kind, inclusion: { in: KINDS }
   validates :license, inclusion: { in: LICENSES.keys }, allow_nil: true
@@ -180,7 +180,7 @@ class Project < ApplicationRecord
   # is a query, and this is called once per card on the index, so asking would turn one page into
   # an N+1. It degrades honestly instead — `Previews::ThumbnailMap` is best-effort and a
   # dead node simply yields no thumbnail, so the card falls back to its placeholder — and
-  # `AttachmentReaper` NULLs the column once the node's undo window has closed, at which
+  # `FileAttachment::Reaper` NULLs the column once the node's undo window has closed, at which
   # point the derived pick takes over again.
   def cover_node_id
     self[:cover_node_id].presence || derived_cover_node_id
@@ -198,7 +198,7 @@ class Project < ApplicationRecord
   #
   # IT STILL READS THE RELATION, NEVER THE FOLDER, and must keep doing so: #cover_node_id is
   # called once per card on the index, and the comment above forbids a query here for that
-  # reason. A discovered project's folder files ARE attachments (ProjectIntake attaches
+  # reason. A discovered project's folder files ARE attachments (Project::Intake attaches
   # everything it finds), so the preference has real material to choose from.
   #
   # A STORED `cover_node_id` STILL WINS, because #cover_node_id checks the column first: a preset
@@ -207,7 +207,7 @@ class Project < ApplicationRecord
   # change — which is the asymmetry the column exists to give.
   def derived_cover_node_id
     atts = file_attachments.sort_by { |a| [ a.position, a.id ] }
-    pick = ProjectKind.hero_roles(kind).filter_map { |role| atts.find { |a| a.role == role } }.first
+    pick = Project::Kind.hero_roles(kind).filter_map { |role| atts.find { |a| a.role == role } }.first
     (pick || atts.first)&.node_id
   end
 
@@ -221,17 +221,17 @@ class Project < ApplicationRecord
   end
 
   # THE PAGE'S LAYOUT: this kind's preset with this project's own overrides on top (stage 4,
-  # S4-7). ProjectsController#show, projects/_panel_slot and PublicProject all read
+  # S4-7). ProjectsController#show, projects/_panel_slot and Project::Publication all read
   # THIS, so the maker's page and a visitor's cannot disagree about what is hidden.
   #
   # NOT MEMOIZED. It is array arithmetic over ten strings, and a memo on a mutable attribute is a
   # stale read waiting for the first caller that writes `panels` and reads the layout back in the
   # same request — which is exactly what Projects::PanelsController does.
-  # `folders:` IS THE PROJECT'S CURRENT DEPTH-ONE FOLDERS — ProjectFolderListing
+  # `folders:` IS THE PROJECT'S CURRENT DEPTH-ONE FOLDERS — Project::FolderListing
   # #panel_folders, `[[node_id, repo?, shelf], …]` (the shelf, 2026-10-20, carries the folder's
   # default view and group; nil for none) — and it DEFAULTS TO `[]` so a caller holding no
   # listing keeps the fixed-key layout it has always had. A caller that HAS one passes it: the
-  # layout's totality is against the folders that exist NOW (ProjectKind's header), so a
+  # layout's totality is against the folders that exist NOW (Project::Kind's header), so a
   # page that renders folder panels and a chooser that lists them must both say which folders
   # they are, or the folder keys drop out as stale and the panels vanish.
   # `blocks:` IS THE SAME DEAL AS `folders:` (2026-09-09, content blocks): `[[key, kind], …]` for
@@ -239,12 +239,12 @@ class Project < ApplicationRecord
   # blocks keeps exactly the layout it has always had. The block keys are part of the vocabulary,
   # so a caller that does render them must say which they are or they drop out as stale — the
   # totality rule the folder keys already run on.
-  # `root_repo:` (2026-11-19) is ProjectFolderListing#root_repo? from the same listing, so
+  # `root_repo:` (2026-11-19) is Project::FolderListing#root_repo? from the same listing, so
   # Files keeps the full width its repository card needs; false for a caller with no listing.
   # `stacks:` (2026-11-24) is #stacking?, the project's one answer for every panel that can stack;
   # no caller passes it, so no page can draw a panel's stacks against a different answer.
   def panel_layout(folders: [], blocks: [], root_repo: false) =
-    ProjectKind.layout_for(kind:, overrides: self[:panels], folders:, blocks:, root_repo:,
+    Project::Kind.layout_for(kind:, overrides: self[:panels], folders:, blocks:, root_repo:,
                                   stacks: stacking?)
 
   # DOES THIS PROJECT DRAW ITS VERSIONS AS STACKS (2026-11-24)? Its own choice when it made one
@@ -255,7 +255,7 @@ class Project < ApplicationRecord
   # THE PANELS A CALLER MAY RENDER BY KEY, so a tab separator is filtered out (2026-09-09, tabs):
   # the two pages read Layout#groups instead, and every other caller of this method looks a panel
   # up by name. `grep -rn "visible_panels(" app/ lib/` before changing this.
-  def visible_panels(folders: [], blocks: []) = panel_layout(folders:, blocks:).visible.reject { |k| k.start_with?(ProjectKind::TAB_PREFIX) }
+  def visible_panels(folders: [], blocks: []) = panel_layout(folders:, blocks:).visible.reject { |k| k.start_with?(Project::Kind::TAB_PREFIX) }
 
   def archive!
     update!(status: "archived")
@@ -269,7 +269,7 @@ class Project < ApplicationRecord
     update!(status: "active")
   end
 
-  # Return the project's library folder node, or NIL. Idempotent — LibraryFolder.ensure_path!
+  # Return the project's library folder node, or NIL. Idempotent — Library::Folder.ensure_path!
   # is — and called best-effort at create time (the controller rescues) and authoritatively at
   # upload time.
   #
@@ -284,18 +284,18 @@ class Project < ApplicationRecord
   #
   # NIL IS PART OF THE CONTRACT, not a failure: every caller answers it as "no folder yet" —
   # ProjectsController#show renders the Files panel's "in the trash or was removed" sentence,
-  # ProjectFolderListing answers `available? == false`, and an upload falls back to the
+  # Project::FolderListing answers `available? == false`, and an upload falls back to the
   # library root. A project whose folder_node_id was never set (the form path) still mints, which
   # is what #create depends on.
   def ensure_library_folder!(acting_user)
     return acting_user.nodes.present.find_by(node_id: folder_node_id, kind: "dir") if folder_node_id.present?
 
-    folder = LibraryFolder.ensure_path!(acting_user, [ ProjectFolders::ROOT, slug ])
+    folder = Library::Folder.ensure_path!(acting_user, [ Project::Folders::ROOT, slug ])
     update_column(:folder_node_id, folder.node_id)
     folder
   end
 
-  # THE ONE NORMALIZATION. Extracted from #ensure_slug so ProjectDiscovery can reuse it
+  # THE ONE NORMALIZATION. Extracted from #ensure_slug so Project::Discovery can reuse it
   # without a second copy of the regex.
   def self.slugify(str)
     str.to_s.strip.downcase.gsub(/[^a-z0-9]+/, "-").gsub(/\A-+|-+\z/, "")

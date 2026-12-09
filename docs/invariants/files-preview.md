@@ -3,7 +3,7 @@
 §14d/§14b material for the Files pages, the preview renderers and the thumbnail poll. Moved out of
 CLAUDE.md on 2026-08-26 because it binds inside one subsystem and was being skimmed on every
 unrelated session. Read this before touching `app/models/file_attachment.rb`,
-`app/services/previews/`, `FilesController#preview_kind`/`#index`, `Files::ThumbnailsController`,
+`app/models/previews/`, `FilesController#preview_kind`/`#index`, `Files::ThumbnailsController`,
 `app/views/files/`, `app/javascript/controllers/thumbs_controller.js`, or `Node`'s display scopes.
 
 ## ONE file-type vocabulary, and it reaches the RENDERERS too
@@ -18,8 +18,8 @@ and a **blank grid cell** — `Enqueue.call` returns nil for a name no renderer 
 ever created. No test spanned the two layers; each table looked right alone.
 
 **STAGE 3, S3-1: `ROLE_BY_EXT` IS NOW THE SEED OF THE FILING MAP, NOT THE FILING MAP ITSELF.**
-`ProjectFolders.folder_for(user, name)` no longer answers straight out of `ROLE_BY_EXT` +
-`ROLE_FOLDERS` — it reads `FilingRules.for(user)`, a per-user table seeded ONCE from those
+`Project::Folders.folder_for(user, name)` no longer answers straight out of `ROLE_BY_EXT` +
+`ROLE_FOLDERS` — it reads `FilingRule::Lookup.for(user)`, a per-user table seeded ONCE from those
 two (`ROLE_BY_EXT`'s extension → role → `ROLE_FOLDERS`'s role → folder) on a user's first read, then
 edited on the Shelves page (`/settings/shelves`; Filing until 2026-10-20). That does not loosen
 this file's own rule: an extension still needs a
@@ -34,7 +34,7 @@ caller with no user in hand.
 `cnc_design` role, `lbrn` (LightBurn v1) as `laser` beside `lbrn2`, and `ai` (Illustrator) as
 `vector` beside `svg`/`dxf`. `cnc_design` and `gcode` are two ROLES sharing one FOLDER (`cnc/`), the
 shape `instructions`/`document` already had with `docs/` — a role is what
-`ModelIntake::EXCLUDED_ROLES` denies a model and what a panel heading reads, so the CNC
+`Model::Intake::EXCLUDED_ROLES` denies a model and what a panel heading reads, so the CNC
 *project* and the toolpath it exports must not share one.
 
 **`.heic`, `.heif`, `.tif` AND `.tiff` ARE `image` BY ROLE AND NOT INLINE, AND THE TWO LISTS ARE
@@ -91,7 +91,7 @@ Three consequences of the one table:
   that is never rewritten. Its limits, by construction: a RE-classification (the `lbrn2` vector →
   laser move) and an extension removed from the table still need a migration, and the per-user
   FILING map above is a separate store whose existing users still need a top-up migration per
-  widening (`FilingRules.seed!`'s `exists?` guard).
+  widening (`FilingRule::Lookup.seed!`'s `exists?` guard).
 
 ## `:kicanvas` is a preview kind with NO `ROLE_BY_EXT` entry behind it, on purpose
 
@@ -105,7 +105,7 @@ links and does nothing.
 **THE FILING MAP HAS ITS OWN, WIDER KEY RULE SINCE STAGE 4, S4-2, AND THE SPLIT IS THE POINT.**
 `FilingRule::KEY_RE` (`/\A[a-z0-9_]{1,12}\z/`) admits `kicad_sch`/`kicad_pcb` where `EXT_RE`
 cannot, so both extensions now carry a FILING destination (`pcb`, seeded from
-`FilingRules::BEYOND_ROLE_BY_EXT` for a new user and from `db/migrate/20260907120100` for an
+`FilingRule::Lookup::BEYOND_ROLE_BY_EXT` for a new user and from `db/migrate/20260907120100` for an
 existing one) while still carrying no ROLE. `EXT_RE` is untouched and `ROLE_BY_EXT` must still meet
 it: a chip that links and does nothing is exactly what an entry there would produce. A filing rule
 renders no chip and grants no role — it answers one question, "which subfolder" — which is what lets
@@ -214,7 +214,7 @@ cached too**, so a zip of firmware stays known-not-a-board until its content cha
 from the PORT never**. The port's `FetchError`/`NotFound` are rescued OUTSIDE the fetch, because
 activesupport writes a nil block result unless `skip_nil`: rescued inside it, an unmounted share
 was cached as "not a board" for the cache's 30 days under a key that does not move when the share
-comes back (both file pages lost the board, and `ProjectIntake` filed the zip as source). The
+comes back (both file pages lost the board, and `Project::Intake` filed the zip as source). The
 namespace is `-v2` since that fix (2026-10-19), which is what retired the nils already written.
 The token is `content_hash` or `current_version_id` — the port's own `content_token`, read off the
 catalog's two columns rather than through a second `stat` call (`Previews::MissingBackfill`
@@ -239,7 +239,7 @@ The zip's **own file page IS the board** (a stackup, with Top and Bottom, like a
 the one preview kind that is, beside the `.gbrjob` read that lives there too. **Filing reads the
 zip, and the vocabulary does not** (stage 4, S4-2; story 2.8): `zip` stays role `source_archive` —
 right for a Printables download, and what `preview_kind`, the badge and `ROLE_BY_EXT` still answer —
-but `ProjectIntake#place` asks `GerberArchive.for` about a `.zip` loose at a project's
+but `Project::Intake#place` asks `GerberArchive.for` about a `.zip` loose at a project's
 ROOT and files a board into the maker's own Gerber-layer folder (`pcb/` by default) instead of the
 source folder. It is the ONE filing decision in that class that reads bytes, and it uses the same
 bounded, cached reader this page does, so the sweep and the file page cannot disagree about what a
@@ -256,7 +256,7 @@ test, so a change landing in one controller could not be noticed in the other.
 FILE PAGE** (2026-09-06, at the user's request). The private and public project pages' Fabrication
 panels — one inline viewer per folder, grouped by `GerberSets` (one board per folder, a zip
 a board of its own, the list and the stack two different lists) — are gone, and the grouping with
-them; `git show 2addf8f:app/services/gerber_sets.rb` holds it. What remains of `GerberSets` is
+them; `git show 2addf8f:app/models/gerber_sets.rb` holds it. What remains of `GerberSets` is
 `job_layer_names`, the `.gbrjob` reader behind a job file's page. A layer's page shows that layer; a
 `.gbrjob`'s and a zip's page show the board; **a loose set with no job file is one layer per page**
 — the one thing the panel could do that the file page cannot, deliberately not rebuilt.
@@ -271,7 +271,7 @@ a rule's *condition* rather than its conclusion.
 `FilePreview#viewer_for` takes a `url:` lambda and hands it to every arm, `gerber_layers_for`'s
 sibling walk among them, so the two pages cannot disagree about which layers a board HAS — only
 about how to address one. The private lambda never refuses; the public one is
-`PublicProject#layer_url_for`, which asks the same `permits?` that `deliverable!` asks and
+`Project::Publication#layer_url_for`, which asks the same `permits?` that `deliverable!` asks and
 answers **nil** for a node this project does not publish. **ALL THREE arms drop the refusal** — the
 job arm `filter_map`s, the single-layer arm and the zip's archive arm `.compact` — so a board
 renders WITHOUT an unpublished layer instead of pointing a visitor at a URL the byte route would
@@ -497,7 +497,7 @@ nothing in the console pointing at the URL. Both templates and the model page's 
 use the named route.
 
 **IT BINDS ON TWO URL BUILDERS SINCE STAGE 4, S4-5, AND ON ONE PARTIAL.** `named_blob_file_path` is
-the maker's; `PublicProject#file_url_for(id, filename:)` is a visitor's, and its `filename:`
+the maker's; `Project::Publication#file_url_for(id, filename:)` is a visitor's, and its `filename:`
 rides the public route's optional glob for this rule's sake and KiCanvas's (which is also why that
 route is `format: false`). Both pages hand the result to `files/viewers/_model3d.html.erb` as the
 strict local `named_url:`, so the partial cannot pick a builder: there is ONE place the rule can be
@@ -525,7 +525,7 @@ signature.
 (`/rails/active_storage/blobs/redirect/<signed_id>/…`) is **unauthenticated and never expires** —
 `ActiveStorage.urls_expire_in` is nil — so a cover thumbnail lifted off a public page kept answering
 after the project went private, and kept answering forever. `Public::Files::PreviewsController` asks
-the SAME permission the byte route asks (`PublicProject#deliverable!`, and `current_preview`
+the SAME permission the byte route asks (`Project::Publication#deliverable!`, and `current_preview`
 for "current content, current renderer build") and then redirects to a **service** URL, which
 carries `ActiveStorage.service_urls_expire_in` (5 minutes). It needs `include
 ActiveStorage::SetCurrent` — a public controller stands on `ActionController::Base` (§14d) so it
@@ -543,7 +543,7 @@ render sites, eleven private and three under `app/views/public/projects/` — an
 partials that poster a thumbnail (`_static`, `_model3d`, `_measure`, `_gerber`) take it as a strict
 local (`url:`, `thumbnail_url:`), built by the maker's page with `ApplicationHelper#preview_src`
 (the one private spelling, nil for any row that is not `showable?`) and by a visitor's with
-`PublicProject#preview_url_for`, which carries `link_params` so an unlisted project's hero
+`Project::Publication#preview_url_for`, which carries `link_params` so an unlisted project's hero
 keeps its `k`. **A THIRD ARM of the Public seam guard** refuses `\burl_for\b` AND `\bpreview_src\b`
 outside ERB comments in those nine files and in EVERY PUBLIC TEMPLATE, and it exists precisely
 because the second arm cannot see this: that pattern wants the `_path`/`_url` SUFFIX a route helper
@@ -561,7 +561,7 @@ replacement, pinned by its own test in `public_preview_test.rb`.
 
 **KNOWN AND NOT FIXED HERE, TWICE.** The OWNER's preview of a **private** project already renders
 dead public URLs (`file_url_for` names the public route, which 404s while the project is private);
-thumbnails now behave the same way, and the proposed fix is `PublicProject.new(project, urls:
+thumbnails now behave the same way, and the proposed fix is `Project::Publication.new(project, urls:
 :owner)` — filed as open work. And an **unknown `kind`** (`/preview/other`) does not 404: the `kind:
 /thumbnail|geometry/` constraint keeps it off this action, but `files/:id(/*filename)` one line below
 matches with a decorative `filename`, so it serves the file's own bytes with a 200. Behind the same
@@ -583,7 +583,7 @@ and stays `cad_source` (it is a FreeCAD project you go back and edit; making it 
 it out of `cad/` on the user's NAS) and `.svg` stays `vector`. **The widening's FILING rules reach
 existing users ONCE, by a data migration, never by a re-seed on read**
 (`db/migrate/20260906140000_rederive_model_roles_and_seed_filing_rules.rb`, the shape
-`SeedPcbFilingRules` set): `FilingRules.seed!` stays guarded by `exists?` because
+`SeedPcbFilingRules` set): `FilingRule::Lookup.seed!` stays guarded by `exists?` because
 the Shelves page promises a removed rule files into `other`, so the migration tops up only users
 who already hold rules (a user with none is seeded in full on their first read). It also re-derived
 `other` attachment roles on the thirteen extensions, ghost nodes skipped, and its `down` takes only
@@ -752,7 +752,7 @@ and adds or deletes rows; Save rewrites the same node.
 
 **`spreadsheet` IS ITS OWN ROLE BECAUSE `document` IS A TEXT ROLE.** Every reader of `TEXT_ROLES` —
 `preview_kind`'s `:text` branch and the TextThumb registration — would have treated a zip as source
-text. It files into `docs/` like `document`, sits in `ModelIntake::EXCLUDED_ROLES`, and
+text. It files into `docs/` like `document`, sits in `Model::Intake::EXCLUDED_ROLES`, and
 `FilePreview::SPREADSHEET_EXTS` is derived from it, so a new workbook extension is a `ROLE_BY_EXT`
 line — once `Xlsx` can actually read that format (`xlsm`/`xls`/`ods` cannot be read today).
 
@@ -796,7 +796,7 @@ the structure a denylist forgets is the one left pointing at the wrong row. **Wi
 `Edit` to move the thing, then listing it — never listing it alone.** A protected sheet is
 read-only; a cell inside an array or data-table formula is locked.
 
-**THE SAVE IS `TextSave`** (git-editing.md, "a fourth door"), and the door checks the token
+**THE SAVE IS `Node::TextSave`** (git-editing.md, "a fourth door"), and the door checks the token
 BEFORE it reads, so a stale save costs no read (pinned).
 
 **BOUNDED TWICE, GerberZip's rule**: the declared sizes are the pre-check (refused before a part is
@@ -825,7 +825,7 @@ a raw extension, and teaching it to also answer for `"LICENSE"` lets a caller ho
 extension match a basename by coincidence.
 
 **It grants no ROLE, and that is the point.** `role_for("LICENSE")` stays `"other"`, so
-`ProjectFolders` keeps filing it where it files it today. Giving it `document` would MOVE it
+`Project::Folders` keeps filing it where it files it today. Giving it `document` would MOVE it
 into `docs/` on the user's NAS — a change to their files, not to a preview. Same split `.scad`
 carries: role answers *where a file lives*, content type answers *how it is shown*.
 
@@ -845,7 +845,7 @@ wraps the file page's viewer chain in a Rendered / Source toggle (`.view-toggle`
 - **THE README PANEL'S RENDERER AND ITS TWO ARMS**, `Readme.render_markdown`: a relative link opens
   the file's page, a picture loads its blob, raw HTML goes through `Markdown`'s one sanitising
   pass. Links resolve against the file's folder and the folders beneath it (breadth-first off the
-  LibraryTree the Path row already plucks, `.git` never entered), whose files are ONE capped query —
+  Library::Tree the Path row already plucks, `.git` never entered), whose files are ONE capped query —
   constant in the folder's size (`page_query_budget_test.rb`). Past a cap a link is its own text.
 - **EVERY FAILURE IS THE SOURCE VIEW**: an over-cap file says "Too large to render; showing the
   source.", an unreachable store says `FilesController::UNREACHABLE` and raises the banner (a
@@ -922,7 +922,7 @@ Four rules:
   would draw the whole Library inside a block (`Files::InspectorsController`'s rule).
 - **THE BLOCK'S NODE FOLLOWS THE IMAGE BLOCK'S RULES**: out of `@page_nodes`, nothing rendered when it
   is not live; on a visitor's page `pub.block_file_node` (live, permitted, not hidden). The editor
-  names it by node id, the layout text by `ProjectFolderListing#folder_file_paths`' path; a file
+  names it by node id, the layout text by `Project::FolderListing#folder_file_paths`' path; a file
   outside the folder is a note on an existing block and an error on a new one, as an image is.
 
 ## `/files/thumbnails` MUST answer for a node with no row
@@ -1011,7 +1011,7 @@ LightBurn file's text strings are a `<details>` that **starts closed**: one file
 kinds — `derived_from` (from the derived file to its source) and `photo_of` (from the picture to
 the file it shows) — as **bare node-id strings with no foreign key**, and **liveness is answered
 at read time by `nodes.present`, never by the row**: `FilesController#show` drops a link whose
-partner is a tombstone, and `AttachmentReaper` destroys it once that node's undo window
+partner is a tombstone, and `FileAttachment::Reaper` destroys it once that node's undo window
 closes, from **either** column. That is deliberately unlike the three lineages this page already
 computes by NAME per request (`.gbrjob` → its layers, a Gerber zip → its members, a README's
 links), which stay computed because they are properties of the bytes rather than statements a
@@ -1037,7 +1037,7 @@ beneath it is observed, so revealing it offers a folder that cannot be opened us
 
 **Build-output directories join the dot-dirs** (stage 4, S4-2): `Node.visible_entries` also hides a
 **directory** named `node_modules` or `__pycache__` unless hidden files are shown —
-`Library::BuildOutput` holds the names, and `ProjectFolderListing#hidden_dir?` asks the same
+`Library::BuildOutput` holds the names, and `Project::FolderListing#hidden_dir?` asks the same
 question for the walk. Gated on `show_hidden` like a dot-dir, not unconditional like `.git`, because
 there is a real reason to open one (a linker map, a generated header). `build` is deliberately
 **not** on the list: a lowercase `build/` is a folder a maker plausibly made themselves, it never
@@ -1052,7 +1052,7 @@ pager count rows the page never renders.
 
 ## Version stacks are a DISPLAY grouping, computed on every read
 
-`VersionStacks` (Shop manual spec §9) groups a folder's versions, backups and copies of one
+`Node::VersionStacks` (Shop manual spec §9) groups a folder's versions, backups and copies of one
 part into one figure; its header holds the rule and `version_stacks_test.rb` pins it on catan's
 names. The Library's rows and tiles, a project's Files and folder panels, and Search's Files group
 draw it. Six things not to undo:
@@ -1069,7 +1069,7 @@ draw it. Six things not to undo:
   members a paged folder left out are ONE query (`#stack_members_beyond_page`), and every per-row
   read (stat_all, thumbnails, notes, addon origins) is asked about the page's rows and those members
   in the same one call. The project page groups the listing's rows in memory and asks one query for
-  the pull-outs (`VersionStacks.for_records`); Search's Files group is five queries.
+  the pull-outs (`Node::VersionStacks.for_records`); Search's Files group is five queries.
 - **A stack opens in place.** Its row's name or its figure is a BUTTON (`stack_controller.js`), never
   a link and never a selection item: its members are drawn, hidden, beside it, each the row or card a
   file standing alone would be, so Details, the file menu, the poll and the row actions keep working

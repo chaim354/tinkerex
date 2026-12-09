@@ -1,7 +1,7 @@
 # A CONTENT BLOCK ON A PROJECT'S PAGE (2026-09-09, content blocks; spec §2, §4). Three kinds in
 # one table because they are arranged as one thing — a block sits in the page's order beside the
 # panels under `block:<key>` — and the kind decides which columns mean anything. The fields are
-# checked AGAINST the kind here, the second lock behind LayoutDocument's first, so no door
+# checked AGAINST the kind here, the second lock behind Project::LayoutDocument's first, so no door
 # (Save, a console, the v1 API later) can store a link without a URL.
 #
 # `key` IS THE LAYOUT'S HANDLE, not `id`: it is minted here, it appears in the YAML as `id:` so a
@@ -45,7 +45,7 @@ class ProjectBlock < ApplicationRecord
 
   def self.new_key = SecureRandom.hex(6)
 
-  def layout_key = ProjectKind.block_key(key)
+  def layout_key = Project::Kind.block_key(key)
 
   private
 

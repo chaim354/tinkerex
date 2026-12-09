@@ -235,7 +235,7 @@ module Web
       ActiveSupport::Notifications.unsubscribe(sub)
     end
 
-    # create_folder goes through LibraryFolder, which on share/s3 calls the real port mkdir
+    # create_folder goes through Library::Folder, which on share/s3 calls the real port mkdir
     # (a real Aws::S3::Client against a fake bucket on the s3 CI leg; a shared tmpdir on share). The
     # controller logic here is backend-agnostic and the port's cross-backend mkdir is covered by
     # LibraryFolderTest, so these pin chunk — the repo's idiom for a port-touching test.
@@ -298,7 +298,7 @@ module Web
     # port-touching idiom. Share and S3 each refuse a non-leaf inside their own `leaf!`, so on those
     # two legs this passes whether or not the controller checks anything — chunk is the ONE backend
     # where the door is the only guard, and it is also the main deployment. A name that reaches
-    # LibraryFolder#chunk_mkdir is a live dir node with no further validation ahead of it:
+    # Library::Folder#chunk_mkdir is a live dir node with no further validation ahead of it:
     # Sync::Mutation validates the manifest and not the name, Node validates `name` for presence
     # only, and the name then flows into the changelog and out to every device's real mount.
     #
@@ -316,7 +316,7 @@ module Web
 
     # PINNED TO CHUNK FOR THE SAME REASON AS THE CASE ABOVE, and it is again the point rather than
     # the idiom. Share and S3 refuse these inside their own `observable!` (reached here through
-    # LibraryFolder's port mkdir, surfacing as the FileLayer::NotFound this action already
+    # Library::Folder's port mkdir, surfacing as the FileLayer::NotFound this action already
     # rescues), so on those two legs the case passes whether or not the door checks anything. Chunk
     # is the one backend where the door is the only guard — `chunk_mkdir` writes the dir row itself
     # and Node validates `name` for presence only — and it is the main deployment. Probed before the

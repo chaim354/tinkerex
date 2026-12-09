@@ -34,7 +34,7 @@ module Projects
 
     def update
       project = current_user.projects.find_by!(slug: params[:project_id])
-      listing = ProjectFolderListing.new(current_user, project)
+      listing = Project::FolderListing.new(current_user, project)
       draft = params[:content].to_s
       row = listing.available? ? Readme.row_in(listing.loose) : nil
       return refuse(project, row, draft, "This project has no folder in the library yet, so the README has nowhere to go.", listing:) unless listing.available?
@@ -56,16 +56,16 @@ module Projects
       return refuse(project, row, draft, "This README is too large to edit here once its live tables are filled in.", listing:) if
         body.bytesize > FilesController::EDITABLE_MAX_BYTES
 
-      result = TextSave.call(
+      result = Node::TextSave.call(
         user: current_user, node: row&.node, parent_node_id: listing.folder_id,
         name: Readme::NAMES.first, body:, base_token: params[:base_token],
         # THE PENDING EDIT ONLY WHEN THE FOLDER ITSELF IS THE WORKING TREE. A repository NESTED in
         # the folder has its own README and its own commit box; this door never touches it.
         repo_root_node_id: (listing.folder_id if listing.root_repo?)
       )
-      # TextSave answers :conflict for both of its refusals (stale and removed); the maker's
+      # Node::TextSave answers :conflict for both of its refusals (stale and removed); the maker's
       # sentence says what to do with the draft they are still holding.
-      return refuse(project, row, draft, result.error == TextSave::REMOVED ? REMOVED : STALE, listing:) unless result.ok
+      return refuse(project, row, draft, result.error == Node::TextSave::REMOVED ? REMOVED : STALE, listing:) unless result.ok
 
       redirect_to project_path(project), notice: "Saved the README."
     rescue FileLayer::UnsupportedOperation

@@ -41,7 +41,7 @@ module Web
     end
 
     # THE COVER CELL POLLS ONLY FOR A LIVE NODE. The derived cover is the first mesh attachment, and an
-    # attachment outlives its trashed node until AttachmentReaper's grace window — so a cell
+    # attachment outlives its trashed node until FileAttachment::Reaper's grace window — so a cell
     # here would poll /files/thumbnails for a node it omits, a spinner that never resolves (the case
     # models/_hero_poster guards). The placeholder is the 3D models icon, never an emoji.
     test "the cover polls for a live node, and a trashed one shows the placeholder" do

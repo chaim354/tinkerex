@@ -7,15 +7,15 @@
   every saved block and leave a newly added one wrong until someone noticed.
 
   `block:new-__N__` IS A PLACEHOLDER KEY AND NAMES NOTHING. It is the browser's own handle until
-  Save mints a real one (LayoutDocument's `new_key?`), which is why the strip is handed its
+  Save mints a real one (Project::LayoutDocument's `new_key?`), which is why the strip is handed its
   `label:` and `blockish:` as locals: @panel_labels holds a label per ROW and there is no row.
 
   A `<template>` IS INERT — its contents are a DocumentFragment, so nothing inside registers as a
   Stimulus target until the browser clones it into the grid.
 %>
 <% ProjectBlock::KINDS.each do |kind| %>
-  <% key = ProjectKind.block_key("new-__N__") %>
-  <% width = ProjectKind.default_width(key, block_kind: kind) %>
+  <% key = Project::Kind.block_key("new-__N__") %>
+  <% width = Project::Kind.default_width(key, block_kind: kind) %>
   <template data-layout-editor-target="blockTemplate" data-kind="<%= kind %>"><div class="panel-slot panel--<%= width %>"
        data-layout-editor-target="slot" data-key="<%= key %>" data-hidden="false" data-width="<%= width %>"
        data-kind="<%= kind %>" data-heading="" data-body="" data-url="" data-link-title=""
@@ -30,4 +30,4 @@
 <% end %>
 <%# THE TAB'S TEMPLATE, cloned by "Add tab" the way a block's is by "Add block" (2026-09-09, tabs).
     `tab:new-__N__` is the same placeholder shape and names nothing until Save mints a key. %>
-<template data-layout-editor-target="blockTemplate" data-kind="tab"><%= render "projects/tab_slot", key: ProjectKind.tab_key("new-__N__"), name: "" %></template>
+<template data-layout-editor-target="blockTemplate" data-kind="tab"><%= render "projects/tab_slot", key: Project::Kind.tab_key("new-__N__"), name: "" %></template>

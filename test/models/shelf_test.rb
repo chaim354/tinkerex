@@ -2,7 +2,7 @@ require "test_helper"
 
 # A SHELF IS A FOLDER INSIDE EVERY PROJECT (2026-10-20), so its name answers the same question
 # FilingRule#folder answers, through the SAME check (FilingRule.plain_segment?).
-# The model catalog's shelves are ModelIntake::SHELVES and are tested beside it.
+# The model catalog's shelves are Model::Intake::SHELVES and are tested beside it.
 class ShelfTest < ActiveSupport::TestCase
   setup do
     @user = User.create!(email: "shelf-#{SecureRandom.hex(4)}@example.com",

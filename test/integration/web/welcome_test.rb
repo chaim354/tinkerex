@@ -196,9 +196,9 @@ module Web
     test "the files track's Files step names the shelves from the user's own filing rules" do
       project, = project_with_rows
       get welcome_files_path(track: "files", project: project.slug)
-      shelves = FilingRules.for(@user)
-      assert_select ".welcome-files code", text: "#{shelves.fetch('svg', ProjectFolders::OTHER)}/"
-      assert_select ".welcome-files code", text: "#{shelves.fetch('lbrn2', ProjectFolders::OTHER)}/"
+      shelves = FilingRule::Lookup.for(@user)
+      assert_select ".welcome-files code", text: "#{shelves.fetch('svg', Project::Folders::OTHER)}/"
+      assert_select ".welcome-files code", text: "#{shelves.fetch('lbrn2', Project::Folders::OTHER)}/"
     end
 
     test "with the project's folder gone, the Files step says so and aims Upload nowhere" do

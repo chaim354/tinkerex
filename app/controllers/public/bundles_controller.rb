@@ -20,7 +20,7 @@ module Public
         handle: pub.handle,
         slug: project.slug,
         generated_at: Time.current.iso8601,
-        # THE LISTING'S CAP, REPORTED RATHER THAN HIDDEN — see PublicProject#bundle_files.
+        # THE LISTING'S CAP, REPORTED RATHER THAN HIDDEN — see Project::Publication#bundle_files.
         truncated: pub.listing.truncated?,
         # THE SAME SPELLING AS EVERY OTHER PATH IN THIS MANIFEST (`bundle_path_for`), so the README
         # names the zip entry it will actually be, not a second derivation that agrees only while

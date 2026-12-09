@@ -73,7 +73,7 @@ module Public
       # folder and unattached — which the project page's hero refuses through `permits?`. The card
       # asks the same rule, once for the page: `permitted_cover_ids` is `claimed?` batched, constant
       # in the number of projects, and a project it omits renders the placeholder.
-      @cover_ids = PublicProject.permitted_cover_ids(@owner, @projects)
+      @cover_ids = Project::Publication.permitted_cover_ids(@owner, @projects)
       @covers = Previews::ThumbnailMap.for(@owner, @cover_ids.values.uniq)
     end
 

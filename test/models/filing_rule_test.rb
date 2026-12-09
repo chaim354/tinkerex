@@ -34,7 +34,7 @@ class FilingRuleTest < ActiveSupport::TestCase
 
   # `"UPPER"` IS DELIBERATELY ABSENT FROM THIS LIST: `normalizes` downcases before validation
   # runs, so it lands on the same row as `"upper"` and IS valid — asserting it invalid would be
-  # asserting the normalization away. What stays are the keys `ProjectFolders.ext_of` can
+  # asserting the normalization away. What stays are the keys `Project::Folders.ext_of` can
   # never produce (a dot), the ones past the bound, and the characters KEY_RE does not admit.
   test "a key that is not an extension at all is still refused" do
     [ "tar.gz", "way_too_long_ext", "with space", "", "a-b" ].each do |ext|

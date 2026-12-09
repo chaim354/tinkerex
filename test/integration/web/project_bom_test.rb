@@ -4,7 +4,7 @@ module Web
   # The bill of materials (stage 2, S2-4): the project page's capped panel and the full page at
   # /projects/:id/bom, the three write doors (Projects::BomLinesController — create / destroy /
   # consume) and Projects::BomsController#show, and the rollup line both surfaces share
-  # (BomRollup, rendered once by projects/_bom_lines.html.erb).
+  # (Bom::Rollup, rendered once by projects/_bom_lines.html.erb).
   #
   # DEVIATION FROM THE PLAN'S PROSE, KEPT DELIBERATE: the plan's test-bullet list glosses a text/
   # file line's Consume refusal as "422/alert", but the plan's OWN controller sketch (Step 2)

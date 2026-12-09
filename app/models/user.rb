@@ -54,7 +54,7 @@ class User < ApplicationRecord
   has_many :build_log_entries, dependent: :destroy
   has_many :locations, dependent: :destroy
   has_many :suppliers, dependent: :destroy
-  # Stage 3, S3-1: the per-user extension map (FilingRules, edited on /settings/shelves).
+  # Stage 3, S3-1: the per-user extension map (FilingRule::Lookup, edited on /settings/shelves).
   # `:destroy` for the same reason as the reference lists just above -- no callbacks, no
   # dependents, nothing a faster delete would need to skip.
   has_many :filing_rules, dependent: :destroy

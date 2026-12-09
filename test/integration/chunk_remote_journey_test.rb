@@ -147,11 +147,11 @@ class ChunkRemoteJourneyTest < ActionDispatch::IntegrationTest
     assert_response :success, "create_folder failed: #{response.body}"
     folder_node = user.nodes.present.find_by!(name: folder, kind: "dir")
 
-    # THROUGH MoveNode, NOT a controller: verified against `bin/rails routes` -- FilesController
+    # THROUGH Node::Move, NOT a controller: verified against `bin/rails routes` -- FilesController
     # exposes GET/DELETE on /files/:id and no update action at all, so there is no PATCH door to
-    # drive. MoveNode is the named service §14d says every web move goes through, which makes it the
+    # drive. Node::Move is the named service §14d says every web move goes through, which makes it the
     # real door here rather than a shortcut past one.
-    MoveNode.call(user, node: user.nodes.present.find_by!(node_id:),
+    Node::Move.call(user, node: user.nodes.present.find_by!(node_id:),
                          new_parent_node_id: folder_node.node_id)
 
     assert_equal folder_node.node_id, user.nodes.present.find_by!(node_id:).parent_node_id,
@@ -253,7 +253,7 @@ class ChunkRemoteJourneyTest < ActionDispatch::IntegrationTest
   # PARENT... permanently scatters that folder's contents to the root." That was true of the
   # EMBEDDED chunk adapter only, and the reason was a PARAMETER, not a difference in the underlying
   # restore logic: the one shared implementation, `Sync::Trash.restore(user:, node_id:, to_root:
-  # false)`, defaults `to_root` to FALSE (tinkerex-sync's app/services/sync/trash.rb).
+  # false)`, defaults `to_root` to FALSE (tinkerex-sync's app/models/sync/trash.rb).
   # `FileLayer::Chunk#undelete` was the one caller overriding it -- `to_root: true`,
   # unconditionally -- because it ran in-process and was free to choose, while
   # `FileLayer::ChunkRemote#undelete` posts an EMPTY body (chunk_remote.rb:
@@ -501,7 +501,7 @@ class ChunkRemoteJourneyTest < ActionDispatch::IntegrationTest
            "the save must have landed, or the count above proves nothing"
   end
 
-  # GAP (c). LibraryBroadcast.batch degrades to a bare `yield` without the engine
+  # GAP (c). Library::Broadcast.batch degrades to a bare `yield` without the engine
   # (library_broadcast.rb:21), so N moves are N changelog pulls -- two WAN round-trips per file
   # inside a browser-facing request. Arc B's fix gives `batch` a real job on chunk_remote:
   # suppress the intermediate refresh! and pull once at the end.
@@ -515,7 +515,7 @@ class ChunkRemoteJourneyTest < ActionDispatch::IntegrationTest
   # says nothing about GAP (c). Replaced with a manual define_singleton_method/remove_method pair
   # that performs the identical interception -- count the call, forward to the real `new` -- and
   # restores the original in an ensure so the patch cannot leak into another test. It still drives
-  # the real production path (LibraryBroadcast.batch -> ChunkRemote#move -> refresh! ->
+  # the real production path (Library::Broadcast.batch -> ChunkRemote#move -> refresh! ->
   # ChangelogSync.new(...).call), so it genuinely counts changelog pulls; nothing about the
   # assertion below was softened.
   test "a batch of moves costs one changelog pull, not one per move" do
@@ -536,7 +536,7 @@ class ChunkRemoteJourneyTest < ActionDispatch::IntegrationTest
     end
 
     begin
-      LibraryBroadcast.batch(user) do
+      Library::Broadcast.batch(user) do
         ids.each { |id| FileLayer.current.move(user, node_id: id, new_parent_node_id: dest.node_id) }
       end
     ensure

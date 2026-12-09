@@ -56,7 +56,7 @@ module UploadBatch
       name = upload.original_filename
       begin
         info = FileLayer.current.write(current_user, parent_node_id:, name:, io: upload)
-        # THE ONE STAT-THEN-ENQUEUE (F-S21-2), the same one TextSave and addon output use.
+        # THE ONE STAT-THEN-ENQUEUE (F-S21-2), the same one Node::TextSave and addon output use.
         # This line used to call an `enqueue_preview` the concern did not define, which each
         # includer supplied as its own private near-copy. Best-effort: it answers nil rather than
         # raising, because a preview is not part of the write's success.

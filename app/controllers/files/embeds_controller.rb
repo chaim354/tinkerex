@@ -27,7 +27,7 @@ module Files
       @editable = editable_here?(@node, @viewer.kind, @repo_root)
       if @viewer.kind == :text && @info&.content_token && FileAttachment.markdown?(@node.name)
         @markdown = MarkdownFile.for(user: current_user, node: @node, size: @info.size,
-                                            tree: LibraryTree.new(current_user))
+                                            tree: Library::Tree.new(current_user))
       end
       @html_frame_url = html_frame_url_for(@node, @info)
       render layout: "embed"

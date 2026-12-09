@@ -77,7 +77,7 @@ module Web
       assert_match(/1 of 1 task done/, css_select("p.project-stats").text.squish)
     end
 
-    # A PANEL THE MAKER HID IS THEIR CHOICE, MADE IN THE LAYOUT EDITOR (ProjectKind
+    # A PANEL THE MAKER HID IS THEIR CHOICE, MADE IN THE LAYOUT EDITOR (Project::Kind
     # .preset_hidden): it is not re-announced, and hiding it keeps costing no query
     # (page_query_budget_test.rb). MUTATION-CHECKED: deleting preset_hidden's `return [] if …`, so
     # it ignores the stored `hidden`, reddens this with `Expected exactly 0 elements matching
@@ -148,14 +148,14 @@ module Web
 
     # --- C3: Loose says why a file stays ---------------------------------------------------------
 
-    # MUTATION-CHECKED: making LooseFilingNotes.for answer {} reddens this at the note:
+    # MUTATION-CHECKED: making Project::LooseFilingNotes.for answer {} reddens this at the note:
     # `Expected at least 1 element matching ".attachments-panel .attachment-group .attachment-tile
     # .tile-note", found 0.` — and the caption it replaced comes back promising the next scan for a
     # file that can never be filed.
     test "a loose file whose destination is taken says so on its row, and the caption promises nothing for it" do
       project = @user.projects.create!(name: "Catan")
       folder = project_folder_rows!(@user, project)
-      design = @user.nodes.create!(node_id: SecureRandom.uuid, name: ProjectFolders.folder_for(@user, "x.svg"),
+      design = @user.nodes.create!(node_id: SecureRandom.uuid, name: Project::Folders.folder_for(@user, "x.svg"),
                                    kind: "dir", parent_node_id: folder.node_id, mtime: 1, size: 0)
       @user.nodes.create!(node_id: SecureRandom.uuid, name: "harbor.svg", kind: "file", parent_node_id: design.node_id, mtime: 1, size: 3)
       @user.nodes.create!(node_id: SecureRandom.uuid, name: "harbor.svg", kind: "file", parent_node_id: folder.node_id, mtime: 1, size: 3)
@@ -209,7 +209,7 @@ module Web
 
     # --- C9: the two pickers ------------------------------------------------------------------
 
-    # MUTATION-CHECKED, twice: forcing AttachPicker's `moves` to false reddens the first
+    # MUTATION-CHECKED, twice: forcing Project::AttachPicker's `moves` to false reddens the first
     # button assertion (`Expected: "Attach and move into Lamp"  Actual: "Attach"`), and dropping its
     # `!elsewhere.include?` term reddens the claimed row (`another project claims it. Expected:
     # "Attach"  Actual: "Attach and move into Lamp"`).

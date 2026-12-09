@@ -7,7 +7,7 @@ require "support/three_mf_fixture"
 module Web
   # A VISITOR'S FILE PAGE (stage 4, S4-5; spec §2 D5 and §5's S4-5 row; stories 5.5, 5.7). The same
   # eight viewer partials the maker's own page renders (app/views/files/viewers/), pointed at public
-  # URLs and permitted by the SAME object the page and the byte route ask, PublicProject.
+  # URLs and permitted by the SAME object the page and the byte route ask, Project::Publication.
   #
   # ITS OWN NODES, NOT `seed_public_project!`'S. Four suites assert about that fixture's contents —
   # public_bundle_test.rb pins the bundle's whole file list — so a .lbrn2, a .gtl and a .pdf added
@@ -57,18 +57,18 @@ module Web
     # What gerber_controller.js will fetch, as the page handed it over (gerber_preview_test.rb's own).
     def layers_of(selector) = JSON.parse(css_select(selector).first["data-gerber-layers-value"])
 
-    # EVERY PublicProject IN THE BLOCK REFUSES EVERY LAYER URL — the public side's refusal,
+    # EVERY Project::Publication IN THE BLOCK REFUSES EVERY LAYER URL — the public side's refusal,
     # reaching all three Gerber arms at once. `deliverable!` asks `permits?`, not this method, so the
     # page itself still renders and the refusal reaches the URL builder alone, which is what the rule
     # under test is about. Replaced on the CLASS because the controller builds its own instance per
     # request, and restored to the original UnboundMethod (project_adoptions_test.rb's shape;
     # Minitest 6 has no Object#stub).
     def refusing_layer_urls
-      real = PublicProject.instance_method(:layer_url_for)
-      PublicProject.define_method(:layer_url_for) { |_node| nil }
+      real = Project::Publication.instance_method(:layer_url_for)
+      Project::Publication.define_method(:layer_url_for) { |_node| nil }
       yield
     ensure
-      PublicProject.define_method(:layer_url_for, real)
+      Project::Publication.define_method(:layer_url_for, real)
     end
 
     # `assert_no_private_urls` IS PublicFixture's, NOT A LOCAL COPY. This file carried its own
@@ -158,10 +158,10 @@ module Web
 
     # A JOB FILE'S BOARD IS FILTERED BY `permits?`, ONE SIBLING AT A TIME. The sibling walk is
     # FilePreview's, shared verbatim with the maker's page, and it hands each node to a URL builder
-    # the CALLER supplies — `PublicProject#layer_url_for`, which answers nil for a sibling
+    # the CALLER supplies — `Project::Publication#layer_url_for`, which answers nil for a sibling
     # this project does not publish. Without that arm the board would render a layer whose URL the
     # BYTE route refuses (asserted directly below), which is the page and the route disagreeing —
-    # the one thing PublicProject exists to prevent.
+    # the one thing Project::Publication exists to prevent.
     #
     # THE FIXTURE IS THE ONLY SHAPE THAT REACHES IT: siblings share a parent, so a sibling of a file
     # permitted by ANCESTRY is permitted too. The job file therefore sits OUTSIDE the folder (in
@@ -312,7 +312,7 @@ module Web
 
     # THE PERMISSION IS `permits?`'S, NOT A SECOND ONE. Same matrix public_file_test.rb pins for the
     # bytes: if the view page could reach a node the byte route refuses, the page and the route
-    # would disagree — which is the one thing PublicProject exists to prevent.
+    # would disagree — which is the one thing Project::Publication exists to prevent.
     test "a sibling of the folder, a dot-file, a directory and another maker's file are all 404" do
       # ANOTHER MAKER'S FILE, DRIVEN AND NOT ONLY NAMED (found in review): `deliverable!` resolves in
       # the OWNER's library, so a foreign node id is unfindable there before `permits?` is even asked.
@@ -422,11 +422,11 @@ module Web
     # maker_page_thumbnails_test.rb's helper, for the same reasons: `look` runs at the job's byte
     # read, after its start and before its render, and the read answers a real 3MF.
     def during_its_job(row, look)
-      original = FileBytes.method(:read)
-      FileBytes.define_singleton_method(:read) { |*, **| look.call; CUBE_3MF }
+      original = Node::Bytes.method(:read)
+      Node::Bytes.define_singleton_method(:read) { |*, **| look.call; CUBE_3MF }
       GeneratePreviewJob.perform_now(row.id)
     ensure
-      FileBytes.define_singleton_method(:read, original)
+      Node::Bytes.define_singleton_method(:read, original)
     end
 
     test "a renderer rebuild keeps a visitor's poster up, and the poster's URL keeps answering" do

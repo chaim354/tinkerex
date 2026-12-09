@@ -6,10 +6,10 @@
   re-renders it alone (B3), neither of which a partial that draws only over lines could do.
 
   Locals:
-    lines     — EVERY line on the bom (BomRollup is built over this; nil-safe, pass [])
+    lines     — EVERY line on the bom (Bom::Rollup is built over this; nil-safe, pass [])
     shown     — the lines the TABLE renders (a capped prefix of `lines` on the panel, all of
                 `lines` on the full page)
-    rollup    — a BomRollup over `lines`
+    rollup    — a Bom::Rollup over `lines`
     nodes     — { node_id => Node } for design-file targets, the caller's PageNodes union —
                 NEVER queried per row here (CLAUDE.md §14a's constant-in-N budget test)
     project   — the Project the rows belong to

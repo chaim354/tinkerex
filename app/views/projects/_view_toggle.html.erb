@@ -1,6 +1,6 @@
 <%#
   A PANEL'S OWN VIEW BUTTONS: Tiles / List for Files, and Browser too for a folder panel
-  (ProjectKind.offered_views, which the door validates against, so the buttons and the door
+  (Project::Kind.offered_views, which the door validates against, so the buttons and the door
   cannot disagree about what a panel offers). One partial for both panels since 2026-11-16; it was
   the same markup written out in projects/_folder_panel and projects/_attachments.
 
@@ -36,7 +36,7 @@
   Locals: key (the panel's layout key), view (its current view), label (the group's accessible name).
 %>
 <div class="view-toggle" role="group" aria-label="<%= label %>">
-  <% ProjectKind.offered_views(key).each do |value| %>
+  <% Project::Kind.offered_views(key).each do |value| %>
     <% on = view == value %>
     <%= button_to value.capitalize, project_panels_path(@project), method: :patch,
                   params: { view: { key => value }, in_place: ("1" unless @editing), at: @panel_at.presence }.compact,

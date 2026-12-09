@@ -11,7 +11,7 @@ atom_feed(root_url: @page_url,
     # decoration. AtomFeedBuilder#entry defaults `id` to "tag:<host>,<schema_date>:<class>/<id>",
     # `url` to `polymorphic_url(record)`, and the two times to the record's `created_at`/
     # `updated_at` — every one of which assumes an ActiveRecord. These items are a Data
-    # (PublicProject::FeedItem) carrying the merged build-log/release stream, so the
+    # (Project::Publication::FeedItem) carrying the merged build-log/release stream, so the
     # defaults would be a NoMethodError on `polymorphic_url` and a feed with no timestamps at all.
     # Verified by rendering, not by reading the helper.
     #

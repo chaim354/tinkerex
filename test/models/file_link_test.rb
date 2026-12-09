@@ -24,7 +24,7 @@ class FileLinkTest < ActiveSupport::TestCase
   # purpose. Ownership is the DOOR's question (Files::LinksController, Tools::AddonsController,
   # the measure save), and liveness is the READER's (nodes.present at render time). Putting
   # either here would refuse a row whose file was tombstoned an hour ago, which is exactly the
-  # state AttachmentReaper exists to clean up on a schedule instead.
+  # state FileAttachment::Reaper exists to clean up on a schedule instead.
   test "a node that is absent, tombstoned or another user's is still a valid row" do
     other = User.create!(email: "other-#{SecureRandom.hex(4)}@example.com")
     other.nodes.create!(node_id: "n-theirs", name: "theirs.stl", kind: "file")

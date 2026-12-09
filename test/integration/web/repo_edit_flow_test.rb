@@ -57,13 +57,13 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
   end
 
   # THE SAME 409, FOR THE HALF THE CATALOG CANNOT SEE. The token above is nonsense, so the row arm
-  # of TextSave's check catches it; here the token is the REAL one the page rendered and the
+  # of Node::TextSave's check catches it; here the token is the REAL one the page rendered and the
   # row still agrees with it, because the file changed on disk with no scan behind it. That is the
   # ordinary shape of the failure — a maker editing the same repository from their desktop — and it
   # reached the port and overwrote until `expect_token:` existed (§14a).
   #
   # DRIVEN THROUGH THE DOOR rather than the service, because the response CODE is the door's: the
-  # port raises FileLayer::StaleContent, TextSave turns it into the same :conflict the row arm
+  # port raises FileLayer::StaleContent, Node::TextSave turns it into the same :conflict the row arm
   # answers, and render_save_error turns that into the 409 the editor's JS reads. Three hops that a
   # service test does not cover.
   test "a save racing a desktop edit the scan has not seen is refused and keeps the desktop bytes" do
@@ -632,7 +632,7 @@ class RepoEditAmbientBackendTest < ActionDispatch::IntegrationTest
   # fixture. A `nodes.create!` dir has a NULL `storage_path`, which cannot exist on share or s3
   # (§14a) — `FileLayer::Share#write` into it raises `FileLayer::NotFound: parent … has no
   # storage_path`, so the plan's two bare rows made this case pass on chunk_remote alone, which is
-  # the one leg it was written to escape. `LibraryFolder` is the one cross-backend
+  # the one leg it was written to escape. `Library::Folder` is the one cross-backend
   # folder-creation door and gives a real parent on all three.
   #
   # THE `.git` MARKER STAYS A BARE ROW BECAUSE NO DOOR MAY MINT ONE. `Library::ReservedNames`
@@ -640,7 +640,7 @@ class RepoEditAmbientBackendTest < ActionDispatch::IntegrationTest
   # (§14b), so `ensure_path!` cannot create it and must not learn how. Nothing reads the marker's
   # bytes anyway: `Library::WorkingTree` asks the catalog for a live `.git` DIR row and nothing else.
   test "saving works on the ambient backend, whichever it is" do
-    repo = LibraryFolder.ensure_path!(@user, [ "r-#{SecureRandom.hex(4)}" ])
+    repo = Library::Folder.ensure_path!(@user, [ "r-#{SecureRandom.hex(4)}" ])
     @user.nodes.create!(node_id: SecureRandom.uuid, name: ".git", kind: "dir",
                         parent_node_id: repo.node_id)
     node = write_through_port!(parent: repo, name: "a.md", bytes: "old\n")
@@ -661,7 +661,7 @@ class RepoEditAmbientBackendTest < ActionDispatch::IntegrationTest
   # cannot exist on share or s3 — `Share#write` raises `parent has no storage_path`. A fixture built
   # that way can only pass on chunk_remote, which is the one leg this case exists to reach.
   test "a backend without local_worktree explains where the commit happens instead" do
-    repo = LibraryFolder.ensure_path!(@user, [ "rb-#{SecureRandom.hex(4)}" ])
+    repo = Library::Folder.ensure_path!(@user, [ "rb-#{SecureRandom.hex(4)}" ])
     @user.nodes.create!(node_id: SecureRandom.uuid, name: ".git", kind: "dir",
                         parent_node_id: repo.node_id)
     node = write_through_port!(parent: repo, name: "a.md", bytes: "old\n")

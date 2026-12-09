@@ -1,6 +1,6 @@
 module Settings
   # THE SHELVES PAGE'S DATA, FOR EVERY DOOR THAT RENDERS IT (UX audit B3, F3). Three controllers post
-  # from that page -- Shelves, ShelfGroups, FilingRules -- and a refusal from any of them re-renders
+  # from that page -- Shelves, ShelfGroups, FilingRule::Lookup -- and a refusal from any of them re-renders
   # the page with 422, the error beside the form it came from and the typed value still in that form,
   # where it used to redirect with a toast that dropped what was typed. So the page's loading lives
   # here once rather than in #index alone.
@@ -16,7 +16,7 @@ module Settings
     private
 
     def load_shelves_page
-      Shelves.ensure!(current_user)
+      Shelf::Catalog.ensure!(current_user)
       @groups = current_user.shelf_groups.order(:position, :name).to_a
       shelves = current_user.shelves.order(:position, :name).to_a
       @ungrouped = shelves.reject(&:shelf_group_id)

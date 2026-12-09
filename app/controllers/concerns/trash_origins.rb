@@ -66,13 +66,13 @@ module TrashOrigins
   private
 
   # AT MOST FOUR QUERIES FOR THE WHOLE LIST, never a walk per row: the rows, one pluck of the live
-  # folders (LibraryTree, the walk the Library's flat view uses), the parents of the rows
+  # folders (Library::Tree, the walk the Library's flat view uses), the parents of the rows
   # whose chain is broken, and the trash entries those rows and parents name. `current_user.nodes`
   # is what every backend's `trashed` reads, chunk_remote's mirror included.
   def origins_for(entries)
     listed = entries.to_set(&:node_id)
     rows = current_user.nodes.where(node_id: listed.to_a).pluck(:node_id, :parent_node_id, :trash_root_node_id)
-    tree = LibraryTree.new(current_user)
+    tree = Library::Tree.new(current_user)
     paths = rows.to_h { |id, parent, _root| [ id, tree.path_for(parent) ] }
     stuck = rows.select { |id, parent, _root| parent && paths[id].nil? }
     parents = pluck_by_id(current_user.nodes, stuck.map { |_id, parent, _root| parent }, :name, :trash_root_node_id)

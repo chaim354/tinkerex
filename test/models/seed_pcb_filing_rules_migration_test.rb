@@ -3,7 +3,7 @@ require_relative "../support/tables_before_the_rename"
 require Rails.root.join("db/migrate/20260906120000_seed_pcb_filing_rules")
 
 # THE DATA MIGRATION THAT GIVES EXISTING USERS THE `pcb` FILING RULES, and the reason it is a
-# migration rather than a change to `FilingRules.seed!`.
+# migration rather than a change to `FilingRule::Lookup.seed!`.
 #
 # `seed!`'s `exists?` GUARD MUST NOT BE WEAKENED INTO A TOP-UP. The Shelves page promises that a
 # removed rule "will file into other until you add a new one", so a per-extension fill-in on every
@@ -29,7 +29,7 @@ class SeedPcbFilingRulesMigrationTest < ActiveSupport::TestCase
     rows = FileAttachment::ROLE_BY_EXT.filter_map do |ext, role|
       next if role == "pcb"
 
-      { user_id: user.id, ext:, folder: ProjectFolders::ROLE_FOLDERS.fetch(role),
+      { user_id: user.id, ext:, folder: Project::Folders::ROLE_FOLDERS.fetch(role),
         created_at: now, updated_at: now }
     end
     FilingRule.insert_all(rows)
@@ -58,7 +58,7 @@ class SeedPcbFilingRulesMigrationTest < ActiveSupport::TestCase
   # `count`, NEVER `reload`/`assert_empty` ON THE ASSOCIATION ITSELF. `pluck` on a LOADED
   # association reads the records already in memory, and `insert_all` (which is what both `seed!`
   # and the migration use) does not touch that cache — so loading it as empty here would make
-  # `FilingRules.for` below answer from a stale empty array and this test would fail for a
+  # `FilingRule::Lookup.for` below answer from a stale empty array and this test would fail for a
   # reason that has nothing to do with the migration. Found by hitting it.
   test "a user who has never been seeded gets nothing from the migration and everything from seed!" do
     assert_equal 0, @user.filing_rules.count
@@ -66,10 +66,10 @@ class SeedPcbFilingRulesMigrationTest < ActiveSupport::TestCase
     before_the_rename { SeedPcbFilingRules.new.up }
 
     assert_equal 0, @user.filing_rules.count, "an unseeded user must not get a PARTIAL map"
-    assert_equal "pcb", FilingRules.for(@user)["gtl"]
+    assert_equal "pcb", FilingRule::Lookup.for(@user)["gtl"]
     # THE WHOLE TABLE IS BOTH HALVES OF THE SEED since stage 4, S4-2 — ROLE_BY_EXT plus
-    # `FilingRules::BEYOND_ROLE_BY_EXT`, the keys the vocabulary itself cannot carry.
-    assert_equal FileAttachment::ROLE_BY_EXT.size + FilingRules::BEYOND_ROLE_BY_EXT.size,
+    # `FilingRule::Lookup::BEYOND_ROLE_BY_EXT`, the keys the vocabulary itself cannot carry.
+    assert_equal FileAttachment::ROLE_BY_EXT.size + FilingRule::Lookup::BEYOND_ROLE_BY_EXT.size,
                  @user.filing_rules.count
   end
 
@@ -140,7 +140,7 @@ class SeedPcbFilingRulesMigrationTest < ActiveSupport::TestCase
     SeedPcbFilingRules::PCB_EXTS.each do |ext|
       assert_equal "pcb", FileAttachment::ROLE_BY_EXT[ext], "migration copies #{ext} as pcb"
     end
-    assert_equal ProjectFolders::ROLE_FOLDERS.fetch("pcb"), SeedPcbFilingRules::FOLDER
+    assert_equal Project::Folders::ROLE_FOLDERS.fetch("pcb"), SeedPcbFilingRules::FOLDER
   end
 
   # EACH USER'S MAP IS THEIR OWN — the migration loops over users, and a bug that wrote every row

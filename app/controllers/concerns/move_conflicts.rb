@@ -44,7 +44,7 @@ module MoveConflicts
     # Projects::AttachmentsController, which has not written a row since the attach policy was
     # extracted, and omitted the service that took those writes over):
     #
-    #   AttachToProject                — BOTH of its writes. #call's create_or_find_by! goes
+    #   Project::Attacher                — BOTH of its writes. #call's create_or_find_by! goes
     #     through @project.file_attachments, and #attach_bundle's insert_all is the only BULK write
     #     of this table anywhere: it sets user_id and attachable_type/attachable_id as COLUMNS
     #     rather than through the association, which is the one place the scoping is spelled by
@@ -78,20 +78,20 @@ module MoveConflicts
     # and for a project folder that had itself been tombstoned. This subsumes it: a node already in
     # the folder cannot collide with itself, which is exactly what `except_node_id` says. It also
     # fixes the suggestion — available_name is now only ever asked about a name that IS taken.
-    return nil unless MoveNode.collision?(current_user, parent_node_id: project.folder_node_id,
+    return nil unless Node::Move.collision?(current_user, parent_node_id: project.folder_node_id,
                                                  name: node.name, except_node_id: node.node_id)
 
     # AND DON'T OFFER A BUTTON THE SERVICE WILL REFUSE. A model's file, a file another project
     # claims, and a directory all keep their bytes where they are by policy — the prompt for one
     # would be a dialog whose every word is false, wired to a move that (now) answers a refusal.
     # The app never mints ?move_conflict= for any of them; typing the id does.
-    return nil if AttachToProject.new(user: current_user, project:).refusal_for(node)
+    return nil if Project::Attacher.new(user: current_user, project:).refusal_for(node)
 
     ConflictPrompt.new(
       project:, node:,
       # nil when "(2)" through "(9)" are all taken — the partial then renders the explanation
       # without the button, rather than offering to move the file to a name of nothing.
-      suggested_name: MoveNode.available_name(
+      suggested_name: Node::Move.available_name(
         current_user, parent_node_id: project.folder_node_id, name: node.name
       )
     )

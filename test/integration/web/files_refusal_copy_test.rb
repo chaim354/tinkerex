@@ -4,7 +4,7 @@ module Web
   # A REFUSAL IS A SENTENCE FOR A MAKER, NEVER THE PORT'S MESSAGE (UX audit D10, 2026-11-02). Those
   # messages are written for a log: share's FetchError names ENOENT and the library root, s3's
   # UnsupportedOperation a raw node id and its copy cap, chunk_remote's the sync server's wire code,
-  # and MoveNode's InvalidName the inspect of a String. FilesController printed four of them — into
+  # and Node::Move's InvalidName the inspect of a String. FilesController printed four of them — into
   # a flash, and into the editor's and the history panel's status line.
   #
   # PINNED TO A FRESH SHARE LIBRARY, so each door meets a real adapter on every backend leg.
@@ -33,7 +33,7 @@ module Web
 
     test "the editor's save over an unreachable library answers the app's one sentence for it" do
       node = create_node!(@user, node_id: "n-notes", name: "notes.txt", kind: "file", size: 1, content_hash: "h1")
-      replacing(TextSave, :call, ->(**) { raise FileLayer::FetchError, "\"n-notes\": ENOENT and the library root looks unmounted" }) do
+      replacing(Node::TextSave, :call, ->(**) { raise FileLayer::FetchError, "\"n-notes\": ENOENT and the library root looks unmounted" }) do
         patch file_path(node.node_id), params: { content: "x", base_token: "h1" }, as: :json
       end
       assert_response :service_unavailable
@@ -56,7 +56,7 @@ module Web
     # maker is answered on the page the rename came from rather than dropped at the library root.
     test "a rename the port refuses lands on the page it came from, in words" do
       node = create_node!(@user, node_id: "n-plate", name: "plate.svg", kind: "file", parent_node_id: @dir.node_id)
-      replacing(MoveNode, :call, ->(*, **) { raise FileLayer::UnsupportedOperation, "\"laser/lid.svg\" already exists" }) do
+      replacing(Node::Move, :call, ->(*, **) { raise FileLayer::UnsupportedOperation, "\"laser/lid.svg\" already exists" }) do
         patch rename_file_path(node.node_id), params: { name: "lid.svg" }
       end
       assert_redirected_to file_path(node.node_id)
@@ -67,14 +67,14 @@ module Web
 
     test "a move the port refuses lands on the page it came from, in words" do
       node = create_node!(@user, node_id: "n-plate", name: "plate.svg", kind: "file")
-      replacing(MoveNode, :call, ->(*, **) { raise FileLayer::UnsupportedOperation, "\"n-plate\" is 6000000000 bytes: over S3's 5GiB copy cap" }) do
+      replacing(Node::Move, :call, ->(*, **) { raise FileLayer::UnsupportedOperation, "\"n-plate\" is 6000000000 bytes: over S3's 5GiB copy cap" }) do
         patch move_file_path(node.node_id), params: { parent_node_id: @dir.node_id, return_to: "library" }
       end
       assert_redirected_to files_path(selected: node.node_id)
       assert_equal "plate.svg can't be moved to laser; it is still where it was.", flash[:alert]
     end
 
-    # A NAME A DEVICE SYNCED THAT NO WEB DOOR WOULD MINT (a backslash, on chunk_remote): MoveNode's
+    # A NAME A DEVICE SYNCED THAT NO WEB DOOR WOULD MINT (a backslash, on chunk_remote): Node::Move's
     # message is `"a\\b.stl" is not a valid file name`; the maker is told what to do instead.
     test "a file whose own name cannot be moved is told to rename it first" do
       node = @user.nodes.create!(node_id: "n-slash", name: "a\\b.stl", kind: "file")
@@ -87,7 +87,7 @@ module Web
     # THE SWEEP: no flash any of these doors set carries the port's vocabulary.
     test "none of the refusals above carries the port's own words" do
       node = create_node!(@user, node_id: "n-plate", name: "plate.svg", kind: "file")
-      replacing(MoveNode, :call, ->(*, **) { raise FileLayer::UnsupportedOperation, "\"n-plate\": parent_deleted" }) do
+      replacing(Node::Move, :call, ->(*, **) { raise FileLayer::UnsupportedOperation, "\"n-plate\": parent_deleted" }) do
         patch move_file_path(node.node_id), params: { parent_node_id: @dir.node_id }
       end
       refute_match INTERNALS, flash[:alert].to_s

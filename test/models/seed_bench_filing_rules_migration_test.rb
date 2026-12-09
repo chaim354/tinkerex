@@ -35,9 +35,9 @@ class SeedBenchFilingRulesMigrationTest < ActiveSupport::TestCase
   def seed_without_bench!(user)
     now = Time.current
     from_vocabulary = FileAttachment::ROLE_BY_EXT.map do |ext, role|
-      [ ext, ProjectFolders::ROLE_FOLDERS.fetch(role) ]
+      [ ext, Project::Folders::ROLE_FOLDERS.fetch(role) ]
     end
-    rows = (from_vocabulary + FilingRules::BEYOND_ROLE_BY_EXT.to_a).filter_map do |ext, folder|
+    rows = (from_vocabulary + FilingRule::Lookup::BEYOND_ROLE_BY_EXT.to_a).filter_map do |ext, folder|
       next if NEW_KEYS.include?(ext)
 
       { user_id: user.id, ext:, folder:, created_at: now, updated_at: now }
@@ -75,7 +75,7 @@ class SeedBenchFilingRulesMigrationTest < ActiveSupport::TestCase
   # refuses to complete — the one state that guard is documented to leave alone.
   # `count`, NEVER `reload`/`assert_empty` ON THE ASSOCIATION ITSELF (the pcb test's recorded
   # trap): `insert_all` does not touch a LOADED association's cache, so loading it as empty here
-  # would make `FilingRules.for` below answer from a stale empty array and this test would
+  # would make `FilingRule::Lookup.for` below answer from a stale empty array and this test would
   # fail for a reason that has nothing to do with the migration.
   test "a user who has never been seeded gets nothing from the migration and everything from seed!" do
     assert_equal 0, @user.filing_rules.count
@@ -83,7 +83,7 @@ class SeedBenchFilingRulesMigrationTest < ActiveSupport::TestCase
     run_up
 
     assert_equal 0, @user.filing_rules.count, "an unseeded user must not get a PARTIAL map"
-    assert_equal "cnc", FilingRules.for(@user)["mage"]
+    assert_equal "cnc", FilingRule::Lookup.for(@user)["mage"]
     assert_equal "pcb", @user.filing_rules.find_by!(ext: "kicad_sch").folder
   end
 
@@ -178,10 +178,10 @@ class SeedBenchFilingRulesMigrationTest < ActiveSupport::TestCase
       if new_role
         assert_equal new_role, FileAttachment::ROLE_BY_EXT.fetch(ext),
                      "#{ext}'s role drifted from the migration's copy"
-        assert_equal folder, ProjectFolders::ROLE_FOLDERS.fetch(new_role),
+        assert_equal folder, Project::Folders::ROLE_FOLDERS.fetch(new_role),
                      "#{ext}'s folder drifted from ROLE_FOLDERS"
       else
-        assert_equal folder, FilingRules::BEYOND_ROLE_BY_EXT.fetch(ext)
+        assert_equal folder, FilingRule::Lookup::BEYOND_ROLE_BY_EXT.fetch(ext)
         assert_nil FileAttachment::ROLE_BY_EXT[ext],
                    "#{ext} gained a role — EXT_RE should have refused it"
       end

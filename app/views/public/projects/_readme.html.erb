@@ -1,11 +1,11 @@
 <%#
   THE README, PUBLIC (2026-11-05, live regions; spec §2): where the maker placed it, through the
   layout like every other panel — it was pinned above the hero before, whatever the order said.
-  Rendered LIVE through the public seam (PublicProject#readme: byte and preview URLs, the
+  Rendered LIVE through the public seam (Project::Publication#readme: byte and preview URLs, the
   owner's BOM, tasks and build log), so a visitor sees the tables the maker does. A README that is
   gone or unreadable renders its note, as before. Nothing here names a maker route (the seam
   guard's third arm, test/architecture_invariants_test.rb).
-  Local: pub (PublicProject).
+  Local: pub (Project::Publication).
 %>
 <% readme = pub.readme %>
 <% if readme&.html.present? || readme&.note %>

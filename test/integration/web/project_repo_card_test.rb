@@ -54,7 +54,7 @@ module Web
 
     # THE PROJECT'S OWN FOLDER AS THE REPOSITORY (stage 4, S4-1): `git init` at Projects/<slug>
     # itself — the shape every real repository on the share deployment has, and the one
-    # ProjectFolderListing#collect_dirs could not see (it flags CHILDREN, so the root
+    # Project::FolderListing#collect_dirs could not see (it flags CHILDREN, so the root
     # answered repo? nowhere). No FileUtils.mkdir_p: ensure_library_folder! already made the
     # directory, and init_at is happy to be handed an existing one.
     def make_root_repo!(user, project, files: { "README.md" => "# Lamp\n\nA lamp.\n" })

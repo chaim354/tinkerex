@@ -1,7 +1,7 @@
 require "test_helper"
 
 module Web
-  # Task 6: deleting an AUTO model dismisses it (ModelIntake recreates any auto row whose
+  # Task 6: deleting an AUTO model dismisses it (Model::Intake recreates any auto row whose
   # node still holds a model file, so a destroy would just come back on the next sweep -- §14f's
   # fight-the-user shape); an IMPORTED model still destroys, because nothing recreates it. And an
   # auto model with no attachments (an emptied folder) is HIDDEN on the 3D models view (the index
@@ -53,7 +53,7 @@ module Web
 
     # A ONE-FILE AUTO MODEL HAS NO FOLDER BY CONSTRUCTION -- it is keyed on a FILE node -- and the
     # Files panel used to walk folder_node_id's subtree and answer "No files yet." for it, while
-    # holding a live attachment. Roughly half of what ModelIntake creates is one of those.
+    # holding a live attachment. Roughly half of what Model::Intake creates is one of those.
     # Found by opening the page: every other assertion here reads a tree a fixture's FOLDER
     # produced, so none of them could see a model with no folder at all.
     test "a model with no folder lists its attachments instead of claiming it has none" do

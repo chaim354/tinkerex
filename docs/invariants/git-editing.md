@@ -3,7 +3,7 @@
 §14a/§14b/§14d material for the git surface a maker sees on a repository they brought into the
 library. Written with `tinkerex#178` and kept out of CLAUDE.md because it binds inside one
 subsystem: the rules are here, the story is in the spec and in Forgejo (§11). Read this before
-touching `app/services/git/`, `app/services/library/working_tree.rb`,
+touching `app/models/git/`, `app/models/library/working_tree.rb`,
 `app/controllers/repo_commits_controller.rb`, `app/views/repo_commits/show.html.erb`,
 `app/controllers/repo_histories_controller.rb`,
 `FilesController#update`, `app/controllers/files/{histories,revisions,restores}_controller.rb`, `test/support/git_repo_fixture.rb`,
@@ -103,13 +103,13 @@ after one reloads the page, so the rendered view is never of bytes the save repl
 
 **What still holds, unchanged, and what breaks if you undo any of it.**
 
-- **The bytes go through the port**, `TextSave` → `Addons::LibraryOutput.write_bytes!`
+- **The bytes go through the port**, `Node::TextSave` → `Addons::LibraryOutput.write_bytes!`
   → `FileLayer#write` / the two-phase upload. Never `File.write`, never a delete-then-create: both
   orphan every attachment, BOM line and tag on the node, silently (§14a).
 - **`replace: true`, so the node survives.** A README is attachable, taggable and BOM-linkable like
   any other file, and so is anything else the editor now reaches.
 - **The `base_token` stale check** — a 409 on the file page, an alert on the project page, one
-  `TextSave` result underneath. The editor edited some version; if the port's content token moved
+  `Node::TextSave` result underneath. The editor edited some version; if the port's content token moved
   under it, the save is refused rather than discarding whatever moved it. **As of the catalog's last
   observation**: on share and s3 `stat` answers from the row, not the disk, so a desktop edit made
   after the last scan and before Save is overwritten (measured in S4-4's review). That window is
@@ -125,7 +125,7 @@ after one reloads the page, so the rendered view is never of bytes the save repl
   door, which is exactly what the note on it says.
 - **A pending `RepoEdit` is still recorded when the folder IS a working tree**, so a file
   saved in a repository shows up in the commit box like any other edit. **The three doors stay
-  branchless about this** because `TextSave` records one only when a repo root is `present?`
+  branchless about this** because `Node::TextSave` records one only when a repo root is `present?`
   AND `local_worktree?` — a file outside a repository arrives with a nil root and gets no row.
   Drop that `present?` term and `repo_edits.repo_root_node_id`'s NOT NULL turns an ordinary
   save into a 500 (mutation-checked, 2026-09-10).
@@ -149,7 +149,7 @@ cannot reach, and it is worth keeping for the first reason alone.
 D3's fuller wording ("Markdown is editable anywhere", story 2.13) shipped on 2026-09-10 and shipped
 **wider than it was written** — every text file, not only `.md` — with the surfaces this paragraph
 used to say it needed: the file page's editor (`files/viewers/_code`'s `editable` branch), its own
-no-history note (the shared partial above) and the thumbnail re-enqueue `TextSave` already
+no-history note (the shared partial above) and the thumbnail re-enqueue `Node::TextSave` already
 carried. What that width costs is worth knowing before it is widened again: `codeview`, the
 read-only viewer, is now reachable only for an over-cap file and for a visitor's public page, so a
 change that raises `EDITABLE_MAX_BYTES` also retires the read-only mount from the signed-in app.
@@ -159,7 +159,7 @@ change that raises `EDITABLE_MAX_BYTES` also retires the read-only mount from th
 — the owner asked for "view and do basic edits", and `EDITABLE_WITHOUT_HISTORY` is the TEXT door's
 answer to "is losing the previous contents acceptable", not this one's. The trade is named the same
 way, `shared/_no_history_note` above the grid, keyed on `versioned?`. Everything in the list above
-still holds because the save IS `TextSave` with the rebuilt bytes: the port (never a
+still holds because the save IS `Node::TextSave` with the rebuilt bytes: the port (never a
 `File.write`), `replace: true`, the two-armed stale check, a pending `RepoEdit` inside a
 working tree and nothing outside one. Do not give this door its own write — a fourth copy is the
 drift §14d's named-service rule exists to stop. What is the workbook's own (the operations, what a
@@ -171,7 +171,7 @@ typed value becomes, which row operations a sheet can take) is `docs/invariants/
 share true, s3 and chunk_remote false — so swapping one for the other changes no behaviour anywhere
 and **no behavioural test can go red for it**. The only instrument that can see it is
 `test/architecture_invariants_test.rb`'s `test_the_git_surface_never_branches_on_an_adapter_class`,
-which scans `app/services/git/**`, `app/controllers/**` and `working_tree.rb`, skips comment
+which scans `app/models/git/**`, `app/controllers/**` and `working_tree.rb`, skips comment
 lines, and asserts each of the three arms is non-empty first.
 
 The consequence is §14b's, already paid once: `Library::ScanJob`'s gate WAS an
@@ -182,8 +182,8 @@ rewrite of the callers.
 **A THIRD reader, and it lives outside this rule's own guard.** `RepoCard` (stage 3, S3-2 —
 the project page's repository card) asks `capabilities.local_worktree?` before opening
 `LocalRepo.open` for git facts, the same way `RepoCommitsController`/`RepoHistoriesController` do —
-but `app/services/repo_card.rb` sits under `app/services/`, one directory above the
-`app/services/git/**` glob `test_the_git_surface_never_branches_on_an_adapter_class` scans, so
+but `app/models/repo_card.rb` sits under `app/models/`, one directory above the
+`app/models/git/**` glob `test_the_git_surface_never_branches_on_an_adapter_class` scans, so
 a class check written there would NOT trip that guard. Nothing enforces this rule on that file
 today; it is honoured by inspection, the same gap the previous paragraph already names for anything
 outside the three scanned globs. The README half of that class is **`Readme`** since stage 3,
@@ -250,7 +250,7 @@ one that decides.
 
 ## `Library::WorkingTree` is the one definition of the ancestor walk
 
-It was MOVED out of `AttachToProject`, not copied — that class now asks it and compares
+It was MOVED out of `Project::Attacher`, not copied — that class now asks it and compares
 against nil. A second copy is the drift §14d names a service to end: one question with two
 implementations, free to disagree. Four rules came with the walk:
 
@@ -268,14 +268,14 @@ identically on a three-file fixture and costs a query per sibling on a repositor
 brought. Pinned by `test/integration/web/page_query_budget_test.rb`'s "files#show inside a repository
 does not grow with the repository", which asserts CONSTANCY IN N and never a literal.
 
-## No file under `app/services/git/` reuses a name `tinkerex#161` used
+## No file under `app/models/git/` reuses a name `tinkerex#161` used
 
 The reverted feature is still reachable on `claude/git-phase5-refinement`:
-`app/services/git/repo.rb`, `text_diff.rb`, `tracking.rb`, `project_commit.rb`,
+`app/models/git/repo.rb`, `text_diff.rb`, `tracking.rb`, `project_commit.rb`,
 `pack_writer.rb`, `commit_info.rb`, `version_history.rb`, plus `app/models/git_repo.rb`,
 `app/jobs/git/{commit_job,repack_job}.rb` and `docs/invariants/git-tracked-projects.md`.
 
-One `git checkout claude/git-phase5-refinement -- app/services/git/repo.rb` is all it takes.
+One `git checkout claude/git-phase5-refinement -- app/models/git/repo.rb` is all it takes.
 Distinct filenames (`local_repo.rb`, `commit_paths.rb`) are what make such a checkout land as a NEW
 file rather than an OVERWRITE of a class that answers a different design — that one hydrates an
 ephemeral cache and writes packs, for a `maker_git_repos` table this branch does not have.
@@ -288,8 +288,8 @@ keeping because §15 asks that a commit reference be verified the way a guard is
 verification itself be checked:
 
 ```sh
-git show claude/git-phase5-refinement:app/services/git/repo.rb | wc -l   # 418, the branch tip
-git show c3b2430^:app/services/git/repo.rb | wc -l                       # 583, main before the revert
+git show claude/git-phase5-refinement:app/models/git/repo.rb | wc -l   # 418, the branch tip
+git show c3b2430^:app/models/git/repo.rb | wc -l                       # 583, main before the revert
 git merge-base --is-ancestor claude/git-phase5-refinement c3b2430^             # true: the branch is BEHIND main
 ```
 
@@ -336,7 +336,7 @@ whatever the query string asks for, so a caller cannot spell an unbounded walk h
 Two things keep the guard from going vacuous, and both are easy to undo while the tests stay green:
 
 - **Assert `walked`, never `entries.size`.** Returning few entries is not the same as looking at few
-  commits, and only the second is what costs the seconds. `test/services/git/history_test.rb`
+  commits, and only the second is what costs the seconds. `test/models/git/history_test.rb`
   asserts `result.walked` in both cap tests for exactly this reason.
 - **The fixture must hold more commits than the cap** (`make_repo_with_commits!`). A walk that never
   reaches its limit proves nothing about the limit — the shape that kept `tinkerex#185` invisible.

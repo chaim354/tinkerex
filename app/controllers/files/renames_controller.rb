@@ -7,7 +7,7 @@ module Files
 
     # PATCH /files/:id/rename {name, return_to?} and PATCH /files/:id/move {parent_node_id, return_to?}
     # — RENAME AND MOVE TO FOLDER, FROM THE BROWSER (F; user stories 1.3 and 4.7). Both are
-    # MoveNode, the one door that keeps the node_id (so every attachment, BOM link and tag
+    # Node::Move, the one door that keeps the node_id (so every attachment, BOM link and tag
     # survives) and that checks the source, the parent and the leaf's SHAPE. It raises Collision for
     # a taken name before the port is asked — the one refusal a maker hits routinely, so it is
     # answered as a sentence on the page they came from. UnsupportedOperation (a file on disk the
@@ -22,7 +22,7 @@ module Files
     # to git as a deletion plus an untracked file. Hiding the form is the courtesy and this is the
     # rule — the split FilesController#update keeps for its size cap.
     #
-    # A RENAME MINTS A LEAF NAME, so it asks both halves of the door check §14b names: MoveNode's
+    # A RENAME MINTS A LEAF NAME, so it asks both halves of the door check §14b names: Node::Move's
     # `leaf!` is the syntax half, and Library::ReservedNames is asked here. On share and s3 the port
     # would refuse a reserved name too, but as a NotFound this controller turns into "File not found."
     # about a file in plain sight; on chunk_remote nothing downstream refuses one at all.
@@ -35,20 +35,20 @@ module Files
 
       # STRIPPED, as the New folder door strips (LibraryFoldersController#create): a typed name
       # with a stray space is a typo, not a name. BLANK IS REFUSED rather than handed on, because
-      # MoveNode reads a blank name as "keep the name" — right for a move, and for a rename a report
+      # Node::Move reads a blank name as "keep the name" — right for a move, and for a rename a report
       # of "Renamed" that changed nothing.
       name = params[:name].is_a?(String) ? params[:name].strip : params[:name]
       return redirect_to(rename_move_landing(node), alert: "Type the new name first.") if name.blank?
       # `valid_leaf_name?` FIRST because ReservedNames is defined over leaves; a name that is not one
-      # is MoveNode's to refuse below, with its own reason.
-      if MoveNode.valid_leaf_name?(name) && Library::ReservedNames.reserved?(name)
+      # is Node::Move's to refuse below, with its own reason.
+      if Node::Move.valid_leaf_name?(name) && Library::ReservedNames.reserved?(name)
         return redirect_to(rename_move_landing(node),
                            alert: "That name isn't allowed: #{name.inspect} is kept for the library's own files.")
       end
 
-      MoveNode.call(current_user, node:, new_parent_node_id: node.parent_node_id, new_name: name)
+      Node::Move.call(current_user, node:, new_parent_node_id: node.parent_node_id, new_name: name)
       redirect_to rename_move_landing(node), notice: "Renamed to #{node.name}."
-    rescue MoveNode::Collision
+    rescue Node::Move::Collision
       redirect_to rename_move_landing(node), alert: "Something named #{name} is already in this folder."
     rescue FileLayer::UnsupportedOperation
       # THE PORT'S REFUSAL, ON THE PAGE THE RENAME CAME FROM (UX audit D10), in words rather than its
@@ -57,7 +57,7 @@ module Files
       # "the name is taken" would send the maker through every name they can think of.
       redirect_to rename_move_landing(node),
                   alert: "#{node.name} couldn't be renamed to #{name}; it is unchanged. If something in this folder already has that name, choose another."
-    rescue MoveNode::InvalidName => e
+    rescue Node::Move::InvalidName => e
       redirect_to rename_move_landing(node), alert: "That name isn't allowed: #{e.message}."
     end
   end

@@ -1,6 +1,6 @@
 # Server-rendered web UI for the 3D-print model library. Session auth (NOT the device-token v1
 # API). Reads file metadata + capabilities through FileLayer.current; `create` writes FOLDERS only
-# (via LibraryFolder), never bytes — the importer uploads files through the existing /files
+# (via Library::Folder), never bytes — the importer uploads files through the existing /files
 # endpoints, so §15/§10 are untouched here.
 #
 # SINCE SLICE 5 THE LIST IS A LIBRARY VIEW (Files::ModelsController, /files/models) and `#index` only
@@ -25,7 +25,7 @@ class ModelsController < ApplicationController
 
   # EVERY MODEL HAS ITS OWN PAGE (2026-10-21): its files on the left, a pane on the right
   # (models/_stage), Printables-style. Until then a model whose folder showed the Library's strip was
-  # sent there with a 302 (ModelFolder's second answer, deleted with it); the owner asked for a
+  # sent there with a 302 (Model::Folder's second answer, deleted with it); the owner asked for a
   # model with several files to open a page of its own instead.
   def show
     load_model_stage(params[:file])
@@ -82,7 +82,7 @@ class ModelsController < ApplicationController
     end
   end
 
-  # AN AUTO MODEL IS DISMISSED, NOT DESTROYED, AND THE ASYMMETRY IS THE POINT. ModelIntake
+  # AN AUTO MODEL IS DISMISSED, NOT DESTROYED, AND THE ASYMMETRY IS THE POINT. Model::Intake
   # recreates any auto row whose node still holds a model file, so destroying one means the user
   # deletes it again on the next tick -- §14f's fight-the-user failure, which on chunk_remote costs
   # a changelog entry per round. The row IS the memory. Nothing recreates an imported model, so
@@ -138,7 +138,7 @@ class ModelsController < ApplicationController
       # would wedge the share/s3 library scan. Files under a skipped dir fall back to the model
       # root in the importer (folder_map[""]), so nothing is lost.
       next if segs.empty? || segs.any? { |s| s.start_with?(".") }
-      map[rel] = LibraryFolder.ensure_path!(current_user, [ "Models", model.slug, *segs ]).node_id
+      map[rel] = Library::Folder.ensure_path!(current_user, [ "Models", model.slug, *segs ]).node_id
     end
     map
   end

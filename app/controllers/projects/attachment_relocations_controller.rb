@@ -1,7 +1,7 @@
 module Projects
   # Finish an attach whose auto-move hit a name collision: move the file into the project's folder
   # under a new name. Split out of Projects::AttachmentsController; the policy is still
-  # AttachToProject, reached through Projects::Attaching exactly as that controller reaches it.
+  # Project::Attacher, reached through Projects::Attaching exactly as that controller reaches it.
   class AttachmentRelocationsController < ApplicationController
     include Attaching
 
@@ -11,8 +11,8 @@ module Projects
     #
     # The "Move it in as …" button on the collision prompt — the retry for the one
     # Projects::AttachmentsController#create outcome that leaves something for the user to decide. `new_name` is SERVER-SUGGESTED
-    # (MoveNode.available_name labels the button), but it comes back as a request param, so
-    # MoveNode validates its shape, its length and its type, and the service maps every refusal to
+    # (Node::Move.available_name labels the button), but it comes back as a request param, so
+    # Node::Move validates its shape, its length and its type, and the service maps every refusal to
     # a symbol: a crafted name gets a flash, never a traversal and never a 500.
     #
     # IT TAKES A node_id, NOT THE ATTACHMENT ID the prompt was built from — the attach is already
@@ -24,12 +24,12 @@ module Projects
     # effect of being POSTed to.
     def create
       # kind: "file" IS A GUARD, NOT A FILTER. Projects::AttachmentsController#create reaches the
-      # move behind the service's own `node.file?` rule, but here BOTH ids come from the request — and MoveNode
+      # move behind the service's own `node.file?` rule, but here BOTH ids come from the request — and Node::Move
       # deliberately has no cycle check (see its header). A crafted node_id naming a DIRECTORY would
       # move a dir under its own descendant on share and chunk_remote (s3 alone refuses it, via
       # movable_file!), and a cycle in `nodes` makes an unbounded tree walk spin — fatal on SQLite,
       # which has no statement timeout (the walks here are depth-capped or cycle-guarded for exactly
-      # this reason: ProjectIntake's cap, LibraryTree#path_for). The web rename/move doors
+      # this reason: Project::Intake's cap, Library::Tree#path_for). The web rename/move doors
       # refuse directories too (FileRenaming::FOLDERS_NOT_YET); a project folder only ever holds
       # files, so refusing is cheaper than detecting. (The service answers :not_a_file for the same
       # input; this stops it a query earlier and with the plainer sentence.)
@@ -39,7 +39,7 @@ module Projects
       node = current_user.nodes.present.find_by(node_id: node_id_param, kind: "file")
       return redirect_back_or_to(project_path(@project), alert: "That file isn't in your library.") unless node
 
-      # EVERY SYMBOL AttachToProject#relocate CAN ANSWER HAS A SENTENCE. The `else` raises
+      # EVERY SYMBOL Project::Attacher#relocate CAN ANSWER HAS A SENTENCE. The `else` raises
       # rather than guessing: a symbol nobody worded is a programming error, and the loud version
       # is the one that gets fixed (the same argument LibraryCapabilities makes for leaving
       # NotImplementedError un-rescued).

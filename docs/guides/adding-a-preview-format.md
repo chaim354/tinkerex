@@ -1,10 +1,10 @@
 # Adding a preview format
 
 The preview system renders a file's bytes to a **PNG thumbnail** behind a small seam
-(`app/services/previews/`). Adding a format is four steps — plus a fifth if it is 2D vector
+(`app/models/previews/`). Adding a format is four steps — plus a fifth if it is 2D vector
 and can also be measured.
 
-1. **Write a renderer** in `app/services/previews/<ext>.rb`. It responds to:
+1. **Write a renderer** in `app/models/previews/<ext>.rb`. It responds to:
    - `available?` → Boolean — is the toolchain present? (Pure-Ruby renderers return `true`.)
    - `EXTENSIONS` → array of **lowercase** extensions it claims.
    - `render(bytes, size:) → { bytes:, content_type:, width:, height: }` — `content_type` must be
@@ -22,11 +22,11 @@ and can also be measured.
      `payload_revision` bump (and its row in `thumbnail_revision_test.rb` moved with it), or the
      library keeps the old pictures (`docs/invariants/measure-view.md`).
 
-2. **Register it** — one line in `app/services/previews/registry.rb` (`"<ext>" => Renderer`).
+2. **Register it** — one line in `app/models/previews/registry.rb` (`"<ext>" => Renderer`).
 
 3. **Add a fixture** — a small valid file at `test/fixtures/files/<sample>.<ext>`, and add the
    renderer → fixture pair to `FIXTURES` in
-   `test/services/previews/renderer_contract_test.rb`. The shared contract test now exercises
+   `test/models/previews/renderer_contract_test.rb`. The shared contract test now exercises
    your renderer automatically (interface, `EXTENSIONS` resolve back through the Registry,
    inline-safe raster output). A renderer that lies about its output cannot merge.
 

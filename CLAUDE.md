@@ -59,7 +59,7 @@ depend on or ship (see §9). Everything built so far is permissive.
 `/tools` addon gallery, and the `v1/*` API. It does **not** own file sync.
 
 Where the bytes live is chosen per deployment by **`LIBRARY_BACKEND`**, behind one port
-(`app/services/file_layer/` — §14a):
+(`app/models/file_layer/` — §14a):
 
 | value | bytes live in | catalog comes from |
 |---|---|---|
@@ -90,10 +90,10 @@ The sync engine's own design — chunking, versions, the changelog, conflict rec
 | Component | Path | Role |
 |---|---|---|
 | **server** | repo root (Rails 8) | The maker host: the models and web layer, the `v1/*` API, `User`/`Node`/`Device`, and the `FileLayer` factory. |
-| **FileLayer port** | `app/services/file_layer/` | The seam between the maker layer and whatever holds the bytes, chosen by `LIBRARY_BACKEND`. All three adapters boot, index, write, deliver. Invariants: **§14a**. |
-| **Library scan** | `app/services/library/` | Share/S3 indexing: `Scanner` + `S3Observer` **observe**, one shared `Reconciler` **decides**. Invariants: **§14b**. |
-| **Addons (Tools)** | `app/services/addons/`, `app/controllers/tools/`, `sidecar/` | The `/tools` gallery + per-addon UI; output lands via one path (`Addons::LibraryOutput`). Two GPL sidecars, HTTP-only. Invariants: **§14c**. |
-| **Project intake** | `app/services/project_intake.rb` | A project's library folder files itself. Invariants: **§14f**. |
+| **FileLayer port** | `app/models/file_layer/` | The seam between the maker layer and whatever holds the bytes, chosen by `LIBRARY_BACKEND`. All three adapters boot, index, write, deliver. Invariants: **§14a**. |
+| **Library scan** | `app/models/library/` | Share/S3 indexing: `Scanner` + `S3Observer` **observe**, one shared `Reconciler` **decides**. Invariants: **§14b**. |
+| **Addons (Tools)** | `app/models/addons/`, `app/controllers/tools/`, `sidecar/` | The `/tools` gallery + per-addon UI; output lands via one path (`Addons::LibraryOutput`). Two GPL sidecars, HTTP-only. Invariants: **§14c**. |
+| **Project intake** | `app/models/project/intake.rb` | A project's library folder files itself. Invariants: **§14f**. |
 | **stl-thumbnailer** | `tools/stl-thumbnailer` | Pure-CPU (no GPU/OpenGL/Mesa) STL→PNG renderer, Rust (`euc`, Apache-2.0). Compiled into the Rails image at build time and exec'd off `PATH` by `Previews::Stl` — a **server-side** tool despite being Rust, which is why it lives here and not with the client crates. |
 
 **Sibling repos — each has its own CLAUDE.md; do not re-document them here:**
@@ -162,7 +162,7 @@ implements the CLIENT half and serves none of it** — `/v1/changes`, `/v1/tree`
 `/v1/chunks/*`, `/v1/conflicts`, `/v1/locks`, `/v1/trash`, `/v1/nodes` and `/v1/share_links` are
 **not routed here** (§12.12). A desktop client syncs against `tinkerex-sync`, never against this app.
 
-`FileLayer::ChunkRemote` (~1000 lines, `app/services/file_layer/chunk_remote*`) calls exactly
+`FileLayer::ChunkRemote` (~1000 lines, `app/models/file_layer/chunk_remote*`) calls exactly
 eight endpoints: `/v1/tree`, `/v1/changes`, `/v1/commit`, `/v1/commit/:id/finalize`,
 `/v1/chunks/download`, `/v1/nodes`, `/v1/trash/:id/restore`, and `/v1/admin/libraries`.
 
@@ -218,7 +218,7 @@ Deploy OVH only on explicit request. `docs/guides/DEPLOY.md`.
   distinct `SYNC_ADMIN_TOKEN` operator credential a device token can never satisfy) give each
   maker user their OWN remote library, lazily, on first library use — mutation-checked: restoring
   the old shared memo reproduces the leak deterministically, `200 of 400` threaded observations
-  carrying the wrong user's token (`test/services/file_layer/chunk_remote/transport_isolation_test.rb`).
+  carrying the wrong user's token (`test/models/file_layer/chunk_remote/transport_isolation_test.rb`).
   Full argument, including why the fix is deliberately NOT thread-local caching either: §14a.
 - **Bytes never flow through Rails** — control plane only (§15; the share backend is the one departure, §14a).
 - **Registration creates a new account only** (no `find_or_create_by` takeover), and **it is CLOSED
@@ -517,22 +517,22 @@ area belongs there too, with a stub here.
   the WAN-in-the-metadata-path §2 forbids, paid per request instead of once every 2 minutes, and the
   journey suite pins AGAINST it (a plain read asserted NOT to see a server-side node). Bounded
   staleness (~2 min) is the trade, the same one `Library::ScanJob`'s poll makes for share/s3.
-- **`LibraryBroadcast.batch` HAS TWO ANSWERS, AND THE SPLIT IS "IS THERE A CHANGELOG TO COALESCE
+- **`Library::Broadcast.batch` HAS TWO ANSWERS, AND THE SPLIT IS "IS THERE A CHANGELOG TO COALESCE
   AGAINST", NOT "IS THE ENGINE LOADED."** Share and s3 get a bare `yield` — no changelog at all,
   nothing to coalesce, so that is the SAME behaviour with the bookkeeping removed, not a degraded
   one. `chunk_remote` has no engine in-process yet DOES have a changelog, over HTTP: left alone, an
-  eager `ProjectIntake` sweep paid one changelog PULL per mutation — a batch of 3 moves cost
+  eager `Project::Intake` sweep paid one changelog PULL per mutation — a batch of 3 moves cost
   3 pulls, measured, two WAN round trips per file. `FileLayer::ChunkRemote#batch` coalesces in a
   `Thread.current` frame, **DELIBERATELY never an ivar on `self`**: one adapter instance is shared
   across every Puma thread, so per-batch state on the object leaks one request's batch into
   another's unrelated mutation. Its `ensure` pulls exactly once on ANY exit, not only success,
   because every move that ran before an exception has already committed on the SERVER.
   **`mkdir` IS DELIBERATELY NOT DEFERRED and must not be made "uniform" with `move`** —
-  `LibraryFolder#ensure_segment` reads the mirror row back in the SAME call that creates it,
+  `Library::Folder#ensure_segment` reads the mirror row back in the SAME call that creates it,
   so deferring turns an ordinary new category folder into `ActiveRecord::RecordNotFound`.
   `delete`/`undelete`/`finalize_upload` keep their unconditional `refresh!` for the identical
   reason: each hands a caller state read from the row the pull just wrote. **`move` alone has no
-  such reader** — `MoveNode#apply_move` treats the RELOAD as the return value, never
+  such reader** — `Node::Move#apply_move` treats the RELOAD as the return value, never
   trusting what `move` hands back — which is what makes deferring safe there and only there.
 - **`ChunkRemote#transport` IS PER-USER (Arc C) AND DELIBERATELY HOLDS NO CACHE AT ALL — NOT AN
   IVAR, AND NOT `Thread.current` EITHER**, which is the part easy to get wrong by analogy with
@@ -555,7 +555,7 @@ area belongs there too, with a stub here.
   `chunk_remote` accepts uploads all day — that flow **is** how a chunk upload happens — so
   the "can this deployment take uploads" reading **hides the upload button in the
   product's main deployment**. It is also not `!syncable?` and not `scannable`; the full
-  argument is at `app/services/file_layer/capabilities.rb`.
+  argument is at `app/models/file_layer/capabilities.rb`.
 - **The 501 is a capability gate BEFORE the call, never a `rescue NotImplementedError`.**
   `NotImplementedError` is a **`ScriptError`, not a `StandardError`**, so `rescue => e` and
   ActiveJob's `retry_on` silently do **not** catch it — a rescue-based gate doesn't have a
@@ -742,7 +742,7 @@ area belongs there too, with a stub here.
   `.DS_Store`/`.trash`/`.maker-tmp-x` output was **302 + a live node on chunk** and **422 on
   share/s3** — §14a's one-condition-two-answers, with the main deployment on the wrong side.
   **SIX web doors mint a leaf name and all six ask two questions in the same breath**:
-  `MoveNode.valid_leaf_name?` (syntax) then `ReservedNames.reserved?` (the library's own
+  `Node::Move.valid_leaf_name?` (syntax) then `ReservedNames.reserved?` (the library's own
   namespace) — `Tools::AddonsController#parse_files`, `LibraryFoldersController#create`,
   `Files::UploadsController#create`, `Files::TextFilesController#create` (2026-09-10), `Files::RenamesController#update` (F, 2026-10-13), `Files::UnpacksController#create` (a model zip's folder, 2026-10-21). `begin_upload` had **neither** and was the weakest door in the app
   (`begin=200, finalize=200`, a live node named `"../../escape.txt"` in the changelog); it is
@@ -750,7 +750,7 @@ area belongs there too, with a stub here.
   undo: the predicate is the **UNION** of the two adapters' guards, because a door cannot know
   which backend is deployed and the intersection is the same divergence sign-flipped; it is
   **composed from `Scanner::TRASH_PREFIX`/`TEMP_PREFIX`/`OsClutter`, never a fourth copy of the
-  strings**; and it is **NOT folded into `valid_leaf_name?`**, which `MoveNode#call` also
+  strings**; and it is **NOT folded into `valid_leaf_name?`**, which `Node::Move#call` also
   calls on names that already exist — a macOS mount pushes `.DS_Store` nodes through finalize by
   design, so folding would make a population the product creates permanently unmovable.
 - **A LISTING IS NOT A SNAPSHOT.** `list_objects_v2` paginates, and a failure on page 7 of
@@ -792,7 +792,7 @@ area belongs there too, with a stub here.
   `Scanner::TRASH_PREFIX`, `TEMP_PREFIX` and `Library::OsClutter` skip the ENTRY, so no node ever
   exists. A repo's `.git` **directory node is observed and indexed**; only its CONTENTS are
   dropped. The marker is the evidence a directory IS a working tree — it is what
-  `AttachToProject`'s `:in_working_tree` asks the database for — and it exists on all three
+  `Project::Attacher`'s `:in_working_tree` asks the database for — and it exists on all three
   backends, since `chunk_remote` mirrors whatever the desktop client synced. Skip the marker too
   and the intake sweep goes back to filing a repo's root files away by category. Not a fifth
   skip-list wedge: a wedge needs a live node at a path no observation can pair, and the marker is
@@ -809,7 +809,7 @@ area belongs there too, with a stub here.
 
 ### 14c. Addons and GPL sidecars → **`docs/invariants/addons.md`**
 
-**Read that file before touching** `app/services/addons/`, `app/controllers/tools/`,
+**Read that file before touching** `app/models/addons/`, `app/controllers/tools/`,
 `sidecar/`, the addon SDK, or the save door. It holds the GPL-sidecars-over-HTTP rules and the three
 shipped bugs behind them, the one output path (`Addons::LibraryOutput`), the manifest/registry
 refusals, the ctx + capability contract and `Host::LEVEL`, the save door's two wire shapes and its
@@ -824,11 +824,11 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
   limited to what the JSON API exposes.
 - **`Public::` STANDS ON `ActionController::Base` AND NEVER READS THE SESSION** (guard:
   `architecture_invariants_test.rb`): a private project 404s even to its signed-in owner, unlisted
-  needs its token, and `PublicProject#permits?` is the ONE answer to "is this file public".
+  needs its token, and `Project::Publication#permits?` is the ONE answer to "is this file public".
 - **The `port_writable?` two-door branch is now written out ONCE** (`Addons::LibraryOutput`)
   — it was five until Stage 2 gave the chunk family its four metadata verbs and the other four
-  callers (`LibraryFolder#mkdir`, `FilesController#destroy`, `Trash::RestoresController#create`,
-  `MoveNode`) stopped branching, because the port started answering instead of refusing.
+  callers (`Library::Folder#mkdir`, `FilesController#destroy`, `Trash::RestoresController#create`,
+  `Node::Move`) stopped branching, because the port started answering instead of refusing.
   **`LibraryOutput` keeps its branch, and it has the argument the other four lacked**: the
   two-phase presigned upload genuinely IS a different flow from POSTing bytes, not the same verb
   behind two doors. A NEW copy needs that same argument. (Excluded on purpose:
@@ -838,8 +838,8 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
   `scannable`/`port_writable` agreeing on three backends (`dir_deletable` was a third such
   example until it was retired for agreeing everywhere). This one is still ONE;
   the OTHER went to zero when `put_chunk` became a port verb, without touching this branch at all.
-- **A verb more than one controller performs gets a named service** — `MoveNode`,
-  `AttachToProject`, `LibraryFolder` — rather than being re-inlined per action.
+- **A verb more than one controller performs gets a named service** — `Node::Move`,
+  `Project::Attacher`, `Library::Folder` — rather than being re-inlined per action.
 - **NOTHING HERE REACHES `Sync::` AT ALL — the seam guard asserts ZERO, WITH NO ALLOWLIST.**
   `test/architecture_invariants_test.rb` is Ripper-token-checked rather than a `/Sync::/` regex,
   because a regex false-positives on `app/jobs/library/trash_purge_job.rb`'s own operator-facing
@@ -863,7 +863,7 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
   over that happily, because the registry does not move in two minutes.
 
 - **The file-type vocabulary and the preview surfaces → `docs/invariants/files-preview.md`.**
-  Read it before touching `FileAttachment`'s tables, `app/services/previews/`,
+  Read it before touching `FileAttachment`'s tables, `app/models/previews/`,
   `FilesController#preview_kind`/`#index`, `Files::{Thumbnails,Embeds}Controller`, `app/views/files/`, `thumbs_controller.js`,
   `modelviewer_controller.js`, `bin/build-o3dv`, `Node`'s display scopes or `SandboxController`/`HtmlSandbox`.
   **Add an extension in `ROLE_BY_EXT` only.** It holds `EXT_RE`, the `role` column, extensionless text, the poll,
@@ -910,9 +910,9 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
   WINDOW, AND THE ASYMMETRY IS THE POINT.** `Library::Reconciler` tombstones rather than destroys, so
   a tombstone is one undo away from returning with the **same `node_id`** — which is what every
   attachment, BOM link and tag is keyed on. Hiding is reversible, so `ProjectsController#show` does it
-  at once; destroying is not, so `AttachmentReaper` waits. Collapsing the two — destroying on
+  at once; destroying is not, so `FileAttachment::Reaper` waits. Collapsing the two — destroying on
   sight — turns "restore from Trash" into "restore, then re-file it into every project by hand".
-  `DeadNodes` owns the one definition of `reapable?`, shared with the preview reaper; its index
+  `Node::Dead` owns the one definition of `reapable?`, shared with the preview reaper; its index
   reads `user.nodes`, **NOT `.present`**, because a tombstone is exactly what tells "revivable" from
   "gone for good" and filtering it out reaps every tombstone with no grace at all.
 - **A `*_belongs_to_user` VALIDATION GUARDED ON `if: <fk>.present?` MAKES A DANGLING ID LOCK THE
@@ -936,7 +936,7 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
   the `Readme`/`MarkdownFile`/`RepoCard`/`GerberSets`/`GerberArchive`/`ThreeMfManifest` readers (`ThumbnailMap`'s setter cannot
   fire: `stat_all` is catalog-only on every adapter) — **AND THE BANNER NEVER PROBES THE PORT**: a page that did not touch the port says nothing (§2).
 - **THE MCP DOOR IS TOKEN-AUTHED, STATELESS, AND ITS TOOLS CALL THE MODELS, NEVER v1 OVER HTTP**
-  (`McpController`, `app/services/mcp_server/`; spec 2026-11-04). One JSON-RPC message per POST,
+  (`McpController`, `app/mcp/mcp_server/`; spec 2026-11-04). One JSON-RPC message per POST,
   no session, no SSE; a tool is scoped by the user in the server context and every finder starts
   from it (`isolation_test.rb`). The Settings door mints an assistant's device with **no sync
   grant** and shows the token **once, rendered, never through the flash**.
@@ -1086,9 +1086,9 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
 
 ### 14f. Project-folder intake → **`docs/invariants/project-intake.md`**
 
-**Read that file before touching** `app/services/project_intake.rb`,
-`app/services/project_discovery.rb`, `app/services/attach_to_project.rb`,
-`app/services/project_folders.rb`, `app/jobs/project_intake_job.rb`,
+**Read that file before touching** `app/models/project/intake.rb`,
+`app/models/project/discovery.rb`, `app/models/project/attacher.rb`,
+`app/models/project/folders.rb`, `app/jobs/project_intake_job.rb`,
 `app/jobs/project_discovery_job.rb`, or `Library::ScanJob`'s post-reconcile sequence. It
 holds both halves of the feature: **Discovery** — a folder dropped directly under `Projects/` with
 no claimant becomes its own project, the statelessness and dismissal rules, the two caps, the
@@ -1111,7 +1111,7 @@ companion. Nothing was dropped; this anchor stays.
 
 ### 14h. Shape measurement, the Measure view → **`docs/invariants/measure-view.md`**
 
-**Read that file before touching** `app/services/previews/`, `Previews::Geometry` and
+**Read that file before touching** `app/models/previews/`, `Previews::Geometry` and
 the four formats that feed it, `measure_controller.js`, `lib/print_sheet.js`, `lib/shape_svg.js`,
 `lib/export_svg.js`, or anything that reads a `previews` row. It holds the per-format
 `PAYLOAD_REVISION` arithmetic, the `available?`/`available_for?` split, the flatten/thin rules
@@ -1181,7 +1181,7 @@ Four rules survive on **this** side of the boundary:
 
 ### 14k. The model catalog and shelves → **`docs/invariants/model-intake.md`**
 
-**Read that file before touching** `app/services/{model_intake*,library_tree.rb,model_folder.rb}`,
+**Read that file before touching** `app/models/{model_intake*,library_tree.rb,model_folder.rb}`,
 `app/models/{model,item}.rb`, `app/views/files/_model_strip.html.erb`, `app/jobs/model_intake_job.rb`, or `models`'
 `origin`, `auto_node_id`, `folder_node_id`, `dismissed_at`. Nearest-shelf; a shelf is a PATH and a model
 a NODE ID; dismissing is not deleting; ScanJob ordering; `path_for`'s cycle guard and memo; Model and
@@ -1189,7 +1189,7 @@ Item are TWO catalogs; which files a model claims and which model a folder shows
 
 ### 14l. Editing, committing and history in a repository → **`docs/invariants/git-editing.md`**
 
-**Read that file before touching** `app/services/git/`, `app/services/library/working_tree.rb`,
+**Read that file before touching** `app/models/git/`, `app/models/library/working_tree.rb`,
 `app/controllers/repo_{commits,histories}_controller.rb`, `FilesController#update`, `Files::{Histories,Revisions,`
 `Restores}Controller`, the `editor`/`diffview`/`history` Stimulus controllers, or `test/support/git_repo_fixture.rb`.
 Eighteen rules there; the ones most often undone: bytes the catalog tracks go through the port and

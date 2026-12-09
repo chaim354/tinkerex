@@ -620,7 +620,7 @@ module Web
     # A project whose folder the maker deleted in Finder: the bytes are gone from the share and the
     # scan has tombstoned the row, while `Projects/` itself is untouched and writable.
     def folder_in_the_trash!(user, project)
-      projects = create_node!(user, node_id: "d-projects", name: ProjectFolders::ROOT,
+      projects = create_node!(user, node_id: "d-projects", name: Project::Folders::ROOT,
                               kind: "dir", mtime: 1, size: 0)
       folder = create_node!(user, node_id: "d-folder", name: project.slug, kind: "dir",
                             parent_node_id: projects.node_id, mtime: 1, size: 0)

@@ -6,7 +6,7 @@
 # version-stack default, a column on the user's own row. The theme is not a write here — it is a
 # cookie the client writes (design-system.md rule 7) — and making rows (a user's shelves, the
 # thirteen-role filing map they derive from) stays on the Shelves page itself
-# (Shelves.ensure!), where a visit means "show me my shelves," not here: a bare count must not
+# (Shelf::Catalog.ensure!), where a visit means "show me my shelves," not here: a bare count must not
 # seed 82 filing rules as a side effect of loading the hub. The Filing row went in 2026-10-20, when
 # Filing became Shelves.
 class SettingsController < ApplicationController
@@ -19,7 +19,7 @@ class SettingsController < ApplicationController
       else
         capabilities.presignable? ? "server storage" : "sync server"
       end
-    @shelf_count = Shelves.count_for(current_user)
+    @shelf_count = Shelf::Catalog.count_for(current_user)
     @supplier_count = current_user.suppliers.count
     @location_count = current_user.locations.count
     @tag_count = current_user.tags.count

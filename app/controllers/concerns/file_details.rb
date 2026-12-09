@@ -45,7 +45,7 @@ module FileDetails
 
   # WHERE THIS FILE IS, IN THE LIBRARY'S OWN TERMS (stage 4, S4-3; story 2.10), for #show and
   # Files::InspectorsController. The SAME reader FilesController#index uses for its folder column (#folder_paths_for) —
-  # LibraryTree is ONE pluck of this user's dir rows and an in-memory walk: constant in QUERY
+  # Library::Tree is ONE pluck of this user's dir rows and an in-memory walk: constant in QUERY
   # COUNT and in the number of FILES, linear in the number of DIRECTORIES (a 10k-folder library
   # materialises 10k tuples per file page, the same price #index already pays), and no port read at
   # all. Asking `folder_crumbs`-style, one find_by per level, would be a query per ancestor for the
@@ -60,7 +60,7 @@ module FileDetails
   # drops it. This app cannot know what the share is mounted as on the maker's machine, so an
   # smb:// or file:// here would be a guess printed as a fact; the maker pastes this into
   # whatever their own Finder/Explorer path is.
-  def library_path_for(node, tree = LibraryTree.new(current_user))
+  def library_path_for(node, tree = Library::Tree.new(current_user))
     folder_path = tree.path_for(node.parent_node_id)
     folder_path && [ folder_path.presence, node.name ].compact.join("/")
   end

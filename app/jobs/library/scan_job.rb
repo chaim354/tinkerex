@@ -295,14 +295,14 @@ module Library
     # the next. This used to change the answer as well: left at `Projects/new-thing/`, the built-in `*`
     # shelf makes `Projects` the nearest shelf above them, so a catalog that reached the folder
     # before it was adopted made the whole `new-thing` FOLDER one model, permanently. Ordering never
-    # closed that and could not: this call is CAPPED (ProjectDiscovery::MAX_PROJECTS), so a
+    # closed that and could not: this call is CAPPED (Project::Discovery::MAX_PROJECTS), so a
     # folder past the cap reached #intake_models unadopted inside this very sequence, and on
     # chunk_remote the three sweeps are independent schedules. The catalog closes it instead, by
-    # counting every folder discovery owns BY POSITION as claimed (ModelIntake
+    # counting every folder discovery owns BY POSITION as claimed (Model::Intake
     # .claimed_folders). Pinned by DiscoveryOrderTest: RED on the swap as a file left unfiled, and a
     # capped run must leave no model behind.
     #
-    # CALLS THE JOB, NOT ProjectDiscovery DIRECTLY, for the reason #intake_project_folders
+    # CALLS THE JOB, NOT Project::Discovery DIRECTLY, for the reason #intake_project_folders
     # records as a finding rather than a preference: the SERVICE logs nothing, so the JOB is the
     # only place a run's created count is ever written down. Calling the service here would give a
     # share/s3 deployment LESS operator visibility than chunk_remote gets from its schedule.
@@ -342,8 +342,8 @@ module Library
     # is about a FileLayer ADAPTER reaching up into the catalog layer; a job is the top level, and
     # this one already owns "what happens on a scan".
     #
-    # CALLS THE JOB, NOT ProjectIntake DIRECTLY — ProjectIntakeJob.perform_now(user_id:)
-    # rather than ProjectIntake.for_user(user:) — so a share/s3 deployment gets the SAME
+    # CALLS THE JOB, NOT Project::Intake DIRECTLY — ProjectIntakeJob.perform_now(user_id:)
+    # rather than Project::Intake.for_user(user:) — so a share/s3 deployment gets the SAME
     # operator-visible reporting a chunk deployment gets from the scheduled sweep, not less of it.
     # An earlier version of this method called the service directly and threw its RunResult away:
     # reproduced by forcing PROJECT_ORGANIZE_MAX_MOVES=1 against two loose files and finding NO
@@ -390,8 +390,8 @@ module Library
     # Pinned by scan_job_test.rb's IntakeOrderTest ("cataloguing runs after the project intake…"),
     # which is RED on the swap with [] — the `Projects/` half; the top-level half has no test yet.
     #
-    # CALLS THE JOB, NOT ModelIntake DIRECTLY, for the reason #intake_project_folders
-    # records as a finding rather than a preference: ModelIntake logs NOTHING itself, so
+    # CALLS THE JOB, NOT Model::Intake DIRECTLY, for the reason #intake_project_folders
+    # records as a finding rather than a preference: Model::Intake logs NOTHING itself, so
     # ModelIntakeJob#perform is the only place a run's created count or a MAX_MODELS
     # refusal is ever written down. Calling the service here would give a share/s3 deployment less
     # operator visibility than the chunk deployment gets from the scheduled sweep — the identical

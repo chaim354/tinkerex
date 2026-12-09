@@ -107,7 +107,7 @@ class RepoCommitsController < ApplicationController
   # from the catalog every time — the table stores none, so it cannot disagree with the library
   # after a node moves.
   #
-  # `LibraryTree` INDEXES DIRECTORIES ONLY, so a pending row's own node id resolves to nil
+  # `Library::Tree` INDEXES DIRECTORIES ONLY, so a pending row's own node id resolves to nil
   # there and the plan's `tree.path_for(row.node_id)` would drop EVERY row — an always-empty
   # commit box, on a page whose emptiness reads as "nothing to commit". The tree answers about the
   # PARENT (FileHistory#repo_relative_path is the same call), and the file's own name is appended. A row
@@ -136,10 +136,10 @@ class RepoCommitsController < ApplicationController
     parent.blank? ? nil : "#{parent}/#{node.name}"
   end
 
-  # ONE tree and one root path per request. `LibraryTree` costs a pluck of every live dir,
+  # ONE tree and one root path per request. `Library::Tree` costs a pluck of every live dir,
   # and #show asks it twice now — once to place the pending rows, once to resolve the wider list's
   # nodes — so building it twice would double that pluck for one unchanged answer.
-  def tree = @tree ||= LibraryTree.new(current_user)
+  def tree = @tree ||= Library::Tree.new(current_user)
 
   def repo_root_path = @repo_root_path ||= tree.path_for(@root.node_id)
 

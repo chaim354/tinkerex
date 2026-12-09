@@ -25,7 +25,7 @@ module Projects
       # the project folder, so the file rows are what `folder_images` needs: without them an image
       # block would have no name to export and no picture to resolve. One capped files query; the
       # page itself pays it on every render.
-      @listing = ProjectFolderListing.new(current_user, @project)
+      @listing = Project::FolderListing.new(current_user, @project)
     end
 
     # ONE READ, TWO USES (2026-09-09, content blocks): the layout's `blocks:` pairs and the
@@ -51,7 +51,7 @@ module Projects
     end
 
     def document
-      LayoutDocument.new(current_layout, @listing.tree.to_h { |dir| [ dir.node_id, dir.name ] },
+      Project::LayoutDocument.new(current_layout, @listing.tree.to_h { |dir| [ dir.node_id, dir.name ] },
                                 blocks: blocks, images: folder_images, files: @listing.folder_file_paths,
                                 # THE STORED COLUMN, NOT THE READER: `Project#cover_node_id` derives a
                                 # cover from the attachments when none is chosen, and drafting that value
@@ -59,7 +59,7 @@ module Projects
                                 page: { "description" => @project.description, "cover" => @project[:cover_node_id] })
     end
 
-    def kind_label = ProjectKind.label(@project.kind)
+    def kind_label = Project::Kind.label(@project.kind)
 
     # The draft the drawer's two conversions read (Projects::LayoutTextsController,
     # Projects::LayoutDraftsController).

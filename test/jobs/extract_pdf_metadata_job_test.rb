@@ -12,15 +12,15 @@ class ExtractPdfMetadataJobTest < ActiveSupport::TestCase
   # generate_preview_job_test.rb) so the parser runs on the real fixture text with no binary and no
   # file content. `pdf_text` lets a case return nil ("no extractable text").
   def run_job(pdf_text: @text)
-    orig_read = FileBytes.method(:read)
+    orig_read = Node::Bytes.method(:read)
     orig_extract = PdfText.method(:extract)
     orig_avail = PdfText.method(:available?)
-    FileBytes.define_singleton_method(:read) { |*, **| "%PDF-fake" }
+    Node::Bytes.define_singleton_method(:read) { |*, **| "%PDF-fake" }
     PdfText.define_singleton_method(:extract) { |*| pdf_text }
     PdfText.define_singleton_method(:available?) { true } # don't depend on a local pdfium
     ExtractPdfMetadataJob.new.perform(model_id: @model.id, node_id: "pdf1")
   ensure
-    FileBytes.define_singleton_method(:read, orig_read)
+    Node::Bytes.define_singleton_method(:read, orig_read)
     PdfText.define_singleton_method(:extract, orig_extract)
     PdfText.define_singleton_method(:available?, orig_avail)
   end

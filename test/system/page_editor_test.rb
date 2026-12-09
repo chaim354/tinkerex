@@ -25,7 +25,7 @@ class PageEditorTest < ApplicationSystemTestCase
 
   def dir!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "dir", parent_node_id: parent, mtime: 1, size: 0)
   def file!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "file", parent_node_id: parent, mtime: 1, size: 3)
-  def key(dir) = ProjectKind.folder_key(dir.node_id)
+  def key(dir) = Project::Kind.folder_key(dir.node_id)
   def slot(k) = "div.panel-slot[data-key='#{k}']"
   def order_on_page = all("div.panel-slot").map { |s| s["data-key"] }
 

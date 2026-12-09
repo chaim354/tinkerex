@@ -36,7 +36,7 @@ module V1
     # drift, a renamed keyword and a misconfigured backend, each answered 422 with the interpreter's
     # message and reported nowhere. A bare ArgumentError is a programming error and 500s here as it
     # does on the web. A client-input one gets a NAMED SUBCLASS and its own rescue_from, as
-    # MoveNode::InvalidName does. test/integration/v1/base_controller_errors_test.rb.
+    # Node::Move::InvalidName does. test/integration/v1/base_controller_errors_test.rb.
     rescue_from ActiveRecord::RecordNotFound, with: :not_found
     rescue_from ActionController::ParameterMissing, with: :bad_request
     rescue_from ActiveRecord::RecordInvalid, with: :unprocessable

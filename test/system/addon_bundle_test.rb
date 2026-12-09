@@ -87,7 +87,7 @@ class AddonBundleTest < ApplicationSystemTestCase
       user:, state:, parent_node_id: folder.node_id,
       files: [ { name:, bytes: "<svg>v1</svg>".b, content_type: "image/svg+xml", role: "output" } ]
     )
-    ProjectIntake.for_user(user:)
+    Project::Intake.for_user(user:)
     [ user, folder ]
   end
 
@@ -154,7 +154,7 @@ class AddonBundleTest < ApplicationSystemTestCase
   # the ONLY path on which folder mode ships, and these tests are the only ones that exercise it.
   test "a bundle can drive the host's folder chooser and save into what it picked" do
     user = User.find_by!(email: "bundle@example.com")
-    LibraryFolder.ensure_path!(user, [ "Projects", "harbor" ])
+    Library::Folder.ensure_path!(user, [ "Projects", "harbor" ])
 
     visit "/tools/fixture?fname=picked.svg"
     assert_selector "[data-role=fixture-output]", text: "pinned-ok"
@@ -185,7 +185,7 @@ class AddonBundleTest < ApplicationSystemTestCase
   # that loses the file they were about to file.
   test "cancelling the chooser leaves the bundle's destination alone" do
     user = User.find_by!(email: "bundle@example.com")
-    LibraryFolder.ensure_path!(user, [ "Projects" ])
+    Library::Folder.ensure_path!(user, [ "Projects" ])
 
     visit "/tools/fixture?fname=cancelled.svg"
     assert_selector "[data-role=fixture-output]", text: "pinned-ok"

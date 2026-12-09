@@ -94,7 +94,7 @@ module Web
       project = user.projects.create!(name: "Folderless")
       project.update_column(:folder_node_id, nil)
 
-      replacing(LibraryFolder, :ensure_path!, ->(*) { raise FileLayer::FetchError, "share not mounted" }) do
+      replacing(Library::Folder, :ensure_path!, ->(*) { raise FileLayer::FetchError, "share not mounted" }) do
         get project_path(project)
       end
 
@@ -191,7 +191,7 @@ module Web
     end
 
     # THE SAME REFUSAL, FOR THE HALF THE CATALOG CANNOT SEE. The token above is nonsense, so the row
-    # arm of TextSave's check catches it; here the token is the REAL one the card rendered
+    # arm of Node::TextSave's check catches it; here the token is the REAL one the card rendered
     # and the row still agrees with it, because the README changed on disk with no scan behind it.
     # That was an overwrite until `expect_token:` reached the port (§14a) — and on a share there is
     # no version to restore the lost text from.
@@ -215,7 +215,7 @@ module Web
                    "the edit the catalog had not observed must survive the save that raced it"
     end
 
-    # THE DOOR'S OWN CLOBBER ARM (found in review: it had no test, so a TextSave that rescued the
+    # THE DOOR'S OWN CLOBBER ARM (found in review: it had no test, so a Node::TextSave that rescued the
     # parent class would have shipped past this suite). A README written on disk between the
     # render and the Save, with no scan behind it, is a name the CREATE finds taken at the port;
     # the door turns that refusal into its own sentence and the disk keeps what appeared.

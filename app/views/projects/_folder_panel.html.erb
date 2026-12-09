@@ -6,7 +6,7 @@
   page editor can hide it, move it and size it (projects/_panel_slot), and its VIEW is its own, persisted in
   `panels["views"]` under this panel's key.
 
-  Locals: dir (ProjectFolderListing::Dir), key ("folder:<node_id>"), view (one of
+  Locals: dir (Project::FolderListing::Dir), key ("folder:<node_id>"), view (one of
   Project::VIEWS). Reads @project, @page_thumbs, @addon_origins and
   @repo_cards off ProjectsController#show, exactly as the section partial it replaces always did.
 
@@ -37,7 +37,7 @@
 
   THE COUNT ADDS WHAT FILE_CAP LEFT OUT (`subtree_hidden_count`, 2026-11-12), and so does "empty":
   a folder the cap cut reads its real size, never "0 files · Empty folder" over files the scan
-  indexed (ProjectFolderListing's header has the live case). The "Showing X of Y" line is
+  indexed (Project::FolderListing's header has the live case). The "Showing X of Y" line is
   for the tiles and the list only, and counts the OPEN folder's own files; the browser lists every
   file, so it needs none.
 %>

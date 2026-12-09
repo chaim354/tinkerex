@@ -120,7 +120,7 @@ module Web
     # The expensive refusals (an ancestor's claim, a working tree) stay in the controller; these
     # two are a string test and a nil test on a row the page already holds.
     test "the adopt item is absent for a dot-folder and for the Projects root" do
-      projects = @user.nodes.create!(node_id: "dir-projects", name: ProjectFolders::ROOT,
+      projects = @user.nodes.create!(node_id: "dir-projects", name: Project::Folders::ROOT,
                                      kind: "dir")
       dot = @user.nodes.create!(node_id: "dir-dot", name: ".hidden", kind: "dir")
 
@@ -169,7 +169,7 @@ module Web
     test "on a non-scannable backend the folder menu holds the pin and only what the folder offers" do
       FileLayer.current = FileLayer::ChunkRemote.new
       @user.nodes.create!(node_id: "dir-dot2", name: ".config", kind: "dir")
-      @user.nodes.create!(node_id: "dir-projects2", name: ProjectFolders::ROOT, kind: "dir")
+      @user.nodes.create!(node_id: "dir-projects2", name: Project::Folders::ROOT, kind: "dir")
 
       %w[dir-dot2 dir-projects2].each do |folder|
         get files_path(folder:)

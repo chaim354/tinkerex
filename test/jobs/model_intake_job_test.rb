@@ -31,7 +31,7 @@ class ModelIntakeJobTest < ActiveJob::TestCase
   # leave only the method under test.
   #
   # NO SHELF IS SET UP HERE, because none can be: the library root is one of
-  # ModelIntake::SHELVES, built in since 2026-10-20, so a loose file at the root is its own
+  # Model::Intake::SHELVES, built in since 2026-10-20, so a loose file at the root is its own
   # model for every user from the first sweep.
   test "perform sweeps even on a scannable backend when a caller names a user" do
     use_fresh_share_library!

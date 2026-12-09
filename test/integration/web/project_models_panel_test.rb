@@ -22,7 +22,7 @@ module Web
       @user.nodes.create!(node_id:, name:, kind:, parent_node_id: parent, mtime: 1, size: (kind == "file" ? 1 : 0))
     end
 
-    # A folder model inside the project's models/ — ModelIntake's `Projects/*/models` shelf.
+    # A folder model inside the project's models/ — Model::Intake's `Projects/*/models` shelf.
     def located_model!(title)
       key = "d-#{SecureRandom.hex(4)}"
       row(key, title.downcase, "dir", @models_dir.node_id)
@@ -40,7 +40,7 @@ module Web
       end
     end
 
-    def attach(model) = AttachToProject.new(user: @user, project: @project).attach_model(model)
+    def attach(model) = Project::Attacher.new(user: @user, project: @project).attach_model(model)
 
     test "the panel shows the folder's models and the linked ones; only linked ones carry Detach" do
       attach(@knob)
@@ -67,10 +67,10 @@ module Web
     end
 
     # ALWAYS ON, AND A SAVED ORDER THAT PREDATES IT DOES NOT NAME IT (a product decision, 2026-10-21):
-    # ProjectKind.layout_for keeps an unnamed fixed key in its preset tail, which on a tabbed
+    # Project::Kind.layout_for keeps an unnamed fixed key in its preset tail, which on a tabbed
     # page is the LAST tab's pane. Pinned so the panel is placed there, not dropped and not doubled.
     test "a stored tabbed order that does not name models renders the panel in the last tab" do
-      build, parts = ProjectKind.tab_key("3f9a1b2c4d5e"), ProjectKind.tab_key("a0c4d8e2f611")
+      build, parts = Project::Kind.tab_key("3f9a1b2c4d5e"), Project::Kind.tab_key("a0c4d8e2f611")
       @project.update!(panels: { "order" => [ "attachments", "photos", build, "build_log", "tasks", parts, "bom", "publish" ],
                                  "titles" => { build => "Build", parts => "Parts" } })
       # A row, so Build renders a pane of its own and "last" is a real choice between two.

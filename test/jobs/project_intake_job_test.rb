@@ -74,7 +74,7 @@ class ProjectIntakeJobTest < ActiveSupport::TestCase
     assert_equal "design", @user.nodes.find_by(node_id: node.reload.parent_node_id).name
   end
 
-  # THE CAP REFUSAL'S ONLY RECORD. ProjectIntake.for_user logs nothing itself — it only
+  # THE CAP REFUSAL'S ONLY RECORD. Project::Intake.for_user logs nothing itself — it only
   # sets RunResult#status — so #report's `if run.status == :refused_too_many_moves` branch is the
   # SOLE place a refused sweep is ever written down anywhere. Pinned because it had ZERO coverage:
   # deleting that whole branch left every other test in this file green, since none of them push a

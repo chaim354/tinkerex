@@ -113,7 +113,7 @@ class FileAttachmentClassifyTest < ActiveSupport::TestCase
     assert_equal "other", dangling.reload.role
   end
 
-  # THE REPORTED SHAPE, END TO END: the electronics hero prefers `pcb` (ProjectKind
+  # THE REPORTED SHAPE, END TO END: the electronics hero prefers `pcb` (Project::Kind
   # HERO_ROLES), so a board attached while `.gtl` was still `other` lost the hero to a photo.
   test "an electronics project's hero moves from the photo to the board once its Gerber is classified" do
     @project.update!(kind: "electronics")

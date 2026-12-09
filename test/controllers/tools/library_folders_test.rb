@@ -49,7 +49,7 @@ module Tools
     # --- folder_path_label, one case per answer it can give ----------------------
     #
     # CHARACTERISATION, WRITTEN BEFORE THE TWO DERIVATIONS WERE FOLDED INTO ONE. The whole basis of
-    # sharing LibraryTree between folder_options and folder_path_label is that the two
+    # sharing Library::Tree between folder_options and folder_path_label is that the two
     # already answer identically; that was argued and never pinned, so these are the pins. The
     # values are what the pre-share code produced, measured — a new format here is an out-of-repo
     # break (§14c: published bundles read `defaultFolderLabel` and Rails is never rebuilt with one).
@@ -113,7 +113,7 @@ module Tools
     # a two-node cycle recursed until the stack gave out — SystemStackError, which is a 500 on
     # /tools/:addon (see the request test below). folder_path_label had its own `seen` Set and
     # answered a partial path, so the same rows produced three different answers in three places.
-    # LibraryTree owns the guard now and answers nil; this surface maps that to the bare leaf.
+    # Library::Tree owns the guard now and answers nil; this surface maps that to the bare leaf.
 
     test "folder_options survives a parent cycle instead of blowing the stack" do
       dir("d-a", "alpha", "d-b")

@@ -42,7 +42,7 @@ module ApplicationHelper
   # THE PRIVATE SPELLING OF "the URL of a derived asset", AND THE ONLY ONE (hardening, 2026-09-08;
   # tinkerex#278). `url_for(preview.asset)` is a signed blob URL that never expires and asks nothing
   # about who is looking — fine on a session-authed page, which is the only place this may be
-  # called. A PUBLIC page's counterpart is `PublicProject#preview_url_for`, which goes
+  # called. A PUBLIC page's counterpart is `Project::Publication#preview_url_for`, which goes
   # through the project's own permission and hands out a service URL that expires in five minutes.
   #
   # IT EXISTS SO THE SHARED PARTIALS BUILD NO URL AT ALL. `files/_thumb` and the four viewer

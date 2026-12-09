@@ -51,7 +51,7 @@ module FileHistory
   # same source RepoCommitsController#reconcile resolves against, so the history panel and the
   # commit box cannot disagree about what a file is called.
   #
-  # `LibraryTree` INDEXES DIRECTORIES ONLY, so the tree is asked about the PARENT and the
+  # `Library::Tree` INDEXES DIRECTORIES ONLY, so the tree is asked about the PARENT and the
   # file's own name is appended -- asking it about the file's own node_id answers nil for every
   # file in the library.
   #
@@ -60,7 +60,7 @@ module FileHistory
   # guard the interpolation below builds "/name", `delete_prefix("/")` turns it into a
   # plausible-looking path at the repository ROOT, and git answers about a different file.
   def repo_relative_path(node, root)
-    tree = LibraryTree.new(current_user)
+    tree = Library::Tree.new(current_user)
     parent = tree.path_for(node.parent_node_id)
     root_path = tree.path_for(root.node_id)
     return nil if parent.nil? || root_path.nil?

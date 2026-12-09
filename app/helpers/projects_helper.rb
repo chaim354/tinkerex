@@ -53,12 +53,12 @@ module ProjectsHelper
     layout.visible?(key) && !Array(absent).include?(key)
   end
 
-  # The panels the project's TYPE hides that still hold rows (ProjectHiddenRows), once per
+  # The panels the project's TYPE hides that still hold rows (Project::HiddenRows), once per
   # render, for the hub's "Also in this project" line. Asked here rather than in
   # ProjectsController#show, whose file is not this feature's; a controller that sets @hidden_rows
   # itself is used as-is. The sheets ride in from the page's own load, so they cost no query.
   def project_hidden_rows
-    @hidden_rows ||= ProjectHiddenRows.for(project: @project, layout: @panel_layout, sheets: @sheets)
+    @hidden_rows ||= Project::HiddenRows.for(project: @project, layout: @panel_layout, sheets: @sheets)
   end
 
   # What "Also in this project" calls one hidden panel: its rows in the maker's words ("1 release",
@@ -153,7 +153,7 @@ module ProjectsHelper
   # address bar disagree for exactly the sites that use it.
   #
   # TOTAL, LIKE EVERY OTHER READ OF A COLUMN NOTHING VALIDATES ON THE WAY IN: `url` is checked by
-  # ProjectBlock and by LayoutDocument, but a row written by a console or an older
+  # ProjectBlock and by Project::LayoutDocument, but a row written by a console or an older
   # version must still render a page, so an unparseable URL is an empty host, never a 500. The
   # browser's own `drawLinkCard` (layout_editor_controller.js) does the same with `new URL`.
   def link_host(url)
@@ -204,7 +204,7 @@ module ProjectsHelper
   end
 
   # WHAT A PANEL'S GROUP DRAWS, IN ORDER: each Row that stands alone, and a StackFigure where a
-  # stack's first member stood (VersionStacks::Result#collapse over ProjectsController#show's
+  # stack's first member stood (Node::VersionStacks::Result#collapse over ProjectsController#show's
   # @stacks). `folder_id` names the folder these rows sit in, so the backups that stack with them
   # (@stacked_backups) join them here rather than in the Files panel's Backups group. A project whose
   # stacks are off (Project#stacking?) has none in @stacks, so its rows come back as they went
@@ -216,7 +216,7 @@ module ProjectsHelper
 
     by_id = all.index_by(&:node_id)
     @stacks.collapse(all.map(&:node_id)).flat_map do |figure|
-      next [ by_id[figure] ] unless figure.is_a?(VersionStacks::Stack)
+      next [ by_id[figure] ] unless figure.is_a?(Node::VersionStacks::Stack)
 
       members = figure.node_ids.filter_map { |id| by_id[id] }
       members.size == figure.size ? [ StackFigure.new(stack: figure, rows: members) ] : members

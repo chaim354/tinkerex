@@ -20,7 +20,7 @@ class PageTabsTest < ApplicationSystemTestCase
 
   def slot(k) = "div.panel-slot[data-key='#{k}']"
   def tab_slot = "div.panel-slot--tab[data-key^='tab:new-']"
-  def tk(hex) = ProjectKind.tab_key(hex)
+  def tk(hex) = Project::Kind.tab_key(hex)
   def slot_keys = all("div.panel-slot").map { |s| s["data-key"] }
 
   def open_editor
@@ -60,7 +60,7 @@ class PageTabsTest < ApplicationSystemTestCase
   # A TAB IS NOT A BLOCK, AND THE BROWSER'S BLOCK LIMIT COUNTED IT AS ONE. A tab's slot carries
   # data-kind="tab" and the editor counted every slot with a kind, so each tab took one of the forty
   # block places: with one tab and thirty-nine blocks it refused a fortieth block that the server
-  # accepts (LayoutDocument counts block kinds by name, and says why). The second half is the
+  # accepts (Project::LayoutDocument counts block kinds by name, and says why). The second half is the
   # other direction: the limit still holds at forty, tabs or no tabs.
   test "a tab does not take up one of the page's block places, and the limit still holds" do
     cap = ProjectBlock::CAP
@@ -204,7 +204,7 @@ class PageTabsTest < ApplicationSystemTestCase
     a = tk("3f9a1b2c4d5e")
     @project.update!(panels: { "order" => [ "attachments", "photos", a, "tasks", "publish" ], "titles" => { a => "Build" } })
     open_editor
-    # `build_log` rather than `photos`: photos is in ProjectKind::ALWAYS, so its strip offers
+    # `build_log` rather than `photos`: photos is in Project::Kind::ALWAYS, so its strip offers
     # no Hide at all.
     # HIDDEN PANELS STILL COUNT IN THE TAB'S HINT: build_log is in this tab (the layout appends the
     # unnamed panels after Tasks), and hiding it must not change "n panels" (found in review).

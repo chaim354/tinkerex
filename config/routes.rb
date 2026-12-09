@@ -106,7 +106,7 @@ root to: "home#index"
   # /files/design. Declared before `resources :files` for the same reason, and CONSTRAINED to the
   # places' keys, derived rather than listed, so no other word is taken from files#show's namespace.
   get "files/:place", to: "files/places#index", as: :files_place,
-                      constraints: { place: Regexp.union(FilePlaces::KEYS) }
+                      constraints: { place: Regexp.union(Library::Places::KEYS) }
   resources :files, only: %i[index create show update destroy] do
     collection do
       # The two-phase presigned upload (chunk_remote), Files::UploadsController#create and #update.
@@ -266,7 +266,7 @@ root to: "home#index"
       # SCOPED TO THE PROJECT, and still its own door now that general ones exist: this one can only
       # ever move a file into the named project's own folder, which is the whole of the conflict
       # prompt's job. The general doors are the files member routes PATCH /files/:id/rename and
-      # PATCH /files/:id/move (F) — both MoveNode and both FILE-ONLY: a folder is refused
+      # PATCH /files/:id/move (F) — both Node::Move and both FILE-ONLY: a folder is refused
       # until Share#move rewrites a subtree's paths, FileRenaming::FOLDERS_NOT_YET says why.
       # `on: :collection` keeps it nested despite `shallow: true`.
       post :relocate, on: :collection, to: "attachment_relocations#create"
@@ -363,7 +363,7 @@ root to: "home#index"
   # --- PUBLISHING (stage 3, S3-4). SESSIONLESS: every controller here stands on
   # Public::BaseController < ActionController::Base, never ApplicationController (the seam guard in
   # test/architecture_invariants_test.rb and CLAUDE.md §14d say why). `k` is an unlisted project's
-  # token, carried as a query param by every link the page renders (PublicProject#link_params).
+  # token, carried as a query param by every link the page renders (Project::Publication#link_params).
   # `format: false` on the file route: KiCanvas keys on the URL's extension, so the optional
   # `*filename` glob carries the real name and `.kicad_sch` must not be parsed as a format. ---
   scope module: :public, as: :public do
@@ -416,7 +416,7 @@ root to: "home#index"
   # A curated view over library files at Models/<slug>/. `create` is the JSON import endpoint the
   # importer Stimulus controller calls; there is no plain-HTML create (import IS the new flow).
   # Since slice 5 `index` 301s to the Library's 3D models view (`files/models`, above `resources
-  # :files`) and `show` 302s to a model's folder when it shows the model strip (ModelFolder).
+  # :files`) and `show` 302s to a model's folder when it shows the model strip (Model::Folder).
   # THESE THREE ARE DECLARED BEFORE THEIR PARENT `resources`, AND THE ORDER IS LOAD-BEARING.
   # `/models/shelves` and `/inventory/suppliers` are static segments under a resourceful path, so a
   # parent declared first matches them as `models#show id=shelves` and `inventory_items#show
@@ -426,7 +426,7 @@ root to: "home#index"
   # /models/shelves WAS THE PAGE FROM 2026-09-10 TO SLICE 5 — a maker's bookmarks and anything that
   # linked it keep working. Declared before `resources :models`, or it matches models#show id=shelves.
   # It lands on `settings/shelves`, which since 2026-10-20 is the Shelves page for project folders
-  # (the model catalog's shelves it once served are ModelIntake::SHELVES, fixed in code).
+  # (the model catalog's shelves it once served are Model::Intake::SHELVES, fixed in code).
   # THE REVERSE REDIRECT IS GONE AND MUST STAY GONE: the 2026-09-10 move left
   # `settings/shelves → /models/shelves` here, and anywhere above the namespace it matches before
   # the page does — /settings/shelves 301s to /models/shelves, which 301s back, forever.
@@ -494,7 +494,7 @@ root to: "home#index"
     # THE SHELVES (2026-10-20): the folders the intake sweep files into inside each project, one
     # card each with its extensions, its default view and its group. This page WAS Filing
     # (/settings/filing, which now redirects here); the model catalog's old shelves page that held
-    # this path became ModelIntake::SHELVES, fixed in code. /models/shelves still lands here.
+    # this path became Model::Intake::SHELVES, fixed in code. /models/shelves still lands here.
     resources :shelves, only: %i[index create update destroy]
     resources :shelf_groups, only: %i[create update destroy], path: "shelf-groups"
     get "filing", to: redirect("/settings/shelves")

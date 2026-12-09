@@ -376,8 +376,8 @@ class ShellTest < ApplicationSystemTestCase
     @user.update!(handle: "sweep")
     project.update!(visibility: "public")
     folder = project_folder_rows!(@user, project)
-    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
-    folder.update!(storage_path: File.join(ProjectFolders::ROOT, project.slug))
+    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Project::Folders::ROOT)
+    folder.update!(storage_path: File.join(Project::Folders::ROOT, project.slug))
     @root.join(folder.storage_path).mkpath
     # THE INVENTORY PAGES (S2-3) with every column populated and a long name, so the table drops
     # and the settings rows are exercised at 375px, not an empty state.
@@ -412,7 +412,7 @@ class ShellTest < ApplicationSystemTestCase
     # from an actual overflow regression. See test/support/kicad_fixture.rb.
     # PARENTED UNDER THE PROJECT FOLDER (S3-4), which the private file page above does not care
     # about but the public page does twice over: it is what puts the file in the project's listing
-    # (PublicProject#kicad_rows) AND what makes it deliverable at all (`permits?` answers by
+    # (Project::Publication#kicad_rows) AND what makes it deliverable at all (`permits?` answers by
     # ancestry), so the public Schematics panel mounts a KiCanvas that fetches the public named URL
     # for real -- a 404 there would surface at the final assert_no_console_errors.
     kicad = write_kicad_schematic!(name: "shell-sweep.kicad_sch", parent_node_id: folder.node_id)
@@ -528,7 +528,7 @@ class ShellTest < ApplicationSystemTestCase
     # states are present (current, changed, gone) because each renders a different cell, and the
     # widest of them is the one that would push the row out of the viewport.
     #
-    # ROWS, NOT ReleaseSnapshot: what this sweep needs is markup at a width, and the snapshot
+    # ROWS, NOT Release::Snapshot: what this sweep needs is markup at a width, and the snapshot
     # would additionally have to agree with whatever the folder happens to hold.
     release = project.releases.create!(user: @user, version: "v2.0.0-release-candidate.4",
                                        git_tag: "v2.0.0-release-candidate.4", git_oid: "0" * 40,

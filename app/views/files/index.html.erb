@@ -34,8 +34,8 @@
     button here as well, one control in two places; New ▾ creates in this same folder
     (FolderDestination), so nothing is lost by its going. %>
 <% adoptable_folder = @folder && @folder_project.nil? &&
-                      ProjectDiscovery.adoptable_name?(@folder.name) &&
-                      !(@folder.parent_node_id.nil? && @folder.name == ProjectFolders::ROOT) %>
+                      Project::Discovery.adoptable_name?(@folder.name) &&
+                      !(@folder.parent_node_id.nil? && @folder.name == Project::Folders::ROOT) %>
 <%# THE MENU RENDERS ONLY WHEN IT WILL HOLD AN ITEM, and the folder arm therefore asks what the
     folder arm actually offers. Until slice 2 of the 2026-10-08 redesign "is there a folder" was
     NOT that question: on a non-scannable backend, a dot-folder or the
@@ -218,7 +218,7 @@
     <%# A PROJECT'S FOLDER SAYS WHAT THE SWEEP WILL DO TO IT, BEFORE IT DOES IT (F onboarding,
         2026-10-13). Only the folder a project claims (`@folder_project` is an exact match on
         folder_node_id, so a subfolder carries no line), because only its top level is the sweep's
-        inbox. `autofile?` picks the sentence: off, ProjectIntake attaches and files
+        inbox. `autofile?` picks the sentence: off, Project::Intake attaches and files
         nothing, and a line promising a move would be false. On, the exceptions are named because
         they are the files a maker would worry about: a README is never filed, and nothing inside a
         git working tree is. One line, not a panel: it sits above the files it is about. %>

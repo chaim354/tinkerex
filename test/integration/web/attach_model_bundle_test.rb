@@ -247,7 +247,7 @@ module Web
     end
 
     # The SQL a block really issues. SCHEMA/TRANSACTION and PRAGMA are excluded the same way
-    # test/services/file_layer/adapter_contract.rb excludes them: they are cost by accident of
+    # test/models/file_layer/adapter_contract.rb excludes them: they are cost by accident of
     # being first, not cost of the code under test.
     def captured_sql
       seen = []

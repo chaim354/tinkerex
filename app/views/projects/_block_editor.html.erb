@@ -64,7 +64,7 @@
     <%# ANY FILE IN THE PROJECT FOLDER, BY ITS PATH THERE (2026-11-19, embedded files). A <select>, not
         the image picker's thumbnails: a folder of firmware, sheets and notes is a list of names, and the
         path is what tells `docs/notes.md` from `firmware/notes.md`. The option's value is the node id
-        the draft carries; @folder_files is ProjectFolderListing#folder_file_paths, the same map
+        the draft carries; @folder_files is Project::FolderListing#folder_file_paths, the same map
         the layout text names a file block's file by. %>
     <label class="field"><span>File</span>
       <select data-field="file" data-action="change->layout-editor#field">

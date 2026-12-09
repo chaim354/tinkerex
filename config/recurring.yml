@@ -148,7 +148,7 @@ production:
   # WHAT THIS SCHEDULE IS: THE CORRECTNESS BACKSTOP, NOT THE ONLY LATENCY BOUND. Three fast paths
   # now sit in front of it, and they are different mechanisms rather than one repeated:
   #
-  #   - THE EAGER PER-UPLOAD NUDGE calls ProjectIntake.for_node INLINE, through
+  #   - THE EAGER PER-UPLOAD NUDGE calls Project::Intake.for_node INLINE, through
   #     ProjectFolderIntake#intake_project_folder. Three call sites: the two web upload doors
   #     (FilesController#create, Files::UploadsController#update) and the addon save
   #     (Tools::AddonsController, via Tools::BaseController's include), which can write into a
@@ -167,7 +167,7 @@ production:
   #     (CLAUDE.md §12 item 10, CLOSED).
   #
   #   - THE INTERACTIVE SCAN DOORS, on a user's command. Projects::ScansController#create (the
-  #     per-project button) files SYNCHRONOUSLY via ProjectIntake.for_project on
+  #     per-project button) files SYNCHRONOUSLY via Project::Intake.for_project on
   #     chunk_remote and, on share/s3, enqueues Library::ScanJob and files nothing itself — the
   #     asymmetry is a rule, not an inconsistency (docs/invariants/project-intake.md). The Files
   #     page's Files::ScansController#create is require_scannable!-gated, so it reaches only the second
@@ -200,7 +200,7 @@ production:
   #
   # HERE NOTHING ORDERS THIS ENTRY against project_discovery or project_folder_intake, and for a
   # folder under `Projects/` it does not need to (F-S07-1, 2026-10-19): the catalog counts every
-  # folder discovery owns BY POSITION as claimed, adopted yet or not (ModelIntake
+  # folder discovery owns BY POSITION as claimed, adopted yet or not (Model::Intake
   # .claimed_folders), so a folder another device pushes there is never one model, whichever of the
   # three ticks first or wherever the 2-minute pull lands between them. What the intake-before-
   # catalog order still decides elsewhere (a project adopted at a top-level folder with filing on)
@@ -213,11 +213,11 @@ production:
   # arbitrary there: no poll sits behind it on chunk_remote. THE TWO ENTRIES DIVERGE PAST THAT
   # POINT, so this one states its own answer rather than inheriting the neighbour's. Here the
   # interval really IS the only latency bound the catalog gets, and that survived a check: there is
-  # no eager model-intake nudge at any web door (ModelIntake::MAX_MODELS' "nothing in a web
-  # request sweeps" is exactly why it carries ONE cap where ProjectIntake carries two);
+  # no eager model-intake nudge at any web door (Model::Intake::MAX_MODELS' "nothing in a web
+  # request sweeps" is exactly why it carries ONE cap where Project::Intake carries two);
   # ChangelogSync#nudge_project_intake nudges the PROJECT intake only; and
   # Projects::ScansController's chunk_remote branch (#pull_and_file) calls
-  # ProjectIntake.for_project and stops there. A device push and a scan button both
+  # Project::Intake.for_project and stops there. A device push and a scan button both
   # accelerate FILING on this backend, neither accelerates CATALOGUING. So an upload's model still
   # appears within a tick -- the accepted trade; see docs/invariants/model-intake.md for why there
   # is no eager nudge.

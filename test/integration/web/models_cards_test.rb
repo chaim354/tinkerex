@@ -27,7 +27,7 @@ module Web
       @user.nodes.create!(node_id:, name:, kind: "dir", parent_node_id: parent, mtime: 1, size: 0)
     end
 
-    # A one-file auto model, keyed on its FILE the way ModelIntake keys one.
+    # A one-file auto model, keyed on its FILE the way Model::Intake keys one.
     def one_file_model(name, parent)
       node_id = "n-#{name.parameterize}"
       @user.nodes.create!(node_id:, name:, kind: "file", parent_node_id: parent, mtime: 1, size: 1)

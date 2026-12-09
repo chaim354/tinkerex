@@ -19,7 +19,7 @@ class TagsController < ApplicationController
     # catalogued from three files is three rows titled alike. Where a model sits is
     # Model.placements' answer, as on its card. One pluck of the user's folders.
     if models[:records].any?
-      tree = LibraryTree.new(current_user)
+      tree = Library::Tree.new(current_user)
       models[:folders] = helpers.result_folders(Model.placements(current_user, models[:records], tree:), tree:)
     end
     @groups = [

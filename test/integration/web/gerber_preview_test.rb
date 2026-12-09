@@ -265,7 +265,7 @@ module Web
       # further on, exactly as the Photos panel's pictures have been since S4-5. The Download cell
       # this test has always asserted belongs to the LIST view, which is one of the three the maker
       # picks per folder, so it is asserted there rather than deleted.
-      project.update!(panels: { "views" => { ProjectKind.folder_key(dir.node_id) => "list" } })
+      project.update!(panels: { "views" => { Project::Kind.folder_key(dir.node_id) => "list" } })
 
       get public_project_path("gerber", project.slug)
       assert_select "a[href=?]", public_file_path("gerber", project.slug, set[:gtl].node_id, download: 1)
