@@ -1,12 +1,9 @@
-# What a taggable thing shares (stage 2, S2-5): the polymorphic edge onto Tag, the
-# comma-separated `tag_list` the forms edit, and the deferred apply that makes it safe on a new,
-# unsaved record. Lifted from Model verbatim, where models/_form has used it since the
-# catalog shipped; Project and InventoryItem include it now. A tag name is whatever Tag
-# normalizes (stripped, downcased), unique per user, find-or-created on write.
+# What a taggable thing shares: the polymorphic edge onto Tag, the comma-separated `tag_list` the
+# forms edit, and the deferred apply that makes it safe on a new, unsaved record. A tag name is
+# whatever Tag normalizes (stripped, downcased), unique per user, find-or-created on write.
 #
-# Item (the desktop client's catalog) is DELIBERATELY NOT included here -- it already
-# carries its own taggings/tags associations, driven by the v1 JSON API's TaggingsController
-# rather than a comma-separated form field, and has no tag_list of its own to unify.
+# Item is deliberately not included: it carries its own taggings/tags associations, driven by the
+# v1 API's TaggingsController rather than a form field.
 module Taggable
   extend ActiveSupport::Concern
 
@@ -15,8 +12,8 @@ module Taggable
     has_many :tags, through: :taggings
     after_save :apply_pending_tag_list
 
-    # Rows wearing the tag NAMED here (normalized the way Tag stores it); a name nobody uses is
-    # an empty set, not an error. ONE join, no subquery per row.
+    # Rows wearing the tag named here, normalized the way Tag stores it; an unused name is an empty
+    # set, not an error.
     scope :tagged_with, ->(name) {
       joins(:tags).where(tags: { name: name.to_s.strip.downcase })
     }
@@ -24,11 +21,7 @@ module Taggable
 
   def tag_list = tags.map(&:name).sort.join(", ")
 
-  # DELIBERATELY NOT an endless method (`def tag_list=(str) = ...`) -- Ruby refuses to define a
-  # SETTER as an endless method at all ("invalid method name; a setter method cannot be defined
-  # in an endless method definition"), a SyntaxError this file's own plan text got wrong when it
-  # compressed the method onto one line. Model's original carried this exact multi-line
-  # form; kept verbatim.
+  # Not an endless method: Ruby cannot define a setter that way (SyntaxError).
   def tag_list=(str)
     @tag_list_pending = str
   end

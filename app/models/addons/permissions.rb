@@ -1,13 +1,11 @@
 module Addons
-  # WHAT AN ADDON ASKS FOR, AS A VOCABULARY WITH ONE DEFINITION. Distinct from
-  # Addons::Host::CAPABILITIES, and the distinction is worth holding: a CAPABILITY is what
-  # this host can do, a PERMISSION is what an addon declares it wants. They share some names
-  # (`library:write`) and will diverge (`data:read:<addon>/<collection>` names another addon).
+  # What an addon asks for. Distinct from Addons::Host::CAPABILITIES: a capability is what this
+  # host can do, a permission is what an addon declares it wants. They share some names and will
+  # diverge.
   #
-  # DECLARED AND DISPLAYED, NOT ENFORCED — see docs/addon-api-v1.md. Nothing here gates a request.
-  # Saying so in the code is the point: a permission list rendered on a gallery card looks exactly
-  # like a boundary, and this one is an author's statement of intent that the operator can read at
-  # publish time.
+  # Declared and displayed, not enforced (docs/addon-api-v1.md): nothing here gates a request. A
+  # permission list on a gallery card looks like a boundary; this one is the author's statement of
+  # intent.
   module Permissions
     module_function
 
@@ -18,9 +16,8 @@ module Addons
       "project:read"  => "See which project you are working in"
     }.freeze
 
-    # `service:<name>` and `data:read:<addon>/<collection>` are PARAMETERISED — the name carries a
-    # value, so they cannot be table entries. Handled by pattern, and anything still unmatched
-    # falls through to its own raw name.
+    # `service:<name>` and `data:read:<addon>/<collection>` carry a value, so they cannot be table
+    # entries. Handled by pattern; anything still unmatched falls through to its raw name.
     SERVICE_PREFIX = "service:".freeze
 
     def label_for(name)
@@ -28,8 +25,8 @@ module Addons
       return LABELS[name] if LABELS.key?(name)
       return "Call the #{name.delete_prefix(SERVICE_PREFIX)} service" if name.start_with?(SERVICE_PREFIX)
 
-      # A permission this host has never heard of: show the author's own spelling rather than
-      # nothing, so the card cannot understate what was asked for.
+      # An unknown permission shows the author's own spelling rather than nothing, so the card
+      # cannot understate what was asked for.
       name
     end
   end

@@ -1,32 +1,22 @@
-# WHICH PROJECT EACH MODEL ON THE 3D MODELS VIEW SITS IN, so the view can show them grouped by
-# project (Files::ModelsController#index) — the owner's ask on 2026-10-20, when 9 of the live
-# library's 42 models lived under a project's folder (through the `Projects/*/models` shelf) and
-# the page showed them mixed in with the other 33.
+# Which project each model on the 3D models view sits in, so the view can group them.
 #
-# A MODEL'S PROJECT IS THE NEAREST FOLDER AT-OR-ABOVE IT THAT A PROJECT CLAIMS (`folder_node_id`),
-# the reading Tools::AddonsController#owning_project_folder already gives a save destination.
-# WHERE a model sits is Model.placements' answer, the one the model's card and its search
-# row read too: its own folder, or the folder that holds its file when its key is a file (a loose
-# one-file model's is, which is why the walk never starts from the key itself).
-# Archived projects still claim their folder (docs/invariants/model-intake.md), so their models
-# stay grouped under them rather than reading as loose.
+# A model's project is the nearest folder at-or-above it that a project claims (`folder_node_id`).
+# Where a model sits is Model.placements' answer: its own folder, or the folder that holds its
+# file when its key is a file (which is why the walk never starts from the key itself). Archived
+# projects still claim their folder (docs/invariants/model-intake.md), so their models stay
+# grouped under them.
 #
-# CONSTANT IN QUERY COUNT, whatever the number of models or the depth of the tree: one query for the
-# projects, one pluck of every live dir (Library::Tree, walked in memory), and the placements'
-# own. A caller that needs the tree or the places for something else hands them in and they are
-# read once (Files::ModelsController#index). page_query_budget_test.rb pins that with models nested
-# inside project folders.
+# Constant in query count, whatever the number of models or the depth of the tree; a caller that
+# already holds the tree or the places hands them in. page_query_budget_test.rb pins this.
 class Model::Projects
   Group = Data.define(:project, :models)
 
-  # Groups in display order: projects by name, then the models in no project (project nil) last.
-  # Each group keeps the models in the order they were handed in, so the page's own sort holds
-  # inside every group. An empty list answers no groups at all.
+  # Groups in display order: projects, then the models in no project (project nil) last. Each
+  # group keeps the models in the order handed in, so the page's sort holds inside every group.
   #
-  # THE WALK AND THE ORDER ARE Project::Groups', shared with the Laser, CNC and Design places
-  # (2026-12-08), so a file and a model in the same folder are always grouped under the same
-  # project. What is this class's own is WHERE a model sits (its placement).
-  # `order:` orders the PROJECTS (Project::Groups::ORDERS); the models keep the order handed in.
+  # The walk and the order are Project::Groups', shared with the Laser, CNC and Design places, so a
+  # file and a model in the same folder always group under the same project. `order:` orders the
+  # projects (Project::Groups::ORDERS).
   def self.group(user, models, tree: nil, places: nil, order: :name)
     return [] if models.empty?
 

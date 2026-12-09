@@ -1,31 +1,19 @@
 module Library
-  # Is this node inside a git working tree, and if so where does that tree START?
+  # Is this node inside a git working tree, and if so where does that tree start? The one
+  # implementation of the question; Project::Attacher asks it too.
   #
-  # MOVED OUT OF Project::Attacher, NOT COPIED. That class asked a boolean
-  # (`in_working_tree?`) and the git editing surface needs the ROOT NODE, so keeping both would be
-  # one question with two implementations -- the drift §14d names a service to end. Project::Attacher
-  # now asks this and compares against nil; its rules came with the walk and are restated below
-  # because they are load-bearing, not decoration.
+  # The root is the marker's parent. Library::RepoMetadata keeps the `.git` directory node indexed
+  # on all three backends precisely so this is answerable.
   #
-  # THE ROOT IS THE MARKER'S PARENT. `Library::RepoMetadata` keeps the `.git` directory node
-  # indexed precisely so this question is answerable, on all three backends -- on chunk_remote the
-  # mirror carries whatever the desktop client synced, and app/models/library/repo_metadata_purge.rb
-  # records as a decision that those rows are HIDDEN rather than removed.
-  #
-  # `present` AND `kind: "dir"` ARE BOTH LOAD-BEARING. A tombstoned `.git` is not a working tree --
+  # `present` and `kind: "dir"` are both load-bearing. A tombstoned `.git` is not a working tree:
   # without the scope, deleting a repository would freeze its former folder against
-  # Project::Intake's sweep forever with nothing visible saying why. And a `.git` FILE is a
-  # submodule's or a linked worktree's `gitdir:` pointer; nothing here reads the pointer, so
-  # treating it as a marker would be right by accident and wrong by construction.
+  # Project::Intake's sweep forever. A `.git` file is a `gitdir:` pointer that nothing here reads.
   #
-  # MEMOISED ON THE PARENT, NOT ON THE NODE. Project::Intake sweeps every file at one project
-  # folder's root through this, so without the memo the walk runs once per FILE at two queries per
-  # level. The memo lives on the instance and the instance lives for one sweep or one request, so
-  # there is no staleness window worth naming.
+  # Memoized on the parent, not the node: Project::Intake sweeps every file at a project folder's
+  # root through this, and the instance lives for one sweep or one request.
   class WorkingTree
-    # A cap on the ancestor walk. Not defensive dressing: `parent_node_id` is a plain string column
-    # with no foreign key, so a cycle is representable and an uncapped `while` here is an infinite
-    # loop in a request.
+    # A cap on the ancestor walk: `parent_node_id` has no foreign key, so a cycle is representable and
+    # an uncapped walk would loop forever in a request.
     MAX_ANCESTOR_WALK = 64
 
     def initialize(user)
@@ -33,8 +21,8 @@ module Library
       @roots = {}
     end
 
-    # The repository ROOT node for `node`, or nil. A node that IS the marker resolves to its
-    # parent, which is what makes `root_for` total over every node in a repository.
+    # The repository root node for `node`, or nil. A node that is the marker resolves to its parent, so
+    # this answers for every node in a repository.
     def root_for(node)
       parent_id = node.parent_node_id
       return nil if parent_id.nil?

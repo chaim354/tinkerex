@@ -1,4 +1,4 @@
-# A NAMED SET OF SHELVES (2026-10-20). Display only: a project page draws one heading over the
+# A named set of shelves. Display only: a project page draws one heading over the
 # panels of a group's folders, and the folders on disk stay flat. Deleting a group leaves its
 # shelves ungrouped (`nullify`), never deleted.
 class ShelfGroup < ApplicationRecord

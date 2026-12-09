@@ -1,16 +1,12 @@
 module Files
-  # ONE FILE'S BYTES AT ONE COMMIT, for the history panel's diff view, split out of FilesController's
-  # `history_blob` action (2026-12-09); the route, helper and wire are unchanged.
+  # One file's bytes at one commit, as text, for the history panel's diff view. The server ships
+  # blobs and diffs neither, as RepoHeadBlobsController#show does.
   class RevisionsController < ApplicationController
     include FileLayerRescues
     include FileHistory
 
-    # GET /files/:id/history/:oid — this file's bytes at that commit, as text, for the diff view. The
-    # server ships two blobs and diffs neither, exactly as RepoHeadBlobsController#show does.
-    #
-    # 404 COVERS ALL THREE WAYS TO MISS -- an absent path at that commit, an oid this repository does
-    # not contain, and an oid belonging to some other repository -- because every one of them is a
-    # URL parameter naming something that is not there, and the caller cannot act on the difference.
+    # GET /files/:id/history/:oid. 404 covers every way to miss (no such path at that commit, an
+    # unknown oid, another repository's oid): the caller cannot act on the difference.
     def show
       node, root = repo_context!
       walker, = open_history(root)

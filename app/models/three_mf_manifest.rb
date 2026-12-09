@@ -1,100 +1,70 @@
 require "zip"
 
-# WHAT A SLICER SAID ABOUT A 3MF THAT THE 3MF FORMAT ITSELF DOES NOT CARRY — read here, once, and
-# handed to the browser as data, because the viewer's importer (three.js's 3MFLoader, wrapped by
-# Online3DViewer) cannot know it and never will: Bambu Studio and PrusaSlicer keep a project's
-# filament colours and per-object extruder in their own Metadata/*.config files, and three's
-# loader also ignores the model's declared `unit` (measured: an Onshape export in metres came out
-# 1000x short on the dims line; docs/superpowers/plans/2026-09-06-threemf-colours.md).
+# What a slicer said about a 3MF that the format itself does not carry, handed to the browser as
+# data because the viewer's importer (three.js's 3MFLoader via Online3DViewer) cannot know it:
+# Bambu Studio and PrusaSlicer keep filament colours and per-object extruders in their own
+# Metadata/*.config files, and three's loader ignores the model's declared `unit`.
 #
-# THE ANSWER IS ORDERED THE WAY THE ENGINE IMPORTS: one colour per LEAF MESH, in `<build><item>`
-# order with components resolved depth-first — the order three's loader creates meshes and
-# Online3DViewer's converter numbers them. The browser matches by that index
-# (`userData.originalMeshInstance.id.meshIndex`), never by name: Bambu's `<object>` carries no
-# `name` attribute at all (the name lives in model_settings.config), so a name match would apply
-# nothing. RESOURCE ORDER IS NOT BUILD ORDER — a real Bambu project writes its objects ascending
-# and its build items in plate order, so walking `<resources>` paints the parts in the wrong
-# colours. A count mismatch on the client applies NOTHING: a wrong colour on the wrong part is
-# worse than grey.
+# The answer is ordered the way the engine imports: one colour per leaf mesh, in `<build><item>`
+# order with components resolved depth-first. The browser matches by that index, never by name
+# (Bambu's `<object>` has no `name`). Resource order is not build order, so walking `<resources>`
+# paints the wrong parts. A count mismatch on the client applies nothing: a wrong colour on the
+# wrong part is worse than grey.
 #
-# ONE BOUNDED PORT READ, CACHED BY CONTENT TOKEN, NIL INCLUDED — GerberArchive's shape and
-# its argument: judged on the catalog's own `size` first (an unknown size is refused, because
-# `nil.to_i` is 0 and would pass the guard into the port's own 256 MB cap), never opened past
-# READ_LIMIT, and a file whose BYTES answer nil stays nil until they change. A store that did not
-# answer is never cached — that nil is one request's, not the content's (`for`).
+# One bounded port read, cached by content token, nil included (GerberArchive's shape): judged on
+# the catalog's `size` first (an unknown size is refused), never opened past READ_LIMIT. A store
+# that did not answer is never cached; that nil belongs to one request, not the content (`for`).
 #
-# NOT HANDLED, ON PURPOSE FOR NOW: painted triangles (Bambu `paint_color`, PrusaSlicer
-# `slic3rpe:mmu_segmentation`). Those are per-triangle extruder assignments three's loader drops
-# on import; honouring them needs a custom parse into per-triangle materials, a different piece of
-# work. Volumes in a PrusaSlicer object with their own extruder are likewise triangle RANGES of
-# one mesh — the object's extruder is used for the whole mesh. (A Bambu "part" is a whole mesh of
-# its own, so a part-level extruder IS honoured; that is the difference, not an inconsistency.)
+# Not handled on purpose: painted triangles (Bambu `paint_color`, PrusaSlicer
+# `slic3rpe:mmu_segmentation`) and PrusaSlicer per-volume extruders. Both are triangle ranges of one
+# mesh and need a per-triangle parse. A Bambu "part" is a whole mesh, so its extruder is honoured.
 #
-# EVERY FAILURE COLLAPSES TO nil — not a zip, no 3dmodel.model, malformed XML, unreadable store —
-# because every caller answers all of them the same way (no colours, factor 1). `rescue` names
-# the port's two plus Zip::Error and Nokogiri's SyntaxError, never a bare rescue: a NoMethodError
-# here is a bug and must stay loud.
+# Every failure collapses to nil, because every caller answers them all the same way (no colours,
+# factor 1). Rescues name specific classes, never a bare rescue: a bug here must stay loud.
 class ThreeMfManifest
   Manifest = Data.define(:unit_factor, :colors)
 
-  # ONE IMPORTED MESH. `item_object_id` is the id of the object the BUILD ITEM named — which is
-  # what a slicer's config keys its per-object settings on — and `mesh_object_id` is the id of the
-  # object actually holding the mesh, inside `path`, which is what a Bambu `<part id>` names.
-  # For a plain export with the mesh inline they are the same id; for a Bambu project they never
-  # are, and collapsing them finds no config object at all. NOT SPELLED `object_id`: a Data member
-  # of that name overrides `Object#object_id`, and Ruby warns "redefining 'object_id' may cause
-  # serious problems" on every boot (probed, not guessed).
+  # One imported mesh. `item_object_id` is the object the build item named (what a slicer's config
+  # keys on); `mesh_object_id` is the object holding the mesh inside `path` (what a Bambu
+  # `<part id>` names). In a Bambu project they always differ, so do not collapse them. Not
+  # spelled `object_id`: a Data member of that name overrides `Object#object_id`.
   Leaf = Data.define(:item_object_id, :mesh_object_id, :path)
 
   EXT = "3mf".freeze
-  # A slicer project is the model plus its plate thumbnails and settings; the library's largest is
-  # 14 MB. 64 MB is well past any of them, and past it the read would stream that much off the
-  # user's store per page view. (Measured: parsing the two 6.8 MB part documents of a real Bambu
-  # project takes 0.2 s, so the DOM parse is not what this bound is protecting against.)
+  # Well past any real slicer project; past it, each page view would stream that much off the
+  # user's store.
   READ_LIMIT = 64 * 1024 * 1024
   CACHE_TTL = 30.days
-  # "-v2" SINCE 2026-10-19, for GerberArchive::CACHE_NAMESPACE's reason: the old namespace
-  # holds nils that outages wrote (`for`), and moving it is what stops them being served.
+  # Bumped so nils written during outages under the old namespace stop being served.
   CACHE_NAMESPACE = "threemf-manifest-v2".freeze
 
-  # The 3MF core spec's unit vocabulary, to millimetres. Absent or unknown -> 1 (the spec's own
-  # default is millimeter).
+  # The 3MF core spec's unit vocabulary, to millimetres. Absent or unknown -> 1 (the spec's
+  # default).
   UNIT_TO_MM = {
     "micron" => 0.001, "millimeter" => 1.0, "centimeter" => 10.0,
     "inch" => 25.4, "foot" => 304.8, "meter" => 1000.0
   }.freeze
 
   ROOT_MODEL = "3D/3dmodel.model".freeze
-  # `p:path` lives in the 3MF production extension's namespace. Looked up with the namespace AND
-  # by bare name, because a producer may bind the prefix to anything and Nokogiri's `[]` answers
-  # on the qualified name.
+  # `p:path` is in the production extension's namespace. Looked up with the namespace and by bare
+  # name, because a producer may bind the prefix to anything.
   PRODUCTION_NS = "http://schemas.microsoft.com/3dmanufacturing/production/2015/06".freeze
-  # A component that resolves to an object that resolves to a component... A real file nests one
-  # level; this only has to refuse a cycle, not support deep assemblies.
+  # Only has to refuse a cycle; real files nest one level.
   MAX_DEPTH = 16
-  # Objects visited across one whole walk, every build item included — a bound on WORK where
-  # MAX_DEPTH bounds only nesting (see `walk`). A real project is dozens; a thousand-part assembly
-  # is hundreds; ten thousand is a file nobody printed.
+  # Objects visited across one whole walk: bounds work, where MAX_DEPTH bounds only nesting.
   MAX_STEPS = 10_000
 
   def self.threemf?(name) = File.extname(name.to_s).downcase.delete(".") == EXT
 
-  # nil unless this node is a 3MF we could read something from. `user` is whose library the bytes
-  # are read from — the file page's current user, or a public project's OWNER on a visitor's page
-  # (Public::Files::ViewsController), which is why the bound below has to hold before any read.
+  # nil unless this node is a 3MF we could read something from. `user` is whose library is read,
+  # which on a public page is the project's owner, so the size bound must hold before any read.
   #
-  # THE TOKEN IS `content_hash` OR `current_version_id`, the port's own `content_token` spelled
-  # from the catalog: a hash on share/s3, a version id on chunk_remote. Read off the two columns
-  # rather than asking the port for `stat`, which would cost a second call per page view just to
-  # build a cache key.
+  # The cache token is the port's `content_token` read off the catalog columns, saving a `stat`
+  # call per page view.
   #
-  # THE PORT'S TWO FAILURES ARE RESCUED OUTSIDE THE FETCH — GerberArchive.for's rule and
-  # reason: a rescue inside the block returned nil INTO the cache (activesupport writes nil unless
-  # `skip_nil`), so one outage cost the file its colours and its unit factor for CACHE_TTL. The
-  # store not answering is an outage the layout's banner names (app/models/current.rb); a file
-  # that is gone is not, so that arm raises nothing. Both answer nil, and neither is written. A
-  # view served from the cache read nothing, so it raises nothing either: the banner speaks only
-  # for this request.
+  # The port's failures are rescued outside the fetch: a rescue inside would write nil into the
+  # cache and cost the file its colours for CACHE_TTL. An unreachable store sets the layout's
+  # banner flag; a missing file does not.
   def self.for(user:, node:)
     return nil unless threemf?(node.name)
     return nil if node.size.nil? || node.size > READ_LIMIT
@@ -110,15 +80,7 @@ class ThreeMfManifest
     nil
   end
 
-  # PUBLIC AND PURE so the tests hand it bytes; `for` is the cached, port-reading door.
-  #
-  # BOTH EXITS FROM THE BLOCK ARE AN EXPLICIT `return`, as in GerberArchive and for its
-  # reason: `Zip::File.open_buffer` DISCARDS its block's value and answers `zf.write_buffer(io)`
-  # instead (rubyzip 3.6.0), so a Manifest left as the block's last expression is thrown away and
-  # this method hands its caller a StringIO — which then fails at the cache as `TypeError: no
-  # _dump_data is defined for class StringIO`, nowhere near the mistake. The zero-length guard is
-  # the same class's probed finding: `open_buffer` on an empty buffer raises TypeError, not
-  # Zip::Error.
+  # Public and pure so tests can hand it bytes; `for` is the cached, port-reading door.
   def self.manifest_from(bytes)
     zip = open_zip(bytes) or return nil
     root = xml(zip, ROOT_MODEL)
@@ -132,17 +94,11 @@ class ThreeMfManifest
     nil
   end
 
-  # THE ARCHIVE IS OPENED IN A RESCUE OF ITS OWN, NARROWER IN SCOPE AND WIDER IN CLASSES than the
-  # method's. rubyzip 3.6.0 does not fail cleanly on a central directory that is present but cut
-  # short: a real 3MF minus its last 1, 5 or 10 bytes raised `NoMethodError` ("undefined method
-  # 'positive?' for nil") and `ArgumentError` ("comparison of Integer with nil") out of
-  # `open_buffer`, not `Zip::Error` (the review measured it; only a zip minus 20 bytes, its whole
-  # EOCD gone, answered `Zip::Error`). A method-level `rescue NoMethodError` would also swallow
-  # THIS class's own bugs, which must stay loud — so the wide list wraps exactly the one call that
-  # is the gem's, and nothing else. The block form is not used: it discards the block's value and
-  # answers a re-serialised buffer (`zf.write_buffer`), so the archive is taken by return value.
-  # Empty bytes are refused first: `open_buffer` on them raises TypeError, and a file with no bytes
-  # is not a 3MF either way.
+  # A rescue of its own, narrow in scope and wide in classes. Wrapping only the gem's call keeps
+  # this class's own bugs loud. Not the block form: `open_buffer` discards the block's value and
+  # returns a re-serialised buffer. Empty bytes are refused first (`open_buffer` raises TypeError
+  # on them). On a truncated central directory rubyzip raises NoMethodError or ArgumentError, not
+  # Zip::Error.
   def self.open_zip(bytes)
     return nil if bytes.nil? || bytes.empty?
 
@@ -153,7 +109,7 @@ class ThreeMfManifest
 
   # --- the walk ----------------------------------------------------------------
 
-  # THE BUILD IS THE ORDER, not the resource list. Every leaf carries the id of the item that
+  # The build is the order, not the resource list. Every leaf carries the id of the item that
   # reached it, because that is the id a slicer's config keys on.
   def self.leaf_meshes(zip, root)
     parts = { ROOT_MODEL => index_objects(root) }
@@ -167,26 +123,18 @@ class ThreeMfManifest
     end
   end
 
-  # An object holding a `<mesh>` is one imported mesh; an object holding `<components>` is none of
-  # its own and every component's, in component order, each resolved in the part file its own
-  # `p:path` names (relative to the zip root). A component naming a part file this zip does not
-  # hold emits nothing. That choice is NOT what keeps the counts aligned — measured, three's loader
-  # fails the WHOLE import on a missing part, so the browser never reaches `applyColors` and this
-  # list is moot for such a file; skipping is chosen only so that nothing raises here.
+  # An object holding a `<mesh>` is one imported mesh; one holding `<components>` is every
+  # component's, in order, each resolved in the part file its `p:path` names. A component naming a
+  # missing part file emits nothing (three's loader fails such an import anyway).
   #
-  # `<mesh>` IS REQUIRED FOR A LEAF rather than "no components": an object with neither (a 3MF may
-  # carry one) would otherwise be counted as a mesh the importer never made, and the count check
-  # on the client would then refuse the whole file's colours.
+  # A leaf requires `<mesh>`, not merely "no components": an object with neither would count as a
+  # mesh the importer never made and the client's count check would refuse all colours.
   #
-  # BOUNDED TWICE, BECAUSE A DEPTH LIMIT ALONE DOES NOT BOUND THE WORK. `depth` caps nesting at
-  # MAX_DEPTH; `budget` is a total step count across the whole walk, every build item included,
-  # and it is the one that matters: a self-referencing object with three components is 3^16 walks
-  # under a depth bound alone — the review measured it not finishing in 20 s, on a request thread,
-  # per page view — and a diamond-shaped graph fans out the same way without ever repeating an
-  # ancestor, which is why the bound is on WORK rather than on cycles. Past the budget the walk
-  # stops, the list comes back short, and the client's count check refuses the colours — the safe
-  # answer for a file shaped like nothing anyone printed. Sharing between branches stays legal:
-  # a Bambu project names one part from several items, and each is its own mesh.
+  # Bounded twice, because a depth limit alone does not bound the work: a self-referencing object
+  # with three components is 3^16 walks, and a diamond graph fans out without repeating an
+  # ancestor. `budget` caps total steps; past it the list comes back short and the client refuses
+  # the colours. Sharing between branches stays legal: a Bambu project names one part from several
+  # items, and each is its own mesh.
   def self.walk(zip, parts, path, object_id, item_object_id, depth, budget)
     return [] if depth > MAX_DEPTH
     return [] if (budget[:steps] -= 1).negative?
@@ -203,9 +151,8 @@ class ThreeMfManifest
     end
   end
 
-  # Parsed once per part file per manifest — a Bambu project names the same part from every one of
-  # an object's components, and re-parsing a 6.8 MB document per component is the cost this memo
-  # exists to avoid. A part file that is absent memoises nil so it is not looked up again.
+  # Parsed once per part file per manifest: a Bambu project names the same multi-megabyte part from
+  # every component. An absent part file memoises nil.
   def self.objects_in(zip, parts, path)
     return parts[path] if parts.key?(path)
 
@@ -231,10 +178,9 @@ class ThreeMfManifest
 
   # --- reading the parts -------------------------------------------------------
 
-  # STRICT, so a malformed document raises rather than being silently "recovered" into a tree with
-  # the objects missing — which would answer a plausible, wrong colour list instead of nil.
-  # `name` is the LOCAL name in Nokogiri, so nothing here depends on which core-namespace revision
-  # a producer declared.
+  # Strict, so a malformed document raises rather than being "recovered" into a tree missing
+  # objects, which would answer a plausible, wrong colour list. `name` is the local name, so no
+  # namespace revision matters.
   def self.xml(zip, path)
     entry = zip.find_entry(path)
     return nil if entry.nil?
@@ -246,8 +192,8 @@ class ThreeMfManifest
 
   def self.elements(node, name) = node.element_children.select { |e| e.name == name }
 
-  # DIRECT CHILDREN ONLY. A Bambu `<object>` holds both its own `<metadata key="extruder">` and
-  # its parts' — a descendant search returns the first part's extruder for the object.
+  # Direct children only: a Bambu `<object>` holds its parts' extruder metadata too, and a
+  # descendant search would return the first part's for the object.
   def self.metadata_value(node, key)
     return nil if node.nil?
 
@@ -270,9 +216,8 @@ class ThreeMfManifest
     end
   end
 
-  # AN EXTRUDER IS 1-BASED AND `0` MUST NOT BECOME A NEGATIVE INDEX. Bambu writes `extruder="0"`
-  # on a part that inherits, and Ruby's `list[-1]` is the LAST filament — a real, plausible,
-  # WRONG colour rather than no colour. Out of range is nil for the same reason.
+  # An extruder is 1-based and `0` must not become index -1: Bambu writes `extruder="0"` on a part
+  # that inherits, and `list[-1]` is a plausible, wrong colour. Out of range is nil too.
   def self.nth_colour(list, number)
     return nil if number.blank?
 
@@ -282,9 +227,8 @@ class ThreeMfManifest
     normalize_hex(list[index])
   end
 
-  # A slicer writes `#RRGGBB` or `#RRGGBBAA` — Bambu's project settings really do carry the alpha
-  # (`#FFFFFFFF`), and a CSS colour with eight digits is not the colour the maker chose. Anything
-  # else is dropped rather than guessed at.
+  # `#RRGGBB` or `#RRGGBBAA` (Bambu carries alpha); the alpha is dropped, since an eight-digit CSS
+  # colour is not the one the maker chose. Anything else is dropped rather than guessed at.
   def self.normalize_hex(value)
     hex = value.to_s.strip.delete_prefix("#")
     return nil unless /\A\h{6}(\h{2})?\z/.match?(hex)
@@ -294,8 +238,7 @@ class ThreeMfManifest
 
   # --- the two slicers ---------------------------------------------------------
 
-  # WHICH SLICER WROTE THIS, decided by the config file each one leaves behind. Neither is a
-  # standard 3MF part, which is the whole reason this class exists.
+  # Which slicer wrote this, decided by the config file each one leaves behind.
   module Slicer
     def self.for(zip)
       return Bambu.new(zip) if zip.find_entry(Bambu::CONFIG)
@@ -305,10 +248,9 @@ class ThreeMfManifest
     end
   end
 
-  # BAMBU STUDIO. `model_settings.config`'s `<object id>` is the ROOT container object a build
-  # item names; its `<part id>` is the leaf object inside the referenced part file. A part's own
-  # extruder wins over the object's — a real project uses exactly that to print one object's
-  # lettering in a second filament.
+  # Bambu Studio. `model_settings.config`'s `<object id>` is the root object a build item names;
+  # its `<part id>` is the leaf object inside the part file. A part's own extruder wins over the
+  # object's (that is how one object's lettering prints in a second filament).
   class Bambu
     CONFIG = "Metadata/model_settings.config".freeze
     SETTINGS = "Metadata/project_settings.config".freeze
@@ -324,10 +266,8 @@ class ThreeMfManifest
 
     private
 
-    # THE PART'S OWN EXTRUDER WINS WHERE IT IS WRITTEN AT ALL, including `extruder="0"`, which
-    # Bambu writes on a modifier part and which `nth_colour` answers as NO colour. That is the
-    # conservative reading: an override we do not understand leaves the engine's own material
-    # standing rather than guessing at the object's.
+    # The part's extruder wins wherever it is written, including `extruder="0"`, which answers no
+    # colour: an override we do not understand leaves the engine's material rather than guessing.
     def extruder(leaf)
       object = @objects[leaf.item_object_id]
       return nil if object.nil?
@@ -348,19 +288,16 @@ class ThreeMfManifest
     end
   end
 
-  # PRUSASLICER. `Slic3r_PE_model.config` carries `<metadata type="object" key="extruder">` per
-  # object; the palette is a `; extruder_colour = #A;#B` line in the plain-text `Slic3r_PE.config`.
-  # A per-VOLUME extruder is deliberately not read — a Prusa volume is a triangle range of one
-  # mesh, not a mesh of its own, so honouring it needs the per-triangle work this class excludes.
+  # PrusaSlicer. `Slic3r_PE_model.config` carries an extruder per object; the palette is a
+  # `; extruder_colour = #A;#B` line in `Slic3r_PE.config`. Per-volume extruders are deliberately
+  # not read (a volume is a triangle range of one mesh).
   class Prusa
     CONFIG = "Metadata/Slic3r_PE_model.config".freeze
     SETTINGS = "Metadata/Slic3r_PE.config".freeze
-    # TWO KEYS, IN THIS ORDER, AND THE SECOND IS NOT REDUNDANT. `extruder_colour` is the PRINTER
-    # profile's per-extruder colour and is blank in most real projects; `filament_colour` is the
-    # loaded filament's, and is the one a maker actually set. Falling back per SLOT rather than
-    # per file, because a project may colour extruder 1 in the printer profile and leave 2 to its
-    # filament. (Neither is checked against a real PrusaSlicer export — the library holds none;
-    # both arms are covered by the fixture instead, and that limit is stated in the PR.)
+    # Two keys, in this order, and the second is not redundant: the printer profile's
+    # `extruder_colour` is usually blank, and `filament_colour` is the one a maker sets. The
+    # fallback is per slot, not per file, since a project may set each for different extruders.
+    # Not checked against a real PrusaSlicer export, only a fixture.
     COLOUR_KEYS = %w[extruder_colour filament_colour].freeze
 
     def initialize(zip)
@@ -386,8 +323,8 @@ class ThreeMfManifest
       Array.new(lists.map(&:size).max.to_i) { |i| lists.filter_map { |list| list[i] }.first }
     end
 
-    # SPLIT WITH -1 so a trailing blank keeps its slot: `#FF0000;;#0000FF` is extruder 2 having no
-    # colour, not extruder 3 shifting down into its place.
+    # Split with -1 so a blank keeps its slot: in `#FF0000;;#0000FF` extruder 2 has no colour,
+    # rather than extruder 3 shifting into its place.
     def colour_list(text, key)
       pattern = /^;\s*#{key}\s*=\s*(.*)$/
       line = text.each_line.find { |l| pattern.match?(l) }

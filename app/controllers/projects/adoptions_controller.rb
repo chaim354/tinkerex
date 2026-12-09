@@ -1,45 +1,24 @@
 module Projects
-  # ADOPT IN PLACE (stage 4, S4-6; spec decision D1, stories 1.3 and 4.7). A live directory node
-  # anywhere in the library becomes a project: one `projects` row whose folder_node_id points
-  # at that node, and nothing else. No mkdir, no move, no rename, no second kind of thing.
+  # Adopt in place: a live directory node anywhere in the library becomes a project. One `projects`
+  # row whose folder_node_id points at that node, and nothing else: no mkdir, no move, no rename.
   #
-  # A DOOR, NOT A SWEEP — the distinction the spec settles and the reason this class can be small.
-  # Project::Discovery keeps every rule it has (direct children of `Projects/`, the unscoped
-  # claim lookup, never minting `Projects/`, the caps); this is a second entrance onto the SAME
-  # concept, so it shares discovery's name rule (.adoptable_name?) rather than spelling one, and it
-  # takes the same can't-fail slug (Project.available_slug) for the same reason a sweep does:
-  # a folder named `模型` or one colliding with a hand-made project must not raise at the user.
+  # A second door onto Project::Discovery's concept, not a sweep, so it shares discovery's name rule
+  # (.adoptable_name?) and its can't-fail slug (Project.available_slug): an unusual or colliding
+  # folder name must not raise at the user. Everything downstream resolves the folder from
+  # folder_node_id, never from a path rebuilt from the slug (§14f), so nothing else needs to know.
   #
-  # NOTHING DOWNSTREAM NEEDED A CHANGE, and that is the design working rather than an omission.
-  # Project::FolderListing resolves the folder through the Library::Tree from folder_node_id
-  # alone; Project::Intake#live_folder reads the same column and #place resolves its category
-  # folders UNDER THAT NODE, never a path rebuilt from the slug (§14f); and
-  # Project#ensure_library_folder! returns early whenever the column names a live dir, so none of
-  # its five callers mints `Projects/<slug>` beside the folder the maker chose.
+  # Refusals run cheapest first, create nothing, and each names the action that would work instead.
   #
-  # THE REFUSALS ARE ORDERED CHEAPEST FIRST, and each answers with the ACTION that would work
-  # instead of merely with the failure — the shape §14a requires of ChunkRemote's own 409. There
-  # are NINE, counted here because a count in prose is exactly the comment that drifts (this one
-  # shipped saying "seven" over eight): no id; an id that resolves to nothing; a dot name;
-  # `Projects/` itself; an unresolvable chain; this folder's own project (a redirect onto it); a
-  # project ABOVE; a project BELOW; a working tree above.
-  #
-  # ONE RESIDUAL, RECORDED RATHER THAN FIXED (S4-6 review). Two adoptions landing at the same
-  # instant on folders with the same name both pass Project.available_slug — nothing
-  # serialises that read against the insert — so the loser's `create!` raises
-  # ActiveRecord::RecordNotUnique on the (user_id, slug) unique index, which nothing here maps: a
-  # 500 on a door whose every other failure is a flash. The fix is a bounded retry around the
-  # create, not a wider transaction. The SAME race on the FOLDER — two adoptions of one folder —
-  # is mapped since tinkerex#281 (the partial unique index on (user_id, folder_node_id), and the
-  # rescue in #create that looks again); the two are told apart by what a second #refusal_for finds.
+  # Known gap: two adoptions at once of folders with the same name can both pass
+  # Project.available_slug, and the loser raises RecordNotUnique on (user_id, slug), a 500. The fix
+  # is a bounded retry around the create. The same race on one folder is handled in #create.
   class AdoptionsController < ApplicationController
     def create
       node_id = params[:node_id].to_s.presence
       return refuse(nil, "Pick a folder first.") if node_id.nil?
 
-      # A FILE, A TOMBSTONE, ANOTHER USER'S NODE AND A TYPO ARE ONE ANSWER, deliberately. Telling
-      # them apart would disclose that an id exists, and none of the four is a different act for
-      # the maker to take.
+      # A file, a tombstone, another user's node and a typo get one answer on purpose: telling them
+      # apart would disclose that an id exists.
       node = current_user.nodes.present.find_by(node_id:, kind: "dir")
       return refuse(nil, "That folder isn't in your library.") unless node
 
@@ -49,12 +28,9 @@ module Projects
       project = begin
         adopt!(node)
       rescue ActiveRecord::RecordNotUnique
-        # THE FOLDER RACE, MAPPED (tinkerex#281): two adoptions of one folder can both pass
-        # #claim_on, and the partial unique index on (user_id, folder_node_id) now refuses the
-        # loser's insert. A second look through the same refusals finds the winner and answers what
-        # #claim_on would have — a redirect onto that project — so the maker sees a flash, not a
-        # 500. The SLUG race (two folders with one name) still raises: `refusal_for` has nothing to
-        # say about it, and the header names the bounded retry that would.
+        # Two adoptions of one folder: the unique index on (user_id, folder_node_id) refuses the
+        # loser, and a second look finds the winner and redirects onto it. The slug race still
+        # raises, because #refusal_for has nothing to say about it.
         return (refusal_for(node) || raise)
       end
       redirect_to project_path(project), notice: adopted_notice(node, project, @model_delisted)
@@ -62,16 +38,14 @@ module Projects
 
     private
 
-    # Returns a redirect (already performed) or nil. Split out so #create reads as the four steps
-    # it is; every branch here creates NOTHING, which is what makes a refusal recoverable.
+    # Returns a performed redirect or nil.
     def refusal_for(node)
       unless Project.adoptable_name?(node.name)
         return refuse(node, "A folder whose name starts with a dot can't be a project.")
       end
 
-      # `Projects/` ITSELF. Adopting it would make one project holding every other project's folder
-      # — and would then claim the root against discovery, which reads the same column, silently
-      # switching the whole feature off.
+      # `Projects/` itself: it would hold every other project's folder and, by claiming the root,
+      # silently switch discovery off.
       if node.parent_node_id.nil? && node.name == Project::Folders::ROOT
         return refuse(node, "#{Project::Folders::ROOT} is where project folders live — " \
                             "pick one of the folders inside it.")
@@ -80,11 +54,8 @@ module Projects
       claim = claim_on(node)
       return claim if claim
 
-      # STRICTLY INSIDE A WORKING TREE. Library::WorkingTree#root_for starts its walk at the node's
-      # PARENT, so a folder that IS a repository root answers nil here and is adoptable — which is
-      # what story 1.4 wants. What this refuses is `firmware/src`: a project whose README, commits
-      # and history all sit OUTSIDE its own folder, so S4-1's repository card answers about a tree
-      # the project does not contain.
+      # Strictly inside a working tree. #root_for starts at the node's parent, so a repository root
+      # itself is adoptable; a subfolder is refused because its README and history sit outside it.
       root = Library::WorkingTree.new(current_user).root_for(node)
       if root
         return refuse(node, "“#{node.name}” is inside the git repository “#{root.name}”. " \
@@ -94,29 +65,16 @@ module Projects
       nil
     end
 
-    # ONE TREE ANSWERS ALL THREE CLAIM QUESTIONS, AND THE THIRD IS THE ONE AN UPWARD WALK CANNOT
-    # SEE. Library::Tree#ancestors_of yields the node ITSELF first and then climbs, so the
-    # head of this node's chain is "this folder is already a project" and the tail is "this folder
-    # is inside one" — but nesting is reachable from ABOVE as well: with `designs/tray` already a
-    # project, adopting `designs` builds exactly the state the inside-refusal exists to prevent,
-    # one level up and by a door that never looks down. So each CLAIMED folder's own chain is
-    # walked on this same tree.
+    # One tree answers three questions: is this folder a project, is it inside one, and does it
+    # contain one. The third cannot be seen by walking up, so each claimed folder's chain is walked
+    # too, in memory over one pluck rather than a query per project.
     #
-    # ONE PLUCK, NEVER A QUERY PER PROJECT: the downward answer costs an in-memory walk per claimed
-    # folder (nine on the measured real library) over rows the tree already holds. The project ROW
-    # is fetched only in the branch that links to it, so the mainline pays two queries plus the
-    # tree's own pluck.
-    #
-    # UNSCOPED ON STATUS, exactly as Project::Discovery#adoptable and
-    # Model::Intake.claimed_folders are: an ARCHIVED project keeps folder_node_id and still
-    # claims its folder, and THE ROW IS THE MEMORY. Filtering archived rows out here is precisely
-    # how a dismissed folder comes back — with a button on it.
+    # Unscoped on status, like Project::Discovery#adoptable: an archived project still claims its
+    # folder, and the row is the memory. Filtering archived rows out brings a dismissed folder back.
     def claim_on(node)
       tree  = current_user.library_tree
       chain = tree.ancestors_of(node.node_id)
-      # nil is an unresolvable/cyclic chain (library_tree.rb's :broken sentinel). Refuse rather
-      # than adopt into a tree we cannot describe — and name the act that repairs it, like every
-      # other refusal here.
+      # nil is an unresolvable or cyclic chain; refuse rather than adopt into a tree we cannot describe.
       if chain.nil?
         return refuse(node, "That folder's place in the library can't be resolved right now — " \
                             "rescan the library and try again.")
@@ -145,15 +103,9 @@ module Projects
       nil
     end
 
-    # STRICTLY INSIDE, AND `.drop(1)` IS WHAT SAYS SO — not the early return above. A claimed folder
-    # that IS this node is the "already a project" branch, and a containment test that depended on
-    # that branch having run first would quietly become a different rule the day the two are
-    # reordered.
-    #
-    # NIL IS "NOT INSIDE", NOT "EVERYTHING" — the same reading Model::Intake::Prune.inside?
-    # records for this walk. A project whose folder_node_id points at a tombstoned or missing node
-    # cannot be SHOWN to be under this one, and refusing every adoption in the library because one
-    # stale row is unresolvable is the wrong answer to "I cannot tell".
+    # Strictly inside: `.drop(1)` says so, so this does not depend on the "already a project" branch
+    # running first. A nil chain means "not inside", not "everything": one stale project row must not
+    # refuse every adoption in the library.
     def contained_project(tree, names, node)
       names.each do |folder_id, project_name|
         return project_name if (tree.ancestors_of(folder_id) || []).drop(1).include?(node.node_id)
@@ -165,28 +117,18 @@ module Projects
       project = nil
       ActiveRecord::Base.transaction do
         project = current_user.projects.create!(
-          # THE FOLDER IS THE TRUTH (stage 4, §7): the project is named for the folder, verbatim,
-          # exactly as discovery names one. The slug may diverge from the name forever and that is
-          # the mainline case, not an edge case (§14f).
+          # Named for the folder, verbatim, as discovery names one. The slug may diverge from the
+          # name forever (§14f).
           name: node.name,
           slug: Project.available_slug(current_user, from: node.name),
           status: "planning",
           folder_node_id: node.node_id,
-          # NOT DISCOVERED. The maker made this, so it is never "new to you" and never wears the
-          # badge — `discovered_at.present?` is the whole definition of auto-created (S4-6).
+          # nil on purpose: the maker made this, so it is never "new to you".
           discovered_at: nil,
-          # AUTOMATIC FILING OFF (stage 4, S4-6; story 1.3). Adopting a folder in `designs/` says
-          # what it IS; it does not ask for it to be rearranged. Left on, the sweep moves
-          # `tray.svg` into `design/` and `notes.md` into `docs/` within fifteen minutes, unasked
-          # — the fight-the-user failure §14f exists to prevent, through a new door. Discovery
-          # keeps the `true` default: a folder placed under `Projects/` asked for filing by being
-          # there. The edit form is where a maker turns it on (S4-2), and the flash NAMES that
-          # form in words — it is escaped text, so it cannot link to it (see #adopted_notice).
+          # Off on purpose: adopting a folder says what it is, not that it should be rearranged.
+          # Left on, the sweep would move its files unasked (§14f). The flash tells the maker where
+          # to turn it on.
           autofile: false,
-          # THE FOLDER SAYS WHAT IT IS (stage 4, S4-7). Adoption reads the same suggestion
-          # discovery does, from the same door, because "make this folder a project" hands the app
-          # a folder that is already full — which is exactly the case a suggestion is for. No tree
-          # is passed: this is one folder in one request, not a capped sweep.
           kind: Project::Kind.suggest_for(user: current_user, folder_node_id: node.node_id)
         )
         @model_delisted = destroy_auto_model(node)
@@ -194,44 +136,17 @@ module Projects
       project
     end
 
-    # THE MODEL THIS FOLDER HAD ALREADY BECOME (story 1.3). The built-in `*` shelf makes every
-    # top-level folder a shelf, so `designs/tray` was catalogued as a Model before anyone
-    # thought to call it a project. Model::Intake stops accreting the instant a project claims
-    # the folder — its own comment says so — but the ROW SURVIVES, so the folder would be a project
-    # AND a model at once, with the model's card offering Delete for a thing that is now a build.
+    # The auto model this folder had already become, destroyed so the folder is not a project and a
+    # model at once. Destroyed, not dismissed: Model::Intake::Prune destroys this same row, and a
+    # dismissal is irreversible (docs/invariants/model-intake.md), so the folder would stay
+    # uncataloguable after the project let it go. Its attachments go through `dependent: :destroy`;
+    # no library file is touched.
     #
-    # DESTROYED, NOT DISMISSED — AND THIS IS THE CALL Model::Intake::Prune ALREADY MAKES FOR
-    # THIS EXACT ROW (`destroyed.each(&:destroy!)`, prune.rb — its `destroyed` partition IS "an auto
-    # model whose folder a project claims"). The repair predates this door, so a dismissal here gave
-    # ONE state TWO answers, the shape §14a forbids. It was also wrong on its own terms, driven
-    # rather than reasoned: a dismissal is IRREVERSIBLE (docs/invariants/model-intake.md), so
-    # deleting the project released the folder back to the sweep while the row the sweep would have
-    # recreated stayed dismissed forever — the folder became uncataloguable by an act nobody took.
-    # Row-is-the-memory is for a MAKER'S OWN "this is not a model"; adoption is a CLAIM, and
-    # Model::Intake.for_user already respects a claim by dropping the key before `existing` is
-    # looked up, which is why destroying is safe: nothing accretes while the project holds the
-    # folder, and the catalogue comes back when it lets go.
+    # Auto only: nothing recreates an import-origin model, so destroying one would be an
+    # unrecoverable deletion. Keyed on `auto_node_id` (the sweep's identity, uniquely indexed), not
+    # `folder_node_id`, which answers a different question and only sometimes equals it.
     #
-    # THE ATTACHMENTS GO WITH IT, through `dependent: :destroy` on Model#file_attachments — the same
-    # way they go in Prune, which `delete_all`s attachment rows for the models it KEEPS and lets the
-    # association take the ones it destroys. No library file is touched either way (prune.rb's own
-    # "IT NEVER TOUCHES THE PORT"), so this stays port-free on all three backends.
-    #
-    # AUTO ONLY. Nothing recreates an IMPORT-origin model, so destroying one would be a deletion the
-    # maker never asked for and could not undo; that folder is `Models/<slug>`, minted by an import,
-    # and leaving its row alone is the same "look, do not take" reading the intake already applies.
-    #
-    # KEYED ON `auto_node_id`, AND IT IS NOT INTERCHANGEABLE WITH `folder_node_id`. auto_node_id is
-    # the sweep's identity for the row and carries the partial unique index on (user_id,
-    # auto_node_id) (schema.rb, `where: "auto_node_id IS NOT NULL"`) — re-read after the change, one
-    # indexed lookup and not a scan. folder_node_id answers a different question, "where this
-    # model's files are kept": nil for a one-file model, `Models/<slug>` for an import, equal to the
-    # key only when the key is a dir. The test fixture gives the two DIFFERENT values, so keying on
-    # the wrong column goes red instead of passing by coincidence.
-    #
-    # Returns whether a LISTED model went away, which is what the flash may speak about; an
-    # already-dismissed row is destroyed just the same (Prune does not consult dismissed_at either)
-    # but was never in the 3D models view to be delisted from.
+    # Returns whether a listed (undismissed) model went away, which is all the flash may mention.
     def destroy_auto_model(node)
       model = current_user.models.find_by(origin: "auto", auto_node_id: node.node_id)
       return false unless model
@@ -241,11 +156,7 @@ module Projects
       listed
     end
 
-    # WHERE THE SWITCH IS, SAID IN WORDS. A flash is ESCAPED TEXT, so a link into the edit form is
-    # impossible from here — which is why the sentence names the surface instead. It shipped naming
-    # none at all while the comment beside `autofile:` above claimed "the flash points at it": a
-    # maker told filing is off had nowhere to go to turn it on. The form is projects/_form's
-    # `autofile` checkbox, reached by Edit on the project page this redirect lands on.
+    # A flash is escaped text and cannot link, so the sentence names where the filing switch is.
     def adopted_notice(node, _project, delisted)
       sentences = [ "Made “#{node.name}” a project — its files stay where they are, and " \
                     "automatic filing is off, so nothing moves (turn it on under Edit project)." ]
@@ -253,9 +164,8 @@ module Projects
       sentences.join(" ")
     end
 
-    # BACK TO THE FOLDER THE MAKER WAS LOOKING AT, so a refusal leaves them where they can act on
-    # it. `node` nil (no id, or an id that resolved to nothing) falls back to the library root
-    # rather than echoing an unresolved param into a URL.
+    # Back to the folder the maker was looking at. With no resolved node, the library root, rather
+    # than echoing an unresolved param into a URL.
     def refuse(node, message)
       redirect_to files_path(folder: node&.node_id), alert: message
     end

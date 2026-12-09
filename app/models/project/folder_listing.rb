@@ -1,62 +1,39 @@
-# What a project's folder holds — the read-only half of "the folder is the truth" (stage 2,
-# S2-2; the tree, stage 3, S3-1).
+# What a project's folder holds: the read-only half of "the folder is the truth".
 #
-# RESOLVES THE FOLDER FROM `folder_node_id` AND NOTHING ELSE. It never calls
-# Project#ensure_library_folder!: looking at a folder must not mkdir one (the relocate door's bug
-# docs/invariants/project-intake.md records), so a project with no live folder simply lists
-# nothing and answers `available? == false`. Liveness is answered by the Library::Tree, which holds
-# LIVE dirs only — no extra query.
+# Resolves the folder from `folder_node_id` and nothing else. It never calls
+# Project#ensure_library_folder!, because looking at a folder must not mkdir one; a project with
+# no live folder lists nothing and answers `available? == false`.
 #
-# THE WALK IS IN MEMORY OVER ONE PLUCK OF THE USER'S DIRS, then ONE count per folder (a single
-# GROUP BY) and ONE files query, so the cost is constant in the number of files and folders
-# (page_query_budget_test.rb pins it).
+# The walk is in memory over one pluck of the user's dirs, then one GROUP BY count and one files
+# query, so the cost is constant in files and folders (page_query_budget_test.rb pins it).
 #
-# FILE_CAP IS SHARED BETWEEN FOLDERS, NEVER SPENT IN NAME ORDER ACROSS THE WHOLE FOLDER
-# (2026-11-12). It was `ORDER BY name LIMIT 300` over every file under the folder, sorted into
-# folders afterwards, so a folder whose files happened to sort late got none of the budget: on the
-# live share deployment a 612-file project showed five of its seven folder panels as "0 files ·
-# Empty folder" over folders holding 9, 14, 24 and 22 files, and the maker pressed Scan to find
-# files that had been indexed all along. #allocate splits the budget at every level of the tree
-# with `.share` (small folders whole, the rest evenly), and each Dir carries `hidden_count`, the
-# files of its own the cap left out, so a panel counts what the folder really holds and says how
-# many it shows. Since 2026-11-24 the page names the folders on screen (#shown!) and only their
-# own files share the cap.
-# Two rules shape the walk: a dir is skipped when it is dot-prefixed OR build output
-# (`Library::BuildOutput` — `node_modules`, `__pycache__`), the same display rules
-# Node.visible_entries applies to entries (never a scan skip — §14b); and a dir holding a `.git`
-# marker child is a WORKING TREE — flagged, but ENTERED rather than stopped at (stage 3, S3-1):
-# a checked-out firmware repo is a section like any other, expandable in place with its own
-# files and its own nested subfolders, because the catalog holds a repo's files on every backend
-# (only `.git`'s own contents are unobserved).
+# FILE_CAP is shared between folders, never spent in name order across the whole folder, or a
+# folder whose files sort late gets none of the budget and reads as empty. #allocate splits it at
+# every level with `.share`, and each Dir's `hidden_count` lets a panel count what the folder
+# really holds. Once the page names the folders on screen (#shown!), only their files share it.
 #
-# SECTIONS ARE THE REAL SUBFOLDERS ON DISK, NOT A ROLE DERIVED FROM THE FILENAME. `#tree` nests
-# the folder's direct subfolders (each with its own `children` and `files`); `#loose` is the
-# folder's OWN root files — the sweep's inbox. `Row#role` still reads the filename
-# (FileAttachment.role_for) because Backups still needs it (see `#backups` below) and
-# nothing about the extension map lives here — that per-user answer is Project::Folders /
-# FilingRule::Lookup, read only by the SWEEP, never by this reader.
+# A dir is skipped when it is dot-prefixed or build output (Library::BuildOutput), the display
+# rules Node.visible_entries applies (never a scan skip, §14b). A dir with a `.git` marker child is
+# a working tree: flagged but entered, since the catalog holds a repo's files on every backend.
 #
-# BACKUPS ARE PULLED OUT OF THE TREE, NOT LEFT IN PLACE — the one deliberate exception to "a
-# section is a real subfolder": a LightBurn/MillMage rescue copy (FileAttachment.backup?)
-# is still physically wherever it sits, but it is diverted into the flat, cross-cutting
-# `#backups` list so the panel can fold it into one closed section instead of scattering rescue
-# copies through every folder that happens to hold one (S2-2's rule, carried into the tree).
+# Sections are the real subfolders on disk, not a role derived from the filename. `#tree` nests
+# the direct subfolders; `#loose` is the folder's own root files, the sweep's inbox. The extension
+# map (Project::Folders / FilingRule::Lookup) is read only by the sweep, never here.
 #
-# `Row#section` IS THE DISPLAY PATH, RELATIVE TO THIS FOLDER, "" FOR A ROOT/LOOSE ROW — computed
-# once while building the tree, never re-derived by a caller walking node_id chains a second
-# time. `#path_for` answers the same question for a node OUTSIDE this folder (the Linked group),
-# from the SAME tree instance, at no extra query — that tree already indexes every live dir the
-# user owns, not just this folder's.
+# Backups are the one exception to "a section is a real subfolder": a LightBurn/MillMage rescue
+# copy stays where it is on disk but is diverted into the flat `#backups` list, so the panel can
+# fold them into one closed section.
+#
+# `Row#section` is the display path relative to this folder, "" for a loose row, computed once
+# while building the tree. `#path_for` answers for a node outside the folder from the same tree.
 class Project::FolderListing
   FILE_CAP = 300   # tiles the panel will render; the rest is a count and a link to the folder
   DIR_CAP  = 500   # dirs the walk will enter; bounds the IN (...) list on SQLite
 
-  # One tile/row. `attachment` is nil for a folder file (the folder is the relation); a Linked
-  # row (a file attached to the project but living OUTSIDE its folder) carries its row so the
-  # tile can offer Detach and Move-into-project. `linked` is the folder test, not the row's
-  # presence. `section` is the list view's Section column — a display path relative to this
-  # folder ("" reads as "Loose"), or whatever the caller supplies for a row this class did not
-  # itself place (Linked).
+  # One tile/row. `attachment` is nil for a folder file (the folder is the relation); a Linked row
+  # (attached but living outside the folder) carries its row so the tile can offer Detach and
+  # Move-into-project. `linked` is the folder test, not the row's presence. `section` is a display
+  # path relative to this folder ("" reads as "Loose"), or the caller's value for a Linked row.
   Row = Data.define(:node, :attachment, :linked, :section) do
     def node_id = node.node_id
     def role = FileAttachment.role_for(node.name)
@@ -64,14 +41,9 @@ class Project::FolderListing
     def linked? = linked
   end
 
-  # One real subfolder, nested. `path` is the FULL library path (the same convention `Repo` has
-  # always used — @tree.path_for costs nothing extra, the tree already indexes it). `repo?`
-  # marks a working tree: entered rather than stopped at, so its `files` and `children` are
-  # exactly like any other folder's, plus the panel's link to its commit/history pages. `files`
-  # are this dir's OWN direct files only, backups already diverted out (see `#backups`).
-  # `hidden_count` is how many of this dir's OWN files FILE_CAP left out (0 for a dir built by
-  # hand, which is every caller but #build_dirs), so `files.size + hidden_count` is what the dir
-  # really holds, give or take the backups `files` diverts.
+  # One real subfolder, nested. `path` is the full library path. `repo?` marks a working tree,
+  # entered like any other folder. `files` are this dir's own direct files, backups diverted out.
+  # `hidden_count` is how many of its own files FILE_CAP left out (0 for a hand-built Dir).
   Dir = Data.define(:node_id, :name, :path, :repo?, :children, :files, :hidden_count) do
     def initialize(hidden_count: 0, **fields) = super(hidden_count:, **fields)
 
@@ -79,43 +51,24 @@ class Project::FolderListing
     # count the folder, and the "Showing X of Y" it prints when this is not zero.
     def subtree_hidden_count = hidden_count + children.sum(&:subtree_hidden_count)
 
-    # THE WHOLE SUBTREE, NOT THIS DIR'S OWN FILES — the two questions a REPOSITORY asks, and both
-    # exist because a repo renders CLOSED with a browser inside it (2026-09-07) instead of a
-    # section per subdirectory. In memory, over the tree this listing already built: no query, and
-    # nothing to keep in step with the walk.
-    #
-    # `subtree_file_count` is what the section's summary shows for a repo. `visible.size` — this
-    # dir's OWN files — was right while the rest of the repo rendered as nested sections below;
-    # with the browser there instead it reads "(3)" over a repository holding 203 files.
-    #
-    # `subtree_file_ids` is every file a folder holds at any depth, which a folder tile counts
-    # (projects/_folder_tile, with `subtree_hidden_count`). ProjectsController#show no longer
-    # subtracts it from the TILE TERM of its thumbnail map (2026-11-24, click-through panels): that
-    # term is built from the folders on screen instead — each shown folder's own `files` — so a
-    # file in a folder nobody opened is never handed to the map for a tile, and an image there
-    # still comes back through the Photos term (F-S15-1). BACKUPS ARE NOT IN EITHER ANSWER, and
-    # that is correct rather than an oversight — `#bucket` diverts a backup out of `files` into the
-    # cross-cutting `#backups` list, which the Files panel renders as tiles wherever the file
-    # physically sits.
+    # Whole-subtree answers, in memory over the tree already built. A repository renders closed
+    # with a browser inside it, so its summary must count the whole repo, not its own files.
+    # Backups are in neither answer, correctly: they are diverted to `#backups`, which the Files
+    # panel renders wherever they sit.
     def subtree_file_ids = files.map(&:node_id) + children.flat_map(&:subtree_file_ids)
     # This dir and every dir beneath it — what #recent_files leaves out for a dir it is told to skip.
     def subtree_dir_ids = [ node_id ] + children.flat_map(&:subtree_dir_ids)
     def subtree_file_count = files.size + children.sum(&:subtree_file_count)
   end
 
-  # A FLATTENED, DERIVED VIEW OF `#tree`'s repo dirs — kept as its own list because it is the
-  # natural shape for "every repository this folder holds", independent of how deep each one
-  # nests. Nothing outside this class reads it today (the panel renders a repo as a tree
-  # section, not a separate group — S3-1 retired the old standalone Repositories group), but the
-  # link targets (name/path/node_id) are exactly what a future caller — or a test — wants
-  # without re-walking the nested structure by hand.
+  # A flattened view of `#tree`'s repo dirs: every repository this folder holds, however deep.
   Repo = Data.define(:node_id, :name, :path)
 
   attr_reader :folder_id, :path, :total
 
-  # `file_cap:` is the PAGE's render budget by default (FILE_CAP); a caller that must see the
-  # whole folder — Release::Snapshot, whose record is permanent — passes its own, and
-  # `truncated?` answers against whichever cap was given (stage 3, S3-5's review).
+  # `file_cap:` is the page's render budget by default; a caller that must see the whole folder
+  # (Release::Snapshot, whose record is permanent) passes its own, and `truncated?` answers against
+  # whichever cap was given.
   def initialize(user, project, tree: nil, file_cap: FILE_CAP)
     @file_cap = file_cap
     @user = user
@@ -132,31 +85,24 @@ class Project::FolderListing
     dir_ids = @folder_id ? collect_dirs(@folder_id) : []
     # Kept for #recent_files, which asks the same subtree a second, differently ordered question.
     @dir_ids = dir_ids
-    # THE ROOT ITSELF (stage 4, S4-1). collect_dirs ENTERS the folder but flags only its
-    # children, so a project whose folder IS the working tree — every real repository on the
-    # share deployment, measured 2026-09-07 — answered repo? nowhere on its page: no card, no
-    # Commits, no History. Asked once here, in memory, of the same tree the walk reads.
+    # The root itself: collect_dirs flags only children, so a project whose folder is the working
+    # tree must be asked separately or it shows no repository card.
     @root_repo = @folder_id ? working_tree?(@folder_id) : false
     @dir_ids_set = dir_ids.to_set
     # Files per walked dir, one GROUP BY: the true counts every panel heading reads, and what
     # #allocate divides FILE_CAP by.
     @counts = dir_ids.empty? ? {} : files_in(dir_ids).group(:parent_node_id).count
     @total = @counts.values.sum
-    # THE ROWS LOAD ON FIRST READ, NOT HERE (2026-11-23), so ProjectsController#show can say which
-    # folders are on screen (#shown!) once its layout exists — and the layout needs this walk.
-    # nil until the page says which folders are on screen (#shown!); nil splits the cap across the
-    # whole tree, as every other caller wants.
+    # Rows load on first read, not here, so the page can declare the folders on screen (#shown!)
+    # after building its layout, which needs this walk. nil splits the cap across the whole tree.
     @shown = nil
   end
 
-  # THE FOLDERS THIS RENDER DRAWS FILES FOR, DECLARED BEFORE ANY ROW LOADS (2026-11-24,
-  # click-through panels; spec §1 "The tile budget"). A folder panel shows ONE folder at a time,
-  # so only the open folder's OWN files are tiles: they split FILE_CAP between them, and every
-  # other folder in the project loads from a second FILE_CAP, because Photos, repository cards,
-  # README links and Backups still read those rows. The project's own folder is always shown —
-  # the Files panel draws its loose files. This generalises #554's rule (a browsed panel took 105
-  # of `pc case`'s 300 tiles): a folder not on screen takes none of the cap. Called after a read,
-  # it would change a listing someone already saw, so it refuses.
+  # The folders this render draws files for, declared before any row loads. A folder panel shows
+  # one folder at a time, so only the shown folders' own files split FILE_CAP; every other folder
+  # loads from a second FILE_CAP, because Photos, repository cards, README links and Backups still
+  # read those rows. The project's own folder is always shown. Refuses after a read, which would
+  # change a listing someone already saw.
   def shown!(dir_ids)
     raise ArgumentError, "shown! after the rows loaded" if @rows_loaded
 
@@ -167,23 +113,15 @@ class Project::FolderListing
 
   def available? = !@folder_id.nil?
 
-  # THE NEWEST FILES ANYWHERE UNDER THE FOLDER (structural redesign §6, slice 6: the Files panel's
-  # "Recently changed" row). ONE query over the same subtree `files_in` already scopes — the same
-  # visible-entries rule, the same dirs the walk entered (DIR_CAP) — ordered by `updated_at`, with
-  # `node_id` as the tiebreak an ordering needs on two adapters. [] when the folder is unavailable,
-  # without a query. DELIBERATELY NOT PART OF THE NAME-ORDERED, CAPPED LISTING: a folder with 301
-  # files keeps its newest ones wherever the name order puts them, which may be past FILE_CAP, so
-  # this cannot be answered by sorting `all_rows`. Reads; never mints (project-intake.md).
+  # The newest files anywhere under the folder: one query over the same subtree as `files_in`,
+  # ordered by `updated_at` with `node_id` as tiebreak. Not part of the capped, name-ordered
+  # listing, because the newest files may sort past FILE_CAP. [] without a query when the folder
+  # is unavailable.
   #
-  # The row shows only what the page would otherwise show OPENLY, so two kinds of file stay out,
-  # both IN the query so the limit still counts files the row can show:
-  #   * `skip:` takes Dirs from `#tree` whose WHOLE subtree is left out — the page's answer to
-  #     "which panels draw no tile" (a hidden panel or a browsed one, decided per panel, not per
-  #     open folder; ProjectsController#dirs_without_tiles decides, and the version stacks read the
-  #     same Dirs).
-  #   * BACKUPS. LightBurn rewrites `<stem>_backup.lbrn2` on every save, so a laser project's
-  #     newest files are half rescue copies — exactly what `#backups` folds into one closed
-  #     section to keep off the panel's eye level (S2-2). #backup_names_sql is that rule in SQL.
+  # Two kinds of file stay out, both in the query so the limit counts only showable files:
+  #   * `skip:` Dirs from `#tree` whose whole subtree draws no tile on the page.
+  #   * Backups: LightBurn rewrites `<stem>_backup.lbrn2` on every save, so they would crowd the
+  #     row. #backup_names_sql is that rule in SQL.
   def recent_files(limit = 8, skip: [])
     dirs = @dir_ids - skip.flat_map(&:subtree_dir_ids)
     return [] if dirs.empty?
@@ -192,8 +130,7 @@ class Project::FolderListing
                   .order(updated_at: :desc, node_id: :asc).limit(limit).to_a
   end
 
-  # Is the project's folder ITSELF a working tree (a `.git` marker child of folder_node_id)?
-  # False when the folder is not available. S4-4's README editor and S4-6's adoption read this.
+  # Is the project's folder itself a working tree? False when the folder is not available.
   def root_repo? = @root_repo
 
   def truncated?
@@ -202,7 +139,7 @@ class Project::FolderListing
   end
 
   # The walk ran out of DIR_CAP before it ran out of tree — the panel words that differently from
-  # "more files than tiles", since `total` counts only the dirs that WERE walked.
+  # "more files than tiles", since `total` counts only the dirs that were walked.
   def dir_cap_hit? = @dir_cap_hit
 
   # The folder's direct subfolders, nested — Dir objects with their own `children`/`files`.
@@ -211,7 +148,7 @@ class Project::FolderListing
     @tree_dirs
   end
 
-  # Files at the folder's OWN root — the sweep's inbox.
+  # Files at the folder's own root — the sweep's inbox.
   def loose
     load_rows!
     @loose
@@ -221,13 +158,9 @@ class Project::FolderListing
   # Project::LooseFilingNotes, asked for this listing's user.
   def loose_filing_notes(rows) = Project::LooseFilingNotes.for(user: @user, listing: self, rows:)
 
-  # THE PROJECT FOLDER'S OWN FILES, and how many of them the cap left out (2026-11-24). The root
-  # has no Dir to carry a `hidden_count` (its files are #loose), so these are its two halves: what
-  # the Files panel's "Showing X of Y files in this folder" counts, the way a folder panel counts
-  # its open folder's own. NOT `truncated?`, which also reads a cut in a folder nobody opened — the
-  # second pot's (#shown!) — and printed "Showing 304 of 315 files." on the live `pc case` over a
-  # Files panel holding all three of its files. A backup at the root counts here though #loose
-  # diverts it, because the Files panel draws it too, in Backups.
+  # The project folder's own files and how many the cap left out: the root has no Dir to carry a
+  # `hidden_count`. Not `truncated?`, which also reads a cut in folders nobody opened. A backup at
+  # the root counts here though #loose diverts it, because the Files panel draws it in Backups.
   def loose_total = @folder_id ? @counts.fetch(@folder_id, 0) : 0
 
   def loose_hidden_count
@@ -235,24 +168,16 @@ class Project::FolderListing
     loose_total - @loaded.fetch(@folder_id, 0)
   end
 
-  # THE PANEL LAYOUT'S VOCABULARY OF FOLDERS: `[[node_id, repo?, shelf], …]` for the DEPTH-ONE
-  # subfolders. Depth one is the whole rule (2026-09-08, folder panels; spec decision 3): a
-  # nested folder renders inside its parent's panel, so a key for one must never reach the
-  # layout, and this reader is where that is decided — `tree` and not `flatten_dirs(tree)`.
+  # The panel layout's vocabulary of folders: `[[node_id, repo?, shelf], …]` for the depth-one
+  # subfolders only. A nested folder renders inside its parent's panel, so its key must never reach
+  # the layout.
   #
-  # `shelf` IS THE FOLDER'S Shelf::Catalog::Entry BY NAME, or nil (2026-10-20): its default view
-  # and its group. ORDER: ungrouped folders first in `tree`'s order (by name — the disk order),
-  # then each group's folders together, by group position, so a group's panels are adjacent in
-  # the DEFAULT arrangement and one heading can stand over them. A maker's saved order still
-  # wins (Project::Kind.stored_order).
+  # `shelf` is the folder's Shelf::Catalog::Entry by name, or nil. Order: ungrouped folders first
+  # by name, then each group's folders together by group position, so a group's panels are adjacent
+  # by default. A maker's saved order still wins (Project::Kind.stored_order). One memoised query.
   #
-  # ONE QUERY, memoised on the listing (Shelf::Catalog.by_name), constant in the folder count —
-  # so ProjectsController#show, Projects::LayoutScoped and Project::Publication each pay it once
-  # per request, whatever the number of panels.
-  #
-  # OFF THE WALK, NOT `tree` (2026-11-23): the layout is built from this, and the rows must not
-  # load until the page has said which folders are on screen (#shown!). Same dirs, same order:
-  # `tree`'s depth one is exactly the walk's first level, sorted by name.
+  # Built off the walk, not `tree`, because the layout is built from this and the rows must not
+  # load before #shown!.
   def panel_folders
     depth_one.each_with_index
              .sort_by { |d, i| e = shelf_entries[d.name]; [ e&.group ? 1 : 0, e&.group_position || 0, e&.group.to_s, i ] }
@@ -260,15 +185,13 @@ class Project::FolderListing
   end
 
   # node_id => name of each depth-one folder, off the walk like #panel_folders, for a caller that
-  # names the panels before the rows load (ProjectsController#show's panel chooser labels).
+  # names the panels before the rows load.
   def panel_folder_names = depth_one.to_h { |d| [ d.node_id, d.name ] }
 
-  # THE DIRS FROM ONE WALKED DIR DOWN TO ANOTHER BENEATH IT, both ends included — [from] when they
-  # are the same, nil when `to_id` is not beneath `from_id` in the walk (a sibling, a skipped
-  # dot-dir, a node outside the folder, anything at all). Off the walk, so it answers before the
-  # rows load: ProjectsController#show resolves a panel's `?at=` with it, and an `at` this cannot
-  # place falls back to the panel's own folder rather than a 404. The walk is a tree (its `seen`
-  # set), so the recursion terminates.
+  # The dirs from one walked dir down to another beneath it, both ends included; [from] when equal,
+  # nil when `to_id` is not beneath `from_id` in the walk. Answers before the rows load; a panel's
+  # `?at=` that this cannot place falls back to the panel's own folder rather than a 404. The walk
+  # is a tree (its `seen` set), so the recursion terminates.
   def walk_path(from_id, to_id)
     return [ from_id ] if from_id == to_id
 
@@ -284,69 +207,54 @@ class Project::FolderListing
 
   def shelf_entries = @shelf_entries ||= Shelf::Catalog.by_name(@user)
 
-  # Every backup-flagged Row anywhere in the folder (root or any depth of subfolder), pulled out
-  # of `tree`/`loose` so the panel can fold them into one closed section instead of scattering
-  # rescue copies across every folder that happens to hold one. Each still carries its OWN
-  # `section` — where it really sits — because Backups is a cross-cutting group, unlike a plain
-  # subfolder section where every row would trivially share the same value.
+  # Every backup-flagged Row anywhere in the folder, pulled out of `tree`/`loose`. Each keeps its
+  # own `section`, where it really sits, because Backups is a cross-cutting group.
   def backups
     load_rows!
     @backups
   end
 
-  # Every Row this listing holds anywhere — loose, backups, or any depth of the tree, in no
-  # particular order. THE ONE PLACE THAT KNOWS THE FULL SET, so a caller that needs to find a
-  # folder row by its node_id (Recently changed: which of the folder's OWN rows is this node,
-  # complete with the section it actually sits in) reads it from
-  # here rather than reconstructing a Row from a node looked up elsewhere on the page — a
-  # PageNodes index built from attachments/photos/BOM lines has no reason to contain a plain
-  # folder file that nothing ever attached.
+  # Every Row this listing holds anywhere, in no particular order. The one place that knows the
+  # full set, so a caller finding a folder row by node_id reads it here rather than reconstructing
+  # one from a node looked up elsewhere.
   def all_rows = @all_rows ||= loose + backups + flatten_files(tree)
 
-  # Every node_id this listing holds anywhere. ThumbnailMap/AddonOrigins need this for EVERY tile
+  # Every node_id this listing holds anywhere. ThumbnailMap/AddonOrigins need this for every tile
   # the panel can render, backups included.
   def node_ids = @node_ids ||= all_rows.map(&:node_id)
   def node_id_set = @node_id_set ||= node_ids.to_set
 
-  # The listing's OWN Row for one node_id, or nil if this listing does not hold it (outside the
+  # The listing's own Row for one node_id, or nil if this listing does not hold it (outside the
   # folder, past FILE_CAP, or inside a repository DIR_CAP never entered). O(1) after the first
   # call; built once from `all_rows`, never per lookup.
   def row_for(node_id) = (@rows_by_id ||= all_rows.index_by(&:node_id))[node_id]
 
-  # Full library path => node_id for every row this listing holds (loose, any subfolder, any
-  # repo), built ONCE per listing: a README's relative links resolve through it, and a page with
-  # several repository cards must not rebuild it per card (review, S3-2). Pure string arithmetic
-  # on the catalog's own paths — never the disk.
+  # Full library path => node_id for every row this listing holds, built once per listing so a
+  # page with several README-bearing repository cards does not rebuild it per card. String
+  # arithmetic on the catalog's paths, never the disk.
   def path_index
     @path_index ||= all_rows.index_by { |row| "#{path_for(row.node)}/#{row.node.name}" }.transform_values(&:node_id)
   end
 
-  # node_id => path RELATIVE TO THE PROJECT FOLDER, for every file this listing holds strictly
-  # inside it (2026-11-19, embedded files): what a File block may name — by node id in the editor's
-  # draft, by this path in the layout text — and what its picker lists. Off `path_index`, never
-  # rebuilt, for the reason `Projects::LayoutScoped#folder_images` gives. A linked file elsewhere in
-  # the library has no path under the folder, so it is left out rather than named by a full path
-  # the text could not round-trip. Sorted by path, which is the picker's order.
+  # node_id => path relative to the project folder, for every file strictly inside it: what a File
+  # block may name and its picker lists. A linked file elsewhere is left out, since its full path
+  # could not round-trip through the layout text. Sorted by path, the picker's order.
   def folder_file_paths
     prefix = "#{path}/"
     @folder_file_paths ||= path_index.filter_map { |full, id| [ id, full.delete_prefix(prefix) ] if full.start_with?(prefix) }
                                      .sort_by { |_id, rel| rel.downcase }.to_h
   end
 
-  # The node's full library path — NOT scoped to this folder, unlike `Row#section`. Used for the
-  # Linked group's Section column: those rows live anywhere in the user's library, and the tree
-  # already indexes every live dir the user owns, so this costs no extra query.
+  # The node's full library path, not scoped to this folder (unlike `Row#section`), for Linked
+  # rows. No extra query: the tree indexes every live dir the user owns.
   def path_for(node) = @tree.path_for(node.parent_node_id)
 
   # Every repository this folder holds, flattened out of the tree. See the Repo class comment.
   def repos = @repos ||= flatten_dirs(tree).select(&:repo?).map { |d| Repo.new(node_id: d.node_id, name: d.name, path: d.path) }
 
-  # Is this node INSIDE the folder — anywhere beneath it, listed or not? Answered from the tree's
-  # ancestor chain, never from `node_ids`: the listing is capped at FILE_CAP, so a file past the
-  # cap, or inside a repository the walk never entered (DIR_CAP), is not in the list yet is not
-  # "linked from elsewhere" either — it is in the folder, and the truncation line stands for it.
-  # In memory, no query. A broken chain answers false (the caller then treats the row as linked,
-  # which at least renders it).
+  # Is this node anywhere inside the folder, listed or not? Answered from the tree's ancestor
+  # chain, never from `node_ids`: a file past FILE_CAP or DIR_CAP is still in the folder, not
+  # "linked from elsewhere". A broken chain answers false (the row then renders as linked).
   def contains?(node)
     return false unless @folder_id
     parent = node.parent_node_id
@@ -372,18 +280,13 @@ class Project::FolderListing
 
   private
 
-  # THE ONE LOAD, on the first read of the rows (see #shown!): every reader of `tree`, `loose`,
-  # `backups` or `truncated?` comes through here, and nothing after it changes what was loaded.
+  # The one load, on the first read of the rows: nothing after it changes what was loaded.
   def load_rows!
     return if @rows_loaded
 
     @rows_loaded = true
     rows = load_rows(allocate(@dir_ids))
-    # TRUNCATED READS TRUE ON EITHER CAP, not the file one alone: a folder can blow past DIR_CAP
-    # with only a handful of files in each of its many subfolders and never come near FILE_CAP,
-    # and that walk is exactly as incomplete as an over-long file list is. @dir_cap_hit is set by
-    # collect_dirs, the only place that knows whether the walk stopped because it ran out of tree
-    # or because it ran out of budget.
+    # Truncated on either cap: a walk that hit DIR_CAP is as incomplete as an over-long file list.
     @truncated = rows.size < @total || @dir_cap_hit
     by_parent = rows.group_by(&:parent_node_id)
     @loaded = by_parent.transform_values(&:size)
@@ -394,16 +297,14 @@ class Project::FolderListing
   # The walk's first level, by name: the depth-one folders, which are the page's folder panels.
   def depth_one = @folder_id ? @walk_children[@folder_id].sort_by { |d| d.name.to_s } : []
 
-  # dir node_id => how many of its OWN files to load. With nothing declared (#shown! never called —
-  # Release::Snapshot, the public page), the folder starts with FILE_CAP and at each dir
-  # `.share` splits what the dir was given between its own files and each child's whole subtree,
-  # so every level is fair. `dir_ids` is the walk's breadth-first order, parents before children,
-  # which is what lets one pass do it; the subtree sums run the same list backwards.
+  # dir node_id => how many of its own files to load. With nothing declared (#shown! never called),
+  # the folder starts with FILE_CAP and at each dir `.share` splits it between the dir's own files
+  # and each child's subtree, so every level is fair. `dir_ids` is breadth-first, parents before
+  # children, which lets one pass do it.
   #
-  # TWO POTS ONCE THE PAGE SAID WHAT IS ON SCREEN (#shown!): the shown folders' own files split
-  # the tiles' FILE_CAP between them, and every other dir shares a second FILE_CAP by the
-  # tree-fair rule with the shown dirs' own files counted as none. The two never load a dir twice:
-  # a shown dir gets nothing from the second pot.
+  # Two pots once #shown! was called: the shown folders' own files split one FILE_CAP, and every
+  # other dir shares a second by the tree-fair rule. A shown dir gets nothing from the second pot,
+  # so no dir loads twice.
   def allocate(dir_ids)
     return {} if dir_ids.empty?
     return spread(dir_ids, { dir_ids.first => @file_cap }, @counts) if @shown.nil?
@@ -429,7 +330,7 @@ class Project::FolderListing
     end
   end
 
-  # The rows #allocate chose: each dir's first `n` files by name. ONE query either way — a plain
+  # The rows #allocate chose: each dir's first `n` files by name. One query either way — a plain
   # one when every dir is loaded whole (the ordinary, under-the-cap page), else ranked within each
   # dir (ROW_NUMBER, which SQLite and Postgres both have) and cut per dir by a CASE over only the
   # dirs that are cut, so the statement grows with the dirs the cap reached, never with the files.
@@ -454,11 +355,9 @@ class Project::FolderListing
     @user.nodes.present.where(kind: "file", parent_node_id: dir_ids).visible_entries(false)
   end
 
-  # FileAttachment.backup? as a WHERE fragment: the name ends in BACKUP_SUFFIX then one of
-  # BACKUP_EXTS, case-insensitively — composed from those two constants, never a copy of the
-  # strings. `_` is a LIKE wildcard, so the pattern is sanitized, and the ESCAPE clause is what
-  # makes that sanitizing do anything on SQLite, which has no default escape character (the same
-  # rule SearchController records).
+  # FileAttachment.backup? as a WHERE fragment, composed from BACKUP_SUFFIX and BACKUP_EXTS, never
+  # a copy of the strings. `_` is a LIKE wildcard, so the pattern is sanitized, and the ESCAPE
+  # clause is what makes that work on SQLite, which has no default escape character.
   def backup_names_sql
     patterns = FileAttachment::BACKUP_EXTS.map do |ext|
       "%#{Node.sanitize_sql_like("#{FileAttachment::BACKUP_SUFFIX}.#{ext}")}"
@@ -466,14 +365,8 @@ class Project::FolderListing
     [ patterns.map { "LOWER(name) LIKE ? ESCAPE '\\'" }.join(" OR "), *patterns ]
   end
 
-  # Splits one dir's (or the root's) already-fetched file nodes into ordinary Rows and backups,
-  # diverting the latter into the flat `@backups` list instead of `out` — S2-2's rule, carried
-  # into the tree. `section` is the display path for every row built here (constant for a single
-  # dir's own files, "" for loose) since a FILE has no descendants of its own to disagree about.
-  # Sorted by name here rather than trusted from the SQL order: the cap upstream sorts across
-  # the WHOLE folder by name, which happens to keep a single dir's own slice name-ordered too,
-  # but that is the SQL order's business, not this method's — sorting explicitly is what "files
-  # by name" (Step 1) means regardless of how the caller got its rows.
+  # Splits one dir's (or the root's) fetched file nodes into Rows and backups, diverting backups
+  # into `@backups`. Sorted by name here rather than trusting the SQL order.
   def bucket(nodes, section)
     nodes.sort_by { |n| n.name.to_s }.each_with_object([]) do |node, out|
       row = Row.new(node:, attachment: nil, linked: false, section:)
@@ -504,15 +397,11 @@ class Project::FolderListing
     dirs.flat_map { |d| [ d ] + flatten_dirs(d.children) }
   end
 
-  # Breadth-first from the folder itself (always entered, even when it is a working tree — a
-  # project that IS a repo still lists its files). A `seen` set is the cycle guard the tree's
-  # own ancestor walk has for the same reason: a cycle is unrepresentable on a mount and perfectly
-  # representable in a row set.
+  # Breadth-first from the folder itself, which is always entered. The `seen` set guards against
+  # cycles, which a row set can represent though a mount cannot.
   #
-  # A WORKING TREE IS FLAGGED, NOT STOPPED AT (stage 3, S3-1) — it is entered and queued exactly
-  # like any other dir, so its own files and its own subfolders are walked (bounded by DIR_CAP
-  # like everything else); only its `.git` MARKER CHILD is skipped, by the same #hidden_dir?
-  # check every dot-dir gets, never observed.
+  # A working tree is flagged, not stopped at: its files and subfolders are walked like any other
+  # (bounded by DIR_CAP); only its `.git` marker is skipped, by #hidden_dir?.
   def collect_dirs(root_id)
     out = [ root_id ]
     queue = [ root_id ]
@@ -528,10 +417,9 @@ class Project::FolderListing
         queue << child.node_id
       end
     end
-    # `queue` still holds unexplored dirs exactly when the loop stopped on the CAP arm of the
-    # `until` rather than draining naturally — the precise signal, not a size comparison against
-    # DIR_CAP: a flat folder whose last parent's last child happens to land `out.size` exactly on
-    # DIR_CAP, with nothing left queued, walked its WHOLE tree and must not read as truncated.
+    # A non-empty queue is the precise signal that the cap stopped the walk. Do not compare
+    # `out.size` with DIR_CAP: a tree that lands on DIR_CAP exactly with nothing queued was walked
+    # whole.
     @dir_cap_hit = !queue.empty?
     out
   end
@@ -540,11 +428,8 @@ class Project::FolderListing
     @tree.children_of(dir_id).any? { |d| Library::RepoMetadata.marker?(d.name) }
   end
 
-  # THE TWO QUESTIONS EVERY DIR-SKIPPING SITE IN THIS WALK ASKS, ASKED ONCE (stage 4, S4-2).
-  # `collect_dirs` and `build_dirs` both had `d.name.start_with?(".")` inline and now both need
-  # the build-output rule too — two copies of a two-part rule is three chances to drift.
-  # The NAMES themselves live in Library::BuildOutput and nowhere else; this composes, it does
-  # not re-list, which is the shape `Library::ReservedNames` already uses for its own union.
+  # The one dir-skipping rule for this walk, used by both collect_dirs and build_dirs. The names
+  # live in Library::BuildOutput; this composes, never re-lists.
   def hidden_dir?(name)
     name.to_s.start_with?(".") || Library::BuildOutput.dir?(name)
   end

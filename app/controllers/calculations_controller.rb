@@ -1,21 +1,12 @@
-# SAVED CALCULATIONS (2026-10-21; docs/superpowers/plans/2026-10-21-calculator-modal.md). Session-authed
-# like every web controller (§14d) and never the v1 API. Two callers:
+# Saved calculations. The calculator modal loads `new` into a lazy frame and submits to `create`;
+# the frame is why the layout reads no project list, since the modal is on every signed-in page.
+# The project page's Calculations panel renames and deletes with plain forms.
 #
-#   * THE CALCULATOR MODAL (layouts/_calculator.html.erb) loads `new` into its lazy `calculator-save`
-#     frame when the maker opens Save to project, and submits it to `create`. The frame is why the
-#     layout itself reads no project list: the modal renders on every signed-in page, and a select
-#     of every project in the layout would be a query on every one of them.
-#   * THE PROJECT PAGE'S CALCULATIONS PANEL (projects/_calculations.html.erb) renames (`update`) and
-#     deletes (`destroy`) with plain forms and a redirect back — Projects::ConnectionsController's
-#     idiom, because a label is edited far less often than a task is toggled.
-#
-# `create` ANSWERS TWICE, like Projects::TasksController: a turbo_stream replaces the modal's form
-# (cleared, with what was saved and where) and the panel's rows if that project's page is the one
-# open, and the html branch is the redirect. Nothing here evaluates an expression: the browser's
-# engine (lib/calc.js) is the only one, and Calculation validates the SHAPE of what it sends.
+# Nothing here evaluates an expression: the browser's engine (lib/calc.js) is the only one, and
+# Calculation validates the shape of what it sends.
 class CalculationsController < ApplicationController
-  # GET /calculations/new?project_id=<id> — the save form, for the frame. `project_id` is the page's
-  # own project (the layout passes it on a project page), preselected; anywhere else the select asks.
+  # GET /calculations/new?project_id=<id>: the save form, for the frame. On a project page that
+  # project is preselected; anywhere else the select asks.
   def new
     @calculation = Calculation.new(project_id: default_project_id)
     @projects = project_choices(@calculation.project_id)
@@ -33,9 +24,8 @@ class CalculationsController < ApplicationController
           @projects = project_choices(saved.project_id)
           render turbo_stream: [
             turbo_stream.replace("calculator-save-form", partial: "calculations/form"),
-            # A NO-OP UNLESS THAT PROJECT'S PAGE IS THE ONE OPEN WITH ITS PANEL ON IT. An empty
-            # panel is absent (ON_DEMAND), so the first save shows up on the next visit, which the
-            # saved notice links to.
+            # A no-op unless that project's page is open with its panel showing. An empty panel is
+            # absent, so the first save appears on the next visit, which the notice links to.
             turbo_stream.replace(helpers.calculation_rows_id(saved.project),
                                  partial: "projects/calculation_rows",
                                  locals: { project: saved.project, calculations: saved.project.calculations.to_a })
@@ -58,9 +48,8 @@ class CalculationsController < ApplicationController
     end
   end
 
-  # SCOPED TO THIS USER'S OWN ROWS, never a bare Calculation.find — a foreign id 404s (§8).
-  # The label is the only thing a saved row lets you change: the expression, result and unit are a
-  # record of what the calculator showed, and "Open in calculator" is how to work it again.
+  # Scoped to this user's rows, never a bare Calculation.find: a foreign id 404s (§8). Only the label
+  # changes: the expression, result and unit are a record of what the calculator showed.
   def update
     calculation = current_user.calculations.find(params[:id])
     if calculation.update(params.require(:calculation).permit(:label))
@@ -93,8 +82,8 @@ class CalculationsController < ApplicationController
     current_user.projects.where(id: id.to_i).pick(:id)
   end
 
-  # [name, id] pairs, most recently touched first (the sidebar's order). Archived projects are left
-  # out — except the one preselected, so saving from an archived project's own page still works.
+  # [name, id] pairs, most recently touched first. Archived projects are left out, except the one
+  # preselected, so saving from an archived project's own page still works.
   def project_choices(selected_id)
     scope = current_user.projects
     scope.where.not(status: "archived").or(scope.where(id: selected_id))

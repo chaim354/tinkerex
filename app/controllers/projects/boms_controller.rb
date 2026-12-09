@@ -1,12 +1,9 @@
 module Projects
-  # The bill of materials' full page (stage 2, S2-4) — every line, where the project page's panel
-  # shows only Projects::BomLinesController::PANEL_CAP. Read-only: the doors that write are
-  # Projects::BomLinesController. A GET here never creates a bom — Project#current_bom
-  # answers nil for a project with none yet, and the view renders the empty state plus the
-  # composer, exactly like the panel does.
+  # The bill of materials' full page: every line, where the project page's panel shows only
+  # PANEL_CAP. Read-only. A GET never creates a BOM; Project#current_bom answers nil for a project
+  # with none, and the view renders the empty state and the composer, as the panel does.
   class BomsController < ApplicationController
-    # The page's own live-node index for design-file line targets (PageNodes — same concern
-    # ProjectsController uses for its one page-wide union; this page has its own, smaller union).
+    # The page's own live-node index for file line targets (PageNodes).
     include PageNodes
 
     def show

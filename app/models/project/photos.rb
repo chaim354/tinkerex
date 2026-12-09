@@ -1,12 +1,10 @@
-# Every photo a project page shows (stage 4, S4-1): the folder's image-role rows plus every LIVE
-# build-log entry photo, deduped, in name order. THE ONE DEFINITION — Project::Publication
-# #photo_rows delegated here the day the private page grew the same gallery, so the two pages
+# Every photo a project page shows: the folder's image rows plus every live build-log entry photo,
+# deduped, in name order. The one definition, shared by the private and public pages so they
 # cannot drift about what counts as a photo.
 #
-# An entry photo usually lives OUTSIDE the folder (the upload door puts it wherever the maker
-# pointed it), which is why it is read from `page_nodes` — the page's one live-node union —
-# rather than from the listing. In memory over inputs the page already loaded: no query, and
-# page_query_budget_test.rb's seed grows entry photos with N to keep it that way.
+# An entry photo usually lives outside the folder, so it is read from `page_nodes` (the page's
+# live-node union), not the listing. In memory over inputs the page already loaded: no query, which
+# page_query_budget_test.rb pins.
 module Project::Photos
   def self.rows(listing:, entries:, page_nodes:)
     folder_rows = listing.all_rows.select { |r| r.role == "image" }

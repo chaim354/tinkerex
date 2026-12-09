@@ -1,17 +1,12 @@
 module Tools
-  # THE MATERIAL ESTIMATE (2026-11-22; spec docs/superpowers/specs/2026-11-22-material-estimate-design.md),
-  # a BUILT-IN tool with a page of its own: add flat files, give each a quantity, pick a sheet, and
+  # The Material estimate, a built-in tool: add flat files, give each a quantity, pick a sheet, and
   # read how many sheets they need, the total area, and a drawing of each sheet.
   #
-  # STATELESS. The parts list rides in the form as hidden fields (tools/materials/_parts), so every
-  # request rebuilds the estimate from what it sent (Material::Estimate) and nothing is saved.
-  # Under Turbo a request answers with streams for the two regions it changed: the results always,
-  # the parts list only when the list itself changed (an add, an upload, a remove) — replacing it on
-  # a quantity edit would take the box being typed in away from under the cursor. Without
-  # JavaScript the same request renders the whole page.
-  #
-  # UPLOADS HAVE THEIR OWN CONTROLLER (Tools::MaterialMeasurementsController) so they carry their own
-  # rate limit. The form both read and answer lives in MaterialEstimateForm.
+  # Stateless: the parts list rides in the form as hidden fields, so every request rebuilds the
+  # estimate (Material::Estimate) and nothing is saved. Under Turbo a request streams the results
+  # always and the parts list only when the list changed; replacing it on a quantity edit would take
+  # the box being typed in away from under the cursor. Uploads have their own controller
+  # (MaterialMeasurementsController) for their rate limit.
   class MaterialsController < ApplicationController
     include MaterialEstimateForm
 
@@ -45,14 +40,9 @@ module Tools
       ].compact
     end
 
-    # A FOLDER INSIDE THE PROJECT, WHEN ONE WAS CHOSEN, INSTEAD OF THE WHOLE PROJECT (2026-11-23, the
-    # owner's call). Picking a project opens the folder chooser inside its library folder
-    # (material_estimate_controller.js#addProject): Choose at the top adds the whole project as it
-    # always has, and a subfolder chosen there arrives here as `add_project_folder_id` beside the
-    # project's own id, which it REPLACES — adding both would count the folder's files twice. The
-    # folder is looked up from the user like any other (Sources.folder), so it needs no check that it
-    # sits inside the project: a folder anywhere in the user's own library is already addable through
-    # "Add a folder…". Without JavaScript the field stays empty and the project adds whole.
+    # A folder chosen inside the project replaces the whole project; adding both would count its
+    # files twice. It needs no check that it sits inside the project, since any folder of the user's
+    # own library is already addable. Without JavaScript the field stays empty and the project adds whole.
     def project_addition(sources)
       if params[:add_project_folder_id].present?
         sources.folder(current_user, params[:add_project_folder_id])

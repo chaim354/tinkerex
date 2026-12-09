@@ -1,25 +1,20 @@
-# THE TOOLS PINNED TO THE SIDEBAR (2026-10-22): the built-in calculator and Material estimate and
-# any addon, in the order the maker pinned them. A right click on a tool's card in the gallery, or
-# on its pinned link in the rail, pins or unpins it (toolmenu_controller.js, Tools::PinsController).
+# The tools pinned to the sidebar (built-ins and addons), in the order the maker pinned them.
 #
-# HELD IN `users.pinned_tools`, A JSON LIST, AND AN ADDON'S TITLE IS COPIED IN AT PIN TIME. The
-# rail renders on every page and THE LAYOUT NEVER READS THE ADDON REGISTRY (docs/invariants/addons.md;
-# new_menu_test.rb counts it) — a manifest fetch over HTTP behind a five-minute cache, whose outage
-# must cost a page nothing. So the rail draws from what the user row already holds, and a renamed
-# addon shows its old title until it is pinned again. A pinned addon the source no longer serves
-# stays in the rail, its link a 404, until the maker unpins it there; unpinning reads only this
-# list, never the registry, so it always can.
+# Held in `users.pinned_tools`, a JSON list, with an addon's title copied in at pin time, because
+# the layout never reads the addon registry (docs/invariants/addons.md; new_menu_test.rb counts
+# it): a registry outage must cost a page nothing. So a renamed addon shows its old title until
+# re-pinned, and a pinned addon no longer served stays until unpinned; unpinning reads only this
+# list, so it always can.
 #
-# The column is client-shaped data only in the sense that this class wrote it; it is still read
-# defensively, so a hand-edited or junk entry is skipped rather than raised on in the layout.
+# Read defensively: a hand-edited or junk entry is skipped rather than raised on in the layout.
 class ToolPins
   include Enumerable
 
   CALCULATOR = "calculator".freeze
   MATERIAL = "material".freeze
 
-  # THE BUILT-IN TOOLS AND THEIR NAMES. A built-in's name lives here, not in the row, as the
-  # calculator's always has; Addons::Registry::RESERVED_KEYS keeps an addon off these keys.
+  # The built-in tools and their names. A built-in's name lives here, not in the row;
+  # Addons::Registry::RESERVED_KEYS keeps an addon off these keys.
   BUILT_IN = { CALCULATOR => "Calculator", MATERIAL => "Material estimate" }.freeze
 
   Pin = Data.define(:key, :title) do
@@ -64,10 +59,8 @@ class ToolPins
 
   def entry(pin) = { "key" => pin.key, "title" => pin.title }.compact
 
-  # `update_column`, NOT `update!`, as the calculator's flag was written: a display preference must
-  # not be refused by validations that have nothing to do with it. A legacy row whose handle a later
-  # RESERVED_HANDLES entry now excludes (`calculations` joined that list with the calculator) would
-  # otherwise fail every pin with a 500 about a field the maker never touched.
+  # `update_column`, not `update!`: a display preference must not be refused by unrelated
+  # validations (an old handle now in RESERVED_HANDLES would fail every pin with a 500).
   def write(entries)
     @user.update_column(:pinned_tools, entries)
     @pins = nil

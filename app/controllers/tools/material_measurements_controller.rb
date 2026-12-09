@@ -1,7 +1,7 @@
 module Tools
-  # POST /tools/material/measure — files uploaded to the Material estimate, measured and added.
-  # UPLOADS HAVE THEIR OWN CONTROLLER so they carry their own rate limit; re-figuring is arithmetic
-  # under Estimate's caps and needs none (Tools::MaterialsController).
+  # POST /tools/material/measure: files uploaded to the Material estimate, measured and added.
+  # Uploads have their own controller so they carry their own rate limit; re-figuring is arithmetic
+  # under Estimate's caps and needs none.
   class MaterialMeasurementsController < BaseController
     include MaterialEstimateForm
 

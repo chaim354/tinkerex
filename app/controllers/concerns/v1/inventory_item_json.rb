@@ -1,7 +1,5 @@
 module V1
-  # AN INVENTORY ITEM'S JSON, the one shape every door that answers with an item renders:
-  # V1::InventoryItemsController, InventoryItems::AdjustmentsController and
-  # InventoryItems::LowStockItemsController.
+  # An inventory item's JSON, the one shape every door that answers with an item renders.
   module InventoryItemJson
     private
 

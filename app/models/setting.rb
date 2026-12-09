@@ -1,19 +1,13 @@
-# DEPLOYMENT-WIDE FACTS CHOSEN IN THE APP (K, 2026-10-20) -- see db/migrate/*_create_settings.rb.
-# Read through `get`, written through `put`, and nothing else touches the table.
+# Deployment-wide facts chosen in the app. Read through `get`, written through `put`, and nothing
+# else touches the table.
 #
-# `get` IS CACHED PER REQUEST AND PER JOB (Current.settings), NEVER PER PROCESS. The library
-# redirect (ApplicationController) and FileLayer::Share#root ask on every request and every port
-# call, so one query per request or job is the cost; a process-wide memo would be cheaper and is
-# WRONG HERE: Solid Queue's Puma plugin FORKS its workers, and a value memoised in one process is
-# never told about a `put` in another -- a folder chosen in the browser left every worker scanning,
-# filing and previewing the old one until a restart (found in review, Solid Queue 1.7's
-# `start_forked`). The executor clears Current around each request and each job, so every process
-# reads the row fresh at the start of its next unit of work, and one request or one job sees one
-# value throughout. Stored values are frozen, so no caller edits what the next one is handed.
+# `get` is cached per request and per job (Current.settings), never per process: Solid Queue's
+# Puma plugin forks its workers, and a value memoised in one process never hears of a `put` in
+# another (CLAUDE.md §14a, the share root). One request or job sees one value throughout. Stored
+# values are frozen, so no caller edits what the next one is handed.
 #
-# NO TABLE MEANS NO VALUE, AND IS NOT CACHED: migrations older than this table build
-# FileLayer.current (db/migrate/*_purge_repo_metadata_nodes.rb), which now reads a setting, so a
-# database part-way through `db:migrate` must answer nil rather than raise.
+# No table means no value, and is not cached: older migrations build FileLayer.current, which reads
+# a setting, so a database part-way through `db:migrate` must answer nil rather than raise.
 class Setting < ApplicationRecord
   validates :key, presence: true, uniqueness: true
 
@@ -26,7 +20,7 @@ class Setting < ApplicationRecord
       cache[key] = find_by(key:)&.value&.freeze
     end
 
-    # An UPSERT on the unique key, so two people confirming at once cannot raise RecordNotUnique. The
+    # An upsert on the unique key, so two people confirming at once cannot raise RecordNotUnique. The
     # timestamps are Ruby's, not upsert's own CURRENT_TIMESTAMP: `changed_at` is compared with a
     # job's `enqueued_at`, which is Ruby's clock, and the two must be one clock (and one `travel_to`).
     def put(key, value)

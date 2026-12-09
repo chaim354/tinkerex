@@ -1,14 +1,10 @@
 module Files
-  # CREATE AN EMPTY TEXT FILE IN THE FOLDER THE USER IS LOOKING AT, then hand them the editor
-  # (2026-09-10). The bytes go through the port like every other write (§15) — this writes "" rather
-  # than touching the store directly, so share's temp-and-rename and s3's put_object both apply, and
-  # `Node::TextSave` carries the clobber refusal, the preview enqueue and the node-reuse rule with
-  # it.
+  # Create an empty text file in the folder the user is looking at, then hand them the editor. The
+  # bytes go through the port like every other write (§15), so the shared save carries the clobber
+  # refusal, the preview enqueue and the node-reuse rule.
   #
-  # `repo_root_node_id:` IS NOT PASSED, AND THAT IS THE WHOLE BRANCH THIS DOOR DOES NOT HAVE.
-  # Node::TextSave records a pending git edit only when a repo root is NAMED and the backend holds
-  # the working tree, so a file created outside a repository simply gets none — no `if` anywhere,
-  # and a create inside one keeps its behaviour if this door ever learns to name a root.
+  # `repo_root_node_id:` is not passed on purpose: the save records a pending git edit only when a
+  # repo root is named, so a file created here gets none without any branch in this door.
   class TextFilesController < ApplicationController
     def new
       @parent_node_id = params[:parent_node_id].presence
@@ -20,9 +16,8 @@ module Files
       # Read before the write so every refusal below re-renders the form with the folder named.
       describe_folder
       name = params[:name].to_s.strip
-      # TWO QUESTIONS IN THE SAME BREATH (§14b). `valid_leaf_name?` answers syntax; `reserved?`
-      # answers the library's own namespace (.trash, .maker-tmp-*, .git, OS clutter). The upload
-      # door shipped asking NEITHER and minted a live node named "../../escape.txt".
+      # Both halves of the door check (§14b): syntax, then the library's own namespace (.trash,
+      # .maker-tmp-*, .git, OS clutter). A door that skips either can mint "../../escape.txt".
       unless Node.valid_leaf_name?(name) && !Library::ReservedNames.reserved?(name)
         return refuse(:unprocessable_entity,
                       "#{name.presence || "That"} is not a name this library can use.")
@@ -34,47 +29,32 @@ module Files
 
       redirect_to file_path(result.node_id), notice: "Created #{name}."
     rescue FileLayer::UnsupportedOperation
-      # THE CLOBBER REFUSAL, WHICH Node::TextSave RAISES TO ITS CALLER UNCHANGED (its own header
-      # says so): a name already taken here is this door's sentence to word, not the service's.
-      # Un-rescued it is a 500 on an ordinary typo. WORDED HERE, never the port's message
-      # (`"notes/a.txt" already exists`, a String's inspect; UX audit D10, 2026-11-02).
+      # The clobber refusal, which the save raises unchanged: a taken name is this door's sentence to
+      # word, never the port's message. Un-rescued it is a 500 on an ordinary typo.
       refuse(:unprocessable_entity, "A file named #{name} is already in this folder. Choose another name.")
     rescue FileLayer::FetchError
-      # §14a maps FetchError once, at the door: an unmounted share is retryable, not "your file is
-      # gone". FilesController#update carries the identical arm, and the same sentence.
+      # §14a: an unmounted share is retryable, not "your file is gone".
       refuse(:service_unavailable, FilesController::UNREACHABLE)
     rescue FileLayer::NotFound
-      # THE PARENT WENT AWAY BETWEEN OPENING THE FORM AND SUBMITTING IT, and this arm is NOT
-      # theoretical: `parent_node_id` rides as a hidden field, so another tab's Delete, a device
-      # push plus changelog pull, or an ordinary scan reconcile is enough. Driven, not reasoned —
-      # without this the exception escapes the request entirely (`FileLayer::NotFound: parent
-      # "<uuid>" is not a live directory`) and the maker gets a 500 with their typed name lost.
-      #
-      # IT NEEDS ITS OWN ARM BECAUSE `NotFound` IS A SIBLING, NOT A SUBCLASS, of the two above
-      # (`Class.new(StandardError)` each, file_layer.rb:10-17), and this controller does NOT inherit
-      # FilesController's `rescue_from` — ApplicationController has none at all. Every future door
-      # outside FilesController that touches the port has the same hole.
-      #
-      # The message is the DOOR's, not the port's: the port names a node id, which is not a sentence
-      # to show a maker (the same reason the folder menu is gated rather than left to flash one).
+      # The parent went away between opening the form and submitting it (another tab's Delete, a
+      # changelog pull, a scan). NotFound is a sibling of the two classes above, not a subclass, and
+      # this controller inherits no rescue_from, so without this arm it is a 500 and the typed name is
+      # lost. The port's message names a node id, so the sentence is the door's.
       refuse(:not_found, "That folder is no longer here. It may have been moved or deleted.")
     end
 
     private
 
-    # `flash.now`, NOT `render ..., alert:`. `render` has no `:alert` option — it is silently
-    # dropped, so the refusal would answer the right status with nothing on the page saying why.
+    # `flash.now`, not `render ..., alert:`: `render` has no `:alert` option and drops it silently,
+    # so the page would say nothing about why.
     def refuse(status, message)
       flash.now[:alert] = message
       render :new, status:
     end
 
-    # WHERE THE FILE WILL GO, FOR THE FORM TO SAY (UX audit D9, 2026-11-02): the folder field's label
-    # in the chooser's own spelling ("/Projects/catan", or its root label) and the breadcrumb's
-    # folders. Library::Tree is one pluck of the user's folders, the reader the Library's flat
-    # view and the file page's Path row use. A folder that is gone — a stale link, another tab's
-    # Delete — reads "Choose a folder" with no crumbs, rather than claim the root it would not be:
-    # the label must not disagree with the value in the direction that looks like it worked.
+    # Where the file will go, for the form to say: the label in the chooser's spelling and the
+    # breadcrumb's folders. A folder that is gone reads "Choose a folder", never the root: the label
+    # must not disagree with the value in the direction that looks like it worked.
     def describe_folder
       tree = current_user.library_tree
       # nil for an id that is not a live folder, "" for the root (no id), the path otherwise.

@@ -1,26 +1,19 @@
 module Projects
-  # A REFUSED COMPOSER KEEPS WHAT WAS TYPED (2026-11-02, the UX audit's B3). The README, Releases,
-  # BOM and Wiring doors used to answer a refusal with a redirect and an alert, so a version that
-  # was already taken, a part with no target or a README saved over a newer one came back to an
-  # empty form — the typed text gone, the error in a toast above a page that no longer showed it.
-  # Project details and model edit already re-rendered and kept their input; these four now do too.
+  # A refused composer keeps what was typed: the error and every posted field come back in the open
+  # composer instead of an empty form under a toast.
   #
-  # TWO ANSWERS, BOTH 422, AND THE CLIENT PICKS (Projects::TasksController's idiom):
-  #   turbo_stream -> replace the composer ALONE, by its id, with the same partial rendered open, the
-  #     error inside it and every field holding what was posted. Nothing else on the page is
-  #     re-rendered, so a draft in another panel survives the refusal too. Turbo applies a stream
-  #     whatever the status, so the 422 costs nothing and tells the truth.
-  #   html -> no page to patch, so projects/composer_page renders the same partial on a page of its
-  #     own under the project's crumbs. The no-JavaScript path and what a plain request test sees.
+  # Two answers, both 422, and the client picks:
+  #   turbo_stream -> replace the composer alone, by its id. Nothing else re-renders, so a draft in
+  #     another panel survives too. Turbo applies a stream whatever the status.
+  #   html -> projects/composer_page renders the same partial on a page of its own. The no-JS path.
   #
-  # THE COMPOSER IS RE-RENDERED, NEVER THE HUB: the hub's data is ProjectsController#show's, and a
-  # second copy of that here is the drift a re-render would buy. Each composer partial takes its
-  # own locals and reads no page ivar for exactly this reason.
+  # The composer is re-rendered, never the hub: the hub's data is ProjectsController#show's, and a
+  # second copy here would drift. Each composer partial takes its own locals and reads no page ivar
+  # for that reason.
   module ComposerRefusal
     private
 
-    # `id` is the composer's element id (the partial sets the same one); `title` heads the page
-    # the html answer renders.
+    # `id` is the composer's element id (the partial sets the same one); `title` heads the html page.
     def refuse_in_composer(project, id:, partial:, locals:, title:)
       locals = locals.merge(open: true)
       respond_to do |format|

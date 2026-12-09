@@ -2,16 +2,13 @@ class InventoryTransaction < ApplicationRecord
   # Immutable append-only ledger: no updated_at. Rails sets created_at on create.
   REASONS = %w[consumed restocked adjusted initial].freeze
 
-  # THE ADJUST COMPOSER'S REASONS, AND WHICH WAY EACH ONE MOVES THE BALANCE (UX audit 2026-11-01,
-  # E4). The reason was a label and nothing more, so "Consumed" with 3 typed ADDED three. Now
-  # Consumed and Restocked carry the direction and the maker types how many; Adjusted takes a
-  # signed correction exactly as typed. "initial" is not offered there: it belongs to an item's
-  # creation (InventoryItemsController#create's initial quantity).
+  # The adjust composer's reasons, and which way each moves the balance: Consumed and Restocked
+  # carry the direction and the maker types how many; Adjusted takes a signed correction as typed.
+  # "initial" belongs to an item's creation, not the composer.
   #
-  # THIS IS THE WEB COMPOSER'S VOCABULARY, NOT A RULE ABOUT ROWS. v1's adjust and the BOM's Consume
-  # post a signed delta and name a reason, as they always have, and nothing here refuses a
-  # "consumed" row whose delta is positive: that refusal would change the wire under the desktop
-  # client, which sends both fields on its own terms.
+  # This is the web composer's vocabulary, not a rule about rows. v1's adjust and the BOM's Consume
+  # post a signed delta and a reason, and nothing refuses a positive "consumed" row: that would
+  # change the wire under the desktop client.
   ADJUST_REASONS = %w[consumed restocked adjusted].freeze
   DIRECTIONS = { "consumed" => -1, "restocked" => 1 }.freeze
   REASON_LABELS = {
@@ -23,12 +20,10 @@ class InventoryTransaction < ApplicationRecord
   def self.reason_label(reason) = REASON_LABELS.fetch(reason.to_s) { reason.to_s.tr("_", " ").upcase_first }
   def reason_label = self.class.reason_label(reason)
 
-  # The signed delta a composer post means. For a directed reason it is the SIZE of what was typed,
-  # signed by the reason: "-3" under Consumed is still three out, because the sign a maker types
-  # there says what the reason already says, never something to resolve against it. For Adjusted
-  # (or any reason without a direction) it is the typed value as it stands. Anything that is not a
-  # finite number passes through untouched, so the delta validation below refuses it with its own
-  # message rather than this method guessing what it meant.
+  # The signed delta a composer post means. For a directed reason it is the size of what was typed,
+  # signed by the reason ("-3" under Consumed is still three out). For Adjusted it is the typed
+  # value as it stands. A non-finite value passes through untouched, so the delta validation
+  # refuses it with its own message rather than this method guessing.
   def self.delta_for(reason:, amount:)
     sign = DIRECTIONS[reason.to_s]
     return amount unless sign
@@ -41,29 +36,20 @@ class InventoryTransaction < ApplicationRecord
 
   belongs_to :user
   belongs_to :inventory_item
-  # SOFT REFERENCE, NOT A VALIDATED ONE — deliberately no `belongs_to ... optional: false` and no
-  # `*_belongs_to_user` validation to match. `project_id` records PROVENANCE ("this consumption was
-  # for project X"), and Project already nullifies it on destroy
-  # (`has_many :inventory_transactions, dependent: :nullify`) for exactly the reason a validated,
-  # required association would break: the ledger is immutable (§ above) and a deleted project must
-  # not strand a posted row unsavable. `optional: true` is what makes `includes(:project)` on the
-  # web ledger (InventoryItemsController#show) resolve without an association error, and a
-  # since-deleted project renders as "—" rather than 500ing. TENANCY IS A NORMALISATION IN apply!,
-  # NOT A VALIDATION: a project the item's owner does not own is DROPPED there, at every door, and
-  # the stock change still posts (a check guarded on `if: project_id.present?` would be §14d's
-  # lock). A row written with a foreign project before apply! dropped them keeps that id; the item
-  # page shows "—" for it only because it compares the project's owner with the item's. See
-  # test/models/inventory_transaction_test.rb's "project_id is a soft reference" test.
+  # A soft reference, deliberately not validated. `project_id` records provenance ("this was for
+  # project X"); Project nullifies it on destroy, since the ledger is immutable and a deleted project
+  # must not strand a posted row. `optional: true` lets the ledger render a deleted project as "—".
+  # Tenancy is a normalisation in apply!, not a validation: a foreign project is dropped there and
+  # the stock change still posts (a guarded validation would be §14d's lock). The item page compares
+  # owners too, for older rows that still hold a foreign id.
   belongs_to :project, optional: true
 
-  # THIS MODEL DECIDES WHAT A POSTABLE AMOUNT IS, FOR EVERY DOOR: web adjust and initial quantity,
-  # v1 adjust, BOM consume. It lived in the web controller alone, so v1 and consume posted what the
-  # web refused. Finite, non-zero, and inside the decimal(12,3) column: `in:` is Range#include?,
-  # false for ±Infinity and NaN ("1e400" parses to Infinity). A non-finite row is permanent damage:
-  # the ledger is immutable, so no later post, and no rebuild_quantity_cached! (it writes the
-  # Infinity back), can return the balance to a number. The checks see the amount at the column's
-  # scale, so "0.0001" is a zero. ON CREATE ONLY: before_update refuses every update outright, and
-  # must keep answering ReadOnlyRecord rather than a validation error.
+  # This model decides what a postable amount is, for every door (web, v1, BOM consume): finite,
+  # non-zero, and inside the decimal(12,3) column. `in:` is Range#include?, false for ±Infinity and
+  # NaN ("1e400" parses to Infinity). A non-finite row is permanent damage: the ledger is immutable,
+  # and rebuild_quantity_cached! would write the Infinity back. The checks see the amount at the
+  # column's scale, so "0.0001" is a zero. On create only: before_update must keep answering
+  # ReadOnlyRecord rather than a validation error.
   MAX_DELTA = BigDecimal("999999999.999")
   validates :delta, presence: true, on: :create, numericality: {
     other_than: 0, in: -MAX_DELTA..MAX_DELTA,
@@ -73,13 +59,10 @@ class InventoryTransaction < ApplicationRecord
 
   after_create :apply_to_cached_balance
 
-  # Block edits/deletes of a posted ledger row. BOTH hooks are unconditional, and the destroy
-  # one deliberately asks nothing about the parent item: it used to permit a destroy whenever
-  # `inventory_item` was nil/destroyed?/marked_for_destruction?, none of which the real cascades
-  # ever set — `dependent: :delete_all` issues one DELETE and instantiates nothing, and a
-  # `:destroy` cascade sets `destroyed_by_association`, not those flags. So the "only with the
-  # parent" branch was never the thing letting a cascade through; declaration ORDER on User was
-  # (see the `dependent:` comment there). Rows are removed row-level, never record-level.
+  # Block edits/deletes of a posted ledger row. Both hooks are unconditional; the destroy one asks
+  # nothing about the parent item. Cascades remove rows with `dependent: :delete_all`, which
+  # instantiates nothing (see the `dependent:` ordering on User). Rows are removed row-level, never
+  # record-level.
   before_update  { raise ActiveRecord::ReadOnlyRecord, "inventory transactions are immutable" }
   before_destroy { raise ActiveRecord::ReadOnlyRecord, "inventory transactions are immutable" }
 
@@ -88,8 +71,8 @@ class InventoryTransaction < ApplicationRecord
   def self.apply!(item:, user:, delta:, reason: "adjusted", project_id: nil, note: nil)
     transaction do
       locked = InventoryItem.where(id: item.id, user_id: item.user_id).lock.first!   # SELECT ... FOR UPDATE on PG; serialized on SQLite
-      # A PROJECT THAT IS NOT THE ITEM OWNER'S IS DROPPED, NOT REFUSED: provenance is optional, so
-      # the stock change still posts and simply names no project.
+      # A project that is not the item owner's is dropped, not refused: provenance is optional, so
+      # the stock change still posts and names no project.
       project_id = project_id.presence && Project.where(id: project_id, user_id: locked.user_id).pick(:id)
       txn = locked.transactions.create!(
         user: user, delta: delta, reason: reason, project_id: project_id, note: note.presence

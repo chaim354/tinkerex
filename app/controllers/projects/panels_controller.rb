@@ -1,27 +1,17 @@
 module Projects
-  # The project page's own panel layout: the inline view toggle, the editor's Save, reset (stage
-  # 4, S4-7; story 6.5; folder panels 2026-09-08; the page editor 2026-09-09).
+  # The project page's own panel layout: the inline view toggle, the editor's Save, and reset.
   #
-  # IT WRITES ONLY KEYS FROM THE PROJECT'S OWN VOCABULARY, and that is structural rather than a
-  # validation someone can loosen: a view pair is checked against this project's vocabulary and
-  # against what THAT panel offers, and a document goes through Project::LayoutDocument, which merges
-  # into the CURRENT layout and so can only ever name keys the layout already holds. A crafted
-  # request cannot put `../../etc/passwd` in the stored order and projects/show.html.erb's
-  # `render "projects/#{key}"` can never be handed a partial name that does not exist.
-  # Project::Kind.layout_for filters again on the way OUT, for the rows this door did not
-  # write (the v1 API, a console, a later migration) — two filters, one at each end.
+  # It writes only keys from the project's own vocabulary, structurally: a view pair is checked
+  # against this project's keys and what that panel offers, and a document goes through
+  # Project::LayoutDocument, which merges into the current layout and so can only name keys it
+  # already holds. That keeps projects/show.html.erb's `render "projects/#{key}"` from ever being
+  # handed an arbitrary partial name. Project::Kind.layout_for filters again on the way out, for
+  # rows this door did not write.
   #
-  # ONE PATCH, TWO SHAPES. `view[<key>]=<view>` is the toggle in a panel's head and saves at once;
-  # `layout=<draft JSON>` is the editor's Save and writes the whole arrangement in one update. The
-  # chooser's `move` and `panels[order][]` shapes retired with the chooser itself (spec §2).
-  # A toggle pressed on the page is answered IN PLACE since 2026-11-16: this door redirects, as it
-  # always has, and #in_place says where to.
-  #
-  # SAVE WRITES CONTENT NOW, NOT ONLY AN ARRANGEMENT (2026-09-09, content blocks; spec §5, §6):
-  # `project_blocks` rows, the project's description and its cover ride the same document, in
-  # ONE transaction, so a link with a bad URL anywhere in the draft leaves every row as it was.
-  # Reset (#destroy) still touches only the override: blocks, the description and the cover are
-  # content, not arrangement, and a reset of the defaults must not delete a maker's writing.
+  # One PATCH, two shapes: `view[<key>]=<view>` is a panel's toggle and saves at once;
+  # `layout=<draft JSON>` is the editor's Save. Save also writes content (`project_blocks` rows, the
+  # description, the cover) in one transaction, so one bad block leaves every row as it was. Reset
+  # touches only the arrangement, never the maker's writing.
   class PanelsController < ApplicationController
     include LayoutScoped
 
@@ -32,10 +22,8 @@ module Projects
       head :bad_request
     end
 
-    # RESET MEANS REMOVE THE OVERRIDE, not "write the current preset into the column": the second
-    # would freeze this release's defaults onto the row and stop the project following its own kind
-    # — including after the maker changes that kind on the edit form. Views, widths, titles and
-    # intros go with it, by the same argument: they are the arrangement, not a separate setting.
+    # Reset removes the override rather than writing the current preset: a written preset would
+    # freeze today's defaults onto the row and stop the project following its kind.
     def destroy
       @project.update!(panels: nil)
       redirect_to project_path(@project), notice: "Reset the page layout to the #{kind_label} defaults."
@@ -43,11 +31,9 @@ module Projects
 
     private
 
-    # THE EDITOR'S SAVE. The document is what the browser holds; Project::LayoutDocument validates it against
-    # the layout AS IT IS NOW, so a folder renamed on disk mid-edit (share/s3 mint a new dir id)
-    # drops out with a note rather than refusing the whole save, and anything a browser of ours
-    # would never send — an unknown fixed key, a view Files does not offer — refuses the write and
-    # answers with the reasons (#refuse). Nothing is written on a refusal.
+    # The editor's Save. The draft is validated against the layout as it is now, so a folder renamed
+    # on disk mid-edit drops out with a note, while anything our browser would never send refuses the
+    # whole write. Nothing is written on a refusal.
     def replace
       doc = document
       posted = parsed_layout
@@ -71,13 +57,9 @@ module Projects
       saved([ "Saved the page layout.", *result.notes ].join(" "))
     end
 
-    # TWO ANSWERS, AND THE EDITOR TAKES THE JSON ONE (2026-11-02, the UX audit's B1). The editor posts
-    # its form with Accept: application/json (layout_editor_controller.js#submit) and reads the
-    # answer IN PLACE: a refusal is an alert on the page that still holds the draft, never a redirect
-    # that reloads the saved layout over every unsaved change. Success sets the flash for the page
-    # the editor then visits, so the notice reads exactly as the redirect's did. The HTML answer —
-    # the redirect either way — is for any other caller (a form post with no script, the request
-    # tests); HTML is listed FIRST so an ambiguous Accept gets it.
+    # The editor asks for JSON so a refusal is shown on the page that still holds the draft, never a
+    # redirect that reloads the saved layout over unsaved changes. On success it sets the flash for
+    # the page the editor then visits. HTML is listed first so an ambiguous Accept gets the redirect.
     def saved(notice)
       respond_to do |format|
         format.html { redirect_to project_path(@project), notice: }
@@ -88,9 +70,8 @@ module Projects
       end
     end
 
-    # THE MESSAGE ENDS WITH A FULL STOP WHATEVER ITS SOURCE: a RecordInvalid's `full_messages` carry
-    # none, and the editor appends a sentence after it ("… Your changes are still on this page."),
-    # which would otherwise run on from the reason.
+    # The message always ends with a full stop, because the editor appends a sentence after it and
+    # `full_messages` carry none.
     def refuse(errors)
       message = "The layout was not saved: #{errors.join(' ')}"
       message = "#{message}." unless message.end_with?(".")
@@ -100,32 +81,20 @@ module Projects
       end
     end
 
-    # THE BROWSER'S DRAFT IS THE WHOLE TRUTH OF BLOCKS; A PASTED LAYOUT IS NOT (spec §5), AND THE
-    # TWO RULES MEET HERE. Project::LayoutDocument#merge deliberately KEEPS an entry the document
-    # does not name — that is what lets a layout shared from a smaller project leave this project's
-    # own panels alone, and what makes "a block is never deleted by its absence from pasted YAML"
-    # true. But the editor posts EVERY slot it holds, so a block whose slot was deleted is absent
-    # on purpose, and Save has to be able to see the difference. The POSTED document says which
-    # kinded entries the browser still holds: its blocks AND its tabs, since a tab's entry carries a
-    # `kind` too and a tab whose slot was deleted is absent on purpose in the same way
-    # (project_tabs_test.rb pins that). Every entry with no kind (a panel, a folder) is untouched,
-    # because for those absence carries no meaning.
-    #
-    # ONE FILTERED DRAFT FEEDS ALL THREE OUTPUTS — the rows, the column and the page — so the order
-    # cannot name a block the rows no longer hold.
+    # LayoutDocument#merge keeps entries a document does not name, so a pasted layout never deletes
+    # a block by omission. The editor, though, posts every slot it holds, so a kinded entry (a block
+    # or a tab) missing from the posted draft was deleted on purpose and is dropped here. Entries with
+    # no kind (panels, folders) are untouched. One filtered draft feeds the rows, the column and the
+    # page, so the order cannot name a block the rows no longer hold.
     def held_by_browser(draft, posted)
       held = Array(posted["panels"]).filter_map { |e| e["key"].to_s if e.is_a?(Hash) && e["kind"].present? }.to_set
       draft.merge("panels" => draft["panels"].reject { |e| e["kind"] && !held.include?(e["key"]) })
     end
 
-    # ROWS FOR NEW KEYS CREATED, ROWS FOR EXISTING KEYS UPDATED, ROWS THE DRAFT NO LONGER LISTS
-    # DESTROYED — inside the caller's transaction, so ONE bad block writes nothing at all (spec §5).
-    # Returns { "block:new-1" => "block:<minted key>" } so the column's own keys can be rewritten to
-    # the rows that now exist: the browser's placeholder names nothing outside its own session.
-    #
-    # `blocks` IS THE PRE-WRITE READ (LayoutScoped memoises it, and `document` above already forced
-    # it), which is what makes `existing` the set as it was rather than the set as this method is
-    # leaving it.
+    # Creates rows for new keys, updates existing ones, destroys the rest, inside the caller's
+    # transaction. Returns { "block:new-1" => "block:<minted key>" } so the column's placeholder keys
+    # can be rewritten to real rows. `blocks` must be the pre-write read (LayoutScoped memoises it and
+    # `document` has already forced it).
     def write_blocks(drafted)
       existing = blocks.index_by(&:layout_key)
       keys = {}
@@ -138,8 +107,7 @@ module Projects
         end
       end
       existing.each_value(&:destroy!)
-      # BELT AND BRACES BEHIND THE DOCUMENT'S OWN CAP CHECK, and it raises the way every other
-      # refusal in this transaction does so one rescue answers for all of them.
+      # Backs up the document's own cap check, raising like every other refusal so one rescue covers all.
       if @project.blocks.count > ProjectBlock::CAP
         over = @project.blocks.new(kind: "text")
         over.errors.add(:base, "That would leave more than #{ProjectBlock::CAP} blocks on the page.")
@@ -148,20 +116,16 @@ module Projects
       keys
     end
 
-    # A NEW TAB HAS NO ROW TO MINT A KEY FOR, so the door mints it here (2026-09-09, tabs; spec §5):
-    # `tab:new-N` becomes `tab:<12 hex>` in `order` and `titles` through the same rekey a block's
-    # placeholder goes through. Nothing else to write — the key's presence in the order is the tab.
+    # A new tab has no row, so its key is minted here: `tab:new-N` becomes `tab:<12 hex>` through the
+    # same rekey as a block. The key's presence in the order is the tab.
     def mint_tab_keys(draft)
       draft["panels"].filter_map do |e|
         [ e["key"], Project::Kind.tab_key(Project::Kind.new_tab_key) ] if e["kind"] == "tab" && e["key"].to_s.match?(Project::Kind::NEW_TAB_KEY)
       end.to_h
     end
 
-    # A `new-` KEY IN THE COLUMN BECOMES THE ROW'S OWN — or, for a tab, the key this door just
-    # minted. Arrays are `order` and `hidden`, hashes are `widths` (blocks carry one, a tab never
-    # does) and the three sparse text maps — of which `titles` DOES carry a `new-` key now: a tab's
-    # NAME is a title, so a rekey that skipped the hashes would strand a new tab's name under a key
-    # nothing else names (Project::LayoutDocument#column says which map holds what).
+    # Rewrites `new-` keys in arrays (`order`, `hidden`) and in hash keys (`widths`, the text maps).
+    # The hashes matter: a new tab's name is a `titles` entry under its `new-` key.
     def rekey(value, keys)
       case value
       when Array then value.map { |k| keys.fetch(k, k) }
@@ -176,49 +140,36 @@ module Projects
       nil
     end
 
-    # ONE PANEL'S VIEW (2026-09-08, folder panels; spec decision 6). The pair is validated on BOTH
-    # sides — the key against this project's vocabulary, the value against what that panel offers —
-    # and an invalid pair writes NOTHING rather than raising. It MERGES into the stored views: one
-    # click is about one panel, and the layout's other choices are none of its business.
+    # One panel's view. An invalid pair writes nothing rather than raising. It merges into the stored
+    # views, because one click is about one panel.
     def update_view
       key, view = view_pair
-      # A refused pair redirects to the page with no anchor: `key` is the only thing that could
-      # name one, and echoing an unvalidated key into the url is what this branch exists to refuse.
+      # No anchor on a refusal: echoing an unvalidated key into the URL is what this refuses.
       return redirect_to(project_path(@project)) unless key
 
-      # THE OPEN FOLDERS RIDE ALONG (2026-11-24, click-through panels): a view switch keeps every
-      # panel where it was. Strings only; ProjectsController#panel_paths re-validates each against
-      # the walk, so a hand-made entry here opens nothing.
+      # The open folders ride along so a view switch keeps every panel where it was. Strings only;
+      # ProjectsController#panel_paths re-validates each, so a hand-made entry opens nothing.
       at = params[:at].is_a?(ActionController::Parameters) ? params[:at].to_unsafe_h.select { |_k, v| v.is_a?(String) } : {}
-      # BEFORE THE WRITE, because #in_place asks which view the panel HAD.
+      # Before the write, because #in_place asks which view the panel had.
       back = project_path(@project, **in_place(key, view), at: at.presence, anchor: key)
-      # A STORED `unstacked` GOES WITH THIS WRITE (2026-11-24): the per-panel stack switch it held is
-      # retired for the project's one setting (Project#stacking?), and nothing reads the key.
-      # #replace drops it too, since the column a Save writes replaces the stored one.
+      # A stored `unstacked` is retired (Project#stacking? replaced it) and is dropped on any write.
       @project.update!(panels: stored.except("unstacked").merge("views" => stored_views.merge(key => view)))
       redirect_to back
     end
 
-    # WHERE A PRESS MADE ON THE PAGE GOES BACK TO (2026-11-16, the owner's report: "there shouldn't
-    # be a whole page reload to switch one panel's mode"). The page's own buttons send `in_place`
-    # (projects/_view_toggle), and the redirect then NAMES THE PANEL: ProjectsController#show
-    # answers Turbo with a stream replacing that one section, where the plain redirect made Turbo
-    # visit the page again and redraw every panel. A browser with no JavaScript follows the same
-    # redirect to the whole page and lands on the anchor, exactly as before.
+    # Where a press made on the page goes back to. The page's buttons send `in_place`, and the
+    # redirect names the panel so ProjectsController#show answers Turbo with a stream replacing that
+    # one section; without JavaScript it is an ordinary redirect to the anchor.
     #
-    # THIS DOOR STILL RENDERS NOTHING. A panel needs everything ProjectsController#show loads (the
-    # listing, the thumbnails, the repository cards), so the redirect is what keeps that in one
-    # place. A second copy of those loads here is how a panel would come back different from the
-    # page's own.
+    # This door still renders nothing: a panel needs everything #show loads, and a second copy of
+    # those loads here is how a panel would come back different from the page's own.
     #
-    # `files` SAYS A SECOND PANEL CHANGED. The Files panel's "Recently changed" row leaves out a
-    # browsed folder's files (ProjectsController#dirs_without_tiles), so a panel going into or out
-    # of the browser changes that row too and the page redraws both. A switch between tiles and
-    # list changes nothing outside its own panel. The view it had is the LAYOUT's answer, never the
-    # stored one: a repository with nothing stored opens in the browser.
+    # `files` says a second panel changed: the Files panel's "Recently changed" row leaves out a
+    # browsed folder's files, so entering or leaving the browser view changes it too. The old view is
+    # the layout's answer, never the stored one.
     #
-    # THE EDITOR'S COPY OF THE BUTTONS SENDS NO `in_place` and keeps the plain redirect: its slots
-    # hold a draft view, and a stream replacing the panel under one would leave the two disagreeing.
+    # The editor's buttons send no `in_place`: a stream replacing a panel under a draft would leave
+    # the two disagreeing.
     def in_place(key, view)
       return {} unless params[:in_place] == "1"
 
@@ -231,14 +182,12 @@ module Projects
       return [ nil, nil ] unless raw.is_a?(ActionController::Parameters)
 
       pairs = raw.to_unsafe_h
-      # EXACTLY ONE PAIR (found in review: two pairs wrote the first and dropped the rest), and the
-      # value against what THIS panel offers rather than the global vocabulary — see
-      # Project::Kind.offered_views for why Files cannot store `browser`.
+      # Exactly one pair; with two, one would be silently dropped. The value is checked against what
+      # this panel offers (Project::Kind.offered_views), not the global vocabulary.
       return [ nil, nil ] unless pairs.size == 1
 
       key, view = pairs.first
-      # `current_layout.order` IS THE VOCABULARY (total against the folders that exist now), so the
-      # door and the document read one list rather than two that can disagree.
+      # `current_layout.order` is the vocabulary, so the door and the document read one list.
       return [ nil, nil ] unless current_layout.order.include?(key.to_s) && Project::Kind.offered_views(key).include?(view.to_s)
 
       [ key.to_s, view.to_s ]

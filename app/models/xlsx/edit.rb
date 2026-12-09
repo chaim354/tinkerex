@@ -1,5 +1,5 @@
 module Xlsx
-  # A LIST OF OPERATIONS, APPLIED TO A WORKBOOK'S BYTES — the whole of what a save does.
+  # A list of operations, applied to a workbook's bytes: the whole of what a save does.
   #
   #   { sheet:, op: "set", row:, col:, value: }        one cell, as typed (0-based row/col)
   #   { sheet:, op: "insert_rows", at:, count: }        `count` empty rows before grid row `at`
@@ -7,10 +7,10 @@ module Xlsx
   #
   # `sheet` is the index in workbook.xml's own order; `row`/`col`/`at` are the grid's 0-based
   # coordinates, which are the file's 1-based rows and columns minus one (SheetReader keeps that
-  # map exact). Operations apply IN ORDER, against the state the previous ones left, because that is
+  # map exact). Operations apply in order, against the state the previous ones left, because that is
   # the order the maker made them in and the indices each carries are only true at that moment.
   #
-  # WHAT IT NEVER DOES: rewrite a cell nobody touched, or a part nobody touched. A cell edit keeps
+  # What it never does: rewrite a cell nobody touched, or a part nobody touched. A cell edit keeps
   # the cell's style (`s`); a part no operation reached is copied from the package as it was read.
   # The exceptions are stated: workbook.xml gains `fullCalcOnLoad` (formula results this editor
   # cannot compute are recalculated by the next Excel or LibreOffice to open the file), and the
@@ -18,8 +18,8 @@ module Xlsx
   # and goes stale the moment one is overwritten — Excel reports a stale chain as a repaired file
   # and rebuilds a missing one silently.
   #
-  # EVERY REFUSAL IS A `Refused` RAISED BEFORE ANYTHING IS WRITTEN — the bytes are rebuilt only
-  # after the last operation applied — so a half-applied list never reaches the store.
+  # Every refusal is a `Refused` raised before anything is written (the bytes are rebuilt only
+  # after the last operation applied), so a half-applied list never reaches the store.
   class Edit
     MAX_OPS = 5_000
     MAX_VALUE = 32_767 # Excel's own limit for one cell
@@ -71,8 +71,8 @@ module Xlsx
 
     # --- cells ----------------------------------------------------------------------------
 
-    # What a typed value becomes — Excel's own reading of what someone typed, cut down to what a
-    # plain grid can mean without changing the cell's format: see the plan's decision 5.
+    # What a typed value becomes: Excel's own reading of what someone typed, cut down to what a
+    # plain grid can mean without changing the cell's format.
     def write_value(sheet, cell, raw, name)
       clear_value(cell)
       kind = @wb.format_kind(cell["s"])
@@ -142,8 +142,8 @@ module Xlsx
       nil
     end
 
-    # NOT A PARSER — Excel's grammar is not reproduced here. What it catches is the formula that
-    # would make Excel REPAIR the file on open (an unclosed bracket or quote, a dangling operator):
+    # Not a parser: Excel's grammar is not reproduced here. What it catches is the formula that
+    # would make Excel repair the file on open (an unclosed bracket or quote, a dangling operator):
     # a formula Excel merely cannot evaluate is a valid file showing #NAME?, and that is Excel's
     # answer to give.
     def check_formula!(formula, where, raw)
@@ -184,7 +184,7 @@ module Xlsx
       insert_value_child(cell, node)
     end
 
-    # CT_Cell is a SEQUENCE (f, v, is, extLst), so a value goes before an extension list.
+    # CT_Cell is a sequence (f, v, is, extLst), so a value goes before an extension list.
     def insert_value_child(cell, node)
       ext = cell.at_xpath("m:extLst", NS)
       ext ? ext.add_previous_sibling(node) : cell.add_child(node)
@@ -207,7 +207,7 @@ module Xlsx
       f && f["t"] == "shared" && f["ref"].present?
     end
 
-    # A SHARED FORMULA IS STORED ONCE, on its master cell, and every dependent cell names only the
+    # A shared formula is stored once, on its master cell, and every dependent cell names only the
     # group (`si`). Overwriting the master would leave the others pointing at nothing, so the group
     # is first written out longhand: each dependent cell gets its own text (the master's translated
     # by the offset, Excel's rule) and the master becomes an ordinary formula. Same values, same

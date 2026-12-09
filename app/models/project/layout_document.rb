@@ -1,61 +1,47 @@
-# THE ONE GRAMMAR OF A PAGE LAYOUT (2026-09-09, the page editor; spec §4 and decision 2). Three
-# forms of one thing meet here and nowhere else: the DRAFT the browser holds (keys), the YAML a
-# maker copies and pastes (folder NAMES, never node ids), and the six-map COLUMN the layout
-# reads back. The browser never parses or emits YAML; it posts a draft and receives text, or
-# posts text and receives a draft with notes and errors.
+# The one grammar of a page layout. Three forms of one thing meet here and nowhere else: the draft
+# the browser holds (keys), the YAML a maker copies and pastes (folder names, never node ids), and
+# the six-map column the layout reads back. The browser never parses or emits YAML.
 #
-# APPLY MERGES, IT DOES NOT REPLACE (spec decision 3): listed entries take the order and the
-# attributes given, an attribute not given keeps the draft's current value, and the panels of
-# this project the text does not mention keep their settings and follow in their current
-# relative order — so a layout shared from a smaller project hides nothing here.
+# Apply merges, it does not replace: listed entries take the order and attributes given, missing
+# attributes keep the draft's values, and panels the text does not mention keep their settings in
+# their current relative order, so a layout shared from a smaller project hides nothing here.
 #
-# ERRORS BLOCK, NOTES INFORM, AND A MISSPELLING IS AN ERROR (decision 5): the format is typed by
-# hand, and a silently ignored `hiden: true` is how a hand-typed line does nothing for a week.
+# Errors block, notes inform, and a misspelling is an error: the format is typed by hand, and a
+# silently ignored `hiden: true` is a line that does nothing.
 #
-# AN ENTRY IS A PANEL, A FOLDER OR A BLOCK (2026-09-09, content blocks; spec §5), and the third
-# is the one that carries CONTENT rather than only an arrangement: a block entry holds the text,
-# the link or the picture itself, so the draft and the YAML are the whole of what Save writes. In
-# the YAML the discriminator is exactly one of `panel:`, `folder:` and `block:`; a saved block
-# also carries `id:` (ProjectBlock#key, never a row id), which is what lets a pasted
-# layout UPDATE the block it came from while an unknown id CREATES one — a layout pasted from
-# another project brings its blocks with it rather than renaming this project's.
+# An entry is a panel, a folder, a block or a tab. A block carries content (its text, link or
+# picture), so the draft and the YAML are the whole of what Save writes. A saved block carries
+# `id:` (ProjectBlock#key, never a row id): a known id updates that block, an unknown one creates
+# a block, so a layout pasted from another project brings its blocks rather than renaming these.
 #
-# A TAB IS THE FOURTH KIND OF ENTRY (2026-09-09, tabs; spec §4), and the lightest: `- tab: Build`
-# with an `id:` in the YAML, `{ key, kind: "tab", name }` in the draft, nothing else on either.
-# Apply resolves a tab by id, then by NAME ignoring case, then creates one — a tab's name is its
-# identity to a person, so a layout pasted from another project maps Build onto Build rather than
-# making a second one (decision 4). A tab has no width, hidden, view or intro; a tab entry naming
-# one is an error, not a note. `kind` NO LONGER MEANS "a block": every reader of it here asks for
-# a block kind by name (#blocks_from, the block cap) so a separator is never written as a row.
+# A tab (`- tab: Build` with an `id:`) resolves by id, then by name ignoring case, then is
+# created: a tab's name is its identity to a person. A tab entry naming width, hidden, view or
+# intro is an error. `kind` alone does not mean "a block"; readers ask for a block kind by name,
+# so a separator is never written as a row.
 #
-# A `page` MAPPING sits beside `panels`: the project's description and its cover. A cover and an
-# image block name a node id in the draft and a PATH UNDER THE PROJECT FOLDER in the YAML, which
-# is the same rule folders follow (`images:`, the map the caller supplies) — a node id is not
-# shareable and means nothing in another project.
+# A `page` mapping holds the description and cover. A cover and an image block name a node id in
+# the draft and a path under the project folder in the YAML, like folders: a node id is not
+# shareable.
 #
-# THREE OUTPUTS FEED SAVE, one door each: #column (the six maps the layout reads back), #blocks_from
-# (a row's worth of attributes per block) and #page_from (the description and the cover node id).
+# Three outputs feed Save: #column (the six maps), #blocks_from (attributes per block) and
+# #page_from (description and cover node id).
 #
-# PURE: takes a Layout, a { node_id => name } map, the block ROWS (read, never written) and a
-# { node_id => path } map, touches no row and no port, so every rule runs identically on the
-# three backend legs. Psych's `safe_load` with no permitted classes and a 16 KB cap is the whole
-# of the parsing surface.
+# Pure: touches no row and no port, so every rule runs identically on the three backends. Psych's
+# `safe_load` with no permitted classes and a 16 KB cap is the whole parsing surface.
 class Project::LayoutDocument
   VERSION = 1
   MAX_BYTES = 16 * 1024
   ATTRIBUTES = %w[title intro width view hidden].freeze
-  # A BLOCK TAKES THE ARRANGEMENT ATTRIBUTES AND ITS OWN KIND'S FIELDS, AND NOTHING ELSE: `title`
-  # on a link is the link's label, `view` on a block is an error, and the two sets are separate
-  # so a misspelling inside a block is still caught by name (spec decision 5).
+  # A block takes the arrangement attributes and its own kind's fields, nothing else: `title` on a
+  # link is its label, `view` on a block is an error, and the sets stay separate so a misspelling
+  # inside a block is still caught by name.
   BLOCK_COMMON = %w[width hidden].freeze
   BLOCK_FIELDS = { "text" => %w[heading body], "link" => %w[url title line], "image" => %w[file caption],
                    "file" => %w[file heading] }.freeze
   PAGE_KEYS = %w[description cover].freeze
-  # PANELS THAT LEFT THE PAGE, AND WHAT A LAYOUT THAT STILL NAMES ONE IS TOLD (2026-10-26, the edit
-  # area; spec 2026-10-26-project-edit-area §4). Publish became the Publishing tab, so a YAML copied
-  # out of the editor before then lists `panel: publish` — and an unknown panel is an ERROR, which
-  # would block Apply on a layout this app wrote itself. A retired key is skipped with a NOTE on
-  # both paths instead: a misspelling is still an error, because a misspelling was never a panel.
+  # Panels that left the page, and what a layout still naming one is told. An unknown panel is an
+  # error, which would block Apply on YAML this app once wrote itself, so a retired key is skipped
+  # with a note instead. A misspelling is still an error.
   RETIRED_PANELS = { "publish" => "Publishing has its own tab now; that entry was skipped." }.freeze
   COVER_OUTSIDE_NOTE = "# cover: set from a file outside the project folder; the picker cannot name it".freeze
   IMAGE_OUTSIDE_NOTE = "# image block %s: its picture is outside the project folder or gone; left out of this text".freeze
@@ -65,17 +51,16 @@ class Project::LayoutDocument
     def ok? = errors.empty?
   end
 
-  # THREE PARTS, ONE JOB EACH, sharing this object's maps: Export (the YAML out), Merge (the two
-  # doors in and the merge they share) and Save (what Save writes). This file keeps the draft.
+  # Three parts sharing this object's maps: Export (the YAML out), Merge (the two doors in and the
+  # merge they share) and Save (what Save writes). This file keeps the draft.
   include Export
   include Merge
   include Save
 
-  # blocks: the project's ProjectBlock rows (anything answering key/kind/heading/body/url/
-  # line/caption/node_id); images: { node_id => path relative to the project folder } for the
-  # folder's image files — what an image block or the cover may name; files: the same map for
-  # EVERY file in the folder — what a file block may name (2026-11-19, embedded files); page: the
-  # description and the cover node id as the row holds them.
+  # blocks: the project's ProjectBlock rows (read, never written); images: { node_id => path
+  # relative to the project folder } for the folder's images, what an image block or the cover may
+  # name; files: the same for every file, what a file block may name; page: the description and the
+  # cover node id as the row holds them.
   def initialize(layout, folder_names, blocks: [], images: {}, files: {}, page: {})
     @layout = layout
     @names = folder_names.to_h { |id, name| [ id.to_s, name.to_s ] }
@@ -100,9 +85,9 @@ class Project::LayoutDocument
 
     e = { "key" => key, "hidden" => @layout.hidden?(key), "width" => @layout.width_for(key) }
     if @layout.block?(key)
-      # THE ROW IS THE CONTENT'S ONE SOURCE: the layout column holds a block's PLACE, never its
-      # text. `&.` throughout because the layout and the rows are two reads — a block deleted
-      # between them leaves a key with no row, which renders as an empty entry rather than a 500.
+      # The row is the content's one source; the layout column holds only a block's place. `&.`
+      # throughout because a block deleted between the two reads leaves a key with no row, which
+      # must render as an empty entry rather than a 500.
       row = @blocks[key]
       e["kind"] = @layout.block_kind(key)
       case e["kind"]

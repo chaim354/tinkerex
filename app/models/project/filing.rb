@@ -1,13 +1,11 @@
-# HOW A PROJECT'S FOLDER FILES ITSELF, SPOKEN ON THE PROJECT. Each method hands its arguments to the
-# nested object that does the work and answers exactly what that object answers (the same Result
-# objects), so a caller outside app/models names the project, never the object. The rules are the
-# objects' own and docs/invariants/project-intake.md's; nothing here decides anything.
+# How a project's folder files itself, spoken on the project. Each method delegates to the nested
+# object that does the work and answers exactly what it answers, so callers outside app/models name
+# the project, never the object. Nothing here decides anything; the rules are the objects' own and
+# docs/invariants/project-intake.md's.
 #
-# `user:` IS THE ACTING USER AND DEFAULTS TO THE PROJECT'S OWNER (`self.user`), so a caller that
-# loaded the project through `current_user.projects` writes `project.attach(node)`, as
-# Project::Page's callers write `project.release!`. The keyword stays because every object here takes
-# the acting user separately from the project: a caller that reached the project some other way
-# (MoveConflicts, through an attachment) names the user it means.
+# `user:` is the acting user and defaults to the project's owner. It stays a keyword because a
+# caller that reached the project some other way (through an attachment) must name the user it
+# means.
 module Project::Filing
   extend ActiveSupport::Concern
 

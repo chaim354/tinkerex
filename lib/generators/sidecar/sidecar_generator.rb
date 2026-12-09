@@ -6,7 +6,7 @@ require "rails/generators"
 # and the guard cannot disagree about what complete means. `bin/rails destroy sidecar <name>`
 # reverses every insert.
 #
-# ALL REFUSALS COME BEFORE THE FIRST WRITE (Thor runs public methods in definition order): a bad
+# All refusals come before the first write (Thor runs public methods in definition order): a bad
 # name, an existing sidecar, a missing licence, any marker or prose anchor not present exactly once,
 # and a name the config still mentions as a stray. A half-inserted config is worse than none.
 class SidecarGenerator < Rails::Generators::Base
@@ -28,7 +28,7 @@ class SidecarGenerator < Rails::Generators::Base
       raise Thor::Error, "sidecar name #{sidecar_name.inspect} must be lowercase letters, digits and dashes, starting " \
                          "with a letter, and not a word YAML reads as a boolean or null (no, on, null…)"
     end
-    # `destroy` runs against a sidecar that DOES exist — only `generate` refuses one.
+    # `destroy` runs against a sidecar that does exist; only `generate` refuses one.
     if behavior != :revoke && File.exist?(File.join(destination_root, "sidecar", sidecar_name))
       raise Thor::Error, "sidecar/#{sidecar_name}/ already exists"
     end
@@ -48,7 +48,7 @@ class SidecarGenerator < Rails::Generators::Base
     end
     return if behavior == :revoke
 
-    # Leftovers FIRST: a removed sidecar's stray key is also a taken name, and "remove these" is the
+    # Leftovers first: a removed sidecar's stray key is also a taken name, and "remove these" is the
     # actionable answer for it. What remains taken is a non-sidecar service (addons, sync, web).
     refuse_leftovers
     if sidecars.taken_names.include?(sidecar_name)
@@ -59,9 +59,8 @@ class SidecarGenerator < Rails::Generators::Base
 
   def scaffold
     dir = "sidecar/#{sidecar_name}"
-    # The DIRECTORY is an action of its own so `destroy` removes it: revoking only the files below
-    # leaves an empty sidecar/<name>/, which the existence refusal above then reads as a sidecar —
-    # and `generate` of the same name refuses forever after (measured).
+    # The directory is an action of its own so `destroy` removes it: an empty sidecar/<name>/ left
+    # behind reads as an existing sidecar, and `generate` of that name would refuse forever after.
     empty_directory dir
     template "Dockerfile.tt", "#{dir}/Dockerfile"
     template "app.py.tt", "#{dir}/app.py"
@@ -82,8 +81,8 @@ class SidecarGenerator < Rails::Generators::Base
 
   def verify_and_explain
     return if behavior == :revoke
-    # UNDER --pretend NOTHING WAS WRITTEN, so the check below would find no sidecar/<name>/ to judge
-    # and report "complete" about a sidecar that does not exist. Say what actually happened instead.
+    # Under --pretend nothing was written, so the check below would report "complete" about a
+    # sidecar that does not exist. Say what actually happened instead.
     if options[:pretend]
       say "\n(--pretend: nothing was written, so nothing was checked. Run without it to generate.)"
       return
@@ -106,11 +105,9 @@ class SidecarGenerator < Rails::Generators::Base
 
   private
 
-  # A NAME THE CONFIG STILL MENTIONS IS REFUSED: a removed sidecar's leftover (its env key, its
-  # accessory or service) plus the copy inserted here is a DUPLICATE KEY, and YAML silently keeps
-  # the last of two — so every check passed, "complete", over a compose file `docker compose config`
-  # refuses ("mapping key already defined"). Measured. `generate` only: `destroy` runs against a
-  # sidecar that exists, whose entries are not strays.
+  # A name the config still mentions is refused: a removed sidecar's leftover plus the copy inserted
+  # here is a duplicate key, which YAML silently collapses while `docker compose config` refuses it.
+  # `generate` only: `destroy` runs against a sidecar that exists, whose entries are not strays.
   def refuse_leftovers
     leftovers = sidecars.problems.select do |p|
       p.file == "(stray)" && [ sidecar_name, sidecars.env_key(sidecar_name) ].include?(p.sidecar)
@@ -122,9 +119,9 @@ class SidecarGenerator < Rails::Generators::Base
                        leftovers.map { |p| "  #{p.message}" }.join("\n")
   end
 
-  # A FRESH instance per call, never memoized: Tinkerex::Sidecars caches each file's parsed YAML,
-  # and `snippets` reads deploy.yml (for the accessory host) BEFORE insert_config writes it — a
-  # memoized one makes verify_and_explain judge the pre-insert deploy.yml and refuse a complete run.
+  # A fresh instance per call, never memoized: Tinkerex::Sidecars caches each file's parsed YAML,
+  # and `snippets` reads deploy.yml before insert_config writes it, so a memoized one would make
+  # verify_and_explain judge the pre-insert file and refuse a complete run.
   def sidecars = Tinkerex::Sidecars.new(root: destination_root)
   def read(rel) = File.read(File.join(destination_root, rel))
   def marker_line(marker) = /^ *#{Regexp.escape(marker)}\n/

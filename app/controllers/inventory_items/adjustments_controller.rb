@@ -4,18 +4,15 @@ module InventoryItems
 
     before_action :find_item
 
-    # POST /inventory/:id/adjust — the ledger's one door from the web. WHAT A POSTABLE ROW IS (a
-    # finite, non-zero amount that fits the column, a known reason, a project of the item owner's own
-    # or none) is InventoryTransaction's to decide, for this door, InventoryItemsController's
-    # initial quantity, v1's adjust and BOM consume alike.
+    # POST /inventory/:id/adjust: the ledger's door from the web. What a postable row is (amount,
+    # reason, project) is InventoryTransaction's to decide, for every door alike.
     #
-    # THE REASON GIVES THE DIRECTION (UX audit 2026-11-01, E4): the composer sends how many and why,
-    # and InventoryTransaction.delta_for signs it, so "Consumed 3" takes three away where it
-    # used to add them. Only ADJUST_REASONS come through here; "initial" belongs to creation.
+    # The reason gives the direction: the composer sends how many and why, and
+    # InventoryTransaction.delta_for signs it, so "Consumed 3" takes three away. Only ADJUST_REASONS
+    # come through here; "initial" belongs to creation.
     #
-    # A REFUSAL RE-RENDERS THE PAGE (422) WITH THE COMPOSER'S ERRORS AND WHAT WAS TYPED, never a
-    # redirect with an alert that drops it (B3). @adjust carries the typed values to the view, which
-    # sets each one explicitly: a scoped form_with would otherwise read them from an ivar of its own name.
+    # A refusal re-renders the page (422) with the errors and what was typed. The view sets each
+    # value from @adjust explicitly: a scoped form_with would otherwise read an ivar of its own name.
     def create
       form = params.require(:transaction)
       @adjust = { amount: form[:amount].to_s, reason: form[:reason].to_s.presence || "adjusted",
@@ -30,8 +27,7 @@ module InventoryItems
                                                project_id: @adjust[:project_id], note: @adjust[:note])
       redirect_to inventory_item_path(@item), notice: adjust_notice(txn)
     rescue ActiveRecord::RecordInvalid => e
-      # The model names its column; the composer names its field. Same message, the word the maker
-      # typed into ("Amount must be a non-zero number…"), never "Delta".
+      # Named by the field the maker typed into ("Amount ..."), never the column ("Delta").
       @adjust_errors = e.record.errors.map { |err| err.attribute == :delta ? "Amount #{err.message}" : err.full_message }
       refuse_adjust
     end

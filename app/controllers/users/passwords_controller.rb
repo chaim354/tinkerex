@@ -1,22 +1,17 @@
 module Users
   class PasswordsController < Devise::PasswordsController
-    # Each POST sends a real email, so an unthrottled endpoint is a mail cannon aimed at
-    # whichever address the attacker names — and a fast way to get our sending domain listed as
-    # a spam source. Devise :lockable does nothing here: no password is being guessed.
+    # Each POST sends a real email, so an unthrottled endpoint is a mail cannon aimed at any address,
+    # and a fast way to get the sending domain listed as spam.
     rate_limit to: 5, within: 15.minutes, only: :create,
                with: -> {
                  redirect_to new_user_password_path,
                              alert: "Too many reset requests. Try again later."
                }
 
-    # THE SHARED DEMO ACCOUNT'S PASSWORD IS NOBODY'S TO RESET, AND ASKING MUST NOT SAY SO
-    # (Tinkerex::Demo). A reset would mail a link to an inbox no visitor reads, for a password nobody
-    # signs in with -- and the address must answer like any other, or this form becomes the one place
-    # that tells which address is the demo. So the demo address takes the path of an address with NO
-    # account: the unsaved record with `:not_found` on its email that Devise's own lookup builds for
-    # a miss, through Devise's own two branches below. Paranoid mode (config/initializers/devise.rb)
-    # answers that exactly as it answers every address; nothing is sent and no token is minted.
-    # Every other address reaches Devise unchanged. Guard: demo_guards_test.rb.
+    # The shared demo account's password is nobody's to reset, and asking must not reveal which
+    # address is the demo. So the demo address takes exactly the path of an address with no account
+    # (the unsaved `:not_found` record Devise builds for a miss), which paranoid mode answers like
+    # every other address: nothing sent, no token minted (demo_guards_test.rb).
     def create
       return super unless Tinkerex::Demo.demo_email?(resource_params[:email])
 

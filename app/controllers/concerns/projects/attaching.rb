@@ -1,8 +1,6 @@
 module Projects
-  # WHAT THE TWO ATTACH DOORS SHARE: Projects::AttachmentsController (#new, #create) and
-  # Projects::AttachmentRelocationsController#create. The project by `:project_id` — whose
-  # Project::Filing methods reach the ONE policy object both doors use (Project::Attacher — that
-  # class's header says why there is one) — and the node id read off the request the same way at each.
+  # What the two attach doors share: the project by `:project_id`, whose Project::Filing methods
+  # reach the one policy object (Project::Attacher), and the node id read off the request.
   module Attaching
     private
 
@@ -10,13 +8,9 @@ module Projects
       @project = current_user.projects.find_by!(slug: params[:project_id])
     end
 
-    # `node_id` MUST BE A BARE STRING. It arrives from the request, so `node_id[a]=b` makes it an
-    # ActionController::Parameters and `find_by(node_id: <Parameters>)` raises an uncaught
-    # `TypeError: can't cast` — a 500 on a garbage param. `node_id[]=x` is subtler: it becomes an
-    # unordered `IN (…) LIMIT 1`, which is the same "the query has to enforce the rule" argument
-    # Project::Attacher#model_owning makes about order(:id). `to_s` collapses both into a
-    # string that matches no node, so the answer is the honest "isn't in your library" both actions
-    # already have.
+    # `node_id` must be a bare string. `node_id[a]=b` arrives as Parameters and `find_by` raises a
+    # TypeError (a 500), and `node_id[]=x` becomes an unordered `IN (…) LIMIT 1`. `to_s` turns both
+    # into a string that matches no node, so the answer is the ordinary "isn't in your library".
     def node_id_param
       params.require(:node_id).to_s
     end

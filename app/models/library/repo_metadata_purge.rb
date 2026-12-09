@@ -1,101 +1,46 @@
 module Library
-  # Remove nodes already indexed BENEATH a `.git` directory, keeping the marker itself.
+  # Remove nodes already indexed beneath a `.git` directory, keeping the marker itself.
   #
-  # RUN ONCE, AT DEPLOY, BY A MIGRATION — see db/migrate/*_purge_repo_metadata_nodes.rb. The reason
-  # is arithmetic, not tidiness: the observers stop descending into `.git` in the same deploy, so
-  # the first Library::ScanJob tick afterwards sees every node already indexed beneath one vanish
-  # at once. Library::Reconciler's mass-deletion guard is a percentage of the observable library
-  # with NO FLOOR, so a repo-heavy library trips it — Library::Scanner::UnsafeScan — and the
-  # library stops scanning, that pass and every pass after it, until an operator overrides
-  # LIBRARY_SCAN_MAX_DELETE_PCT. The guard raises BEFORE tombstoning, so the cost is an outage
-  # rather than lost data; it is still an outage nobody needs to have.
+  # Run once at deploy by a migration (db/migrate/*_purge_repo_metadata_nodes.rb): the observers stop
+  # descending into `.git`, so the first scan afterwards would see every node beneath one vanish at
+  # once. The mass-deletion guard has no floor, so a repo-heavy library would refuse that scan and
+  # every scan after it until an operator raised LIBRARY_SCAN_MAX_DELETE_PCT.
   #
-  # IDEMPOTENT, so a re-run costs a pass over the table and destroys nothing. It stays callable by
-  # hand for exactly that reason — a library scanned by the new code before the migration ran needs
-  # this, not a raised threshold (docs/guides/DEPLOY.md).
+  # Idempotent, so it stays callable by hand: a library scanned by the new code before the migration
+  # ran needs this, not a raised threshold (docs/guides/DEPLOY.md).
   #
-  # SCANNABLE BACKENDS ONLY, AND THE GATE IS THE SAME ONE Library::ScanJob ASKS. Three reasons, and
-  # the first alone is sufficient: the guard this exists to keep from tripping runs from
-  # Library::ScanJob, which gates on `scannable?`, so on `chunk_remote` it never runs and there is
-  # nothing to prevent. Second, that backend's `nodes` table is a MIRROR of the sync server's tree
-  # and §14a makes every metadata read answer from it — destroying rows makes the mirror LIE until
-  # some later gapped `full_resync` happens to re-write them, which is destructive work against a
-  # structure this app's whole job is to keep faithful. Third, `app/models/node.rb` records, as a
-  # decision of this same arc, that the files inside `.git` DO exist as rows on chunk_remote and are
-  # HIDDEN rather than removed; a purge that destroyed them would make that statement false. The
-  # gate keeps the three consistent. (Unset LIBRARY_BACKEND defaults to `share`, which is scannable
-  # — so where a backend can be BUILT, a missing env fails toward running the purge rather than
-  # silently skipping it. Where it cannot be built at all the gate declines instead, which is not
-  # the same fail-toward-running and is argued at #decline_reason. Every Kamal destination sets the
-  # backend explicitly anyway, §7.)
+  # Scannable backends only, the same gate Library::ScanJob asks. On chunk_remote the guard never
+  # runs, `nodes` is a mirror that destroying rows would make lie (§14a), and `.git` contents are
+  # hidden there rather than removed (node.rb).
   #
-  # DESTROY, NOT TOMBSTONE. These paths will never be observed again, so a tombstone would sit
-  # there forever as a revivable row for a file that cannot come back — and §14a's
-  # two-tombstone-kinds rule makes a lingering trash-kind row actively worse than no row:
-  # Reconciler#create_or_revive! could hand a new, unrelated file that node_id along with every
-  # attachment, BOM link and tag pointing at it.
+  # Destroy, not tombstone: these paths will never be observed again, so a tombstone would sit
+  # forever as a revivable row. Tombstones go too: both revival routes (#create_or_revive!,
+  # #ensure_dirs) key on an exact storage_path no observer will produce again.
   #
-  # TOMBSTONES GO TOO, not just live rows, and the criterion is why: this asks "will this path ever
-  # be observed again", which the `deleted` flag does not bear on. There are TWO tombstone-revival
-  # routes and both are keyed on an exact `storage_path` — Reconciler#create_or_revive! for files
-  # and #ensure_dirs for directories — so a row left behind could only come back if an observation
-  # arrived at its exact path, and neither observer will ever produce one there again. (Checked,
-  # rather than asserted: the file route was the obvious one and the directory route was found by
-  # looking.) The bytes of a trash-kind tombstone are collected by the ordinary `.trash` sweep,
-  # which reads entry-dir mtimes and never a row; restoring one was already impossible, since
-  # undelete goes through FileLayer::Share#observable!, which refuses at-or-beneath the marker.
+  # Resolved by the parent chain, not storage_path: a trash-kind tombstone has a NULL storage_path but
+  # an intact parent chain, and a column-only purge would leave those behind.
   #
-  # RESOLVED BY THE PARENT CHAIN, NOT BY storage_path, AND THAT SURVIVES THE SCANNABLE GATE ABOVE
-  # ON ITS OWN BACKEND. The original argument was chunk_remote's — storage_path is NULL for every
-  # mirror row (§14a) — and the gate retires it, since those rows are no longer looked at. What
-  # replaces it is native to share and s3: **a trash-kind tombstone has a NULL storage_path and an
-  # intact parent chain** (`FileLayer::Share#delete` ends `update!(deleted: true, storage_path:
-  # nil)`, and it nulls the column deliberately, so a revive cannot fire on it). A file trashed out
-  # of a `.git` before this arc landed is exactly that row, and a purge reading only the column
-  # would leave every one of them behind on the deployments the gate DOES cover. The chain answers
-  # for both shapes and needs no second mechanism to disagree with.
-  #
-  # AND IT ASKS Library::RepoMetadata.internal?, rather than testing an ancestor's name here. That
-  # predicate is the OBSERVERS' question, derived from marker_prefix, and the observers are what
-  # decide which nodes stop being observed — the population this purge has to match exactly. A
-  # local `name == DIR_NAME` comparison would be a third spelling of one question, free to drift
-  # from the two that already agree by construction. It also inherits internal?'s hard-won corners
-  # for nothing: whole segments (so `.gitignore` and `notes/git/` survive), outermost-wins (so a
-  # submodule's inner marker is itself beneath the outer one and goes), and false for the marker's
-  # own path (so the marker survives).
+  # It asks Library::RepoMetadata.internal?, the observers' own question, so the purged set matches
+  # exactly what stops being observed; a local name comparison would be a third spelling free to
+  # drift.
   module RepoMetadataPurge
-    # A cap on the ancestor walk, for the same reason Library::WorkingTree::MAX_ANCESTOR_WALK
-    # exists: `parent_node_id` is a plain string column with no foreign key, so a cycle is
-    # representable, and an uncapped walk is an infinite loop inside a deploy. 64 is far past any
-    # real library depth.
+    # A cap on the ancestor walk: `parent_node_id` has no foreign key, so a cycle is representable and
+    # an uncapped walk would loop forever inside a deploy. 64 is far past any real library depth.
     #
-    # A TRUNCATED WALK IS NOT "THE SAFE DIRECTION", AND SAYING SO WOULD BE WRONG TWICE. The cap
-    # drops the TOP of the path, and `marker_prefix` scans what survives from the LEFT — so a
-    # truncated path answers whatever its own suffix says: `true` if a `.git` segment is still in
-    # it, `false` if the marker was among the segments dropped. And a `false` there is not safe: it
-    # leaves a live node beneath a marker at a path no observer will ever produce, which is
-    # precisely the ghost that re-arms the guard trip this service exists to prevent. Nothing
-    # below 64 levels deep can reach either case, which is why the cap is set where it is rather
-    # than defended as harmless.
+    # A truncated walk is not "the safe direction": it drops the top of the path, so a marker among the
+    # dropped segments answers false and leaves a ghost beneath it. Nothing that deep exists, which is
+    # why the cap is set here, not because truncation is harmless.
     MAX_ANCESTOR_WALK = 64
 
-    # How many ids one destroy statement carries. The decision pass holds ids rather than rows, so
-    # the whole run is bounded by an Integer array however large the repository is.
+    # Ids per destroy statement. The decision pass holds ids, not rows, so memory stays bounded.
     DESTROY_BATCH = 500
 
-    # `declined` is what makes the gate honest at the call site: an operator who runs this by hand
-    # on the wrong deployment must not read "destroyed 0" as "there was nothing to do". One gate,
-    # asked once, reported rather than re-derived by the caller.
+    # `declined` stops an operator reading "destroyed 0" as "nothing to do" on the wrong deployment.
     #
-    # `reason` CARRIES THE SENTENCE, and the caller must not compose its own. There are TWO ways to
-    # decline and they mean opposite things — a chunk_remote deployment declining is CORRECT and
-    # documented (docs/guides/DEPLOY.md records the exact line), while an environment with no backend
-    # configured declining on a real deployment means the purge DID NOT HAPPEN. Both are
-    # `declined: true, destroyed: 0`, so a caller that wrote its own sentence could only tell them
-    # apart by asking FileLayer again — which is the second reason this member exists rather than
-    # the first: the migration DID exactly that (`say "... #{FileLayer.current.class} ..."`), and in
-    # the unconfigured case that second call RE-RAISES the very error this gate rescued. nil on a
-    # run that did the work, so a report of real work cannot carry a decline sentence beside it.
+    # `reason` carries the sentence and the caller must not compose its own: the two ways to decline
+    # mean opposite things (chunk_remote declining is correct; no configured backend means the purge did
+    # not happen), and a caller asking FileLayer again would re-raise the error the gate rescued. nil on
+    # a run that did the work.
     Result = Data.define(:destroyed, :skipped, :declined, :reason)
 
     def self.call
@@ -106,14 +51,9 @@ module Library
       keep = Set.new
       skipped = pin_referenced(cache, keep)
 
-      # DECIDE, THEN APPLY, and the split is a correctness constraint rather than a style — the
-      # same shape Library::Reconciler#plan_moves takes, for a related reason. Destroying inside
-      # the sweep removes the very rows the walk still needs: a node whose ancestor directory was
-      # already destroyed this pass has no chain left to rebuild, so it answers `false` and
-      # SURVIVES as a live orphan beneath a marker — which is exactly the node that then trips the
-      # mass-deletion guard this service exists to keep from tripping. Order-dependent, silent, and
-      # found by driving it: the first draft left 20 of 21 objects behind and the scan still
-      # refused.
+      # Decide, then apply. Destroying inside the sweep removes rows the walk still needs: a node whose
+      # ancestor was already destroyed has no chain left, answers false, and survives as a live orphan
+      # beneath a marker, which trips the very guard this exists to protect.
       doomed = []
       Node.find_each do |node|
         doomed << node.id if beneath_marker?(node, cache) && !keep.include?(key(node))
@@ -123,36 +63,22 @@ module Library
       Result.new(destroyed: doomed.size, skipped:, declined: false, reason: nil)
     end
 
-    # Why this run must not proceed, or nil to proceed. ONE ask of FileLayer.current, whose answer
-    # is both the gate and the sentence — see Result.
+    # Why this run must not proceed, or nil. One ask of FileLayer.current is both the gate and the
+    # sentence (see Result).
     #
-    # A BACKEND THAT CANNOT BE CONSTRUCTED IS NOT A SCANNABLE ONE, and answering "declined" for it
-    # is the same no-op a fresh database already takes. `bin/ci setup` is what proved this belongs
-    # here: on a clean clone nothing sets LIBRARY_PATH, so asking for a capability CONSTRUCTS a
-    # Share that cannot be built, and PurgeRepoMetadataNodes aborted `db:prepare` with a bare
-    # KeyError. Nothing was lost by declining — an environment with no library has indexed nothing
-    # beneath a `.git` and runs no scan to tombstone it away, which is precisely the condition the
-    # purge exists to prevent and precisely the condition that cannot arise there.
+    # A backend that cannot be constructed is not a scannable one: an environment with no library (a
+    # clean clone running `db:prepare`) has indexed nothing beneath a `.git` and declines.
     #
-    # THIS IS A SEPARATE METHOD SO THE RESCUE CANNOT REACH THE SWEEP — that, and not brevity, is
-    # why it exists. The rescue is method-level over four lines, of which only the port lookup can
-    # raise this class; moved up into #call it would sit around the destroy pass and turn a real
-    # breakage into a reported success, which is the shape the migration's own NameError comment
-    # refuses for the same reason and this repo's dominant failure mode (§15).
+    # A separate method so the rescue cannot reach the sweep: around the destroy pass it would turn a
+    # real breakage into a reported success.
     #
-    # LibraryBackendCheck::Error SPECIFICALLY — never StandardError, and never KeyError. An UNKNOWN
-    # LIBRARY_BACKEND still raises ArgumentError out of FileLayer.build and should: that is a
-    # misconfigured DEPLOYMENT rather than an unconfigured developer, and §14a wants it loud. The
-    # bare KeyError this used to die on is unreachable from the factory now that FileLayer.build
-    # passes the backend it resolved to the guard instead of letting the guard re-derive it (see
-    # that method's comment); if it ever comes back, the honest fix is there, not a wider rescue
-    # here.
+    # LibraryBackendCheck::Error only, never StandardError or KeyError. An unknown LIBRARY_BACKEND still
+    # raises ArgumentError, as a misconfigured deployment should (§14a).
     def self.decline_reason
       adapter = FileLayer.current
       return if adapter.capabilities.scannable?
 
-      # WORDED EXACTLY AS docs/guides/DEPLOY.md RECORDS IT — an operator matches this line against the
-      # doc to tell a correct skip from a problem.
+      # Worded exactly as docs/guides/DEPLOY.md records it: an operator matches this line against the doc.
       "#{adapter.class} is not a scannable backend, so nothing here indexed the contents of a " \
         ".git and nothing scans them away"
     rescue LibraryBackendCheck::Error => e
@@ -160,27 +86,18 @@ module Library
     end
     private_class_method :decline_reason
 
-    # A node something ELSE points at is REPORTED and SKIPPED, never destroyed — destroying it
-    # silently orphans that reference, which is this repo's signature failure mode, and a scan
-    # tombstoning it later at least leaves FileAttachment::Reaper's grace window for someone to
-    # notice. Loud beats clever.
+    # A node something else points at is reported and skipped, never destroyed: destroying it silently
+    # orphans the reference.
     #
-    # THREE POINTERS, NOT ONE. `file_attachments.node_id` is the obvious one; the two
-    # `cover_node_id` columns are not, and they are the WORSE case rather than a lesser one:
-    # Node::Dead.reapable? returns true for a nil node, so a destroyed cover is reapable
-    # IMMEDIATELY, with none of the grace a tombstone would have bought — the chosen cover is
-    # cleared and nothing anywhere says why. Practically unreachable, since covers are images and
-    # these are a repo's internals, but it is the same silent-orphan class this method exists for
-    # and it costs one pluck each.
+    # Three pointers: `file_attachments.node_id` and both `cover_node_id` columns. A destroyed cover is
+    # the worse case, because Node::Dead.reapable? is true for a nil node and the cover is cleared with
+    # no grace window.
     #
-    # ITS ANCESTORS ARE KEPT WITH IT. Destroying the directories a skipped node hangs off leaves a
-    # live row whose parent_node_id resolves to nothing — an orphan of a different kind, and one
-    # that goes silent: the next run cannot rebuild the path, so the node it refused to destroy
-    # stops being reported at all. A skip that reports once and then forgets is not loud.
+    # Its ancestors are kept with it: destroying them would leave the skipped node unresolvable, and
+    # the next run would stop reporting it.
     #
-    # DRIVEN FROM THE REFERENCES, not from a per-node exists? inside the sweep. References are few
-    # and nodes are many; the other direction is one query per node beneath a marker, which on a
-    # real repo is tens of thousands of queries inside a deploy.
+    # Driven from the references, which are few, rather than a per-node check, which would be a query
+    # per node beneath every marker.
     def self.pin_referenced(cache, keep)
       referenced.filter_map do |user_id, node_id|
         node = Node.find_by(user_id:, node_id:)
@@ -193,8 +110,7 @@ module Library
     end
     private_class_method :pin_referenced
 
-    # Every (user_id, node_id) the maker layer points at, deduplicated. `where.not(nil)` on the
-    # cover columns because most rows have none.
+    # Every (user_id, node_id) the maker layer points at, deduplicated.
     def self.referenced
       (FileAttachment.distinct.pluck(:user_id, :node_id) +
         Project.where.not(cover_node_id: nil).distinct.pluck(:user_id, :cover_node_id) +
@@ -202,17 +118,15 @@ module Library
     end
     private_class_method :referenced
 
-    # Is this node STRICTLY BENEATH a `.git` directory? See the header for why the question is
-    # asked of a rebuilt path rather than of an ancestor's name.
+    # Is this node strictly beneath a `.git` directory? Asked of a rebuilt path (see the header).
     def self.beneath_marker?(node, cache)
       RepoMetadata.internal?(path_for(node, cache))
     end
     private_class_method :beneath_marker?
 
-    # The node's path, rebuilt by walking parent_node_id. A library ROOT that is itself a node
-    # would contribute a leading segment, which does not change internal?'s answer — it asks only
-    # whether a `.git` segment appears with something under it. A walk stopped by the cap is a
-    # different matter; see MAX_ANCESTOR_WALK.
+    # The node's path, rebuilt by walking parent_node_id. A root that is itself a node adds a leading
+    # segment, which does not change internal?'s answer. A walk stopped by the cap does; see
+    # MAX_ANCESTOR_WALK.
     def self.path_for(node, cache)
       ancestors(node, cache).reverse.map(&:name).push(node.name).join("/")
     end
@@ -235,11 +149,9 @@ module Library
     end
     private_class_method :ancestors
 
-    # The cache is a LOCAL built per #call and threaded through, never module state. A memo on the
-    # module would outlive the call that filled it, so a second run in one process would answer
-    # from rows the first run destroyed — and this is deliberately re-runnable by hand. That is not
-    # a theoretical tidiness: with a module memo, a marker RENAMED between two runs still reads as
-    # `.git` from the stale row, and the second run destroys files beneath no marker at all.
+    # The cache is local to one #call, never module state: a memo that outlived the call would answer a
+    # second run from rows the first destroyed, and a marker renamed in between would still read as
+    # `.git`, destroying files beneath no marker at all.
     def self.lookup(cache, user_id, node_id)
       key = [ user_id, node_id ]
       return cache[key] if cache.key?(key)

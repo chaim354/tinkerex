@@ -9,8 +9,8 @@ module Previews
   module Registry
     module_function
 
-    # Formats with a renderer OF THEIR OWN. Text files are not listed here — they are derived
-    # below and this hash is merged OVER them, so an explicit entry always wins.
+    # Formats with a renderer of their own. Text files are derived below and this hash is merged
+    # over them, so an explicit entry always wins.
     FORMAT_RENDERERS = {
       "svg"   => Previews::Svg,
       "lbrn2" => Previews::Lbrn2,   # LightBurn XML → SVG → reuse Svg   (Nokogiri, MIT)
@@ -25,17 +25,12 @@ module Previews
       "iges"  => Previews::Mesh,
       "igs"   => Previews::Mesh,
       "brep"  => Previews::Mesh,
-      # THE MESH FORMATS THE BROWSER VIEWER GAINED ON 2026-09-06, given the SERVER thumbnail that
-      # is its poster and its grid cell. Every one was read off `f3d --list-readers` on the
-      # shipped 3.5.0 rather than assumed: gltf/glb/ply/wrl/3ds are native readers, off/dae/fbx
-      # come from the assimp plugin, brep from occt.
+      # Read off `f3d --list-readers` on the shipped F3D: gltf/glb/ply/wrl/3ds are native,
+      # off/dae/fbx come from the assimp plugin.
       #
-      # THE VIEWER'S LIST IS LONGER THAN THIS ONE, DELIBERATELY. `FileAttachment::
-      # VIEWABLE_3D_EXTS` also holds `3dm`, `amf` and `fcstd`, which F3D 3.5.0 lists NO reader
-      # for — they open in the browser and show the "Generating preview…"/no-thumbnail path in
-      # the grid, which is the honest answer. Registering them here would create a row and a job
-      # for a render that can only ever fail. `3mf` is absent for the opposite reason: it already
-      # has a BETTER renderer (ThreeMf pulls the slicer's own embedded thumbnail).
+      # The browser viewer's list (`FileAttachment::VIEWABLE_3D_EXTS`) is longer on purpose:
+      # `3dm`, `amf` and `fcstd` have no F3D reader, and registering them would create a row and a
+      # job for a render that can only fail. `3mf` has a better renderer of its own (ThreeMf).
       "gltf"  => Previews::Mesh,
       "glb"   => Previews::Mesh,
       "ply"   => Previews::Mesh,
@@ -44,66 +39,45 @@ module Previews
       "wrl"   => Previews::Mesh,
       "3ds"   => Previews::Mesh,
       "fbx"   => Previews::Mesh,
-      # Common document/image types → grid thumbnails. (Images already preview inline in the detail
-      # view; this gives the GRID a uniform raster too.)
-      "png"   => Previews::ImageThumb, # raster images → downscaled PNG (libvips / ruby-vips, MIT)
+      # Images also preview inline in the detail view; this gives the grid a uniform raster.
+      "png"   => Previews::ImageThumb, # raster images → downscaled PNG (vipsthumbnail subprocess)
       "jpg"   => Previews::ImageThumb,
       "jpeg"  => Previews::ImageThumb,
       "gif"   => Previews::ImageThumb,
       "webp"  => Previews::ImageThumb,
       "bmp"   => Previews::ImageThumb,
-      # iPhone originals and scanner TIFFs (tinkerex#285): libvips decodes both (libheif is in the
-      # shipped image, verified in the running container). Not inline on the file page — see
-      # FileAttachment::INLINE_IMAGE_EXTS — so the thumbnail IS the picture the page shows.
+      # Not inline on the file page (FileAttachment::INLINE_IMAGE_EXTS), so the thumbnail is the
+      # picture the page shows.
       "heic"  => Previews::ImageThumb,
       "heif"  => Previews::ImageThumb,
       "tif"   => Previews::ImageThumb,
       "tiff"  => Previews::ImageThumb,
       "pdf"   => Previews::Pdf,       # page 1 → PNG via pdfium (BSD-3 binary; CLAUDE.md §9)
-      # An Illustrator file, when Illustrator wrote it as a PDF — the renderer decides by reading
-      # the first five bytes and answers the job's terminal `unsupported` when they are not
-      # `%PDF-` (stage 4, S4-2). Registered by NAME, retracted by CONTENT when the bytes are a
-      # DIFFERENT FORMAT than the name claimed — the same shape as GerberZip below. (Gerber also
-      # refuses by content, but on EMPTINESS — a layer that plots nothing — never on identity.)
+      # Registered by name and refused by content: the renderer answers `unsupported` unless the
+      # bytes start `%PDF-`. GerberZip below has the same shape.
       "ai"    => Previews::Pdf,
-      # AN HTML PAGE'S TILE IS A DRAWING, NOT ITS SOURCE (2026-11-20). `html` is a text extension,
-      # so this entry is merged OVER TextThumb's — the one overlap, pinned in registry_test.rb —
-      # and TextThumb::EXTENSIONS subtracts it so the contract test agrees.
+      # An HTML page's tile is a drawing, not its source. The one overlap with TextThumb's text
+      # extensions, merged over it, pinned in registry_test.rb; TextThumb::EXTENSIONS subtracts it.
       "html"  => Previews::HtmlThumb,
-      # GERBER: tracespace under node (tools/gerber-svg), the SAME pinned bundle the browser's
-      # viewer runs, so the tile and the viewer are one picture. DERIVED FROM THE `pcb` ROLE and
-      # never listed twice — Gerber::EXTENSIONS is `ROLE_BY_EXT`'s pcb keys minus `gbrjob`, whose
-      # picture would need the siblings a renderer handed one file's bytes can never reach.
+      # Derived from the `pcb` role, never listed twice; see Gerber::EXTENSIONS.
       **Previews::Gerber::EXTENSIONS.index_with { Previews::Gerber },
-      # A ZIPPED EXPORT IS A BOARD (files-preview.md): registered by NAME and retracted by CONTENT
-      # when the bytes turn out to be a different format than the name claimed — the same shape
-      # as `.ai` above since stage 4, S4-2 (this read as "the one" such renderer before that).
-      # Gerber's own content refusal is a different question — emptiness, not identity — see its
-      # `run_node`. A Gerber zip renders its top side, and any other zip terminates `unsupported`
-      # after one bounded read. Every zip therefore gets a preview row, which is the stated price
-      # of a thumbnail on the artefact a fab house is handed.
+      # A zipped export is a board (files-preview.md): registered by name and refused by content.
+      # A Gerber zip renders its top side, any other zip ends `unsupported` after one bounded read.
       "zip"   => Previews::GerberZip
     }.freeze
 
     # ext (frozen string) => renderer module/object.
     #
-    # TEXT FILES ARE DERIVED, NOT LISTED, AND THAT IS THE WHOLE FIX HERE. This hash carried four
-    # hand-written TextThumb entries (txt md markdown json) while `FilesController#preview_kind`
-    # had already been collapsed onto the one vocabulary and answered `:text` for 37 extensions.
-    # The other 33 — `.rb`, `.py`, `.gcode`, `.yml`, `.csv`, `.scad`, every `.c` and `.h` — got
-    # the source viewer on the detail page and NO GRID THUMBNAIL AT ALL, because `Enqueue.call`
-    # returns nil for a name no renderer claims. Two tables, one question, and the drift was
-    # invisible because each table looked right on its own.
+    # Text files are derived from TextThumb's vocabulary, not listed, so every extension
+    # `FilesController#preview_kind` treats as text also gets a grid thumbnail. A hand-written
+    # list here drifts from that vocabulary.
     #
-    # THE MERGE DIRECTION IS LOAD-BEARING: FORMAT_RENDERERS goes on TOP, so a text extension that
-    # ever gains a renderer of its own keeps it. There is no collision today (checked), and
-    # `renderer_contract_test.rb` is what keeps it that way — it asserts every renderer's own
-    # EXTENSIONS resolve back through `.for`, so a shadowed TextThumb claim goes RED rather than
-    # sitting in TEXT_EXTENSIONS reading as coverage it does not have.
+    # The merge direction is load-bearing: FORMAT_RENDERERS goes on top, so a text extension that
+    # gains a renderer of its own keeps it. `renderer_contract_test.rb` asserts every renderer's
+    # EXTENSIONS resolve back through `.for`, so a shadowed claim goes red.
     #
-    # ORDER AGAINST `preview_kind` IS NOT AFFECTED. Its `:text` branch returns BEFORE `:thumbnail`,
-    # so registering these changes the GRID and never the detail page — the same "the thumbnail is
-    # a poster, not a replacement" relationship `:model3d` already has with `stl`/`3mf`/`obj`.
+    # This changes the grid, never the detail page: `preview_kind`'s `:text` branch returns
+    # before its `:thumbnail` branch.
     RENDERERS = Previews::TextThumb::EXTENSIONS
                   .index_with { Previews::TextThumb }
                   .merge(FORMAT_RENDERERS)
@@ -117,18 +91,12 @@ module Previews
 
     # Resolve from a filename or node path.
     #
-    # EXTENSION FIRST, THEN THE EXTENSIONLESS-TEXT BASENAMES. `File.extname("LICENSE")` is `""`
-    # and so is `File.extname(".gitignore")`, so an extension lookup can NEVER reach those files
-    # — they resolved to nil, which `Enqueue.call` reads as "no renderer, do not create a row",
-    # and a row that never exists is what left a poll cell spinning with nothing to resolve it.
-    # `FileAttachment::TEXT_BASENAMES` is the one place that set is written down; this
-    # asks it rather than carrying a second copy.
+    # Extension first, then the extensionless-text basenames (`LICENSE`, `.gitignore`), which an
+    # extension lookup can never reach. Without them `Enqueue.call` creates no row and a poll cell
+    # spins forever. `FileAttachment::TEXT_BASENAMES` is the one definition of that set.
     #
-    # `self.for` IS DELIBERATELY NOT GIVEN THE SAME FALLBACK. It takes a raw EXTENSION — callers
-    # pass `"stl"`, and `preview_kind` passes the extension it already split off — so teaching it
-    # to also accept `"LICENSE"` would make one method answer two questions, and a caller holding
-    # a genuine extension could match a basename by coincidence. The filename door is the one
-    # that holds a filename.
+    # `self.for` is deliberately not given the same fallback: it takes a raw extension, and a
+    # caller holding a genuine extension could match a basename by coincidence.
     def for_filename(filename)
       self.for(File.extname(filename.to_s)) || text_by_basename(filename)
     end
@@ -139,33 +107,24 @@ module Previews
       Previews::TextThumb
     end
 
-    # IS THIS RENDERER ABLE TO BUILD **THIS KIND** ON THIS BOX? Asked by GeneratePreviewJob before
-    # every render and by Tinkerex::Landing before every wall tile -- one answer, so the landing
-    # can never show a tile the library would have marked `unsupported`.
+    # Can this renderer build this kind on this box? Asked by GeneratePreviewJob before every
+    # render and by Tinkerex::Landing before every wall tile, so the landing never shows a tile the
+    # library would mark `unsupported`.
     #
-    # `available?` asks about the TOOLCHAIN, and for the 2D vector formats that toolchain is resvg
-    # — because their THUMBNAIL is a rasterized SVG. The Measure payload from the same renderers is
-    # Nokogiri and arithmetic and needs nothing external, so a single `available?` gate marks a
-    # perfectly measurable .svg/.dxf/.lbrn2 `unsupported` on any box without the rasterizer. That
-    # reads to a user as "we cannot handle this file", which is false, and it would have made the
-    # measure feature silently backend-dependent: `Mage.available?` is unconditionally true, so
-    # .mage would measure on such a box while the other three did not.
+    # `available?` asks about the toolchain, which for the 2D vector formats is resvg, because their
+    # thumbnail is a rasterised SVG. Their Measure payload needs nothing external, so gating it on
+    # `available?` would mark a measurable file `unsupported` on a box without the rasteriser.
     #
-    # `respond_to?` WITH A FALLBACK TO `available?`, the same shape `Enqueue.revision_for` already
-    # uses for `payload_revision` — so the ten renderers that produce only a thumbnail are
-    # untouched and the registry's published contract (available?/render/EXTENSIONS) still holds.
+    # `respond_to?` with a fallback to `available?`, so thumbnail-only renderers are untouched.
     def available_for?(renderer, kind)
       return renderer.available_for?(kind) if renderer.respond_to?(:available_for?)
 
       renderer.available?
     end
 
-    # Renderers share a `render(bytes, size:)` contract; some (e.g. Mesh/F3D) also accept
-    # `ext:` (to pick the loader) and `kind:`. Accepting `kind:` is not a promise to produce
-    # every kind — Mesh takes it only to REFUSE `model_glb` (f3d renders rasters and cannot
-    # export GLB), raising Unsupported, which GeneratePreviewJob maps to that terminal status.
-    # Pass each kwarg only when the renderer's signature declares it, so the simpler
-    # renderers stay unchanged.
+    # Renderers share a `render(bytes, size:)` contract; some also accept `ext:` (to pick the
+    # loader) and `kind:`. Accepting `kind:` is not a promise to produce every kind (Mesh takes it
+    # only to refuse `model_glb`). Each kwarg is passed only when the signature declares it.
     def render(renderer, bytes, ext:, kind:, size: 512)
       accepted = renderer.method(:render).parameters.select { |t, _| %i[key keyreq].include?(t) }.map(&:last)
       opts = { size: }

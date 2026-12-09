@@ -1,27 +1,20 @@
 module Models
-  # A MODEL'S PROJECTS (2026-10-21; docs/superpowers/specs/2026-10-20-attach-model-to-project-design.md).
+  # Attaching a model to projects, and detaching it.
   #
-  # ATTACH IS A LINK, NEVER A MOVE: Project::Attacher#attach_model writes the model's live files
-  # as the project's attachment rows — the bundle path a model's FILE already took from the file page
-  # — so the model stays where it is and can be in several projects. The project page derives its
-  # Models panel from those rows (Project::Models).
+  # Attach is a link, never a move: the model's live files become the project's attachment rows, so
+  # the model stays where it is and can be in several projects. The project's Models panel is
+  # derived from those rows (Project::Models).
   #
-  # DETACH DELETES THIS PROJECT'S ROWS FOR THE FILES THE MODEL OWNS AND NOTHING ELSE: no file moves,
-  # nothing leaves the library, the model and its own rows are untouched. A row the maker attached by
-  # hand before the model owned that file goes with it — the same rule attaching uses. A file shared
-  # with an older model is that model's, and stays (see #destroy).
-  #
-  # Both ends post here: the model's "Attach to project" (models/_projects) and the project page's
-  # picker (projects/models/new, `return_to=project`). HTML only — no caller wants JSON.
+  # Detach deletes only this project's rows for the files the model owns: nothing moves or leaves the
+  # library. Both the model page and the project page's picker (`return_to=project`) post here.
   class ProjectsController < ApplicationController
     before_action :set_model
 
     # POST /models/:model_id/projects { project_id (slug), return_to? }
     #
-    # A DISMISSED MODEL IS REFUSED: the maker removed it from the catalog (ModelsController#destroy),
-    # and every list of models leaves it out, so an attach would write rows for a card the Models
-    # panel never draws (Project::Models is catalogued only). Its page offers no dropdown
-    # (Model::ProjectChoices); this is the door a stale page or a crafted POST still reaches.
+    # A dismissed model is refused: every list of models leaves it out, so an attach would write rows
+    # for a card the panel never draws. Its page offers no dropdown; this catches a stale page or a
+    # crafted POST.
     def create
       if @model.dismissed_at.present?
         return redirect_back_or_to(model_path(@model),
@@ -50,27 +43,22 @@ module Models
     # DELETE /models/:model_id/projects/:id (the project's slug)
     def destroy
       project = current_user.projects.find_by!(slug: params[:id].to_s)
-      # THE TABLE, NOT `project.file_attachments`: that association carries an `order(:position)`
-      # scope, and a DELETE … ORDER BY is not portable. No callbacks to lose — FileAttachment
-      # has none (Project::Attacher#attach_bundle's insert_all relies on the same fact).
+      # The table, not `project.file_attachments`: that association is ordered, and DELETE ... ORDER BY
+      # is not portable. FileAttachment has no callbacks to skip.
       #
-      # `attachable_type` IS NOT REDUNDANT WITH `attachable_id`: a project and a model can share an
-      # id, and without the type this would delete the model's OWN rows for the same files.
+      # `attachable_type` is not redundant: a project and a model can share an id, and without it this
+      # would delete the model's own rows.
       #
-      # ONLY THE FILES THIS MODEL OWNS (Project::Attacher.owners_by_node, the oldest model row
-      # per file — the rule Project::Models draws the Models panel by, and
-      # Model::ProjectChoices the × by). A file two models share belongs to its OWNER model's
-      # link: deleting the project's row for it here detached the OTHER model from the panel while
-      # this one's × was what was clicked. Live or tombstoned alike — a deleted file's row is still
-      # this model's to clean up.
+      # Only the files this model owns (the oldest model per file, the rule the Models panel uses): a
+      # file shared with an older model belongs to that model's link and stays. Tombstoned files
+      # included, since their rows are still this model's to clean up.
       node_ids = @model.file_attachments.pluck(:node_id)
       owners = current_user.model_owners_by_node(node_ids)
       removed = current_user.file_attachments
                             .where(attachable_type: "Project", attachable_id: project.id,
                                    node_id: node_ids.select { |id| owners[id] == @model.id })
                             .delete_all
-      # THE COUNT, NOT A BLIND "Detached": a stale page or a second click deletes nothing, and
-      # saying it did would be the one false notice on this door.
+      # The count decides the notice, so a stale page or second click is not told it detached anything.
       notice = removed.zero? ? "#{@model.title} wasn't in #{project.name}." : "Detached #{@model.title} from #{project.name}."
       redirect_back_or_to project_path(project), notice:
     end

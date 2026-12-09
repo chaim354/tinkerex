@@ -1,10 +1,6 @@
 module Projects
-  # Free-form project spreadsheets. Backend-neutral: sheets are app-DB maker rows, so this
-  # controller never touches the file layer port or the sync/chunk-store machinery — nothing here
-  # is capability-gated and every action behaves identically on chunk, share and s3.
-  # (Worded to avoid the literal tokens Task 6's tripwire grep matches on — see CLAUDE.md §10 and
-  # its "a proof that cries wolf gets ignored" lesson: a comment merely NAMING what this file
-  # avoids would itself trip that grep and read as a false positive.)
+  # Free-form project spreadsheets. Backend-neutral: sheets are app-database rows, so nothing here
+  # touches the file layer or is capability-gated, and every action behaves the same on every backend.
   class SheetsController < ApplicationController
     before_action :set_sheet, only: %i[show update destroy]
 
@@ -31,15 +27,12 @@ module Projects
       end
     end
 
-    # Two callers, one action: the grid's debounced JSON autosave (sends `data`) and the rename
-    # form (sends `name`). Answering by format keeps them from needing separate routes. THE RENAME
-    # SAYS SO (2026-11-02, the UX audit's B7): it redirected with no notice, so the only sign a
-    # Rename had worked was the heading changing.
+    # Two callers, one action: the grid's debounced JSON autosave (sends `data`) and the rename form
+    # (sends `name`), told apart by format.
     #
-    # THE RESCUE IS NOT DECORATION. `update!` on an over-limit blob raises RecordInvalid, which for
-    # the autosave means a 500 the debounced fetch shows as NOTHING — trading unbounded growth for a
-    # save that fails silently while the user keeps typing. The JSON branch answers 422 with the
-    # message so the status indicator's error state can say it.
+    # The rescue is required: an over-limit blob raises RecordInvalid, which for the autosave would be
+    # a 500 the debounced fetch shows as nothing, a save failing silently while the user types. The
+    # JSON branch answers 422 with the message so the status indicator can show it.
     def update
       @sheet.update!(sheet_params)
       respond_to do |format|
@@ -67,9 +60,8 @@ module Projects
       @sheet = current_user.sheets.find(params[:id])
     end
 
-    # `data` is an arbitrary nested structure the grid round-trips, so it is permitted whole rather
-    # than shape-checked here — Sheet's readers are what defend the render against a
-    # malformed blob.
+    # `data` is an arbitrary nested structure the grid round-trips, so it is permitted whole; Sheet's
+    # readers are what defend the render against a malformed blob.
     def sheet_params
       params.require(:sheet).permit(:name, :position, data: {})
     end

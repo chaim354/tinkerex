@@ -1,30 +1,20 @@
-# RECENT (structural redesign spec §7, slice 6; the app's front door at `/`): the files you changed
-# lately, your active projects, and what needs attention — the last two only when they hold anything.
-# EVERY LIST HERE IS BOUNDED AND ORDERED BY A COLUMN THAT ALREADY EXISTS — there is no activity table
-# and no counter, and page_query_budget_test.rb asserts the count is constant in N.
+# Recent, the app's front door at `/`: the files you changed lately, your active projects, and what
+# needs attention. Every list is bounded and ordered by an existing column; there is no activity
+# table, and page_query_budget_test.rb asserts the query count is constant in N.
 class HomeController < ApplicationController
-  # "Edit in <Addon>" for the recent-files tiles, the same right-click menu entry FilesController and
-  # ProjectsController give their own file tiles.
+  # "Edit in <Addon>" for the recent-file tiles, as on the Files and project pages.
   include AddonOrigins
 
   RECENT_PROJECTS = 6
   RECENT_FILES = 16
-  # Only the failed-prints limit now: Recent has no prints section of its own (slice 6) — a failed
-  # print is the one kind that still reaches this page, through "Needs attention".
   ATTENTION_PRINTS = 5
-  # A FAILED PRINT LEAVES ON ITS OWN, AND SOONER (UX audit 2026-11-01, E6). It sat here for 30 days
-  # with no way to dismiss it. Now it shows for a week, and only while it is still the model's
-  # answer: logging a later print of that model, or setting the model's status to anything but
-  # Failed, takes it off — both things a maker does when the failure has been dealt with, so the
-  # dismissal is the work itself and there is no flag to store. (A dismiss button would need a
-  # column and a route for what the window and the next print already decide.)
+  # A failed print shows for a week, and only while it is still the model's latest answer: logging a
+  # later print or changing the model's status clears it. The work itself is the dismissal, so there
+  # is no flag to store.
   ATTENTION_WINDOW = 7.days
-  # Stage 2, S2-3: how many low-stock inventory items land in "Needs attention" — the same
-  # bounded-list shape as RECENT_PROJECTS/RECENT_FILES/ATTENTION_PRINTS above, not a second pattern.
   ATTENTION_STOCK = 5
-  # "THE MODEL'S LATEST RUN", PrintRun#sync_model_status's own ordering (printed_on, then id),
-  # as one correlated NOT EXISTS so the list stays a single query: a run with any later run of the
-  # same model is history, not something to attend to.
+  # "The model's latest run", in PrintRun#sync_model_status's ordering (printed_on, then id), as a
+  # correlated NOT EXISTS so the list stays one query.
   LATEST_RUN = <<~SQL.squish.freeze
     NOT EXISTS (SELECT 1 FROM print_runs later
                 WHERE later.model_id = print_runs.model_id
@@ -33,20 +23,12 @@ class HomeController < ApplicationController
   SQL
 
   def index
-    # A PERSON WHOSE ACCOUNT WAS JUST MADE IS SHOWN THE ONBOARDING WIZARD FIRST (2026-11-09), from here
-    # and nowhere else: sign-in lands on Recent, so this is the first page a new account opens, while a
-    # link from anywhere else to a file still works. Never the demo account, whose visitor came to
-    # look around (Tinkerex::Demo).
+    # A new account sees the onboarding wizard first, from here only, since sign-in lands here.
+    # Never the demo account, whose visitor came to look around.
     return redirect_to(welcome_path) if current_user.onboarding_pending? && !Tinkerex::Demo.demo?(current_user)
 
-    # `.includes(:file_attachments)` is load-bearing, not decoration: `cover_node_id` falls back to
-    # `derived_cover_node_id`, which reads the `file_attachments` association -- without the eager
-    # load that is a query PER PROJECT, bounded only by RECENT_PROJECTS (6), which is constant
-    # either way but stops being the SAME constant once the seeded project count crosses the limit
-    # (page_query_budget_test.rb's small seed sits under it, the large one over it). Mirrors
-    # ProjectsController#index, which eager-loads the same association for the same reason.
-    # ACTIVE MEANS NOT FINISHED (slice 6 review): the section is "Active projects", so a done project is
-    # left out as an archived one is — it showed under that heading with a "Done" badge.
+    # `includes(:file_attachments)` is load-bearing: cover_node_id falls back to the attachments, a
+    # query per project without it. Active means not archived and not done.
     @recent_projects = current_user.projects.where.not(status: %w[archived done])
                                    .includes(:file_attachments)
                                    .order(updated_at: :desc).limit(RECENT_PROJECTS).to_a
@@ -58,16 +40,13 @@ class HomeController < ApplicationController
                                  .joins(:model).where(models: { print_status: "failed" })
                                  .where(LATEST_RUN)
                                  .order(printed_on: :desc, id: :desc).limit(ATTENTION_PRINTS).to_a
-    # A SECOND attention source, alongside failed prints — low stock is InventoryItem's scope
-    # (at or below a minimum the maker set; a minimum of 0 is none), bounded and ordered by name the
-    # same way every other list on this page is bounded (this class's own header).
+    # Low stock: at or below a minimum the maker set (a minimum of 0 is none).
     @low_stock = current_user.inventory_items.low_stock.order(:name).limit(ATTENTION_STOCK).to_a
     @covers = Previews::ThumbnailMap.for(
       current_user, @recent_projects.filter_map(&:cover_node_id) + @recent_files.map(&:node_id)
     )
     @addon_origins = addon_origins_for(@recent_files.map(&:node_id))
-    # Recent shows no folder, so Upload asks with the chooser — but it is this page's one action
-    # (spec §4.2).
+    # No folder here, so Upload asks with the chooser, but it is this page's one action.
     upload_primary!
   end
 end

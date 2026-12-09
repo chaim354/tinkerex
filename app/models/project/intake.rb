@@ -2,43 +2,28 @@
 # and file whatever is loose at its root into a category subfolder — plus whatever sits in its
 # `other/` that the user's filing rules now send somewhere else (.resortable?).
 #
-# WHY A SWEEP RATHER THAN A HOOK ON EVERY WRITE. A file can reach `Projects/<slug>/` seven ways —
-# FilesController#create (share/s3), Files::UploadsController#update (chunk), Library::Reconciler (the scan),
-# Sync::Commit#finalize (a device push), Addons::LibraryOutput, Node::Move, and a
-# trash restore. There is no single funnel. Hooking each is seven sites that must agree, and an
-# EIGHTH door silently skips the rule — the failure this repo has recorded more than once
-# (Project::Attacher's header; the five port_writable? copies; the four instances of the
-# Scanner's skip-list blind spot, each found only after the previous explanation said it could not
-# happen). This reads `nodes`, the catalog ALL THREE BACKENDS populate, so it covers every door
-# and any future one without touching any of them.
+# A sweep rather than a hook on every write: a file can reach a project folder through seven doors
+# with no single funnel, and an eighth door would silently skip a hook. This reads `nodes`, which
+# all three backends populate, so it covers every door, including future ones.
 #
-# IT ADDS NO NEW COPY OF THE port_writable? BRANCH. Node::Move owns the move and
-# Library::Folder owns the mkdir; both already branch correctly for this deployment.
-#
-# §10 BOUNDARY: maker-layer policy. It reaches bytes only through those two services, and nothing
-# here touches Sync::*, the changelog, conflicts, locks or the mounts.
+# It adds no new copy of the port_writable? branch: Node::Move owns the move and Library::Folder
+# the mkdir. It writes only through those two, and reads bytes only in #board_folder_for (a zip,
+# through GerberArchive.for). It touches nothing of Sync::*, the changelog, conflicts, locks or
+# the mounts (§14d).
 class Project::Intake
-  # THE RUN'S ENTRY POINTS AND CAPS live in Project::Intake::Run, and the save door's question
-  # (.destination_for) in Project::Intake::Prediction. This class is the sweep of ONE project.
+  # The run's entry points and caps live in Project::Intake::Run, and the save door's question
+  # (.destination_for) in Project::Intake::Prediction. This class is the sweep of one project.
   include Run
   include Prediction
 
-  # WHAT HAPPENED TO ONE INBOX FILE — one row for every file #file_all was handed, the ones a
-  # FetchError abort never reached included. `skip` is why the file stayed where it was — the
-  # project root, or `other/` for a re-sort (a Symbol) — nil when it was filed. `folder` is the
-  # destination #place decided on: where the file
-  # now is, where a DRY run says it WOULD go, or the folder a failed move tried (for a
-  # `:conflict`, the occupied one the flash names). It is nil for a refusal, and on every row the
-  # abort writes — the file that raised included, whatever #place had picked for it.
+  # What happened to one inbox file: one row for every file #file_all was handed, including those
+  # a FetchError abort never reached. `skip` is why the file stayed where it was, nil when filed.
+  # `folder` is the destination #place decided on (where it went, where a dry run would send it,
+  # or for `:conflict` the occupied folder); nil for a refusal and for every row the abort writes.
   #
-  # THE FOLDER RIDES ON THE ROW, NEVER IN A MAP BESIDE IT (F-S06-1). A collision's folder once
-  # lived in a name-keyed hash next to the skips, and ProjectFolderIntake re-derived it from the
-  # file's NAME whenever the hash lacked it — the derivation 521bfb30 found wrong for a board zip,
-  # which collides in `pcb/` while its name says `archives/`. One row records the skip and the
-  # folder in one write, so there is nothing to fall out of step and nothing left to guess.
-  #
-  # `skip:` DEFAULTS TO nil, so a filed row is spelled with its folder alone. `folder:` has no
-  # default on purpose: every construction site states it, and the flash depends on it.
+  # The folder rides on the row, never in a map beside it, so a door never has to re-derive it
+  # from the name (wrong for a board zip, which files in `pcb/` though its name says `archives/`).
+  # `folder:` has no default on purpose: every construction site states it.
   Filing = Data.define(:name, :folder, :skip) do
     def initialize(name:, folder:, skip: nil) = super
 
@@ -47,17 +32,12 @@ class Project::Intake
 
   # What one project's intake did: how many files it attached, and one Filing per inbox file.
   #
-  # `plan`, `skips`, `moved` AND `skipped` ARE READ OFF `filings`, NEVER STORED BESIDE THEM, so
-  # no count can disagree with its list and no hand-built Result has to keep them in step. Their
-  # shapes are unchanged for their readers (the rake task, ProjectIntakeJob's log, the scan
-  # door): `plan` is [name, folder] pairs for the files filed, `skips` [name, reason] pairs for
-  # the files left. A REAL run's plan is moves that ALREADY HAPPENED, a DRY run's moves that
-  # WOULD — the same rows in a different tense, and the caller knows which run it asked for.
+  # `plan`, `skips`, `moved` and `skipped` are read off `filings`, never stored beside them, so no
+  # count can disagree with its list. A real run's plan is moves that happened, a dry run's moves
+  # that would.
   #
-  # NOTHING HERE MAY BE NAMED `conflicts`, AND THAT IS NOT A STYLE CHOICE. It is one of the seven
-  # ENGINE_ASSOCIATIONS in test/architecture_invariants_test.rb, matched as a BARE :on_ident token
-  # anywhere under `app/`, so a member or reader by that name puts this file on the "reaching
-  # into Sync::" offender list — a guard that asserts ZERO with NO ALLOWLIST (§14d).
+  # Nothing here may be named `conflicts`: it is one of the ENGINE_ASSOCIATIONS that
+  # test/architecture_invariants_test.rb forbids as a bare identifier anywhere in `app/` (§14d).
   Result = Data.define(:attached, :status, :filings) do
     # Every early return in #call files nothing, which is what the default says.
     def initialize(attached:, status:, filings: []) = super
@@ -67,56 +47,22 @@ class Project::Intake
     def moved = filings.count(&:filed?)
     def skipped = filings.size - moved
 
-    # The folder `name` collided in, or nil if it did not collide. By NAME because a name is all
-    # a door downstream holds (ProjectFolderIntake#left_unfiled_by_conflict? names the limit).
+    # The folder `name` collided in, or nil if it did not collide. By name because a name is all
+    # a door downstream holds.
     def conflict_folder(name) = filings.find { |f| f.skip == :conflict && f.name == name }&.folder
   end
 
-  # How deep the tree walks go before giving up. A project folder is shallow; this is a backstop
-  # against a CYCLE in `nodes`, which makes an unbounded walk spin — fatal on SQLite, which has
-  # no statement timeout (the hazard that makes Node::Move's header charge the first caller
-  # that moves a DIRECTORY with bringing a cycle guard; no caller in this repo does yet).
-  #
-  # THE TRADE-OFF: this bound cannot tell a cycle from a genuinely deep, cycle-free tree. A
-  # project folder is not expected to nest 32 levels — but if one somehow does, files past the
-  # cutoff go unattached, and `status` alone would still read `:ok`, indistinguishable from a
-  # complete sweep that simply found nothing more. Silence there is a promise made and not kept,
-  # the same shape this repo already refuses elsewhere (Library::Reconciler's `unreadable_dirs`,
-  # so it never tombstones what it could not see; S3Observer's once-per-scan warn, because a zero
-  # must not read as "moves are fine"). So when the bound runs out with directories still
-  # unexplored, #warn_if_truncated logs instead of letting the sweep look complete.
+  # How deep the tree walks go. A backstop against a cycle in `nodes`, which would spin an
+  # unbounded walk (fatal on SQLite, which has no statement timeout). It cannot tell a cycle from a
+  # genuinely deep tree, so when it runs out with directories unexplored, #warn_if_truncated logs
+  # rather than letting a partial sweep read as complete.
   MAX_DEPTH = 32
 
   # The project whose library folder is an ancestor of `node`, or nil.
   #
-  # Walks UP, one query per level. MAX_DEPTH IS WHAT MAKES TERMINATION CORRECT: it bounds the
-  # iteration count, so a cycle in `nodes` cannot spin forever — fatal on SQLite, which has no
-  # statement timeout.
-  #
-  # THE VISITED SET HERE IS A COST GUARD, NOT A CORRECTNESS ONE — and that is a narrower claim
-  # than #subtree_files can make for its own visited set, worth stating precisely rather than
-  # copying that comment over. `by_folder[current]` is checked BEFORE `seen.add?(current)` on
-  # every iteration, so up to the first repeat both versions run identically — and a cycle only
-  # ever re-presents a node already checked, so revisiting it can never surface a match that was
-  # not already there. Given MAX_DEPTH already bounds the loop, the set cannot change the return
-  # value for ANY input; what it changes is how many iterations a cycle costs before MAX_DEPTH
-  # would have caught it anyway — measured at 3 queries with it against 33 without, on a 2-node
-  # cycle. Worth keeping for that; not what stops the spin.
-  #
-  # CONTRAST #subtree_files, where its visited set DOES change the answer — though what it
-  # protects against changed shape under Task 9a. Without it, a file reachable by two paths
-  # would be collected into `files` twice, so #attach's `rows` would carry two identical hashes
-  # into the SAME insert_all call. Before Task 9a's unique index that meant two stored rows for
-  # one file; today insert_all's `unique_by:` skips the intra-batch duplicate the same way it
-  # skips a genuinely concurrent one (verified directly: `insert_all([row, row], unique_by:
-  # index_file_attachments_uniqueness)` inserts one and silently skips the other) — so the
-  # failure mode moved from a duplicated row to a merely-wasted collection pass. Still worth
-  # preventing at the source rather than leaning on that. There is no equivalent double-count to
-  # prevent here in #owning_project, either way: this walk stops at the first match, so the two
-  # methods' visited sets are not doing the same job even though they look like the same idiom.
-  #
-  # One pluck up front means the loop compares against a hash rather than querying projects
-  # per level.
+  # Walks up, one query per level. MAX_DEPTH is what guarantees termination; the visited set only
+  # makes a cycle cheaper to give up on and cannot change the answer, since a cycle only re-presents
+  # nodes already checked. One pluck up front means each level compares against a hash.
   def self.owning_project(user, node)
     by_folder = user.projects.where.not(folder_node_id: nil)
                     .pluck(:folder_node_id, :id).to_h
@@ -146,48 +92,33 @@ class Project::Intake
     return Result.new(attached: 0, status: :no_folder) unless folder
 
     files = subtree_files(folder)
-    # ATTACH FIRST, AND THE ORDER IS LOAD-BEARING. It inherits Project::Attacher's rule that
-    # the attach is the DURABLE half and the move is BEST-EFFORT: a collision or an unmounted NAS
-    # must never cost the user a reference they asked for, and the reference is exactly as true
-    # with the bytes still sitting at the root.
+    # Attach first; the order matters. The attach is the durable half and the move best-effort
+    # (Project::Attacher's rule): a collision or an unmounted NAS must never cost the reference.
     attached = attach(files)
-    # AN ATTACH-ONLY PASS IS NOT A SWEEP, AND MUST NOT STAMP (stage 4, S4-2). `move: false` is
-    # .for_node's over-the-eager-cap path: it deliberately declines to file and leaves the work to
-    # the periodic run, so recording "swept, moved 0" here would overwrite a real "filed 3 files"
-    # with a zero every time an upload landed in a busy project. #record_sweep! therefore sits
-    # BELOW this line, not above it — see the two calls further down.
+    # An attach-only pass is not a sweep and must not stamp. `move: false` is .for_node's
+    # over-the-eager-cap path, and stamping "moved 0" would overwrite a real count every time an
+    # upload landed in a busy project. That is why #record_sweep! sits below this line.
     return Result.new(attached:, status: :ok) unless @move
 
-    # THE PER-PROJECT OPT-OUT (stage 4, S4-2; story 4.3). ATTACH STILL RUNS, and the asymmetry is
-    # the whole design: the attach writes a row and moves no bytes, so "don't file my folder" is
-    # a statement about the maker's DIRECTORIES, not about whether the app may know what is in
-    # them — the same durable/best-effort split @move already encodes for the cap. Read HERE, in
-    # the one method every entry point funnels through (.for_user loops .for_project, .for_node
-    # calls .for_project, the rake task and the scan door call .for_project), so no caller has to
-    # remember it and a future one gets it for free.
+    # The per-project opt-out. Attach still runs: "don't file my folder" is about the maker's
+    # directories, not about whether the app may know what is in them. Read here, the one method
+    # every entry point funnels through, so no caller has to remember it.
     #
-    # IT DOES STAMP, unlike the attach-only return above: this pass WAS allowed to file and chose
-    # not to, which is a sweep with an answer of zero rather than a pass that never asked.
+    # It does stamp: this pass was allowed to file and chose not to, a sweep with an answer of zero.
     unless @project.autofile?
       record_sweep!(0)
       return Result.new(attached:, status: :ok)
     end
 
-    # THE INBOX IS THE ROOT, PLUS WHAT `other/` NO LONGER HOLDS. Anything in any other subfolder
-    # is the user's filing — including filing we would disagree with — and position is what
-    # records that, so there is no state to keep. Re-filing those would fight the user every 15
-    # minutes, and on chunk each round of that fight is a changelog entry broadcast to every
-    # device. `other/` is the exception because it is the sweep's own answer for "no rule", and
-    # only a file whose extension has a rule now leaves it (#resort?): a re-sorted file is never
-    # selected again, and one that collides stays and is retried, exactly as a root file does.
+    # The inbox is the root, plus what `other/` no longer holds. Any other subfolder is the user's
+    # filing, recorded by position, so there is no state to keep; re-filing it would fight the user
+    # every sweep (and on chunk broadcast each round to every device). `other/` is the exception
+    # because it is the sweep's own "no rule" answer; only a file whose extension now has a rule
+    # leaves it (#resort?).
     inbox = full_records(files.select { |n| n.parent_node_id == folder.node_id || resort?(n) })
-    # ONE NUDGE FOR THE WHOLE RUN, not one per file. Each move is its own Sync::Mutation.apply and
-    # each ensure_path! its own folder creation, so filing 25 files broadcast 26 times — against
-    # Sync::LibraryChannel's own stated contract ("never per-operation") and, on managed Postgres, 500
-    # serialized locks + 500 Solid Cable rows + 500 nudges per device for a 500-file sweep. The
-    # pull protocol makes one nudge sufficient: a device pulls everything after its own cursor,
-    # so the final head_seq subsumes every seq before it. Batches JOIN, so .for_user's loop over
-    # projects collapses to a single nudge for the entire sweep rather than one per project.
+    # One nudge for the whole run, not one per file: a device pulls everything after its cursor, so
+    # the final head_seq subsumes every earlier one. Batches join, so .for_user's loop over
+    # projects also collapses to a single nudge.
     filings = Library::Broadcast.batch(@user) { file_all(inbox) }
     result = Result.new(attached:, status: :ok, filings:)
     record_sweep!(result.moved)
@@ -196,42 +127,22 @@ class Project::Intake
 
   private
 
-  # READ, never Project#ensure_library_folder!.
-  #
-  # NOT AN OPTIMIZATION. Calling the ensure would make a SWEEP create `Projects/<slug>` for every
-  # project that never had one, as a side effect of looking — which is the bug
-  # Projects::AttachmentRelocationsController#create shipped ("the endpoint created Projects/<slug> as a
-  # side effect of being POSTed to"), at library scale. The MoveConflicts concern reads rather
-  # than calls for the same reason.
-  #
-  # MEMOIZED because #place now reads it once per file. Without the memo a 200-file inbox pays 200
-  # identical lookups; #call already returns early when it is nil, so the `||=` never re-queries a
-  # miss in a live run.
+  # Reads, never calls Project#ensure_library_folder!: a sweep must not create `Projects/<slug>`
+  # for every project that has none as a side effect of looking. Memoized because #place reads it
+  # once per file.
   def live_folder
     return nil if @project.folder_node_id.blank?
     @live_folder ||= @user.nodes.present.find_by(node_id: @project.folder_node_id, kind: "dir")
   end
 
-  # STAGE 3, S3-1: THE USER'S FILING RULES, READ ONCE FOR THIS INSTANCE'S WHOLE SWEEP — never
-  # once per file. #place asks #folder_for below for every node #file_all's loop visits, and
-  # without this memo that would call FilingRule::Lookup.for(@user) — an `exists?` guard plus a
-  # `pluck` — up to MAX_MOVES (500) times for a run that needs the answer exactly once. The fix
-  # is the same shape #live_folder just above and #attach_policy below already use: one memo per
-  # Project::Intake INSTANCE, and an instance is itself scoped to one project's sweep (see
-  # .for_user's loop, which builds a fresh instance per project) — so this is "once per project's
-  # sweep," the same per-parent-not-per-node granularity docs/invariants/project-intake.md
-  # already records for Project::Attacher#refusal_for's own memo, not "once for a user's whole
-  # multi-project run."
+  # The user's filing rules, read once per instance (one project's sweep), never once per file:
+  # FilingRule::Lookup.for costs a query pair per call.
   def filing_rules
     @filing_rules ||= FilingRule::Lookup.for(@user)
   end
 
-  # THE SAME TWO-LINE LOOKUP AS Project::Folders.folder_for(user, name), reading the
-  # memoized #filing_rules HASH DIRECTLY instead of that method's own per-call
-  # FilingRule::Lookup.for(@user) — the entire reason this exists rather than just calling that
-  # method here. Project::Folders.ext_of is still the one definition of "how to pull an
-  # extension out of a name," so this does not duplicate the vocabulary itself, only the one
-  # memoized-hash fetch around it.
+  # Project::Folders.folder_for(user, name) over the memoized #filing_rules, which is the whole
+  # reason it exists here. Project::Folders.ext_of stays the one definition of the extension.
   def folder_for(name)
     filing_rules.fetch(Project::Folders.ext_of(name), Project::Folders::OTHER)
   end
@@ -246,38 +157,27 @@ class Project::Intake
                                    name: Project::Folders::OTHER).pick(:node_id)
   end
 
-  # A file directly in `other/` (never deeper — a folder inside `other/` is the user's) that the
-  # rules now file elsewhere. The SAME predicate .inbox_count counts with.
+  # A file directly in `other/` (never deeper: a folder inside `other/` is the user's) that the
+  # rules now file elsewhere. The same predicate .inbox_count counts with.
   def resort?(node)
     node.parent_node_id == other_folder_id && other_folder_id.present? &&
       self.class.resortable?(filing_rules, node.name)
   end
 
-  # A BOARD IN A WRAPPER FILES WITH THE BOARD (stage 4, S4-2; story 2.8). `GerberArchive
-  # .for` is the SAME reader the zip's own file page and its thumbnail renderer use, so the
-  # sweep and the page cannot disagree about what a board is.
+  # A board in a wrapper files with the board. `GerberArchive.for` is the same reader the zip's
+  # file page and thumbnail use, so the sweep and the page cannot disagree about what a board is.
   #
-  # NAME FIRST, CONTENT ONLY WHERE THE NAME LEAVES IT OPEN — the ONE place in this class where a
-  # filing decision reads bytes, and it is bounded three ways before it does: `archive?` is a
-  # name test, so nothing but a `.zip` is ever opened; `.for` refuses a nil size and anything over
-  # `GerberArchive::READ_LIMIT` (16 MB) off the catalog's own column BEFORE reading; and the
-  # answer is cached by `(node_id, content token)` with NIL CACHED TOO, so a zip of firmware is
-  # opened once and stays known-not-a-board until its bytes change. What that costs on the eager
-  # path is one bounded read per loose zip, inside caps that already bound it (EAGER_MAX_MOVES 25,
-  # or 5 on S3, where a read is a billed GET).
+  # The one place where filing reads bytes, bounded three ways: only a `.zip` name is opened,
+  # `.for` refuses a nil size or anything over `GerberArchive::READ_LIMIT` before reading, and the
+  # answer (nil included) is cached by node and content token.
   #
-  # AN UNREACHABLE LIBRARY ANSWERS "not a board", because `.for` rescues NotFound/FetchError to
-  # nil. That costs nothing: the move that follows raises the same FetchError one line later and
-  # #file_all aborts the sweep, so the zip is never filed to the wrong place — it is not filed.
+  # An unreachable library answers "not a board", which is harmless: the move that follows raises
+  # FetchError and #file_all aborts, so the zip is not filed anywhere. A dry run still reads; a
+  # bounded, cached read is not a write, and otherwise the dry run would predict the wrong folder.
   #
-  # A DRY RUN STILL READS. `rake projects:organize DRY_RUN=1` writes nothing, and a bounded,
-  # cached read is not a write; the alternative is a dry run that predicts the wrong folder.
-  #
-  # THE FOLDER IS THE USER'S OWN, ASKED FOR A LAYER. The zip IS a layer set in a wrapper, so
-  # "where does this maker file `.gbr`" is the same question, not a new one — and it is why this
-  # is not a new kind of rule needing a new kind of row. A maker who has REMOVED that rule gets
-  # ROLE_FOLDERS' own `pcb` rather than #folder_for's "other": "other" is the honest answer for
-  # an extension nobody has an opinion about, and a board is not that.
+  # The folder is the user's own rule for a Gerber layer, since the zip is a layer set. A maker who
+  # removed that rule gets `pcb` rather than "other": a board is not an extension nobody has an
+  # opinion about.
   BOARD_LAYER_EXT = "gbr".freeze
 
   def board_folder_for(node)
@@ -287,25 +187,15 @@ class Project::Intake
     filing_rules.fetch(BOARD_LAYER_EXT, Project::Folders::ROLE_FOLDERS.fetch("pcb"))
   end
 
-  # Every live FILE in the folder's subtree, breadth-first — ONE QUERY PER LEVEL, not per node.
+  # Every live file in the folder's subtree, breadth-first, one query per level.
   #
-  # A `dir` is descended into and a `file` is collected; a SYMLINK is neither, so it is ignored
-  # rather than enqueued as a parent it cannot be. The visited set makes a cycle terminate instead
-  # of spinning (see MAX_DEPTH), and it is checked before the kind so a cycle through a directory
-  # cannot re-enqueue it.
+  # A dir is descended into and a file collected; a symlink is neither. The visited set, checked
+  # before the kind, stops a cycle re-enqueueing a directory and a file being collected twice.
   #
-  # PARTIAL SELECT, because this walk is the one part of the sweep that scales with the LIBRARY
-  # rather than with the work. It materialized a full Node for every file under every project
-  # folder, every 15 minutes, forever — at 100k attached files that is ~10^5 AR instantiations per
-  # user per sweep inside the Puma-hosted worker, to answer a question that reads four columns.
-  # WALK_COLUMNS is exactly what the walk, #attach and the inbox test consume; `id` rides along
-  # because an AR record without its primary key is a footgun for anything that later reloads it.
-  #
-  # WHICH IS WHY #call RE-LOADS THE INBOX IN FULL BEFORE MOVING ANYTHING. Node::Move reaches
-  # for columns this select omits (own_live_node!, and then the port/chunk move paths touch
-  # storage_path / current_version_id / updated_seq), and a partially-selected record answers those
-  # with ActiveModel::MissingAttributeError rather than a value. The split is the point: the walk
-  # is O(files in the library), the moves are O(cap).
+  # Partial select, because this walk scales with the library rather than the work and runs every
+  # sweep. WALK_COLUMNS is exactly what the walk, #attach and the inbox test read; `id` rides along
+  # because a record without its primary key is a trap for anything that reloads it. Node::Move
+  # needs columns this omits, which is why #call reloads the inbox in full before moving anything.
   WALK_COLUMNS = %i[id node_id parent_node_id name kind].freeze
 
   def subtree_files(folder)
@@ -329,18 +219,13 @@ class Project::Intake
     files
   end
 
-  # The inbox, as WHOLE Node records — see WALK_COLUMNS for why the walk cannot hand these
-  # straight to Node::Move. ONE extra query, and it is bounded by the inbox rather than the
-  # library: in steady state (everything already filed) the inbox is empty and this does not query
-  # at all, and on the intended first run it is the backlog the caps already bound.
+  # The inbox as whole Node records (see WALK_COLUMNS). One query, bounded by the inbox, and none
+  # in the steady state when the inbox is empty.
   #
-  # ORDER FOLLOWS THE WALK, because `where(node_id: [...])` returns rows in whatever order the
-  # adapter likes. The inbox order is the order of `filings`, so it decides which files a
-  # FetchError abort leaves `:unavailable` (the file that raised and every file after it; see
-  # #file_all), and the order `plan` and `skips` list files in — which is which collision the
-  # scan door's flash names when several collide in one sweep (it takes the first). It does NOT
-  # decide which files a capped run files: both caps are all-or-nothing (.for_user withholds the
-  # whole run's filing, .for_node the whole project's).
+  # Order follows the walk, since `where(node_id: [...])` returns rows in adapter order. The inbox
+  # order is the order of `filings`: it decides which files an abort leaves `:unavailable` and
+  # which collision the scan door's flash names first. It does not decide which files a capped run
+  # files: both caps are all-or-nothing.
   def full_records(light_nodes)
     return [] if light_nodes.empty?
 
@@ -348,9 +233,8 @@ class Project::Intake
     light_nodes.filter_map { |n| by_id[n.node_id] }
   end
 
-  # Fires ONLY when MAX_DEPTH ran out with directories still unexplored — a walk that simply
-  # finished leaves `frontier` empty (the loop `break`s) and has nothing to report. See
-  # MAX_DEPTH's comment for why a partial sweep must say so rather than reading as a complete one.
+  # Fires only when MAX_DEPTH ran out with directories still unexplored; a finished walk leaves
+  # `frontier` empty.
   def warn_if_truncated(frontier)
     return if frontier.empty?
 
@@ -360,50 +244,19 @@ class Project::Intake
     )
   end
 
-  # Create the missing attachment rows in ONE statement.
+  # Create the missing attachment rows in one statement. Bulk, not a SELECT + INSERT per file,
+  # which held SQLite's write lock across the loop (as Project::Attacher#attach_bundle explains).
   #
-  # Bulk, not one SELECT + one INSERT per file, for the reason Project::Attacher#attach_bundle
-  # records: that loop cost 2 queries per file and ran inside a write transaction, so on the
-  # SQLite self-host deployment the write lock was taken at the first INSERT and held to COMMIT —
-  # one attach stalled every other writer in the app. A sweep is strictly larger than a bundle.
+  # insert_all skips validations, so they hold by construction: role_for always answers a member of
+  # ROLES, node_id comes from a nodes row, user and attachable are set here.
   #
-  # insert_all SKIPS VALIDATIONS, so what they protected holds by construction, exactly as it does
-  # there: role_for answers a member of ROLES for ANY input, node_id comes from a nodes row so it
-  # is present, user and attachable are set right here, `position` has a DB default, and
-  # created_at/updated_at are stamped by record_timestamps.
-  #
-  # TWO LAYERS HERE, DOING TWO DIFFERENT JOBS — NEITHER MAKES THE OTHER REDUNDANT (Task 9a):
-  #
-  #   1. THE PLUCK-AND-REJECT READ, still first, still a plain dedupe. It is what keeps the
-  #      ORDINARY case cheap: a sweep that finds nothing new to attach sends no INSERT at all,
-  #      and one that finds a few new files sends a small one — not a statement re-proposing
-  #      every file the project already has and relying on the database to quietly discard most
-  #      of it, every 15 minutes, forever. What it is NOT is a concurrency guard: a read followed
-  #      later by a write, with nothing atomic tying the two together, cannot be one — any writer
-  #      that attaches the same tuple in the gap between them still gets through.
-  #
-  #   2. `unique_by:`, naming `index_file_attachments_uniqueness` — the unique index
-  #      AddUniqueIndexToMakerFileAttachments added on (user_id, attachable_type, attachable_id,
-  #      node_id). THIS is what makes the write correct when a second writer lands that exact
-  #      tuple in the gap #1 cannot close — the gap a PERIODIC, unserialized sweep opens up in a
-  #      way every earlier, user-triggered writer of this table never had to survive; see that
-  #      migration's own header for why the index has to exist before this can work at all.
-  #
-  #      THIS BRANCH ORIGINALLY SHIPPED ITS OWN DEDUPE+INDEX MIGRATION, and it was dropped on
-  #      rebase rather than kept: main's landed first (2026-07-30) with the same four columns,
-  #      the same lowest-id tie-break, and the same dedupe-before-constrain ordering. Two
-  #      migrations building two identically-shaped unique indexes under different names is
-  #      redundancy, not defence — `if_not_exists:` checks the NAME, so ours would have added a
-  #      SECOND index rather than no-opping. What this branch keeps is the half main did not do:
-  #      auditing the table's other writers for the bare `create!` that the index newly turns
-  #      into an uncaught RecordNotUnique.
-  #      The conflicting row is skipped BY THE DATABASE rather than raising or duplicating.
-  #      Naming the index explicitly — rather than leaving `unique_by:` unset — is not cosmetic:
-  #      omitted, insert_all still defaults to `on_duplicate: :skip`, but resolves to a bare,
-  #      UNTARGETED `ON CONFLICT DO NOTHING` that would silently swallow a violation of ANY
-  #      unique constraint this table ever gains, not only this one. Naming it scopes the skip to
-  #      exactly the tuple this method already knows it might be racing on. See
-  #      project_intake_test.rb's race test for the SQL both forms actually emit.
+  # Two layers with two jobs:
+  #   1. The pluck-and-reject read keeps the ordinary case cheap: a sweep with nothing new sends no
+  #      INSERT. It is not a concurrency guard.
+  #   2. `unique_by:` on `index_file_attachments_uniqueness` makes the write correct when another
+  #      writer lands the same tuple in the gap: the database skips the row. Name the index rather
+  #      than leaving it unset, which would be an untargeted ON CONFLICT DO NOTHING that silently
+  #      swallows a violation of any unique constraint this table later gains.
   def attach(files)
     return 0 if files.empty?
 
@@ -421,40 +274,16 @@ class Project::Intake
 
   # File each loose file. Answers one Filing per inbox file, in inbox order.
   #
-  # FileLayer::FetchError IS RESCUED HERE, AROUND THE WHOLE LOOP — DELIBERATELY NOT INSIDE
-  # #place, which says so in its own comment. A FetchError USUALLY means the LIBRARY is
-  # unreachable (an unmounted share, an unreachable bucket) rather than anything about the one
-  # file #place was looking at, so treating it as "stop, the rest would fail the same way" is
-  # the right read most of the time. Catching it per file instead would produce N identical log
-  # lines and report each as its own independent skip — reading to an operator like a library
-  # full of individually-broken files rather than one unmounted NAS. Catching it once here turns
-  # that into one abort and one line.
+  # FetchError is rescued around the whole loop, not per file in #place: it usually means the
+  # library is unreachable, and per-file rescue would log N lines reading like N broken files
+  # instead of one unmounted NAS.
   #
-  # THE DELIBERATE TRADE-OFF, NAMED RATHER THAN ASSUMED: "usually" is not "always", and two real
-  # counterexamples exist today where a FetchError is about ONE file, not the library.
-  # FileLayer::S3#move sends copy_source_if_match, and a source object that changed since the
-  # scan indexed it raises Aws::S3::Errors::PreconditionFailed — an Aws::S3::Errors::ServiceError,
-  # caught by the same rescue that maps every other S3 failure to FetchError — which is a fact
-  # about that object, not the bucket (already pinned on the sibling #delete by
-  # test/models/file_layer/s3_test.rb's "a concurrent overwrite makes the trash copy refuse
-  # rather than trash the wrong bytes"). FileLayer::Share#move rescues EVERY SystemCallError into
-  # FetchError with no library_present? disambiguation — unlike #read, #download and #undelete,
-  # which all ask that question first — so an ENOENT on a file that vanished mid-sweep, or an
-  # EACCES on one destination subfolder's permissions, also surfaces as FetchError.
+  # Sometimes a FetchError is about one file (an S3 source changed since the scan, or an ENOENT or
+  # EACCES on a share move), so this can abort a file that would have moved. That is accepted: the
+  # sweep is idempotent and :unavailable persists nothing, so the cost is a retry next sweep.
   #
-  # So this abort can occasionally fire on a genuinely per-file condition and mark a file that
-  # would have succeeded :unavailable instead of moving it. THAT DOES NOT CHANGE THE DESIGN: the
-  # sweep is idempotent and :unavailable persists nothing, so the cost of an over-eager abort is
-  # a delayed retry on the NEXT sweep — not data loss, not a stuck file, nothing a user has to
-  # undo. That is far cheaper than the mistake this design exists to avoid (N identical log
-  # lines misreporting one unmounted NAS as N broken files), so accepting the rare false abort is
-  # the safe direction — the same shape as Share#read's own trade-off (FetchError over NotFound
-  # whenever a library looks unmounted).
-  #
-  # `filings` HOLDS ONE ROW PER FILE #place HAS ANSWERED FOR, so `inbox[filings.size..]` is
-  # exactly "every file #place has not yet had a chance to answer for" — and that INCLUDES the
-  # file that raised, since no row was appended for it. Every row already there is kept: a move
-  # that succeeded before the abort happened, and the result must say so.
+  # `filings` holds one row per file #place answered, so `inbox[filings.size..]` is every file it
+  # did not, including the one that raised. Rows already there are kept: those moves happened.
   def file_all(inbox)
     filings = []
     inbox.each { |node| filings << place(node) }
@@ -470,110 +299,58 @@ class Project::Intake
     filings + unreached.map { |node| Filing.new(name: node.name, folder: nil, skip: :unavailable) }
   end
 
-  # A refusal should diagnose itself — Library::Reconciler::MassDeletionGuard#unreadable_note is
-  # the precedent this copies, same first-3-then-ellipsis shape. The count alone says THAT files did not move, not
-  # WHICH ones, and nothing reads Result.skips yet (Tasks 9-12 are the pending consumers), so
-  # until one exists this log line is an operator's only way to find them.
+  # Names the first three unreached files, so the log line says which files did not move, not
+  # just how many.
   def unreached_note(unreached)
     return "" if unreached.empty?
     " (#{unreached.first(3).map { |n| n.name.inspect }.join(', ')}#{'...' if unreached.size > 3})"
   end
 
-  # Move one file into its category folder, and answer the Filing that says what happened — filed
-  # into `dest`, or left at the root with its reason. One row type on every path, so #file_all
-  # appends without asking which.
+  # Move one file into its category folder, and answer the Filing that says what happened.
   #
-  # IT ASKS Project::Attacher#refusal_for FIRST, and that is this method's most important
-  # line. Those three rules (:not_a_file, :model_bundle, :attached_elsewhere) are policy about
-  # where a file may be moved to, and #refusal_for is PUBLIC precisely so a second door can ask
-  # rather than reimplement. The class's own header records what happens otherwise: when
-  # the relocate door was added it called the move BELOW all three, and silently pulled one file out of a
-  # model's bundle folder while reporting success. This is the third door.
+  # It asks Project::Attacher#refusal_for first, and that is this method's most important line:
+  # those rules are policy about where a file may move, and a door that reimplements or skips them
+  # can gut a model's bundle folder while reporting success.
   #
-  # FetchError IS DELIBERATELY NOT RESCUED HERE — every file that hits it goes through
-  # #file_all's whole-loop abort instead of a per-file skip. #file_all's own comment has the
-  # full reasoning, including the two known cases where a FetchError is actually about one file
-  # rather than the library, and why the design accepts that cost. Adding it to this list would
-  # make an unmounted NAS log once per file and pretend each one was an independent skip.
+  # FetchError is deliberately not rescued here; #file_all aborts the whole loop instead.
   #
-  # :not_found AND :unsupported STAY SPLIT, RATHER THAN COLLAPSING INTO ONE :unavailable THE WAY
-  # Project::Attacher#move DOES — and that is not an inconsistency between the two. #move collapses
-  # FetchError/NotFound/UnsupportedOperation together because all three there mean "try again
-  # later": it words a single sentence ("couldn't move it") for a flash message, and FetchError
-  # sits in that same bucket. `skips` is not a flash message, and the extra detail is worth
-  # keeping there: :unsupported never succeeds on retry (a directory, or a name the backend
-  # refuses outright) while :not_found is a race or an out-of-band change that might. An operator
-  # reading `skips` benefits from that distinction; a flash message does not.
+  # :not_found and :unsupported stay split, unlike Project::Attacher#move's single :unavailable:
+  # that one words a flash, while `skips` is read by an operator, for whom "never succeeds on
+  # retry" (:unsupported) and "might" (:not_found) differ.
   #
-  # InvalidName IS RESCUED, AND THE EARLIER VERSION OF THIS COMMENT SAYING IT HAD "no producer on
-  # this path" WAS WRONG — reproduced (see project_intake_test.rb): `Node` validates only
-  # presence (app/models/node.rb), so a name #leaf! would reject can already be sitting in
-  # `nodes` from a door that never ran #leaf! at all — Library::Reconciler#create_or_revive!
-  # writes File.basename(rel_path) verbatim, V1::CommitsController feeds params[:name] into
-  # Sync::Commit.begin unchecked, and FileLayer::Share#leaf! is looser (no length or backslash
-  # check) than Node::Move#leaf!. It is not adversarial input either: Node::Move::MAX_NAME_BYTES is
-  # 255 BYTES because NTFS counts UTF-16 units, so an ordinary CJK filename, legal on the Windows
-  # client that made it, is enough — and it arrives via a normal sync push. One unmovable name
-  # must not abort the sweep over the rest of the project's library, which is exactly what an
-  # uncaught InvalidName did. Rescuing it here is the intended use of the named subclass, not a
-  # widening of it: Node::Move's own header says InvalidName exists so "a caller that wants to
-  # answer 'that name is not allowed' can now do so WITHOUT also swallowing arity drift" — and
-  # Project::Attacher#move, one file away, already treats it as an ordinary :bad_name outcome
-  # rather than letting it raise.
-  #
-  # BARE ArgumentError STAYS OUT, and that is a different rule, not a loosened version of this
-  # one. Project::Attacher#move records what a too-wide rescue costs: it caught bare ArgumentError
-  # until a review drove the consequence that arity drift, a kwarg rename, or a nil reaching
-  # File.extname all became a flash message with a green suite. InvalidName is a NAMED subclass
-  # created for exactly this purpose; ArgumentError itself is not.
+  # InvalidName is rescued because a name Node::Move rejects can already be in `nodes` from a door
+  # that never checked it (an ordinary long CJK name from a sync push is enough), and one unmovable
+  # name must not abort the sweep. Bare ArgumentError stays out: a wider rescue turns real bugs
+  # into silent skips.
   def place(node)
-    # `within_own_folder: true` — this move stays INSIDE the folder this project already owns:
-    # from that folder's own root to a category subfolder directly beneath it, whatever that
-    # folder is actually named or wherever it actually sits (see #live_folder) — so
-    # :attached_elsewhere does not apply to it. See #refusal_for for the full argument; the short
-    # version is that the rule's stated reason is about the move's SOURCE ("yanked out of the
-    # folder that project put it in") and there is no other project's folder here to yank it out
-    # of. Left unscoped, a file any second project also claimed sat at the root through every
-    # sweep forever, silently.
+    # `within_own_folder: true`: this move stays inside the project's own folder, so
+    # :attached_elsewhere does not apply (Project::Attacher#refusal_for says why).
     refusal = attach_policy.refusal_for(node, within_own_folder: true)
     return Filing.new(name: node.name, folder: nil, skip: refusal) if refusal
 
     dest = board_folder_for(node) || folder_for(node.name)
-    # A BOARD ZIP SELECTED OUT OF `other/` BY ITS NAME, WHOSE GERBER-LAYER RULE SENDS IT STRAIGHT
-    # BACK THERE (a maker who pointed `gbr` at `other`), STAYS PUT. Without this the "move" would be
-    # onto its own parent: a no-op reported as a filing, on every sweep.
+    # A board zip selected out of `other/` whose Gerber rule sends it back to `other` stays put;
+    # otherwise the "move" onto its own parent is a no-op reported as a filing every sweep.
     if dest == Project::Folders::OTHER && node.parent_node_id != live_folder.node_id
       return Filing.new(name: node.name, folder: dest, skip: :already_filed)
     end
 
-    # Before create_child! and Node::Move.call, so a dry run creates no folder and writes
-    # nothing — the reason it is a `dry run` and not a `report`.
-    #
-    # THE COST OF THAT ORDERING: collision detection lives INSIDE Node::Move.call (its own
-    # `collision!` check), which a dry run never reaches. So a dry run cannot see a `:conflict`
-    # a real run would hit, and its "would file" answer for a file is OPTIMISTIC whenever the
-    # destination folder already holds a same-named file. Detecting that requires attempting
-    # the move, and attempting the move is precisely what a dry run exists to refuse to do —
-    # this is not a gap to close, it is what "writes nothing" costs.
+    # Before create_child! and Node::Move.call, so a dry run creates no folder and writes nothing.
+    # It therefore cannot see a `:conflict` (detected inside Node::Move.call), so its answer is
+    # optimistic where the destination already holds a same-named file. That is the price of
+    # writing nothing, not a gap to close.
     return Filing.new(name: node.name, folder: dest) if @dry_run
 
-    # UNDER THE PROJECT'S OWN FOLDER NODE, NEVER A PATH REBUILT FROM THE SLUG. The two agree only
-    # while #ensure_library_folder! is the sole writer of folder_node_id and the slug has never
-    # changed — and Project::Discovery adopts folders whose NAME is not their slug as the
-    # mainline case. Rebuilding the path mints a second `Projects/<slug>/` tree and moves the
-    # user's file into it, silently. `create_child!` is ensure_path!'s single-segment sibling and
-    # is find-or-create, so this stays idempotent.
-    #
-    # THIS IS ALSO WHAT MAKES #place AGREE WITH .destination_for, which has always resolved the
-    # category folder under `parent_node_id` (§14f: prediction and behaviour cannot disagree).
+    # Under the project's own folder node, never a path rebuilt from the slug: an adopted folder's
+    # name need not be its slug, and a rebuilt path would mint a second `Projects/<slug>/` and
+    # silently move the file into it. `create_child!` is find-or-create, so this stays idempotent.
+    # It is also what keeps #place agreeing with .destination_for (§14f).
     target = Library::Folder.create_child!(@user, parent_node_id: live_folder.node_id,
                                                 name: dest)
     Node::Move.call(@user, node:, new_parent_node_id: target.node_id)
     Filing.new(name: node.name, folder: dest)
   rescue Node::Move::Collision => e
-    # :conflict, matching Project::Attacher#move — one file away, rescuing the same
-    # exception for the same reason. Two names for one condition in sibling classes is
-    # exactly the drift this codebase works to avoid.
+    # :conflict, the same name Project::Attacher#move uses for the same condition.
     skip(node, :conflict, e, folder: dest)
   rescue FileLayer::NotFound => e
     skip(node, :not_found, e, folder: dest)
@@ -583,19 +360,11 @@ class Project::Intake
     skip(node, :bad_name, e, folder: dest)
   end
 
-  # Log one skipped file and answer its Filing, so #place can end every rescue clause with a
-  # single expression. `folder:` is the destination #place had decided on when the move failed —
-  # for a :conflict the occupied folder, which is the one the flash names; nil if it failed
-  # before deciding one.
+  # Log one skipped file and answer its Filing. `folder:` is the destination #place had decided on
+  # (for a :conflict, the occupied folder the flash names), nil if it failed before deciding.
   #
-  # WARN, not info: every other per-item skip in the library-scan family warns
-  # for exactly this shape — an ordinary, individually-unsurprising thing that recurs forever —
-  # Library::Scanner for an unreadable dir/file or an invalid-encoding name, S3Observer for a
-  # permanently un-indexable key, Reconciler when it cannot hash. There is no precedent in this
-  # codebase for logging nothing here, and this is not the genuinely-routine-OS-clutter case that
-  # would justify one. e.message is included, not just e.class: FileLayer::NotFound alone is
-  # raised with several different messages for different causes (Project::Attacher#log_failure
-  # includes it for the same reason), and the class name alone cannot tell them apart later.
+  # Warn, like every other recurring per-item skip in the library-scan family. Include e.message:
+  # FileLayer::NotFound is raised with different messages for different causes.
   def skip(node, reason, error, folder:)
     at_root = node.parent_node_id == live_folder.node_id
     where = at_root ? "at the root" : "in #{Project::Folders::OTHER}/"
@@ -604,22 +373,15 @@ class Project::Intake
     Filing.new(name: node.name, folder:, skip: reason)
   end
 
-  # WHAT THE LAST SWEEP DID, WRITTEN IN ONE PLACE (stage 4, S4-2; stories 1.5, 4.1). Every path
-  # into this class ends in #call, so ONE writer covers the eager nudge, the recurring job, the
-  # Scan button and the rake task by construction rather than by four callers remembering — which
-  # is the same argument §14f makes for the sweep itself being one reader of `nodes` rather than
-  # a hook on each of seven doors.
+  # What the last sweep did, written in one place: every path into this class ends in #call, so
+  # the eager nudge, the recurring job, the Scan button and the rake task all record it by
+  # construction.
   #
-  # `update_columns`: no validation, no callback, no `updated_at` bump. This runs every 15
-  # minutes forever, and touching `updated_at` would make every project look edited on Recent,
-  # which orders by it.
+  # `update_columns`: no validation, no callback, no `updated_at` bump, which would make every
+  # project look edited on Recent every sweep.
   #
-  # NEVER ON A DRY RUN, AND NEVER ON AN ATTACH-ONLY PASS — #call's two callers are the only ones,
-  # and both sit below its `unless @move` return on purpose. A pass that was never allowed to file
-  # has nothing to say about filing, and stamping a 0 there would overwrite a real count with a
-  # zero every time an upload landed in a project over the eager cap. STAMPED EVEN WHEN NOTHING
-  # MOVED otherwise, autofile off included: "swept at T, moved 0" is a fact, and a page that shows
-  # a line only when the count is positive is the page's decision, not this method's.
+  # Never on a dry run, and never on an attach-only pass (both callers sit below #call's
+  # `unless @move` return). Stamped even when nothing moved: "swept at T, moved 0" is a fact.
   def record_sweep!(moved)
     return if @dry_run
 

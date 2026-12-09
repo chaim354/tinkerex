@@ -1,10 +1,8 @@
 module Tinkerex
-  # Active Record encryption keys from the ENVIRONMENT, for a deployment that has no master key.
-  # Rails reads these only from credentials; this app's credentials.yml.enc is committed and baked
-  # into the image, and only the author holds its key. A value set on
-  # config.active_record.encryption in an initializer is splatted over the credential by the
-  # railtie, so present ENV values win and absent ones leave the credential alone — ONLY WHEN
-  # PRESENT is load-bearing: a nil would win too and break every credentials-based deployment.
+  # Active Record encryption keys from the environment, for a deployment that has no master key.
+  # Rails reads these only from credentials, and this app's committed credentials can be opened only
+  # by the author. A value set in an initializer is splatted over the credential, so keys are
+  # returned only when present: a nil would win too and break every credentials-based deployment.
   module EncryptionKeys
     NAMES = %w[primary_key deterministic_key key_derivation_salt].freeze
 

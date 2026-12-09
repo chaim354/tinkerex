@@ -1,19 +1,17 @@
 module Welcome
-  # GET /welcome/:track/files — the wizard's Files step (WelcomeController's header).
+  # GET /welcome/:track/files: the wizard's Files step.
   class FilesController < ApplicationController
     include Wizard
 
-    # The extensions whose shelf the Files step names, read from the user's own filing rules so a
-    # renamed shelf shows its new name (FilingRule::Lookup; Settings → Shelves).
+    # The extensions whose shelf the step names, read from the user's own filing rules so a renamed
+    # shelf shows its new name.
     NAMED_EXTS = %w[svg lbrn2 pdf stl].freeze
 
     before_action :set_project
 
-    # Upload is this page's one action, aimed at the project's folder and pointed back at Done
-    # (FolderDestination#use_upload_return: the share/s3 form's allowlisted `return_to` flag, the chunk
-    # uploader's redirectUrl). The folder is ensured best-effort first, as ProjectsController#show
-    # does: a create whose folder failed gets another try on every visit, and a port failure renders
-    # the folder-pending state instead of a 500.
+    # Upload is this page's one action, aimed at the project's folder and returning to Done. The
+    # folder is ensured best-effort first, as on the project page: a port failure renders the
+    # folder-pending state instead of a 500.
     def show
       @folder = project_folder
       if @folder

@@ -1,227 +1,131 @@
 require "json"
 
 module Previews
-  # THE ONE DEFINITION OF THE MEASURE PAYLOAD, shared by every format that can be measured.
+  # The one definition of the Measure payload, shared by every measurable format.
   #
-  # A measuring client needs coordinates in millimetres; a thumbnail is a picture with no mapping
-  # back to mm. This module owns everything about that payload that is NOT format-specific — the
-  # wire shape, the drawing-only thinning, the circularity test, the job box — so the four
-  # formats differ only in HOW THEY READ THEIR OWN FILE, never in what a measurement means.
+  # It owns everything about the payload that is not format-specific (the wire shape, the
+  # drawing-only thinning, the circularity test, the job box), so the formats differ only in how
+  # they read their own file, never in what a measurement means. Do not copy it per format: a ⌀
+  # that means one thing on a LightBurn file and another on a DXF is worse than none (§14h).
   #
-  # WHY THIS IS A MODULE AND NOT FOUR COPIES. `LbrnGeometry` was the first and for a while the
-  # only one; adding .mage, .dxf and .svg by copying it would have put four independent
-  # implementations of `simplify` and `diameter` in the tree, which is precisely §14b's
-  # `LbrnMetadata` second-copy bug with three extra copies. A ⌀ that means one thing on a
-  # LightBurn file and another on a DXF is worse than no ⌀ at all.
-  #
-  # EACH FORMAT SUPPLIES A TRAVERSAL AND NOTHING ELSE. It calls `build` with a block, pushes
-  # contours into the collector, and gets the finished payload back:
+  # Each format supplies a traversal and nothing else:
   #
   #   Geometry.build(colors: ->(layers) { ... }) do |out|
   #     out.add(layer:, points:, closed:, image:, object_id:, curve: nil)
   #   end
   #
-  # `curve:` IS OPTIONAL AND DRAWING-ONLY — an exact primitive the FILE declared, built with
-  # `ellipse_curve`/`arc_curve`. A format supplying none is complete; see those two methods.
+  # `curve:` is optional and drawing-only; see `ellipse_curve`.
   #
-  # `points` MUST ALREADY BE IN MILLIMETRES, in the client's own Y-down drawing space. Unit
-  # resolution is the format's job because only the format knows where its units are recorded
-  # (LightBurn is mm by definition, DXF has $INSUNITS, SVG has width/height + viewBox) — and
-  # doing it here would mean this module taking a scale factor it could never validate.
+  # `points` must already be in millimetres, in the client's Y-down space. Unit resolution is the
+  # format's job because only the format knows where its units are recorded; this module would be
+  # taking a scale factor it could never validate.
   module Geometry
     module_function
 
-    # The WIRE CONTRACT, checked by measure_controller.js against its own copy of this number.
-    # Bump only when the payload's SHAPE changes in a way the shipped client cannot read — and
-    # bump both files together, since that coupling is inherent to a wire format.
-    #
-    # ONE NUMBER FOR ALL FOUR FORMATS, deliberately: the client has one parser, so a per-format
-    # schema would be three numbers it never checks.
+    # The wire contract, checked by measure_controller.js against its own copy of this number.
+    # Bump only when the payload's shape changes in a way the shipped client cannot read, and bump
+    # both files together. One number for all formats: the client has one parser.
     SCHEMA_VERSION = 1
 
-    # HOW FAR THE DRAWN LINE MAY STRAY FROM THE REAL CONTOUR, in mm. Thinning is bounded by this
-    # and by nothing else — see `simplify`.
+    # How far the drawn line may stray from the real contour, in mm. Thinning is bounded by this
+    # and by nothing else; see `simplify`. 0.01 mm is well below a hobby laser's accuracy and kerf.
     #
-    # 0.01 mm is an order of magnitude below a hobby laser's positional accuracy (~0.05 mm) and
-    # two below a typical kerf (~0.1-0.2 mm), so it is invisible in the only terms this file's
-    # readers care about. Measured over the 58 real LightBurn exports: median payload 7.5 KB
-    # gzipped, worst 200 KB — the worst case is 29% SMALLER than the index-stride scheme this
-    # replaced, while bounding the error at 0.01 mm instead of that scheme's measured 58.7 mm.
-    #
-    # THIS REPLACED A FIXED INDEX STRIDE, AND THE REASON MATTERS — it is the trap any future
-    # format will fall into too. That scheme kept every third point and justified itself with
-    # `Lbrn2::BEZIER_SAMPLES % 3 == 0`: since each cubic flattens to 12 points, an original
-    # vertex lands on every 12th index, so all of them survive. True — but ONLY for a contour
-    # built entirely of curve ops. `Lbrn2.polylines` appends 12 points per BEZIER segment and
-    # exactly ONE per `L` (straight) segment, so a single straight edge shifts every later index
-    # by one and the alignment collapses. And for a straight segment that one point IS a vertex:
-    # dropping a curve sample flattens a curve slightly, dropping a vertex cuts the corner off
-    # entirely. Over the corpus that displaced 1148 of 5259 thinned contours by more than 5% of
-    # their own size. Every format here flattens curves to points, so every format has that same
-    # mix of vertex-points and sample-points, and none of them may be thinned by position.
+    # Never thin by position in the array (e.g. "keep every third point"). Every format flattens
+    # curves into a mix of curve samples and true vertices; a straight segment contributes one
+    # point that is a vertex, so it shifts every later index, and a positional scheme then cuts
+    # corners off.
     SIMPLIFY_TOLERANCE = 0.01
 
-    # Circularity, for the readout's diameter. THREE conditions, and the point count is the one
-    # most likely to be trimmed as redundant — it is not. A square's four corners are all
-    # equidistant from its centre (so are any regular polygon's vertices), so the radius test
-    # ALONE calls every square round. A LightBurn Rect emits 5 points, a bezier circle 49, an
-    # Ellipse 33; an SVG <circle> and a DXF CIRCLE flatten to CIRCLE_SAMPLES.
-    # Accepted: a genuine 16-gon reports as round. It is that many mm across either way.
+    # Circularity, for the readout's diameter. The point-count floor is not redundant with the
+    # radius test: a square's corners are all equidistant from its centre, so the radius test alone
+    # calls every square round. Accepted: a genuine 16-gon reports as round.
     MIN_CIRCLE_POINTS = 12
     CIRCLE_TOLERANCE = 0.02
 
     # mm, to 0.01.
     PRECISION = 2
 
-    # A DEGREE IS NOT A MILLIMETRE, which is why an arc's two angles do NOT round at PRECISION.
-    # An angle error ε moves a point on the arc by r·ε, so PRECISION's 0.005° half-step is
-    # 0.0175 mm at r = 200 and 0.087 mm at r = 1000 — the descriptor would again be less accurate
-    # than the flattened points it rides beside, which is the whole defect `arc_curve` below
-    # exists to remove. Six places is 1e-8 mm at r = 1000 and costs a few characters on the
-    # handful of shapes that carry an arc at all.
+    # A degree is not a millimetre, so an arc's two angles do not round at PRECISION. An angle error
+    # ε moves a point by r·ε, so 0.005° is 0.087 mm at r = 1000, less accurate than the points the
+    # descriptor rides beside. Six places is 1e-8 mm at r = 1000.
     ANGLE_PRECISION = 6
 
-    # THE WIRE FORM OF A CURVE DESCRIPTOR, WITH ONE DEFINITION HERE RATHER THAN THREE IN THE
-    # FORMAT MODULES. A format supplies the numbers; the encoding lives here, so `["e", ...]` is
-    # not a string spelled in LbrnGeometry, DxfGeometry and SvgGeometry that must then agree —
-    # the N-copies-that-must-agree defect §14b records as four skip-list strings and §14d as five
-    # port_writable? branches.
+    # The wire form of a curve descriptor has one definition, here; a format supplies only the
+    # numbers, so `["e", ...]` is not spelled in three format modules that must agree.
     #
-    # ALREADY IN CLIENT SPACE — millimetres, Y-down. `measure_controller.js` branches on NO file
-    # type and must not learn what a DXF Y-flip is; each format's geometry module puts its
-    # descriptor into this space exactly as it already does for its points.
+    # Already in client space (mm, Y-down): `measure_controller.js` branches on no file type and
+    # must not learn what a DXF Y-flip is.
     #
-    # A DRAWING HINT, NEVER A MEASUREMENT. `b`, `d` and the job box are computed from the
-    # FULL-RESOLUTION points above and are untouched by anything here — the same contract
-    # `Lbrn2.each_geometry` and `Dxf.each_geometry` already state about the descriptors they
-    # yield ("a richer rendering of the same points, never a substitute for them"). A client
-    # ignoring `"g"` draws what it drew before this existed and reports identical numbers.
+    # A drawing hint, never a measurement. `b`, `d` and the job box come from the full-resolution
+    # points; a client ignoring `"g"` reports identical numbers.
     #
-    # AND NOTHING INFERS ONE FROM THE POINTS. A shape gets a descriptor because the FILE said
-    # <Ellipse> / CIRCLE / ARC / <circle>, never because it measured round. `Geometry.diameter`'s
-    # accepted consequence — a genuine 16-gon reports as round — stays confined to the `d` LABEL
-    # and must never reach exported geometry, where it would substitute a circle for a designed
-    # polygon in a file somebody cuts.
+    # Nothing infers a descriptor from the points. A shape gets one because the file declared
+    # <Ellipse> / CIRCLE / ARC / <circle>, never because it measured round: `diameter`'s 16-gon
+    # leniency must stay confined to the `d` label and never substitute a circle for a designed
+    # polygon in exported geometry.
     def ellipse_curve(cx, cy, rx, ry)
       [ "e", *[ cx, cy, rx, ry ].map { |v| v.round(PRECISION) } ]
     end
 
-    # CENTRE + START ANGLE + SIGNED SWEEP, NOT RESOLVED SVG `A` ENDPOINTS, BECAUSE ENDPOINT
-    # PARAMETERISATION IS ILL-CONDITIONED NEAR A HALF-TURN. SVG puts the centre sqrt(r² − d²)
-    # from the chord midpoint, d being the half-chord, so an error δ in an endpoint displaces
-    # the centre by about sqrt(2rδ). At r = 200 the 0.005 mm half-step of PRECISION measured
-    # 1.37 mm of drawn error on a 180° slot end cap — the commonest arc in a laser or CNC DXF —
-    # beside `p` points, in the SAME payload, good to 0.005 mm. Centre-plus-angles has no such
-    # conditioning: the client resolves the endpoints itself at full double precision, where the
-    # same rounding costs a bounded ~0.01 mm and nothing amplifies it. Emitting more decimals was
-    # the other candidate and is not a fix — it leaves the parameterisation ill-conditioned and
-    # needs about nine places to be safe at r = 200. `dxf_geometry_test.rb` pins the geometry
-    # rather than the five numbers, because the numbers were never what was wrong.
+    # Centre + start angle + signed sweep, not resolved SVG `A` endpoints, because endpoint
+    # parameterisation is ill-conditioned near a half-turn: an endpoint error δ moves the centre by
+    # about sqrt(2rδ), over a millimetre at r = 200 on a 180° slot end cap. The client resolves the
+    # endpoints itself at full precision. More decimals is not a fix. `dxf_geometry_test.rb` pins
+    # the drawn geometry rather than the five numbers.
     #
-    # `a0` and `delta` ARE DEGREES IN CLIENT SPACE, already through the format's Y-flip, and the
-    # SIGN OF `delta` is the sweep direction — the client reads both SVG flags off it alone
-    # (large = |delta| > 180, sweep-flag = delta > 0). An earlier note here rejected this form
-    # for "pushing the Y-flip's orientation reversal onto the client". It does not: a signed
-    # delta resolved server-side carries no file-type knowledge, and the client does pure
-    # trigonometry on numbers whose orientation is already decided.
+    # `a0` and `delta` are degrees in client space, already through the format's Y-flip. The sign
+    # of `delta` is the sweep direction; the client reads both SVG flags off it alone
+    # (large = |delta| > 180, sweep-flag = delta > 0).
     def arc_curve(cx, cy, r, a0, delta)
       [ "a", *[ cx, cy, r ].map { |v| v.round(PRECISION) },
              *[ a0, delta ].map { |v| v.round(ANGLE_PRECISION) } ]
     end
 
-    # THE FORM FOR A CONTOUR THE FILE DESCRIBED WITH CURVES THAT ARE NOT A PRIMITIVE — a
-    # LightBurn `B` segment, an SVG `C`/`S`/`Q`/`T`/`A`. An absolute path of `M`/`L`/`C`/`Z` and
-    # nothing else, in client space, each number rounded at PRECISION.
+    # The form for a contour the file described with curves that are not a primitive (a LightBurn
+    # `B` segment, an SVG `C`/`S`/`Q`/`T`/`A`): an absolute path of `M`/`L`/`C`/`Z` and nothing
+    # else, in client space, each number rounded at PRECISION.
     #
-    # CUBICS ONLY, BECAUSE EVERY INPUT REDUCES TO ONE exactly or near enough: a LightBurn `B`
-    # segment IS the cubic (a, a.c0, b.c1, b); SVG's `C` already is one, `S` and `T` reflect the
-    # previous control point into one, and `Q` converts EXACTLY (c1 = p0 + ⅔(c − p0),
-    # c2 = p + ⅔(c − p)). An `A` becomes a bounded number of cubics, and that is a feature rather
-    # than a concession — an SVG arc under a NON-UNIFORM scale is a different ellipse arc needing
-    # a rotation term the `"e"` form cannot express, which is the case `Dxf.transform_curve` has
-    # to DROP a descriptor for. One segment kind means every affine placement is a transform of
-    # control points and nothing else.
+    # Cubics only, because every input reduces to one: `B` is a cubic, `S`/`T` reflect into one,
+    # `Q` converts exactly, and an `A` becomes a bounded number of cubics. One segment kind means
+    # every affine placement, including a non-uniform scale the `"e"` form cannot express, is a
+    # transform of control points.
     #
-    # WELL-CONDITIONED UNDER ROUNDING, WHICH `arc_curve` ABOVE IS NOT. A cubic evaluates to a
-    # convex combination of its own four points, so rounding a control point by δ moves the drawn
-    # curve by at most δ — 0.005 mm here, at any radius. That is why this form rounds at
-    # PRECISION where an arc's endpoints could not: there is no reconstruction step to amplify
-    # the error.
+    # Well-conditioned under rounding, unlike an arc: a cubic is a convex combination of its four
+    # points, so rounding a control point by δ moves the curve by at most δ.
     #
-    # A `d` STRING RATHER THAN A SEGMENT ARRAY, and it is the thing in this file a reviewer
-    # should challenge hardest. It is smaller on the wire (one string against an array of arrays,
-    # on payloads whose size budget is the whole reason `simplify` exists) and directly usable —
-    # `setAttribute("d", …)` is a GEOMETRY attribute, not markup, and the client parses no
-    # string. The safety question is what could ride into it, and the answer is nothing: this
-    # takes a SEGMENT LIST OF PARSED NUMBERS, never text. The format module has already turned
-    # every coordinate into a Float, `round` below is a method a String does not answer to, and
-    # `#{}` never appears — so there is no door by which a filename or a `<VertList>`'s own bytes
-    # reach the output. `lbrn_geometry_test.rb` asserts that mechanically over the real fixtures:
-    # an emitted `d` matches the command-and-number grammar and nothing else. This is not the
-    # inlining §15 forbids, which is about USER MARKUP reaching a document.
-    #
+    # A `d` string rather than a segment array: smaller on the wire and set directly as a geometry
+    # attribute. It is safe because this takes parsed numbers, never text, and has no `#{}`, so no
+    # filename or file bytes can reach the output. `lbrn_geometry_test.rb` asserts every emitted
+    # `d` matches the command-and-number grammar.
     # `[[:M, x, y], [:L, x, y], [:C, x1, y1, x2, y2, x, y], [:Z]]` in, `["p", "M …"]` out.
     def path_curve(segments)
       [ "p", segments.map { |(cmd, *nums)| [ cmd, *nums.map { |v| coord(v) } ].join(" ") }.join(" ") ]
     end
 
-    # A COORDINATE AS FEW BYTES AS ROUNDING ALLOWS. `Float#round` returns a Float, so a whole
-    # number would print its `.0` — three bytes per coordinate and six coordinates per cubic, on
-    # exactly the files this form exists for (49,030 bezier segments across the live LightBurn
-    # corpus). Dropping it also removes `-0.0`, which is what a coordinate rounding up from
-    # -0.001 would otherwise write into a geometry attribute.
+    # A coordinate in as few bytes as rounding allows: no trailing `.0` on a whole number (it adds
+    # up on curve-heavy files), and no `-0.0` written into a geometry attribute.
     def coord(value)
       rounded = value.round(PRECISION)
       whole = rounded.to_i
       (whole == rounded ? whole : rounded).to_s
     end
 
-    # A CHANGE IN THIS FILE IS A CHANGE TO EVERY FORMAT'S OUTPUT, so it must bump EVERY format's
-    # PAYLOAD_REVISION, not one of them. `Previews::Enqueue` compares a stored artifact's
-    # `renderer_revision` against the renderer that would build it now — so a fix to `simplify`
-    # that bumped only LbrnGeometry would leave every already-measured .dxf and .svg serving
-    # output from the old algorithm, FOREVER, because a finished design's content never changes.
+    # A change in this file changes every format's output, so it must bump every format's
+    # PAYLOAD_REVISION. `Enqueue` compares a stored artifact's `renderer_revision` with the current
+    # one, and a finished design's content never changes, so a missed bump serves the old
+    # algorithm's output forever. Each format's number is `SHARED_REVISION + its own`, so bumping
+    # this moves them all. A revision once deployed is spent, even if the change is reverted.
     #
-    # BUMP THIS AND ALL OF THEM MOVE, because each format's number is `SHARED_REVISION + its
-    # own`. It was three hand-edited integers held together by the paragraph above, and prose is
-    # not a mechanism: `(Lbrn=5, Dxf=1, Svg=1)` after a shared change is a reachable state that
-    # nothing anywhere reports — silent, permanent, and per-backend. The repo already writes the
-    # rule down one file over, in `Mage.payload_revision`: a second constant is free to drift
-    # from the code that produces the bytes it claims to version, so delegate instead of
-    # declaring. This is that, as arithmetic, for the three formats that cannot delegate outright
-    # (each has its OWN revision too).
-    #
-    # SEEDED AT 0, DELIBERATELY: the totals it produced on introduction were exactly the three
-    # integers it replaced (4 / 1 / 1), so introducing it re-rendered nothing. Any edit here
-    # bumps it by one and re-measures the library once, which is the whole point — and the log
-    # below the next paragraph is where an edit says what it changed.
-    #
-    # RESIDUAL, STATED RATHER THAN HIDDEN: this makes the CORRECT edit one line; it does not stop
-    # an editor bumping a format's FORMAT_REVISION for a change that actually lives here. The
-    # absolute-value pins in `GeometryTest` are what make that mistake visible.
-    #
-    # AND THE RULE CUTS ON WHAT A FORMAT EMITS, NOT ON WHICH FILE WAS EDITED — the one part of it
-    # a reviewer should challenge, so the argument is written down rather than left to be
-    # re-derived. It exists for a change that alters what ALL formats emit: a fix to `simplify`,
-    # a new rounding, a different job box. An ADDITIVE helper is not that. `path_curve` was added
-    # here on 2026-09-03 and moves not one byte of a format's output until that format CALLS it —
-    # `LbrnGeometry` and `SvgGeometry` do and each bumped its OWN term; `DxfGeometry` does not,
-    # and its payloads are byte-identical across the change (`dxf_geometry_test.rb`'s digests,
-    # unchanged, are the evidence rather than the claim). Bumping the shared term would re-render
-    # every already-measured `.dxf` in the library for a change that cannot alter one byte of it,
-    # which is the same waste in the opposite direction from the staleness this constant exists
-    # to prevent. THE TEST OF WHICH ONE TO BUMP IS "does this format's output move", asked per
-    # format — and where the answer is yes for all of them, that is what the shared term is for.
-    #   1  shapes gained the optional `g` curve descriptor (Collector#add's `curve:`), the arc
-    #      form of which is centre + angles. NOT A SECOND BUMP: that form replaced resolved `A`
-    #      endpoints WITHIN this same revision, before any deployment ever served a revision-1
-    #      arc. A revision invalidates STORED artifacts, and there are none to invalidate.
+    # The rule cuts on what a format emits, not on which file was edited. Bump this for a change
+    # that alters every format's output (`simplify`, rounding, the job box). An additive helper,
+    # such as `path_curve`, moves no format's bytes until that format calls it; the format that
+    # starts calling it bumps its own term. `GeometryTest`'s absolute-value pins catch a bump in
+    # the wrong place.
+    #   1  shapes gained the optional `g` curve descriptor (Collector#add's `curve:`)
     SHARED_REVISION = 1
 
-    # Listed so the next editor has the set in front of them rather than having to grep for it;
-    # `GeometryTest` asserts this list matches the renderers that actually build a geometry
-    # payload, so a fifth format cannot be added without appearing here — and therefore cannot
-    # be added without picking up the shared term above.
+    # `GeometryTest` asserts this list matches the renderers that build a geometry payload, so a
+    # new format cannot be added without picking up the shared term above.
     REVISIONED_BY = %w[LbrnGeometry DxfGeometry SvgGeometry].freeze
 
     # A running bbox, in mm, reported as the payload's job box. One per document, and one per
@@ -248,7 +152,7 @@ module Previews
     end
 
     # Collects one contour at a time from a format's traversal. Not a bare Array because it also
-    # tracks the running document bbox, which must be computed from FULL-RESOLUTION points.
+    # tracks the running document bbox, which must be computed from full-resolution points.
     class Collector
       attr_reader :shapes
 
@@ -260,13 +164,12 @@ module Previews
 
       # One measurable contour. `points` are [[x, y], ...] in mm.
       #
-      # A contour of fewer than two points is DROPPED rather than rejected: a degenerate shape
-      # (a zero-length line, a Rect with no W/H) is ordinary in a real file and must not fail the
-      # whole render. It still consumed its object_id, which is why ids are never dense — see
-      # `Lbrn2.each_geometry`.
+      # A contour of fewer than two points is dropped rather than rejected: a degenerate shape is
+      # ordinary in a real file and must not fail the render. It still consumed its object_id, so
+      # ids are never dense (see `Lbrn2.each_geometry`).
       #
       # `page:` is which page of a multi-page file the contour is on, or nil for a format or
-      # file without pages — and nil writes no `"pg"` key, so a one-page payload is unchanged.
+      # file without pages; nil writes no `"pg"` key, so a one-page payload is unchanged.
       def add(layer:, points:, closed:, object_id:, image: false, curve: nil, page: nil)
         return if points.length < 2
 
@@ -284,15 +187,12 @@ module Previews
           "i" => image ? 1 : 0,
           "p" => Geometry.simplify(points).map { |(x, y)| [ x.round(PRECISION), y.round(PRECISION) ] }
         }
-        # EVERY MEASUREMENT COMES FROM THE FULL-RESOLUTION POINTS, above and here. Decimation is
-        # a drawing concession; it must never move a reported number. An implementation that
-        # thins first and measures after passes any "does it draw" test while silently
-        # under-reporting every curve — and `d` is the sharper case, because a 0.2 mm hole thins
-        # to fewer than MIN_CIRCLE_POINTS and would lose its diameter entirely.
+        # Every measurement comes from the full-resolution points; thinning is drawing-only and
+        # must never move a reported number. Thinning first would silently under-report curves,
+        # and a small hole would drop below MIN_CIRCLE_POINTS and lose its diameter.
         d = Geometry.diameter(points, closed, x0, y0, x1, y1)
         entry["d"] = d.round(PRECISION) if d
-        # ABSENT RATHER THAN NULL when a format has no exact primitive to offer — which is most
-        # shapes in most files. See Geometry.ellipse_curve for what this is and is not.
+        # Absent rather than null when a format has no exact primitive to offer.
         entry["g"] = curve if curve
         entry["pg"] = page unless page.nil?
 
@@ -303,51 +203,30 @@ module Previews
       # zero box an empty document does.
       def job_box(page: nil) = page.nil? ? @box.job : @page_boxes[page].job
 
-      # The distinct layer keys this document actually drew, in first-seen order — what a
-      # `colors:` resolver is asked about. Asking about USED layers rather than every layer the
-      # file declares keeps the map to what the client can actually paint with.
+      # The distinct layer keys this document actually drew, in first-seen order: what a
+      # `colors:` resolver is asked about, so the map holds only what the client paints with.
       def layers = @shapes.filter_map { |s| s["c"] }.uniq
     end
 
     # Run a format's traversal and assemble the payload.
     #
-    # `colors:` is a callable taking the used layer keys and returning a { key => "#rrggbb" }
-    # map, or nil for a format with no colour information to offer. SENT FROM THE SERVER RATHER
-    # THAN LOOKED UP IN THE CLIENT so a palette has exactly one definition — a second copy in JS
-    # is this repo's recorded failure shape (§14d's third extension→role table, which drifted).
-    # It also means a file that OVERRIDES a layer's colour is honoured without the client
-    # knowing such a thing is possible.
+    # `colors:` is a callable taking the used layer keys and returning { key => "#rrggbb" }, or
+    # nil. Sent from the server rather than looked up in the client so a palette has one
+    # definition, and a file that overrides a layer's colour is honoured.
     #
-    # `unreadable:` IS WHAT THIS FORMAT COULD NOT DRAW, NAMED AND COUNTED — because the
-    # alternative is what DXF did for years: `Dxf.flatten`'s `case` had no `else`, so SPLINE,
-    # ELLIPSE and INSERT returned nil and `each_geometry` skipped them with no error, no log and
-    # no status. 18,906 splines across 29 of 129 real files vanished that way, one file reporting
-    # "No measurable geometry" about a file that is nothing but geometry (tinkerex#216).
+    # `unreadable:` names and counts what the format could not draw. A skipped entity never
+    # reaches `add`, so it is absent from the bbox too, and the job size would silently describe a
+    # subset of the file. Absent from the payload when empty; the client's check is truthiness.
     #
-    # WORSE THAN A MISSING PICTURE: a skipped entity never reaches `add`, so it is absent from
-    # the running bbox too — the job size and every extent describe a SUBSET of the file, with
-    # nothing on screen to say so. That is §14h's measure-after-thinning failure at whole-entity
-    # scale.
+    # It is read after the yield, and that ordering is the mechanism: a format hands in an empty
+    # hash that its traversal fills while the block runs (see `DxfGeometry.build`). Snapshotting
+    # it at the top of this method emits nothing on every file, silently.
     #
-    # ABSENT WHEN EMPTY, like `"g"`. A `"u" => {}` on every well-read file is bytes for nothing,
-    # and the client's check is truthiness.
-    #
-    # FORMAT-AGNOSTIC BY CONSTRUCTION. DXF is where the gap was measured, but any traversal can
-    # meet something it cannot read, and none of the four had a way to say so — this lives here
-    # rather than in `DxfGeometry` for the same reason `simplify` does.
-    #
-    # READ AFTER THE YIELD, NOT BEFORE, AND THAT ORDERING IS THE MECHANISM. A format hands in an
-    # EMPTY hash and its own traversal fills it while the block runs (see `DxfGeometry.build`),
-    # so a "tidier" version that snapshots the argument at the top of this method emits nothing,
-    # on every file, with no error and no failing shape assertion anywhere to notice.
-    #
-    # `pages:` IS A MULTI-PAGE FILE'S PAGE NAMES, in order, and `page:` the one it was saved on.
-    # The payload then carries `"pages"` — each page's name and its own job box — and `"page"`,
-    # and every shape its `"pg"` index (see Collector#add). The top-level `"job"` stays the
-    # union of every shape, so the payload's bboxes still union to it. ABSENT for a format or file
-    # without pages, like `"u"`: a one-page payload is byte-for-byte what it was, and a client
-    # that ignores the keys draws every page stacked, exactly as before they existed. Additive,
-    # so not a SCHEMA_VERSION bump; a format that passes pages bumps its own revision.
+    # `pages:` is a multi-page file's page names, in order, and `page:` the one it was saved on.
+    # The payload then carries `"pages"` (each name and job box) and `"page"`, and every shape a
+    # `"pg"` index. The top-level `"job"` stays the union of every shape. Absent for a one-page
+    # file, so its payload is unchanged. Additive, so not a SCHEMA_VERSION bump; a format that
+    # passes pages bumps its own revision.
     def build(colors: nil, unreadable: nil, pages: nil, page: nil)
       out = Collector.new
       yield out
@@ -370,18 +249,12 @@ module Previews
     # Ramer-Douglas-Peucker: keep the point FARTHEST from the current chord, recurse on both
     # halves, discard anything within SIMPLIFY_TOLERANCE of the line it would sit on.
     #
-    # WHY THIS SHAPE OF ALGORITHM RATHER THAN A CHEAPER ONE. It selects by geometric error, not
-    # by position in the array, so it cannot care whether a point came from a straight op or a
-    # curve op — which is precisely the distinction the index-stride scheme was blind to. A
-    # corner is by definition the farthest point from any chord spanning it, so corners are kept
-    # by construction rather than by index luck, and the redundant middles of a flattened curve
-    # collapse. It also compresses BETTER: 26,682 points where the stride left 62,773, on the
-    # same file, while being correct.
+    # It selects by geometric error, not position, so it cannot care whether a point came from a
+    # straight op or a curve op. A corner is the farthest point from any chord spanning it, so
+    # corners are kept by construction.
     #
-    # ITERATIVE, WITH AN EXPLICIT STACK, deliberately. The textbook form recurses once per kept
-    # point, and a nearly-degenerate contour (every point marginally outside the tolerance)
-    # recurses to its own length — real contours here run to thousands of points, which is close
-    # enough to Ruby's stack limit not to want to find out. The stack costs two integers a frame.
+    # Iterative with an explicit stack on purpose: the recursive form recurses to the contour's
+    # length on a nearly-degenerate contour, and real contours run to thousands of points.
     #
     # First and last points are always kept, so a closed contour still closes.
     def simplify(points)
@@ -421,8 +294,8 @@ module Previews
       bx, by = seg_b
       dx = bx - ax
       dy = by - ay
-      # A degenerate chord is ordinary here, not a guard against bad data: a CLOSED contour
-      # starts with first == last, so the very first call always has one.
+      # A degenerate chord is ordinary, not bad data: a closed contour starts with first == last,
+      # so the very first call always has one.
       return Math.hypot(px - ax, py - ay) if dx.abs < 1e-12 && dy.abs < 1e-12
 
       t = ((((px - ax) * dx) + ((py - ay) * dy)) / ((dx * dx) + (dy * dy))).clamp(0.0, 1.0)
@@ -431,9 +304,8 @@ module Previews
 
     # The contour's diameter in mm when it is round, else nil. See MIN_CIRCLE_POINTS.
     #
-    # Measured from the BBOX CENTRE, not the centroid. A closed contour repeats its first point
-    # as its last, so a centroid is pulled toward that vertex by one duplicate — small, but it
-    # is a bias with no reason to exist when the bbox centre is exact for any symmetric shape.
+    # Measured from the bbox centre, not the centroid: a closed contour repeats its first point, so
+    # a centroid is biased toward that vertex.
     def diameter(points, closed, x0, y0, x1, y1)
       return nil unless closed && points.length >= MIN_CIRCLE_POINTS
 

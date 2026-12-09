@@ -1,14 +1,13 @@
-# The scheduled half of Model::Intake. Mirrors ProjectIntakeJob down to why each
-# decision is what it is -- read that file before changing this one.
+# The scheduled half of Model::Intake. Mirrors ProjectIntakeJob, which explains each decision:
+# read it before changing this one.
 class ModelIntakeJob < ApplicationJob
   queue_as :background
 
-  # The user can be deleted between the fan-out and this running. Nothing to sweep and nothing
-  # wrong (GeneratePreviewJob sets the precedent).
+  # The user can be deleted between the fan-out and this running; nothing to sweep.
   discard_on ActiveRecord::RecordNotFound
 
-  # ONE SWEEP PER USER AT A TIME, and a dropped tick is better than a backlog: the 15-minute
-  # schedule IS the retry, and it re-reads the world rather than replaying a stale verdict.
+  # One sweep per user at a time, and a dropped tick is better than a backlog: the 15-minute
+  # schedule is the retry, and it re-reads the world rather than replaying a stale verdict.
   limits_concurrency to: 1, key: ->(args) { args[:user_id] },
                      duration: 15.minutes, on_conflict: :discard
 
@@ -22,10 +21,9 @@ class ModelIntakeJob < ApplicationJob
     run
   end
 
-  # THE GATE IS HERE AND NOT IN #perform, matching Library::ScanJob.scan_all! and
-  # ProjectIntakeJob.sweep_all!: on a scannable backend Library::ScanJob already calls the
-  # intake at the end of its own perform, strictly after the reconcile. A second caller would
-  # catalogue paths the reconcile has not settled yet.
+  # The gate is here, not in #perform: on a scannable backend Library::ScanJob runs the intake
+  # itself, strictly after the reconcile. A second caller would catalogue paths the reconcile has
+  # not settled yet.
   def self.sweep_all!
     return if FileLayer.current.capabilities.scannable?
 

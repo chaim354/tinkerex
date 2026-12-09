@@ -1,7 +1,7 @@
 class Readme
   module Live
-    # `log [N]` (spec §4): Date / Entry over the newest N build-log entries (default 10, at most 50).
-    # Entry is the body's plain text, squished and cut, with "Milestone:" ahead of a milestone's. NO
+    # `log [N]`: Date / Entry over the newest N build-log entries (default 10, at most 50).
+    # Entry is the body's plain text, squished and cut, with "Milestone:" ahead of a milestone's. No
     # anchor links: the renderer rewrites `#fragment` into the README's own namespace, so a link to an
     # entry would not land.
     module LogTable

@@ -1,6 +1,5 @@
-# A wiring-table row (stage 3, S3-3): two labelled ends, an optional wire/pin note and a free
-# note, in order on the project. Read-only rendering on the public page (S3-4) reuses the same
-# shape -- see projects/_wiring.html.erb.
+# A wiring-table row: two labelled ends, an optional wire/pin note and a free note, in order on
+# the project. The public page renders the same shape read-only (projects/_wiring.html.erb).
 class Connection < ApplicationRecord
   belongs_to :user
   belongs_to :project

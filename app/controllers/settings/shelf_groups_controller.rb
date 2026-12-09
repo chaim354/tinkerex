@@ -1,8 +1,7 @@
 module Settings
-  # Shelf groups (2026-10-20): a heading on a project page over the panels of its shelves'
-  # folders. Create, rename, remove; removing leaves the shelves ungrouped (ShelfGroup).
-  # A refused name re-renders the Shelves page with the error in the form it came from and the
-  # typed name kept (UX audit B3; Settings::ShelvesPage).
+  # Shelf groups: a heading on a project page over the panels of its shelves' folders. Create,
+  # rename, remove; removing leaves the shelves ungrouped. A refused name re-renders the Shelves page
+  # with the error and typed name in the form it came from (Settings::ShelvesPage).
   class ShelfGroupsController < ApplicationController
     include Settings::ShelvesPage
 

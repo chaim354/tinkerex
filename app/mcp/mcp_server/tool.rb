@@ -1,21 +1,19 @@
 # frozen_string_literal: true
 
 module McpServer
-  # THE BASE OF EVERY TOOL (spec docs/superpowers/specs/2026-11-04-mcp-server-design.md §3, §7).
+  # The base of every tool (CLAUDE.md §14d).
   #
-  # A subclass declares `tool_name`, `description`, `input_schema` (ALWAYS with
+  # A subclass declares `tool_name`, `description`, `input_schema` (always with
   # `additionalProperties: false`, so a misspelt argument is refused by the SDK as an isError result
   # instead of reaching `perform` as an unknown keyword), one of `reads!` / `writes!`, and
-  # `self.perform(user, **args)`. `call` below is the SDK's entry and the one door: it reads the
-  # user off the server context McpController built, runs `perform`, and maps what a tool can raise
-  # to isError results (§7). Everything else propagates to the SDK, which answers a JSON-RPC internal
-  # error and reports the exception (config/initializers/mcp.rb). NOTHING HERE RESCUES
-  # NotImplementedError (§14a): it is a ScriptError and the rescue list below never names it.
+  # `self.perform(user, **args)`. `call` is the SDK's entry and the one door: it reads the user off
+  # the server context McpController built, runs `perform`, and maps what a tool can raise to
+  # isError results. Everything else propagates to the SDK as a JSON-RPC internal error. Nothing
+  # here rescues NotImplementedError (§14a).
   #
-  # ANNOTATIONS ARE STATED IN FULL because the SDK's defaults are `destructive_hint: true` and
-  # `open_world_hint: true` (MCP::Tool::Annotations): a read tool that forgot `reads!` would be
-  # presented to the client as destructive. `open_world_hint` is false everywhere: every tool acts
-  # on this one user's closed dataset.
+  # Annotations are stated in full because the SDK defaults to `destructive_hint: true` and
+  # `open_world_hint: true`: a read tool that forgot `reads!` would be presented as destructive.
+  # `open_world_hint` is false everywhere: every tool acts on one user's closed dataset.
   class Tool < MCP::Tool
     UNREACHABLE = "The library is unreachable right now. Try again in a moment."
     LIST_CAP = 100
@@ -57,7 +55,7 @@ module McpServer
         MCP::Tool::Response.new([ { type: "text", text: message } ], error: true)
       end
 
-      # --- Finders. EVERY ONE STARTS FROM THE USER (§8): a foreign slug or id is NotFound here, and
+      # --- Finders. Every one starts from the user (§8): a foreign slug or id is NotFound here, and
       # a bare `Project.find` must never appear in a tool (isolation_test.rb).
       def project!(user, slug)
         user.projects.find_by(slug: slug.to_s) || raise(NotFound, "No project #{slug.to_s.inspect}.")

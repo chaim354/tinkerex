@@ -1,7 +1,7 @@
 module Welcome
-  # WHAT THE WIZARD'S STEPS SHARE (the onboarding wizard; WelcomeController's header describes it):
-  # the track, read off the URL where config/routes.rb constrains it and never stored; the project a
-  # later step is about; and the one write that ends the pending state.
+  # What the onboarding wizard's steps share: the track, read off the URL (config/routes.rb constrains
+  # it) and never stored; the project a later step is about; and the one write that ends the pending
+  # state.
   module Wizard
     extend ActiveSupport::Concern
 

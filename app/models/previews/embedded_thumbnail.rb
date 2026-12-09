@@ -2,10 +2,8 @@ require "base64"
 
 module Previews
   # Extracts a raster thumbnail that some XML maker formats embed as a base64-encoded PNG in a
-  # `<Thumbnail Source="...">` attribute. LightBurn (`.lbrn2`) and MillMage (`.mage`) both do this
-  # — the value is the APP'S OWN rendered preview (full colour, fills, layers, bitmaps), so it
-  # beats any geometry re-render we could do from the source. Same idea as the 3MF embedded
-  # thumbnail, different container (an XML attribute rather than a zip entry).
+  # `<Thumbnail Source="...">` attribute (LightBurn `.lbrn2`, MillMage `.mage`). It is the app's
+  # own rendered preview (colour, fills, layers, bitmaps), so it beats any re-render from geometry.
   #
   # Returns { bytes:, content_type: "image/png", width:, height: } or nil when there is no usable
   # embedded PNG. Pure Ruby — no toolchain, so a renderer using this is `available?` without resvg.

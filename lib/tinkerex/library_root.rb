@@ -1,24 +1,21 @@
 module Tinkerex
-  # THE LIBRARY FOLDER IS THE MOUNT PLUS A STORED CHOICE INSIDE IT (K, 2026-10-20). LIBRARY_PATH is
-  # the MOUNT -- what compose bound to /library and what the boot guard probes; the `library.root`
-  # setting is the chosen folder RELATIVE to it ("" = the whole mount, absent = not chosen yet); the
-  # share root is their join. This module is the one reader and writer of that setting, so no second
-  # place joins the two halves.
+  # The library folder is the mount plus a stored choice inside it. LIBRARY_PATH is the mount (what
+  # compose bound to /library and the boot guard probes); the `library.root` setting is the chosen
+  # folder relative to it ("" = the whole mount, absent = not chosen yet); the share root is their
+  # join. This module is the one reader and writer of that setting, so no second place joins them.
   #
-  # RELATIVE ON PURPOSE: the row never holds a host path, so widening or narrowing LIBRARY_HOST_PATH
-  # keeps the choice meaningful or makes it visibly missing, never silently wrong.
+  # Relative on purpose: the row never holds a host path, so changing LIBRARY_HOST_PATH keeps the
+  # choice meaningful or makes it visibly missing, never silently wrong.
   #
-  # PENDING IS NOT A BOOT STATE. The whole mount is always a valid root, so `path` answers it while
+  # Pending is not a boot state. The whole mount is always a valid root, so `path` answers it while
   # nothing is chosen and FileLayer.current can always be built (the CSP header resolves it per
-  # response, §14a). Pending is a fact the web layer (the redirect) and the scan schedule consult.
+  # response, §14a). Pending is a fact the web layer's redirect and the scan schedule consult.
   #
-  # EVERY PROCESS FOLLOWS A CHANGE, AT ITS NEXT REQUEST OR JOB. The setting is cached per request and
-  # per job (Setting.get, Current), and the factory-built FileLayer::Share asks `path` per call
-  # rather than fixing its root at construction, so nothing needs resetting when the folder changes.
-  # That is not the obvious design and the obvious one was WRONG: "jobs run inside Puma" is false --
-  # Solid Queue's Puma plugin forks its supervisor and workers -- so a reset in the web process left
-  # every worker on the old folder until a restart (found in review). A job already running when the
-  # folder changes keeps the root it started with; Library::RootChangeJob queues behind it.
+  # Every process follows a change at its next request or job: the setting is cached per request
+  # and per job (Setting.get, Current), and FileLayer::Share asks `path` per call rather than fixing
+  # its root at construction. Never memoise it per process: Solid Queue's Puma plugin forks its
+  # workers, so a process-wide memo would leave every worker on the old folder (§14a). A job already
+  # running keeps the root it started with; Library::RootChangeJob queues behind it.
   module LibraryRoot
     KEY = "library.root".freeze
 
@@ -40,9 +37,9 @@ module Tinkerex
 
     def self.changed_at = Setting.changed_at(KEY)
 
-    # Asked of the ADAPTER, so a test that installs `FileLayer.current = Share.new(root:)` is a share
-    # deployment here too. The chooser is a share fact by nature: s3 has a prefix and chunk_remote no
-    # folder, so every gate that asks `pending?` is a no-op there.
+    # Asked of the adapter, so a test that installs `FileLayer.current = Share.new(root:)` is a share
+    # deployment here too. The chooser is a share fact: s3 has a prefix and chunk_remote no folder,
+    # so every gate that asks `pending?` is a no-op there.
     def self.share? = FileLayer.current.is_a?(FileLayer::Share)
 
     # The adapter first (memoised per process), so s3 and chunk_remote never read the setting at all;
@@ -76,8 +73,8 @@ module Tinkerex
     # The whole mount: the console door's answer (an operator chose the mount by mounting it).
     def self.clear! = Setting.put(KEY, "")
 
-    # One folder's subfolders, for the chooser. DIRECTORIES ONLY, by lstat -- the Scanner's own
-    # dispatch, so a symlink is neither listed nor followed -- and never a name `unchoosable?` refuses.
+    # One folder's subfolders, for the chooser. Directories only, by lstat (the Scanner's own
+    # dispatch, so a symlink is neither listed nor followed), and never a name `unchoosable?` refuses.
     def self.children(parent, limit: LIST_CAP)
       rel, dir = resolve!(parent)
       names =
@@ -92,9 +89,9 @@ module Tinkerex
                   truncated: dirs.size > limit)
     end
 
-    # REJECT, NEVER NORMALISE -- FileLayer::S3#key_for's rule (§14a): `a/../b` is refused, not turned
+    # Reject, never normalise (FileLayer::S3#key_for's rule, §14a): `a/../b` is refused, not turned
     # into `b`. Every segment is lstat'd from the mount down, so a link anywhere on the way is refused
-    # by name rather than followed out of the mount. -> [normalised relative, absolute Pathname]
+    # rather than followed out of the mount. -> [normalised relative, absolute Pathname]
     def self.resolve!(relative)
       base = mount or raise Invalid, "No library folder is mounted here (LIBRARY_PATH is not set)."
       rel = relative.to_s
@@ -142,8 +139,8 @@ module Tinkerex
     def self.display(rel) = rel.empty? ? "The mounted folder" : rel
     private_class_method :display
 
-    # THE OPERATOR'S FIX, IN THE OPERATOR'S WORDS (K §4.3). bin/docker-entrypoint infers the app's
-    # uid from the MOUNT's owner, so a subfolder owned by someone else is exactly this case.
+    # The operator's fix, in the operator's words. bin/docker-entrypoint infers the app's uid from
+    # the mount's owner, so a subfolder owned by someone else is exactly this case.
     def self.unwritable_message(rel)
       "The app runs as user #{Process.uid}:#{Process.gid} and cannot write in #{display(rel)}. " \
         "On Linux, set PUID and PGID in .env to that folder's owner (stat -c '%u:%g' on the folder, " \

@@ -4,31 +4,21 @@ require "active_support"
 require "active_support/values/time_zone"
 
 module Tinkerex
-  # THE APP'S ONE ZONE (UX audit D1, 2026-11-02), and config/application.rb's `config.time_zone`.
+  # The app's one zone, and config/application.rb's `config.time_zone`. ApplicationHelper#time_at
+  # converts every timestamp to it, so a note and its file saved in the same minute read the same.
   #
-  # Until this, `config.time_zone` was the scaffold's unset UTC, so the page showed three clocks: a
-  # Rails timestamp (a note, a build log entry, Trash) printed in UTC, a file's mtime printed in
-  # whatever zone the PROCESS ran in (`Time.at` is process-local), and the History panel in the
-  # browser's. ApplicationHelper#time_at now converts every one of them to this zone, so a note and
-  # the file it is about, saved in the same minute, read the same minute.
-  #
-  # THREE ANSWERS, IN ORDER:
-  #   TIME_ZONE set   -> that name, when ActiveSupport::TimeZone knows it. Otherwise REFUSED in
-  #                      production, naming the variable and the value, and UTC with a warning
-  #                      anywhere else. Rejected, never normalised, as LibraryBackendCheck treats
-  #                      LIBRARY_BACKEND: `america/new_york` or a stray space is an operator's typo,
-  #                      and guessing would leave every time on the page an hour or a day out
-  #                      with nothing saying so.
+  # Three answers, in order:
+  #   TIME_ZONE set   -> that name, when ActiveSupport::TimeZone knows it. Otherwise refused in
+  #                      production and UTC with a warning elsewhere. Rejected, never normalised
+  #                      (as LibraryBackendCheck treats LIBRARY_BACKEND): guessing at a typo would
+  #                      leave every time on the page silently wrong.
   #   TIME_ZONE unset -> the host's zone: `TZ` when it names one, else the name `/etc/localtime`
-  #                      links to (`.../zoneinfo/<name>`), else UTC. Inside the image both say UTC,
-  #                      so a container installed by a stranger needs TIME_ZONE (or TZ) set to show
-  #                      local times; docs/INSTALL.md says so.
-  #   the test env    -> UTC ALWAYS, whatever TIME_ZONE or the host says. The suite's expected
-  #                      strings must not depend on which machine runs it (the Mac is New York, the
-  #                      CI runners are UTC); a test that is about a zone sets one around itself
-  #                      with Time.use_zone. A bad TIME_ZONE still warns there.
+  #                      links to, else UTC. Inside the image both say UTC, so a container needs
+  #                      TIME_ZONE (or TZ) for local times; docs/INSTALL.md says so.
+  #   the test env    -> UTC always, so the suite's expected strings do not depend on the machine;
+  #                      a test about a zone sets one with Time.use_zone. A bad TIME_ZONE still warns.
   #
-  # Blank counts as unset, the same rule as LIBRARY_BACKEND: an empty line in a .env names no zone.
+  # Blank counts as unset: an empty line in a .env names no zone.
   #
   # Called from config/application.rb's class body, before the initializers and before lib/ is on
   # the load path, which is why it is required by relative path there and names only ActiveSupport.
@@ -63,8 +53,7 @@ module Tinkerex
     end
 
     # The host's zone, or UTC. `TZ` first, because a container that sets it means it; then the
-    # /etc/localtime symlink, which is how Debian, macOS and most Linux hosts record the zone (a
-    # COPIED file, as Alpine leaves it, carries no name and answers UTC).
+    # /etc/localtime symlink (a copied file, as Alpine leaves it, carries no name and answers UTC).
     def self.detect(env:, localtime:)
       [ env["TZ"], zoneinfo_name(localtime) ].find { |name| zone?(name) } || FALLBACK
     end

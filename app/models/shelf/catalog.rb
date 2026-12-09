@@ -1,4 +1,4 @@
-# ONE USER'S SHELVES (2026-10-20). Three reads, and only the settings page's may write.
+# One user's shelves. Three reads, and only the settings page's may write.
 module Shelf::Catalog
   # Where an extension with no rule files (Project::Folders.folder_for). No seeded rule
   # names it -- no extension carries the `other` role -- so it is added here by name.
@@ -9,12 +9,10 @@ module Shelf::Catalog
 
   module_function
 
-  # THE SETTINGS PAGE'S READ: a shelf row for every folder a filing rule names, plus `other`,
-  # made on the way in. That is what keeps shelves and rules from drifting apart -- a rule moved
-  # to a new folder by FilingRulesController#update, or written by an older version of this app,
-  # simply gains its shelf here -- and it is why there is no second seed list: the filing rules'
-  # own seed (FilingRule::Lookup.seed!) is the seed. Positions follow the seed's folder order so a
-  # new user's page reads in the order it always has; a custom folder lands after.
+  # The settings page's read: a shelf row for every folder a filing rule names, plus `other`, made
+  # on the way in. That keeps shelves and rules from drifting apart (a rule moved to a new folder
+  # simply gains its shelf here), and is why there is no second seed list: FilingRule::Lookup.seed!
+  # is the seed. Positions follow the seed's folder order; a custom folder lands after.
   def ensure!(user)
     FilingRule::Lookup.seed!(user)
     wanted = (user.filing_rules.distinct.pluck(:folder) + [ FALLBACK ]).uniq
@@ -32,10 +30,9 @@ module Shelf::Catalog
     Shelf.insert_all(rows)
   end
 
-  # THE SETTINGS HUB'S COUNT, WITHOUT WRITING: how many cards the Shelves page will show. The rows
-  # are made on that page's first visit (#ensure!), so a count of rows alone read "0 shelves" for
-  # every existing user until they opened it (found in review). It is #ensure!'s own arithmetic
-  # over the same two columns, read rather than written; two plucks, constant in the row count.
+  # The settings hub's count, without writing: how many cards the Shelves page will show. Rows are
+  # made on that page's first visit, so counting rows alone would read "0 shelves" until then. This
+  # is #ensure!'s own arithmetic, read rather than written; two plucks.
   def count_for(user)
     names = user.shelves.pluck(:name) | user.filing_rules.distinct.pluck(:folder)
     # Nothing at all: the first visit seeds the default set, which is one shelf per seed folder.
@@ -44,8 +41,8 @@ module Shelf::Catalog
     (names | [ FALLBACK ]).size
   end
 
-  # THE PROJECT PAGE'S READ: folder name => Entry, ONE query, and NO write -- a GET of a project
-  # must not mint rows. A folder with no shelf row is simply automatic.
+  # The project page's read: folder name => Entry, one query, and no write; a GET of a project must
+  # not mint rows. A folder with no shelf row is simply automatic.
   def by_name(user)
     user.shelves.left_joins(:shelf_group)
         .pluck("shelves.name", "shelves.default_view",

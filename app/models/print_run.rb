@@ -1,5 +1,5 @@
 # One logged print of a Model. On every save/destroy it recomputes the parent model's
-# print_status from the MOST RECENT run (latest printed_on, tie-break id): success -> printed,
+# print_status from the most recent run (latest printed_on, tie-break id): success -> printed,
 # failed -> failed. If no runs remain, the status is left untouched (never reset) — it may have
 # been set manually. The pill stays manually editable, so this is a convenience default.
 class PrintRun < ApplicationRecord

@@ -1,24 +1,20 @@
-# CREATES A RELEASE FROM WHAT THE PROJECT HOLDS RIGHT NOW (stage 3, S3-5; spec §2.3, §3). One
-# folder listing, ONE `stat_all` over its rows — never one `stat` per file, the same constancy
-# rule the pages keep — the current BOM's id and revision, and the tag resolved against the
-# repository the maker picked. Refuses, rather than records, a tag that does not exist in a
-# repository it can read.
+# Creates a release from what the project holds right now: one folder listing, one `stat_all`
+# over its rows (never a `stat` per file), the current BOM's id and revision, and the tag resolved
+# against the repository the maker picked. Refuses, rather than records, a tag that does not exist
+# in a repository it can read.
 #
-# NO BYTES MOVE AND NONE ARE COPIED. What is stored per file is its node id and the content token
-# the port reported at this moment; a download later delivers the CURRENT file through the
-# ordinary blob route, and the page compares tokens to say "changed since this release". On
-# chunk_remote that token is the sync server's version id, answered from the local mirror (§14a);
-# on share/s3 it is the content hash, which identifies bytes without implying they are recoverable.
+# No bytes move and none are copied. Per file it stores the node id and the content token the port
+# reported now; a download later delivers the current file, and the page compares tokens to say
+# "changed since this release". On share/s3 the token is a content hash, which identifies bytes
+# without implying they are recoverable.
 class Release::Snapshot
   class TagNotFound < StandardError; end
 
-  # `truncated`: the folder held more files than FILE_CAP, so the release lists the first ones
-  # and says so (a permanent record must not claim completeness it does not have — S3-5's
-  # review). `skipped`: rows the port could not stat at snapshot time, left out rather than
-  # recorded with no token (§14a: an absent key is the port's answer, never a raise).
+  # `truncated`: the folder held more than FILE_CAP files, so the release lists the first ones and
+  # says so; a permanent record must not claim completeness it lacks. `skipped`: rows the port could
+  # not stat, left out rather than recorded with no token.
   Result = Data.define(:release, :file_count, :tag_verified, :truncated, :skipped)
-  # A snapshot's cap is not a page's: the listing's FILE_CAP (300) is a render budget, and a
-  # release is a record. 5000 files is one stat_all and one insert_all, both bounded here.
+  # Not the listing's render budget: a release is a record. Bounds one stat_all and one insert_all.
   FILE_CAP = 5000
 
   def self.call(user:, project:, version:, notes: nil, git_tag: nil, repo_node_id: nil)
@@ -40,21 +36,20 @@ class Release::Snapshot
     info = rows.empty? ? {} : FileLayer.current.stat_all(@user, node_ids: rows.map(&:node_id))
 
     release = nil
-    # THE TRANSACTION IS WHAT MAKES A REFUSED RELEASE LEAVE NOTHING BEHIND. `resolve_tag` raises
-    # before it opens, so the ordinary refusal never reaches here; this covers the file rows,
-    # which must not exist without their release nor the release without them.
+    # The file rows must not exist without their release, nor the release without them.
+    # (`resolve_tag` raises before this opens.)
     Release.transaction do
       release = @project.releases.create!(user: @user, version:, git_tag:, git_oid:,
-                                          # The repository is recorded only when a tag was VERIFIED in it;
+                                          # The repository is recorded only when a tag was verified in it;
                                           # a tag typed on a non-local library names no repository the app opened.
                                           repo_node_id: (verified ? repo_node_id.presence : nil),
                                           bom:, bom_revision: bom&.revision,
-                                          # PERSISTED, not only reported: the flash is gone a second
+                                          # Persisted, not only reported: the flash is gone a second
                                           # later and the panel is what a maker reads back.
                                           files_truncated: @listing.truncated?,
                                           published_at: Time.current, notes:)
       now = Time.current
-      # `stat_all` answers with an ABSENT KEY for a node it cannot see (§14a), never a raise, so
+      # `stat_all` answers with an absent key for a node it cannot see (§14a), never a raise, so
       # a row tombstoned between the listing and the stat is skipped rather than fatal.
       records = rows.filter_map do |row|
         stat = info[row.node_id] or next
@@ -71,9 +66,8 @@ class Release::Snapshot
   private
 
   # [oid, verified?]. Where the library is a local folder the tag must exist in the picked repo
-  # (TagNotFound otherwise); elsewhere the tag is recorded as typed and verified is false — the
-  # repo card's own rule (docs/invariants/git-editing.md), asked of the CAPABILITY and never of an
-  # adapter class.
+  # (TagNotFound otherwise); elsewhere the tag is recorded as typed and verified is false. Asked of
+  # the capability, never an adapter class (docs/invariants/git-editing.md).
   def resolve_tag(git_tag, repo_node_id)
     return [ nil, false ] if git_tag.blank?
     return [ nil, false ] unless FileLayer.current.capabilities.local_worktree? && repo_node_id.present?
@@ -82,24 +76,21 @@ class Release::Snapshot
     raise TagNotFound, "no repository at #{repo_node_id}" if root.nil?
 
     local = Git::LocalRepo.open(@user, root)
-    # `refusal` FIRST, then rugged — the order every caller of this class must keep, because
-    # constructing anything past it dereferences the port's workdir on the way to libgit2. A
-    # locked repository is refused, never unlocked (git-editing.md).
+    # `refusal` first, then rugged: anything past it dereferences the port's workdir on the way to
+    # libgit2. A locked repository is refused, never unlocked (git-editing.md).
     raise TagNotFound, local.refusal if local.refusal
 
-    # A DIRECT LOOKUP, never the picker's capped list: a real tag past TAG_CAP would otherwise
-    # be refused as "no such tag" (S3-5's review).
+    # A direct lookup, never the picker's capped list: a real tag past TAG_CAP would otherwise be
+    # refused as "no such tag".
     tag = local.tag(git_tag)
     raise TagNotFound, "no tag #{git_tag} in #{root.name}" if tag.nil?
 
     [ tag.oid, true ]
   end
 
-  # THE FOLDER-RELATIVE PATH, READ OFF THE ROW THE LISTING ALREADY BUILT. `Row#section` is that
-  # display path ("" for a root/loose row), computed once while the tree was walked — so this
-  # costs nothing and cannot disagree with what the panel showed. `listing.path_for(node)` is the
-  # wrong instrument here: it answers the PARENT dir's FULL library path
-  # ("Projects/desk-lamp/models"), for the Linked group's rows that live outside the folder.
+  # The folder-relative path, read off `Row#section` ("" for a loose row), so it cannot disagree
+  # with what the panel showed. Not `listing.path_for(node)`, which answers the parent dir's full
+  # library path.
   def relative_path(row)
     row.section.presence ? "#{row.section}/#{row.node.name}" : row.node.name
   end

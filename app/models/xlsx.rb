@@ -1,13 +1,11 @@
-# AN .xlsx WORKBOOK, READ FOR THE FILE PAGE'S GRID AND EDITED IN PLACE (2026-10-21; plan
-# docs/superpowers/plans/2026-10-21-xlsx-view-and-edit.md; files-preview.md "The workbook viewer").
+# An .xlsx workbook, read for the file page's grid and edited in place
+# (docs/invariants/files-preview.md, "The workbook viewer").
 #
-# EDITED AS OOXML, NEVER THROUGH A SPREADSHEET OBJECT MODEL, AND THAT IS THE WHOLE DESIGN. A save
+# Edited as OOXML, never through a spreadsheet object model; that is the whole design. A save
 # rewrites the XML of the sheets an operation touched (plus workbook.xml's calcPr and the calcChain
-# it removes) and copies every other part of the zip as it was. A library that loads a workbook
-# into objects and writes it back out keeps only what its model has a field for: rubyXL 3.4.38,
-# measured against test/support/xlsx_fixture.rb, dropped every `x14ac:dyDescent` row attribute and
-# the workbook's `mc:Ignorable` and rewrote styles.xml after a one-cell edit. Here a chart, a
-# comment, a pivot table or an extension nobody has heard of survives because nothing reads it.
+# it removes) and copies every other part of the zip as it was. An object-model library keeps only
+# what its model has a field for, and silently drops the rest on write; here a chart, a comment,
+# a pivot table or an unknown extension survives because nothing reads it.
 #
 #   Package    — the zip, opened under three bounds, written back verbatim where untouched.
 #   Workbook   — what the grid shows: sheets, values Excel last calculated, and the policy
@@ -17,11 +15,11 @@
 #                shared formula's dependent cell.
 #   Edit       — a list of operations applied to the bytes.
 module Xlsx
-  # THE ONE ERROR A VIEWER SHOWS: the file is not a workbook this app can open (encrypted, the old
+  # The one error a viewer shows: the file is not a workbook this app can open (encrypted, the old
   # binary format, Strict OOXML, over a bound, corrupt). Its message is a sentence for the maker.
   class Unreadable < StandardError; end
 
-  # AN EDIT THIS EDITOR WILL NOT MAKE — a protected sheet, a cell inside an array formula, a row
+  # An edit this editor will not make: a protected sheet, a cell inside an array formula, a row
   # operation on a sheet whose other row-addressed structures it cannot move. Raised before a byte
   # is written; its message is a sentence for the maker (the door answers 422).
   class Refused < StandardError; end

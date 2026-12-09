@@ -1,15 +1,12 @@
 module Projects
-  # WHAT THE PANELS DOOR AND THE DRAWER'S CONVERSIONS SHARE (2026-09-09, the page editor): the
-  # owner's project by slug, a DIRS-ONLY listing for the vocabulary, and the one document over
-  # them. Extracted rather than copied because two controllers building the same document from two
-  # different listings is exactly how a folder key would exist for one door and not the other.
+  # What the panels door and the drawer's conversions (Projects::LayoutTextsController and
+  # Projects::LayoutDraftsController) share: the owner's project by slug, its listing, and the one
+  # document built over them. Shared so a folder key cannot exist for one door
+  # and not the other.
   #
-  # NOT MEMOIZED PAST ONE REQUEST, for Project#panel_layout's own reason: the panels door
-  # writes the column and could read the layout back in the same request.
+  # Not memoized past one request: the panels door writes the column and may read the layout back.
   #
-  # `current_layout`, NOT `layout`: `layout` is ActionController::Base's own class-level renderer
-  # setting, and a private instance method of that name reads as a controller-level layout choice
-  # to anyone who has met the framework's own (2026-09-09).
+  # Named `current_layout`, not `layout`, because `layout` is ActionController's own renderer setting.
   module LayoutScoped
     extend ActiveSupport::Concern
 
@@ -21,16 +18,13 @@ module Projects
 
     def set_project
       @project = current_user.projects.find_by!(slug: params[:project_id])
-      # WITH FILES SINCE CONTENT BLOCKS (2026-09-09): the document names an image by its PATH under
-      # the project folder, so the file rows are what `folder_images` needs: without them an image
-      # block would have no name to export and no picture to resolve. One capped files query; the
-      # page itself pays it on every render.
+      # Includes files, because the document names an image block by its path under the folder.
       @listing = @project.folder_listing
     end
 
-    # ONE READ, TWO USES (2026-09-09, content blocks): the layout's `blocks:` pairs and the
-    # document's block ROWS come from the same array. Read twice, a block created between them
-    # would reach the layout with no kind — and `render "projects/#{key}"` with a `block:` key.
+    # One read for two uses: the layout's `blocks:` pairs and the document's block rows must come
+    # from the same array. Read twice, a block created in between would reach the layout with no
+    # kind, and `render "projects/#{key}"` with a `block:` key.
     def blocks = @blocks ||= @project.blocks.to_a
 
     def current_layout
@@ -38,12 +32,9 @@ module Projects
                             root_repo: @listing.root_repo?)
     end
 
-    # THE FOLDER'S IMAGE FILES, BY PATH RELATIVE TO THE FOLDER — what an image block or the cover
-    # may name in the YAML (spec §2). `Row#role` is the filing role the listing already answers.
-    # THE PATH COMES OFF `path_index`, NEVER REBUILT HERE: that map is the listing's ONE definition
-    # of "this row's full library path", the same one a README's relative links resolve through, and
-    # a second spelling is how the exported `file:` and the resolved one drift. The folder's own
-    # path comes off the front; what is left is what a reader of the text can find in the folder.
+    # The folder's image files by path relative to the folder: what an image block or the cover may
+    # name. The path comes off `path_index`, never rebuilt here, because that is the listing's one
+    # definition of a row's library path and a second spelling would let export and resolution drift.
     def folder_images
       prefix = "#{@listing.path}/"
       images = @listing.all_rows.select { |row| row.role == "image" }.map(&:node_id).to_set
@@ -58,12 +49,9 @@ module Projects
 
     def kind_label = @project.kind_label
 
-    # The draft the drawer's two conversions read (Projects::LayoutTextsController,
-    # Projects::LayoutDraftsController).
-    # `params[:draft]` IS A STRING FROM A FORM FIELD AND Parameters FROM A JSON POST, and both must
-    # work: the editor posts JSON, the integration test posts a form field.
-    # A MISSING `draft` ANSWERS nil RATHER THAN RAISING: `nil.to_unsafe_h` is a 500 on a request a
-    # browser of ours never sends, and #from_draft already answers "not a layout draft" for nil.
+    # The draft the drawer's two conversions read. A String from a form field or Parameters from a
+    # JSON post; both must work. A missing draft answers nil rather than raising, and #from_draft
+    # already refuses nil.
     def parsed_draft
       raw = params[:draft]
       return JSON.parse(raw) if raw.is_a?(String)

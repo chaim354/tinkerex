@@ -1,15 +1,13 @@
 module Public
-  # GET /u/:handle/:slug/files/:id(/*filename) — the BYTES of one file a published project shows.
-  # The page, its embed, the Measure poll and the derived assets are Public::Files::ViewsController,
-  # EmbedsController, GeometriesController and PreviewsController.
+  # GET /u/:handle/:slug/files/:id(/*filename): the bytes of one file a published project shows.
+  # The page, embed, Measure poll and derived assets are the Public::Files:: controllers.
   #
-  # THE SAME DELIVERY SWITCH AS THE PRIVATE PAGE (`FileDelivery`, CLAUDE.md §14a's three
-  # mechanisms), pointed at a node THE PROJECT PERMITS rather than one the session owns. The
-  # permission is `Project::Publication#deliverable!` — the same object the page asked, which is
-  # what stops a link on the page from 404ing and, more importantly, stops this route from
-  # delivering something the page would never have linked.
+  # The same delivery switch as the private page (FileDelivery, CLAUDE.md §14a), pointed at a node
+  # the project permits rather than one the session owns. Permission is
+  # `Project::Publication#deliverable!`, the same object the page asked, so this route never
+  # delivers something the page would not have linked.
   #
-  # THE OWNER, NOT THE VISITOR, IS WHO THE PORT IS ASKED IN THE NAME OF: a visitor has no library.
+  # The port is asked in the owner's name, never the visitor's: a visitor has no library.
   class FilesController < BaseController
     include FileDelivery
 

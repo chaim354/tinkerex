@@ -1,19 +1,15 @@
-# ONE WAY TO START A PROJECT FROM A FORM (onboarding wizard, 2026-11-09): save it, make its
-# `Projects/<slug>` folder, and say what happened in the maker's terms. ProjectsController#create
-# and Welcome::ProjectsController#create both call it (§14d: a verb more than one controller
-# performs gets a named service), so the two doors cannot drift on the folder or the sentences.
-# The MCP server's create_project keeps its own copy on purpose: its sentences are written for an
-# assistant and it lets every error but the two port failures propagate.
+# Start a project from a form: save it, make its `Projects/<slug>` folder, and say what happened
+# in the maker's terms. Shared by both web create doors so they cannot drift (§14d). The MCP
+# server's create_project keeps its own copy on purpose: its sentences are written for an
+# assistant.
 #
-# The caller BUILDS the project, so a door can refuse it before anything is saved
-# (ProjectsController#demo_may_publish?) and re-render the same object with its errors.
+# The caller builds the project, so a door can refuse it before anything is saved and re-render
+# the same object with its errors.
 #
-# A FOLDER FAILURE IS NOT A CREATE FAILURE (stage 4, S4-6; story 1.2). The project is saved first
-# and stays saved; the folder is best-effort, and `alert` says WHICH problem it hit —
-# FileLayer::FetchError (try again) or anything else (FileLayer::UnsupportedOperation never
-# succeeds on retry) — as a sentence, never the class name, which a maker cannot act on (UX audit
-# C10). The class and message go to the log, where an operator reads. "The next time you open the
-# project" is literal: ProjectsController#show re-ensures the folder on every render.
+# A folder failure is not a create failure: the project stays saved, and `alert` says which
+# problem it hit (FetchError: try again; anything else never succeeds on retry) as a sentence,
+# never a class name. The class goes to the log. "The next time you open the project" is literal:
+# ProjectsController#show re-ensures the folder on every render.
 class Project::Creation
   UNREACHABLE = "The library could not be reached, so the project folder was not created yet. It is made " \
                 "the next time you open the project while the library is available.".freeze
@@ -23,12 +19,10 @@ class Project::Creation
   Result = Data.define(:project, :failure) do
     def created? = project.persisted?
 
-    # THE FOLDER IS NAMED FROM THE SLUG, NOT LOOKED UP, and that is exact here: a project made
-    # through this service always reaches ensure_library_folder!'s minting branch (a brand-new
-    # project has no folder_node_id), and that branch builds [ROOT, slug] literally.
+    # The folder is named from the slug, not looked up, which is exact here: a new project always
+    # takes ensure_library_folder!'s minting branch, which builds [ROOT, slug].
     #
-    # THE FAILURE IS AN ALERT BESIDE THE NOTICE, never folded into it (2026-11-02): the project WAS
-    # created, which is news, and its folder was not, which is a problem — and a problem in a
+    # The failure is an alert beside the notice, never folded into it: a problem in a
     # `flash-notice` is drawn under the word "Done".
     def notice
       return "Created #{project.name}." if failure

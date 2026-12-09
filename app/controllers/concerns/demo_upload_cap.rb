@@ -1,24 +1,20 @@
-# THE SHARED DEMO'S PER-FILE CAP (Tinkerex::Demo), on BOTH upload doors: FilesController#create (the
-# share/s3 multipart POST) and Files::UploadsController#create (the two-phase presigned flow's begin).
-# Each includer declares the before_action after its capability gate and before the door touches the
-# port. One concern, so the two doors cannot cap differently.
+# The shared demo's per-file cap (Tinkerex::Demo), on both upload doors (the share/s3 multipart POST
+# and the presigned flow's begin), so they cannot cap differently. Each includer declares the
+# before_action after its capability gate and before the door touches the port.
 module DemoUploadCap
   extend ActiveSupport::Concern
 
   private
 
-  # THE SHARED DEMO'S PER-FILE CAP. The demo library is every visitor's and is emptied only by the
-  # nightly reset, so the reset and this cap together are what bound it. Every other account passes
-  # straight through, whatever the size.
+  # The demo library is shared by every visitor and emptied only nightly, so this cap and the reset
+  # together bound it. Every other account passes through.
   #
-  # THE WHOLE REQUEST, NOT FILE BY FILE. The cap is knowable before any write, so a selection holding
-  # one file over it writes nothing and names that file; UploadBatch isolates per file only what the
-  # port can discover mid-batch. The HTML door answers as a refused batch does, a redirect with the
-  # sentence; the JSON callers (lib/chunk_upload.js, both doors) read `error` off a 413.
+  # The whole request, not file by file: the cap is knowable before any write, so a selection with one
+  # file over it writes nothing and names that file. HTML gets a redirect with the sentence; JSON
+  # callers read `error` off a 413.
   #
-  # ON THE PRESIGNED DOOR THE SIZE IS THE BROWSER'S DECLARATION, because the bytes never reach Rails
-  # there (§15): `size` is what this door has, and it is the same value Files::UploadsController#create
-  # commits.
+  # On the presigned door the size is the browser's declaration, because the bytes never reach Rails
+  # (§15); it is the same value that door commits.
   def refuse_oversized_demo_upload!
     return unless Tinkerex::Demo.demo?(current_user)
 

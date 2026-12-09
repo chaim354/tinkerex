@@ -3,17 +3,14 @@ require "zip"
 module Previews
   # 3MF (`.3mf`) → thumbnail PNG.
   #
-  # A 3MF file is an OPC/zip container. The spec lets it embed a 2D thumbnail (PNG/JPEG),
-  # and most slicer-exported files (PrusaSlicer/Bambu/Cura) already carry one — so the
-  # cheapest, render-free preview is to EXTRACT the embedded PNG. We look for it in the
-  # common slicer location (`Metadata/thumbnail.png`) and, failing that, resolve the OPC
-  # thumbnail relationship / scan for any PNG under `Metadata/` or `3D/`.
+  # A 3MF file is an OPC/zip container that may embed a 2D thumbnail, and most slicer exports
+  # carry one, so the cheapest preview extracts it: the slicer location (`Metadata/thumbnail.png`)
+  # first, then the OPC thumbnail relationship, then any image under `Metadata/` or `3D/`.
   #
-  # Pure-Ruby (rubyzip, BSD-2 — CLAUDE.md §9). No external binary, so `available?` is always
-  # true. When no embedded thumbnail exists we raise NoThumbnail (a real render via F3D is the
-  # later fallback, Mesh); the job turns that into status `failed`.
-  #
-  # See docs/research-format-processing.md §2.
+  # Pure Ruby (rubyzip, BSD-2, CLAUDE.md §9), so `available?` is always true. With no embedded
+  # thumbnail it renders the mesh through `Stl` (see the mesh fallback below). It raises
+  # NoThumbnail when the file is not a readable zip, or when it has neither a thumbnail nor a
+  # readable mesh.
   module ThreeMf
     module_function
 
@@ -24,19 +21,13 @@ module Previews
     # Slicer convention first, then anything PNG-ish under the metadata/asset dirs.
     PREFERRED_PATHS = %w[Metadata/thumbnail.png Metadata/thumbnail.jpg].freeze
 
-    # BUMPED IN LOCKSTEP WITH `Stl::THUMBNAIL_REVISION`, because the mesh fallback below RENDERS
-    # THROUGH IT — a CAD-exported 3MF (Shapr3D, Onshape, Fusion) carries no embedded thumbnail, so
-    # its picture is the STL thumbnailer's and inherited the same sideways camera. A renderer whose
-    # output is built by another renderer has to track that renderer's revision or its cache never
-    # invalidates. Verified rather than assumed: `render` calls `Stl.render` on that branch.
+    # Bumped in lockstep with `Stl::THUMBNAIL_REVISION`, because the mesh fallback renders through
+    # it (a CAD-exported 3MF carries no embedded thumbnail). A renderer whose output another
+    # renderer builds must track that renderer's revision, or its cache never invalidates.
+    # Embedded thumbnails get re-extracted for nothing on a bump; that is cheap and accepted.
     #
-    # The embedded-thumbnail branch is unaffected by the camera and gets re-extracted for nothing.
-    # Accepted: one number cannot describe two branches, and re-extracting a PNG already in the zip
-    # is cheap next to leaving every CAD-exported 3MF sideways.
-    #
-    #   2 -> Z-up, with `Stl` 2.
-    #   3 -> ink on paper (2026-10-21), with `Stl` 3: the mesh fallback's picture is now the palette's
-    #        material on white, was a dark #202228 square with a cool grey material.
+    #   2 -> Z-up, with `Stl` 2
+    #   3 -> ink on paper, with `Stl` 3
     THUMBNAIL_REVISION = 3
 
     def payload_revision(_kind) = THUMBNAIL_REVISION
@@ -46,7 +37,8 @@ module Previews
 
     # Returns { bytes:, content_type:, width:, height: }. The embedded image is returned
     # verbatim (already a web-renderable PNG/JPEG); width/height come from the PNG/JPEG header
-    # when cheaply parseable, else nil. Raises NoThumbnail if the container has no thumbnail.
+    # when cheaply parseable, else nil. With no embedded image it renders the mesh instead; raises
+    # NoThumbnail on an unreadable zip, or when there is neither a thumbnail nor a readable mesh.
     def render(threemf_bytes, size: 512)
       path, bytes = extract_thumbnail(threemf_bytes)
       if bytes
@@ -55,10 +47,8 @@ module Previews
         return { bytes: bytes.b, content_type:, width: w, height: h }
       end
 
-      # No embedded slicer thumbnail (most CAD-exported 3MFs — Shapr3D, Onshape, Fusion — have
-      # none). Render the MESH itself, GL-free, by converting it to a binary STL and reusing the
-      # deployed STL thumbnailer. Raises NoThumbnail only when there is neither a thumbnail nor a
-      # readable mesh.
+      # No embedded slicer thumbnail (most CAD-exported 3MFs have none): convert the mesh to a
+      # binary STL and reuse the GL-free STL thumbnailer.
       stl = mesh_to_stl(threemf_bytes)
       raise NoThumbnail, "3MF has no embedded thumbnail and no readable mesh" if stl.nil?
 
@@ -117,11 +107,9 @@ module Previews
 
     # --- Mesh fallback: 3MF geometry -> binary STL -> the GL-free STL thumbnailer -----------
     #
-    # A 3MF is an OPC/zip whose `3D/*.model` is XML carrying <vertices>/<triangles>. We deref the
-    # triangle indices into vertex coordinates and write a binary STL, then hand it to the same
-    # `stl-thumbnailer` the STL renderer uses — no GPU/OpenGL, no F3D. Multiple meshes are all
-    # emitted (indices are dereferenced per-mesh, so concatenation is safe); build-item transforms
-    # are ignored — good enough for a single-object thumbnail, which is the common case.
+    # A 3MF's `3D/*.model` is XML carrying <vertices>/<triangles>. Triangle indices are
+    # dereferenced per mesh, so concatenating several meshes is safe. Build-item transforms are
+    # ignored: good enough for a single-object thumbnail, the common case.
 
     # -> binary STL bytes, or nil when there is no usable mesh.
     def mesh_to_stl(threemf_bytes)

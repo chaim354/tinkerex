@@ -1,14 +1,10 @@
 module Projects
-  # The wiring table's three write doors (stage 3, S3-3). Session-authed, like every Projects::*
-  # controller. Create is nested under the project; update/destroy are shallow, like tasks and
-  # bom_lines. Plain forms + redirects on success, no turbo_stream -- Projects::BomLinesController's
-  # own reasoning applies here too: a connection is added or edited far less often than a task is
-  # toggled, so there is no full-panel repaint worth avoiding.
+  # The wiring table's three write doors. Create is nested; update/destroy are shallow. Plain forms
+  # and redirects on success, no turbo_stream: connections change rarely.
   #
-  # A REFUSAL KEEPS WHAT WAS TYPED (2026-11-02, the UX audit's B3): a refused create comes back as
-  # the open composer with its error and fields (Projects::ComposerRefusal), and a refused row edit
-  # as the table with that row still holding the typed values and its error beside them — 422 both,
-  # where a redirect with an alert used to hand back an empty form.
+  # A refusal keeps what was typed, 422 either way: a refused create comes back as the open composer
+  # (Projects::ComposerRefusal), a refused row edit as the table with that row holding the typed
+  # values and its error.
   class ConnectionsController < ApplicationController
     include Projects::ComposerRefusal
 
@@ -26,8 +22,7 @@ module Projects
       end
     end
 
-    # SCOPED TO THIS USER'S OWN CONNECTIONS, not a bare Connection.find -- a foreign id 404s
-    # rather than letting one tenant edit another's row (CLAUDE.md §8).
+    # Scoped to this user's connections, so a foreign id 404s (CLAUDE.md §8).
     def update
       connection = current_user.connections.find(params[:id])
       if connection.update(connection_params)
@@ -54,10 +49,9 @@ module Projects
 
     def refusal(connection) = "Not added: #{connection.errors.full_messages.to_sentence}."
 
-    # THE WHOLE TABLE, WITH THE REFUSED ROW AS TYPED. The row's fields live in the table and its form
-    # outside it (projects/_wiring), so the panel is the smallest thing that can hold both; it takes
-    # locals, so this needs no page behind it. The other rows render as saved — the refusal is about
-    # this one, and the page never posted theirs.
+    # The whole table, with the refused row as typed: a row's fields live in the table and its form
+    # outside it, so the panel is the smallest thing that holds both. It takes locals, so it needs no
+    # page behind it. The other rows render as saved.
     def refuse_row(connection)
       project = connection.project
       error = "Not saved: #{connection.errors.full_messages.to_sentence}."

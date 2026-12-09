@@ -1,20 +1,14 @@
 module Files
-  # ONE FILE'S GIT HISTORY, AS JSON FOR THE FILE PAGE'S HISTORY PANEL, split out of FilesController's
-  # `history` action (2026-12-09); the route, helper and wire are unchanged.
+  # One file's git history, as JSON for the file page's history panel.
   class HistoriesController < ApplicationController
     include FileLayerRescues
     include FileHistory
 
-    # GET /files/:id/history — JSON, fetched by history_controller.js AFTER the page renders. The
-    # file page must not wait on a git walk: measured on the live share deployment against a
-    # 333-commit repository over its real CIFS mount, a capped walk is ~104 ms cold and a full one is
-    # 4,917 ms (tinkerex#178, spec part 3 rule 2).
+    # GET /files/:id/history, fetched after the page renders so the page never waits on a git walk.
     #
-    # `stopped` REACHES THE WIRE VERBATIM, AND THAT IS THIS ENDPOINT'S WHOLE HONESTY. Path filtering
-    # is sparse -- 1 of the last 50 commits touched README.md in the measured repository, against 28
-    # of all 333 -- so an empty `entries` usually means "we stopped looking", not "nothing happened".
-    # Only "exhausted" licenses the panel to say a file has no earlier history. Report a constant
-    # here, or collapse this to a boolean, and the UI starts lying quietly with nothing going red.
+    # `stopped` reaches the wire verbatim. Path filtering is sparse, so an empty `entries` usually
+    # means "we stopped looking", not "nothing happened"; only "exhausted" lets the panel say a file
+    # has no earlier history. Collapse it to a constant or a boolean and the UI lies quietly.
     def show
       node, root = repo_context!
       walker, code, reason = open_history(root)
@@ -27,13 +21,11 @@ module Files
       render json: {
         stopped: result.stopped.to_s,
         walked: result.walked,
-        # STRUCTURALLY TRUE HERE -- open_history refuses "no_worktree" above -- and asked of the
-        # capability anyway rather than written as a literal, so it cannot become a lie if that gate
-        # is ever loosened. The panel reads this one key in every response shape.
+        # Always true here (open_history refuses "no_worktree"), but asked of the capability rather
+        # than written as a literal so it cannot become a lie if that gate is loosened.
         restorable: FileLayer.current.capabilities.local_worktree?,
-        # `time` is the instant, for the row's <time datetime>; `at_label` is how every other timestamp
-        # in the app reads (ApplicationHelper#time_label, in the app's zone), which the panel prints
-        # rather than the browser's own toLocaleString() -- that was a fourth clock (UX audit D1).
+        # `time` is the instant for <time datetime>; `at_label` is the app's own timestamp format,
+        # which the panel prints instead of the browser's toLocaleString().
         entries: result.entries.map { |e|
           { oid: e.oid, short_oid: e.short_oid, subject: e.subject,
             author: e.author_name, time: e.time.in_time_zone.iso8601, at_label: helpers.time_label(e.time) }
@@ -43,17 +35,14 @@ module Files
 
     private
 
-    # The SAME KEYS as a successful walk, so the panel reads one shape whatever happened. `stopped`
-    # is never "exhausted" here: that value alone licenses "this file has no earlier history", and
-    # none of these conditions has established anything of the kind.
+    # The same keys as a successful walk, so the panel reads one shape. `stopped` is never
+    # "exhausted" here: none of these conditions establishes that the file has no history.
     def no_history(code, reason)
       { stopped: code, reason:, walked: 0, restorable: false, entries: [] }
     end
 
-    # Bounded by the service's own ceiling, so a caller cannot ask for an unbounded walk however they
-    # spell the parameter -- the cap is a correctness rule, not an optimisation (spec part 3). A
-    # missing, zero, negative or junk value is the DEFAULT rather than an error: this is a query
-    # string, and the honest response to junk is the ordinary page.
+    # Bounded by the service's ceiling however the parameter is spelled: the cap is a correctness
+    # rule, not an optimisation. Missing, zero, negative or junk means the default, not an error.
     def history_walk_limit
       requested = params[:walk_limit].to_i
       return Git::History::DEFAULT_WALK_LIMIT if requested <= 0

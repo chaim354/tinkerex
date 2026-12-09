@@ -1,110 +1,50 @@
-# The file-layer port: the seam between the maker layer (projects/inventory/BOM/previews)
-# and whatever actually holds the bytes. Adapters: Chunk (the sync engine's content-addressed
-# chunk store), and — in later phases — Share (a mounted directory) and S3 (the user's bucket).
-#
-# Selected per deployment via LIBRARY_BACKEND, mirroring Storage::ChunkStore.current.
-# See docs/superpowers/specs/2026-07-14-maker-file-layer-split-design.md.
+# The file-layer port: the seam between the maker layer (projects, inventory, BOM, previews) and
+# whatever holds the bytes. Adapters: Share (a mounted directory), S3 (the user's bucket) and
+# ChunkRemote (a standalone sync server). One per deployment, chosen by LIBRARY_BACKEND.
+# Rules: CLAUDE.md §14a.
 module FileLayer
-  # The file/version genuinely isn't there. TERMINAL: retrying won't help, so a preview job
-  # marks the preview "failed".
+  # The file or version is not there. Terminal: retrying won't help, so a preview job marks the
+  # preview "failed".
   NotFound = Class.new(StandardError)
 
-  # A TRANSIENT failure reaching the bytes: a 403 (auth/creds blip), a 5xx, a network error,
-  # or (later) an unmounted share. Distinct from NotFound on purpose — the bytes may well
-  # exist; we just couldn't read them right now, so the caller should RETRY rather than mark
-  # the file permanently broken. This distinction was written for a real production incident
-  # where a 403 during a chunk-store creds outage was swallowed as "missing chunk".
+  # A transient failure reaching the bytes: a 403, a 5xx, a network error, an unmounted share.
+  # Distinct from NotFound on purpose: the bytes may well exist, so the caller should retry rather
+  # than mark the file permanently broken.
   FetchError = Class.new(StandardError)
 
-  # This backend cannot do this op TO THIS NODE, and no retry or reconfiguration changes that:
-  # share-mode delete refuses a directory (it would strand the children's nodes). A CLIENT
-  # condition — the user clicked delete on a folder — so Phase 4 maps it to 409/422.
+  # The request is wrong for this node, and no retry or reconfiguration changes that: a clobber
+  # (write/move/undelete onto a name already taken), an orphaned restore, a malformed upload. The
+  # client could have asked differently; it is knowable only per node at runtime, so no per-deployment
+  # capability can gate it. Renders 422.
   #
-  # THE SECOND INSTANCE IS A CLOBBER — write/move/undelete onto a name that is already taken —
-  # and it is here rather than in a class of its own BECAUSE OF THE AXIS BELOW, which is the only
-  # reason the taxonomy is worth having. "Unsupported" reads oddly for it at first glance (share
-  # and s3 support writing perfectly well; they refuse THIS one), and that reading is the "how
-  # unsupported" axis this comment rejects. On the real axis a clobber and a directory delete are
-  # the SAME shape: the client is wrong, it is knowable only per-path at runtime, no per-deployment
-  # capability can gate it, and the caller could have made the request differently (pick another
-  # name). The suffix already says which of the two is unsupported — the OPERATION, not the file.
+  # Never NotFound for these (a duplicate-name upload must not say "File not found." about a file
+  # that is there), and never FetchError (that is the retryable answer, and a clobber fails on
+  # retry forever). If a caller must tell the instances apart, add a subclass, not a sibling, so
+  # every existing rescue keeps working.
   #
-  # These raised NotFound until the Phase 4 follow-up, so a duplicate-name upload told the user
-  # "File not found." about a file that was demonstrably there — the one thing NotFound must never
-  # say. FetchError would have been worse, not better: it is the RETRYABLE answer, and retrying a
-  # clobber fails identically forever.
+  # Distinct from NotImplementedError, which means the deployment is mis-wired (a `write` reached
+  # chunk_remote): knowable before the call, so it is capability-gated and renders 501. This class is
+  # a StandardError on purpose: NotImplementedError is a ScriptError that `rescue StandardError`
+  # does not catch, which is right for a wiring bug and wrong for ordinary user input.
   #
-  # THE THIRD INSTANCE (Task 8) IS A MALFORMED UPLOAD MANIFEST — `Chunk#begin_upload` re-raises
-  # `Sync::Commit::InvalidManifest` (a chunk hash that isn't 64-hex, or a manifest over
-  # MAX_MANIFEST_CHUNKS) as this class rather than minting a fourth one. It fits the same axis as
-  # the first two: the CLIENT sent something wrong, knowable only by reading THIS request, no
-  # `Capabilities` flag could have gated it in advance, and a different request (a valid manifest)
-  # would succeed. It costs nothing new, either — FilesController's existing
-  # `rescue_from FileLayer::UnsupportedOperation` already renders `{ error: e.message }` at 422,
-  # byte-identical to what a per-action `rescue Sync::Commit::InvalidManifest` used to render, so
-  # closing that seam needed no new rescue at all, only deleting the redundant old one.
-  #
-  # If a caller ever needs to tell a clobber FROM a directory delete FROM a bad manifest — say, to
-  # offer "rename and retry" for one and not the others — the answer is a SUBCLASS of this, not a
-  # sibling: every existing rescue keeps working and the 422 mapping is unchanged. Nothing branches
-  # on which instance it is today, and the message already distinguishes them for the human who
-  # reads it.
-  #
-  # Distinct from NotImplementedError, and the axis is not "how unsupported": it is WHO IS
-  # WRONG and WHEN YOU CAN KNOW.
-  #
-  #   NotImplementedError -> the DEPLOYMENT is mis-wired (LIBRARY_BACKEND=chunk got a `write`).
-  #                          Knowable from FileLayer.current.class before the call, so it is
-  #                          capability-gateable and never user-triggered. Phase 4: 501.
-  #   UnsupportedOperation -> the REQUEST is wrong (a user clicked delete on a folder). Knowable
-  #                          only per-node at runtime, so Capabilities — which is per-DEPLOYMENT
-  #                          — cannot gate it. Phase 4: 409/422.
-  #
-  # A StandardError on purpose. NotImplementedError is a ScriptError, so a caller's
-  # `rescue StandardError` (GeneratePreviewJob's shape) does NOT catch it — right for a wiring
-  # bug that should reach a developer, wrong for ordinary user input, which would otherwise
-  # propagate uncaught and page on-call because someone deleted a folder.
-  #
-  # NOT named `Unsupported`, on purpose: GeneratePreviewJob::Unsupported already exists
-  # and means a genuinely different thing — "no preview renderer for .step", which is TERMINAL
-  # and correct. This one is a live request a caller could have made differently. Phase 4 has to
-  # map them to different answers (this → 409/422; the job's → its terminal status), and two
-  # classes named `Unsupported` meaning opposite things is how that mapping gets written wrong.
-  # The suffix says which of the two is unsupported: the OPERATION, not the file.
+  # Not named `Unsupported`: GeneratePreviewJob::Unsupported means "no renderer for this format",
+  # a terminal state that must map to a different answer.
   UnsupportedOperation = Class.new(StandardError)
 
-  # A `write(replace: true, expect_token:)` found the STORE holding content the caller did not name
-  # — someone changed the file between the editor rendering it and Save. Refused with nothing
-  # written, which is the same answer a clobber gets and for the same reason: on a current-state-only
-  # backend the overwritten bytes are gone for good.
+  # A `write(replace: true, expect_token:)` found the store holding content the caller did not name:
+  # the file changed between the editor rendering it and Save. Refused with nothing written, since
+  # on a current-state-only backend the overwritten bytes would be gone for good.
   #
-  # A SUBCLASS RATHER THAN A SIBLING, which is §14a's rule for exactly this shape ("if a caller must
-  # branch, the answer is a subclass"). A caller that does not branch — every door that passes no
-  # `expect_token`, plus any future one that forgets — still gets the port's ordinary
-  # UnsupportedOperation mapping (422, "the request is wrong for this node"), so a missed rescue
-  # degrades to a refusal rather than to a 500. Node::TextSave is the caller that MUST branch: it
-  # has a stale answer of its own (409 + "reload to see the current version"), and rescuing the
-  # PARENT there would swallow the create-path clobber refusal that means something else.
-  #
-  # NOT FetchError, though both leave the store untouched: FetchError is the RETRYABLE answer and
-  # this never succeeds on retry — the caller has to re-read the file first.
+  # A subclass (§14a: "if a caller must branch, the answer is a subclass"), so a door that does not
+  # rescue it still gets the ordinary 422 rather than a 500. Node::TextSave must rescue this class,
+  # not the parent, or it would swallow the create-path clobber refusal. Not FetchError: it never
+  # succeeds on retry; the caller has to re-read the file first.
   StaleContent = Class.new(UnsupportedOperation)
 
-  # A `#finalize_upload` was asked to seal a commit whose manifest names chunks storage never
-  # received — the browser's presigned PUTs didn't all land (or, for a server-side caller, a bug
-  # skipped one) before finalize was called. Task 8: `Chunk#finalize_upload` re-raises
-  # `Sync::Commit::ChunksMissing` as this, carrying the same `hashes`, rather than reusing
-  # UnsupportedOperation above — unlike a bad manifest (Chunk#begin_upload; see UnsupportedOperation's
-  # own comment), this needs to carry STRUCTURED DATA back to the caller (both existing callers of
-  # the old Sync::Commit::ChunksMissing read `.hashes` to tell the browser exactly which chunks to
-  # retry), and no existing member of this vocabulary carries anything beyond a message. Minting a
-  # new class here is the same call TrashEntry made against FileInfo: reuse would mean silently
-  # dropping data a real caller needs, not a saving of vocabulary.
-  #
-  # RETRYABLE, but deliberately not FetchError: FetchError means "the file's bytes may exist, we
-  # just could not reach them right now" — this means the bytes were never confirmed to exist at
-  # all, which is a different fact the caller (and the human reading the error) should be told
-  # plainly rather than as a generic fetch hiccup.
+  # `#finalize_upload` was asked to seal a commit whose manifest names chunks storage never received.
+  # Its own class because it carries `hashes`: callers read them to tell the browser exactly which
+  # chunks to retry. Retryable, but not FetchError: the bytes were never confirmed to exist, which
+  # is a different fact from "could not reach them right now".
   ChunksMissing = Class.new(StandardError) do
     attr_reader :hashes
 
@@ -114,16 +54,13 @@ module FileLayer
     end
   end
 
-  # Cap to protect the job host when reading a whole file into memory. Port-wide: it applies
-  # to any backend, not just the chunk store.
+  # Cap to protect the job host when reading a whole file into memory. Applies to every backend.
   MAX_BYTES = 256 * 1024 * 1024
 
   class << self
     attr_writer :current
 
-    # The adapter for THIS deployment. One backend per deployment (spec decision 1): an
-    # instance is the sync product (chunk) or the web-over-your-own-storage product
-    # (share/s3), never both.
+    # The adapter for this deployment. One backend per deployment, never both.
     def current
       @current ||= build
     end
@@ -133,64 +70,33 @@ module FileLayer
     end
 
     def build
-      # THE DEFAULT IS `share`, AND IT USED TO BE `chunk`. Embedded chunk was retired in Arc D
-      # Part 2, so the old default named a backend that no longer exists — every context that did
-      # not set LIBRARY_BACKEND explicitly got `NameError: uninitialized constant FileLayer::Chunk`
-      # from inside this method, several call frames from anything that mentioned a backend.
+      # The default is `share` because it is the only hermetic backend: defaulting to chunk_remote
+      # would give an unconfigured dev or test box a connection error instead of a library.
+      # Production sets LIBRARY_BACKEND explicitly everywhere.
       #
-      # `share` rather than `chunk_remote`, deliberately, even though chunk_remote is now the
-      # primary: it is the only HERMETIC backend left. chunk_remote resolves every read and write
-      # against a standalone sync server, so defaulting to it would mean a developer who has not
-      # set anything gets a WAN/localhost dependency and a connection error instead of a working
-      # library. Nothing in production relies on this default either way — all four Kamal
-      # destinations set LIBRARY_BACKEND explicitly, and LibraryBackendCheck refuses to boot on a
-      # value it does not recognise — so this governs dev and test only, where hermetic wins.
-      #
-      # THE NAME IS LibraryBackendCheck.configured's, THE ONE READING (2026-10-19): nil when nothing
-      # is named, which builds `share` here; a member of its NAMES; or UnknownBackend, an
-      # ArgumentError, for anything else -- the retired `chunk` included. The boot reads the same
-      # answer, and every arm below HANDS the name to check! rather than letting it re-derive one.
-      # It did re-derive until 2026-08-26, with a `chunk` default that had drifted from this
-      # method's `share`, so the one backend reachable WITHOUT setting LIBRARY_BACKEND was the one
-      # the guard never checked: `Share.new` raised a bare KeyError inside `bin/ci setup`'s
-      # PurgeRepoMetadataNodes migration. Telling beats re-deriving -- see also
-      # Library::ScanJob.scan_all!, which asks this factory rather than reading ENV a third time.
+      # The name comes from LibraryBackendCheck.configured, the one reading of LIBRARY_BACKEND (nil,
+      # a member of NAMES, or UnknownBackend). Every arm hands that name to check! rather than
+      # letting it re-derive one, so the backend built here is always the backend that was checked.
       backend = LibraryBackendCheck.configured || "share"
       case backend
       when "share"
-        # Validate before constructing: Share.new defaults to Tinkerex::LibraryRoot.path, which
-        # ENV.fetches LIBRARY_PATH and raises a bare KeyError naming nothing. The boot guard
-        # normally catches this first, but it is skipped in the test env and reads ENV once at boot
-        # — so the factory asks too, and the operator gets the same explanation either way.
+        # Validate before constructing: Share.new would raise a bare KeyError on a missing
+        # LIBRARY_PATH. The boot guard is skipped in test and reads ENV once, so the factory asks too.
         LibraryBackendCheck.check!(backend:)
         Share.new
       when "s3"
-        # Validate before constructing, for the same reason as share and a sharper one: S3.from_env
-        # fetches five knobs, so a bare KeyError would name exactly ONE of them and the operator
-        # would learn the rest one restart at a time. check! names them all at once. It must be
-        # asked HERE and not left to the boot guard alone — the guard is skipped in the test env
-        # and reads ENV once at boot.
+        # S3.from_env fetches five knobs, so a bare KeyError would name only one of them; check!
+        # names them all at once.
         LibraryBackendCheck.check!(backend:)
         S3.from_env
-      # THE LAST STEP OF STAGE 4, AND IT IS DELIBERATELY THE LAST. ChunkRemote landed over six PRs
-      # with no arm here, so a half-built adapter was never reachable by any deployment -- an
-      # unknown LIBRARY_BACKEND raises, which is the honest answer for a backend that does not work
-      # yet. The arm is what turns twelve implemented verbs into something an operator can select.
-      #
-      # `check!` for the same reason S3 asks: ChunkRemote's transport fetches CHUNK_REMOTE_URL
-      # lazily, FileLayer::ChunkRemote::Provisioning fetches SYNC_ADMIN_TOKEN just as lazily to
-      # auto-provision a library on a user's first write, and FileLayer::ChunkRemote::SyncGrant
-      # fetches SYNC_PUBLIC_URL at a device's first login (D1) -- so without this call, any missing
-      # knob would surface as a KeyError/FetchError on somebody's first request rather than at boot,
-      # and name only one of the three. (Not CHUNK_REMOTE_TOKEN: Arc C moved ordinary per-user traffic
-      # off that single process-wide credential entirely -- lib/library_backend_check.rb's
-      # CHUNK_REMOTE_REQUIRED has the full history.)
+      # check! here because CHUNK_REMOTE_URL, SYNC_ADMIN_TOKEN and SYNC_PUBLIC_URL are all fetched
+      # lazily; without it a missing knob surfaces on someone's first request instead of at boot.
       when "chunk_remote"
         LibraryBackendCheck.check!(backend:)
         ChunkRemote.new
       else
-        # Not an operator's typo -- `configured` refused that above. A name in NAMES with no arm
-        # here, which factory_test.rb pins against.
+        # Not an operator's typo (`configured` refused that): a name in NAMES with no arm here,
+        # which factory_test.rb pins against.
         raise ArgumentError, "LIBRARY_BACKEND #{backend.inspect} is a known name with no adapter arm"
       end
     end

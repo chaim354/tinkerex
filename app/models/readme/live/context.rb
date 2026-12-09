@@ -1,14 +1,13 @@
 class Readme
   module Live
-    # WHAT THE EMITTERS READ (spec §5). Wraps what the page already loaded and fills the gaps lazily,
-    # one query each, memoised — so a README holding every directive costs a constant number of
-    # queries whatever the project holds (page_query_budget_test.rb). The project page passes its own
-    # ivars; a hidden BOM panel means it passes nothing and the lines are loaded here, once.
+    # What the emitters read. Wraps what the page already loaded and fills gaps lazily, one memoised
+    # query each, so a README holding every directive costs a constant number of queries
+    # (page_query_budget_test.rb).
     #
-    # `thumbs` is the page's ThumbnailMap (or anything answering `thumb(id)` with something answering
-    # `showable?`), nil for a caller that built none; then no non-photo picture is ever "ready" and
-    # ImageLine writes its link form. PATHS ARE STRING ARITHMETIC OVER THE LISTING'S TREE — the disk
-    # is never touched, so `..` climbs to nothing rather than out of the folder.
+    # `thumbs` is the page's ThumbnailMap (anything answering `thumb(id)` with something answering
+    # `showable?`), or nil, in which case no non-photo picture is "ready" and ImageLine writes its
+    # link form. Paths are string arithmetic over the listing's tree; the disk is never touched, so
+    # `..` climbs to nothing rather than out of the folder.
     class Context
       attr_reader :user, :project, :listing
 
@@ -44,8 +43,8 @@ class Readme
       end
 
       # The rows a `files` argument names: the root's loose rows for ".", one nested Dir's own files
-      # for "a/b", nil when nothing matches. The README's own row leaves the root listing — a table
-      # of files that lists the file it sits in reads as a bug.
+      # for "a/b", nil when nothing matches. The README's own row is left out: a table of files that
+      # lists the file it sits in reads as a bug.
       def files_at(arg)
         return nil unless listing.available?
 
@@ -64,10 +63,8 @@ class Readme
 
       def thumb_ready?(node_id) = !!@thumbs&.thumb(node_id)&.showable?
 
-      # THE NAME OF A NODE A BOM LINE POINTS AT OUTSIDE THIS PROJECT'S FOLDER, or nil when it is not
-      # live anywhere. ONE batched query over every design-file line the listing does not hold,
-      # memoised — a 200-line BOM costs one lookup, never a find per line (the rule
-      # page_query_budget_test.rb enforces on the page that renders this).
+      # The name of a node a BOM line points at outside this project's folder, or nil when it is not
+      # live anywhere. One batched, memoised query, never a find per line (page_query_budget_test.rb).
       def node_name(node_id)
         @node_names ||= begin
           ids = bom_lines.filter_map(&:node_id).uniq.reject { |id| row(id) }

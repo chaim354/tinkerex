@@ -2,23 +2,18 @@ require "open3"
 require "tmpdir"
 
 module Previews
-  # A Gerber layer or an Excellon drill file -> SVG -> PNG thumbnail, rendered by TRACESPACE UNDER
-  # NODE (tools/gerber-svg/render.mjs) and rasterised by the shared SvgRasterizer. The same pinned
-  # bundle the browser's viewer runs, built twice by bin/build-tracespace — so the tile, the poster
-  # and the viewer are one picture, and no Gerber parser exists in Ruby (§14b: a second traversal
-  # drifts from the first, privately). Exec'd like resvg/pdfium/f3d; nothing links node into Rails.
+  # A Gerber layer or an Excellon drill file -> SVG -> PNG thumbnail, rendered by tracespace under
+  # node (tools/gerber-svg/render.mjs) and rasterised by SvgRasterizer. It is the same pinned
+  # bundle the browser's viewer runs, so the tile and the viewer are one picture, and no Gerber
+  # parser exists in Ruby. Exec'd as a subprocess; nothing links node into Rails.
   #
-  # EVERY `pcb`-ROLE EXTENSION EXCEPT `.gbrjob`. A job file is JSON naming its siblings; its
-  # picture would need bytes this renderer is never handed (a renderer gets ONE file's contents and
-  # cannot reach a directory), so it has no thumbnail — files-preview.md says so in the same words.
-  # DERIVED from the one vocabulary, never a second list (§14d); registry_test.rb pins the relation
-  # to FilesController::GERBER_EXTS so the two cannot drift.
+  # Every `pcb`-role extension except `.gbrjob`: a job file is JSON naming its siblings, and a
+  # renderer is handed one file's bytes only. Derived from the one vocabulary, never a second list;
+  # registry_test.rb pins it to FilesController::GERBER_EXTS.
   #
-  # NO HAIRLINE STYLESHEET: tracespace draws real trace widths (SvgRasterizer::STYLESHEET and
-  # tools/gerber-svg/render.mjs's header both say why the default exists and why it is wrong here).
+  # No hairline stylesheet: tracespace draws real trace widths.
   #
-  # `available?` gates on node AND the vendored bundle; a box without either degrades every Gerber
-  # to `unsupported` — the graceful path Stl/Mesh/Pdf take without their binaries.
+  # A box without node or the bundle degrades every Gerber to `unsupported`.
   module Gerber
     module_function
 
@@ -32,10 +27,9 @@ module Previews
 
     def node_bin = ENV.fetch("NODE_BIN", "node")
 
-    # BOTH HALVES, because either one alone is a lie on a real box. A dev machine has node and no
-    # vendored bundle until bin/build-tracespace has run; the deploy image has the bundle and,
-    # before 2026-09-07, no node. Reporting available on one of those renders nothing and marks
-    # the row `failed` instead of `unsupported`, which is the state Enqueue re-tries forever.
+    # Both halves, because either alone is a lie on a real box (a dev machine before
+    # bin/build-tracespace, an image without node). Reporting available on one of those marks rows
+    # `failed` instead of `unsupported`, and Enqueue retries `failed`.
     def available?
       return false unless BUNDLE.exist?
 
@@ -56,11 +50,9 @@ module Previews
       { bytes: rasterize(svg, size:).b, content_type: "image/png", width: size, height: size }
     end
 
-    # THE ONE DOOR FROM A TRACESPACE RENDER TO A PNG, shared with GerberZip, because every such
-    # call needs the same two things. NO HAIRLINE STYLESHEET: tracespace draws real trace widths
-    # (the header above). AND THE PIPELINE'S LIMIT: this SVG is built from the same decompressed,
-    # user-supplied geometry node was bounded for, and it is not a file the job capped, so the
-    # reason resvg needs no limit elsewhere does not hold here (Previews::Subprocess).
+    # The one door from a tracespace render to a PNG, shared with GerberZip: no hairline
+    # stylesheet, and the pipeline's time limit, because this SVG is built from decompressed
+    # user-supplied geometry and is not a file the job capped (Previews::Subprocess).
     def rasterize(svg, size:)
       Previews::SvgRasterizer.to_png(svg, size:, stylesheet: nil, timeout: timeout_seconds)
     end
@@ -74,21 +66,14 @@ module Previews
       end
     end
 
-    # THE ONE DOOR ONTO THE SUBPROCESS, shared with GerberZip's `board` mode. THE TWO STREAMS ARE
-    # CAPTURED SEPARATELY AND NEVER MERGED (no `capture2e` shape): stderr carries render.mjs's own
-    # reasons ("no layer could be parsed") and must not be spliced into the SVG on stdout. The
-    # capture itself is Previews::Subprocess, which adds the wall-clock limit and nothing
-    # else, and says there why this pipeline runs under one.
+    # The one door onto the subprocess, shared with GerberZip's `board` mode. stdout and stderr are
+    # captured separately, never merged: stderr carries render.mjs's reasons and must not be spliced
+    # into the SVG.
     #
-    # EXIT 4 IS `Unsupported`, NOT A FAILURE, and the split is the reason render.mjs has two codes
-    # rather than one. A layer that plots NOTHING is an ordinary artefact — a board with no bottom
-    # silkscreen exports an empty `.gbo` — and tracespace renders it at `viewBox="0 0 0 0"`, which
-    # resvg refuses ("SVG has no valid size"). As a RenderError that is a `failed` row, an error
-    # badge on a file nothing is wrong with, re-rendered on every enqueue pass forever; `failed`
-    # is the state Enqueue treats as "retry me". `unsupported` is this codebase's designated
-    # deliberate, non-error, never-retried terminal state, which is exactly what "there is no
-    # picture of this file" means. Naming the job's class from a renderer is Mesh's precedent
-    # (it refuses `model_glb` the same way) and carries that method's argument.
+    # Exit 4 is `Unsupported`, not a failure. A layer that plots nothing is ordinary (a board with
+    # no bottom silkscreen exports an empty `.gbo`) and resvg refuses its zero viewBox. As a
+    # RenderError it would be a `failed` row with an error badge, retried forever; `unsupported` is
+    # the deliberate, never-retried terminal state.
     NOTHING_TO_DRAW = 4
 
     def run_node(mode, *paths)
@@ -105,19 +90,13 @@ module Previews
       raise RenderError, "node not runnable: #{e.message}"
     end
 
-    # THE LIMIT EACH STEP OF A GERBER RENDER RUNS UNDER: node, and then resvg on node's output
-    # (`rasterize` above). Each step gets the whole of it, so a render can take twice this.
+    # The limit each step of a Gerber render runs under: node, then resvg on node's output. Each
+    # step gets the whole of it. A runaway guard, not a performance budget: too tight and slow but
+    # valid boards become `failed` rows retried forever.
     #
-    # READ AT CALL TIME, like `node_bin` above and for the same reason: a constant frozen at boot
-    # cannot be turned down for one deployment (or one test) without a redeploy. The default is
-    # generous — a large multi-layer board renders in a second or two on the deploy box — because
-    # this is a runaway guard, not a performance budget: too tight and it turns slow-but-fine
-    # boards into `failed` rows the enqueue pass retries forever.
-    #
-    # A NON-POSITIVE VALUE FALLS BACK TO THE DEFAULT rather than being honoured. `to_i` answers 0
-    # for a typo ("60s", "sixty"), and a 0 s bound is not "no limit" — `join(0)` returns
-    # immediately, so EVERY Gerber render would time out, on a deployment whose only mistake was a
-    # malformed env var.
+    # Read at call time so one deployment (or test) can change it without a redeploy. A
+    # non-positive value falls back to the default: `to_i` answers 0 for a typo, and a 0 s bound
+    # would time out every render.
     TIMEOUT_SECONDS = 60
 
     def timeout_seconds

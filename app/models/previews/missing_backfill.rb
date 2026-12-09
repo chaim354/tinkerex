@@ -1,61 +1,31 @@
 module Previews
-  # One-off repair: enqueue a thumbnail for every live file that has no preview THE READ PATH
-  # WOULD SERVE.
+  # Repair sweep: enqueue a thumbnail for every live file that has no preview the read path would
+  # serve, meaning no row at all or a row at superseded content or an older renderer revision.
+  # `Enqueue` creates or repoints either way.
   #
-  # Since 20260730001500 there is ONE row per (node, kind), repointed as content moves, so "no
-  # preview for the current content" means either no row at all or a row still pointing at
-  # superseded content. Both are handled the same way — `Enqueue` creates or repoints.
+  # It asks `Enqueue.needs_job?`, the question every read door asks, of the batch's own rows. Do
+  # not replace that with a hand-kept comparison of plucked columns: such a copy drifts from the
+  # predicate (missing renderer bumps or stalled rows) and the sweep then reports 0 over files the
+  # pages treat as missing.
   #
-  # THE SWEEP ASKS `Enqueue.needs_job?` — THE QUESTION EVERY READ DOOR ASKS — OF THE BATCH'S OWN
-  # ROWS, loaded in ONE query per batch (an N+1 is the thing the batching exists to avoid). Until
-  # 2026-10-19 it compared a plucked (node_id, version_id, renderer_revision) TRIPLE kept in step
-  # with `current_preview?` by hand, and the hand-kept copy had already failed twice. It was the
-  # PAIR (node_id, version_id) until 2026-08-07, so it could not repair a renderer bump: a row
-  # built by an older build sits at the current content, satisfied the pair and was skipped —
-  # while the read path, which compares revisions, treated the very same row as absent. And the
-  # triple was status-blind, so a row wedged at `processing` by a lost job matched it exactly and
-  # `rake previews:backfill_missing` reported 0 over every such spinner. Two answers to one
-  # question both times, and the sweep held the wrong one. Asking the predicate leaves nothing to
-  # keep in step: a fourth coordinate or a new status lands here the day it lands there.
+  # `retry_failed: false`, the read doors' policy: a `failed` row is served (as the failed badge),
+  # so retrying it here would answer a different question than the pages do.
   #
-  # `retry_failed: false`, THE READ DOORS' POLICY: this sweep repairs what the read path would not
-  # serve, and a `failed` row IS served — as the failed badge — so retrying it here would answer a
-  # different question than the pages do.
+  # Thumbnails only, deliberately. Geometry payloads are built on demand by a polling client
+  # (`Files::GeometriesController#show`); sweeping them would render measurement data for every
+  # measurable file whether or not anyone measures it. A thumbnail is what the file list draws.
   #
-  # The consequence was not theoretical. `Stl`/`ThreeMf` moved to revision 2 (the Z-up camera
-  # fix), which means every STL and 3MF thumbnail already in a library depicts a model lying on
-  # its side. Those files self-heal only when someone OPENS the page that shows them; a library
-  # nobody browses stays wrong indefinitely, and this task existed, was run, and reported
-  # "Enqueued 0" while every one of them was stale.
+  # A sweep is needed because a scan cannot repair a backlog: files it considers `unchanged?` are
+  # skipped without being re-read, which is what keeps a large archive cheap. Always go through
+  # `Enqueue`, which writes both staleness axes before `perform_later`, never straight to
+  # `GeneratePreviewJob.perform_later`: the job's `commit_if_current` would compare the row to
+  # itself and land new bytes on a row claiming the old revision.
   #
-  # WHAT IT STILL DOES NOT DO, deliberately: `kind` is `thumbnail` only. Geometry payloads carry
-  # their own revisions, but they are built on demand by a client that polls
-  # (`Files::GeometriesController#show`), so sweeping them would render measurement data for every
-  # measurable file in the library whether or not anyone ever measures it. A thumbnail is
-  # different in kind — it is what the FILE LIST draws, so it is wanted before anyone asks.
+  # It never touches an `unsupported` row for the current content and current revision; that is
+  # present and terminal.
   #
-  # WHY A SWEEP IS NEEDED AND A SCAN IS NOT ENOUGH. `Library::Reconciler` used to enqueue a
-  # thumbnail only for files it had never seen; a file re-saved in place had its `content_hash`
-  # updated and nothing else, so its preview row stayed keyed to content that no longer exists
-  # while every surface that resolves one by the current `content_token` — `FilesController#show`
-  # and the file grid's `ThumbnailMap` — found none. That is fixed at the source, but the fix
-  # cannot reach backwards: those files are now `unchanged?` and the next scan skips them WITHOUT
-  # re-reading them, which is exactly the behaviour that keeps a 2TB archive cheap. So the backlog
-  # needs its own pass. This was modelled on a `LbrnBackfill` that has since been DELETED, and the
-  # reason is worth carrying: it enqueued without repointing the row first, so the job's
-  # `commit_if_current` captured that row's own values and compared it to itself, landing
-  # new-code bytes on a row still claiming the old revision. `Enqueue` writes both axes before
-  # `perform_later`, which is what this sweep relies on — do not reintroduce a caller that goes
-  # straight to `GeneratePreviewJob.perform_later`.
-  #
-  # NOT the `unsupported`-row sweep the record (CLAUDE.md §11) still leaves open. A row saying `unsupported`
-  # for the current content is present and terminal; this only ever looks for content with NO
-  # row, so the two migrations stay separable and keep their own correctness arguments.
-  #
-  # Backend-neutral: the token comes from `FileLayer#stat_all`, the port's bulk read, which is
-  # `current_version_id` on chunk and `content_hash` on share/s3 and costs no filesystem or
-  # network I/O on any of them. Idempotent — a second run enqueues nothing, because the first
-  # run's rows are what it now finds.
+  # Backend-neutral: the token comes from `FileLayer#stat_all`, which costs no filesystem or
+  # network I/O on any backend. Idempotent: a second run finds the first run's rows.
   module MissingBackfill
     module_function
 
@@ -67,41 +37,32 @@ module Previews
       (user ? [ user ] : User.all.to_a).sum { |u| backfill(u, dry_run:) }
     end
 
-    # `dry_run` EXISTS BECAUSE THIS SWEEP CAN NOW COST A FULL-LIBRARY RE-RENDER. Before the
-    # revision check it only ever found a backlog someone was already missing; a renderer bump
-    # makes every file of that format eligible at once, and an operator deciding whether to run
-    # that on a 2000-file library deserves the number first. Deliberately NOT capped the way
-    # `Project::Intake::MAX_MOVES` is: a cap there bounds unattended churn, whereas here doing all
-    # of them IS the task, so a cap would be guarding against success.
+    # `dry_run` exists because a renderer bump makes every file of that format eligible at once,
+    # and an operator deserves the number before a full-library re-render. Deliberately not capped
+    # (unlike `Project::Intake::MAX_MOVES`): doing all of them is the task.
     def backfill(user, dry_run: false)
       count = 0
-      # `present` here keeps tombstones out of the BATCH; it is not what keeps a deleted file
-      # from sprouting a preview. `stat_all` already omits one (absent key, never a raise), and
-      # the token check below is what acts on that.
+      # `present` keeps tombstones out of the batch; it is not what keeps a deleted file from
+      # sprouting a preview. `stat_all` omits one, and the token check below acts on that.
       user.nodes.present.where(kind: "file").find_in_batches(batch_size: BATCH) do |nodes|
         ids  = nodes.map(&:node_id)
         info = FileLayer.current.stat_all(user, node_ids: ids)
-        # A missing node is an ABSENT KEY from stat_all, never a raise — so `info[id]` may be nil
-        # for a row tombstoned since the batch was read, and that is a skip, not an error.
+        # A missing node is an absent key from stat_all, never a raise, so `info[id]` may be nil
+        # for a row tombstoned since the batch was read: a skip, not an error.
         #
-        # THE BATCH'S OWN ROWS, for `needs_job?` below. One query per batch, as the plucked triple
-        # was: asking per node would be the N+1 this batching exists to avoid. One row per
-        # (user, node, kind), so `index_by` loses nothing.
+        # The batch's own rows for `needs_job?`, in one query per batch; per node would be N+1.
+        # One row per (user, node, kind), so `index_by` loses nothing.
         rows = user.previews.where(kind: KIND, node_id: ids).index_by(&:node_id)
 
         nodes.each do |node|
           token = info[node.node_id]&.content_token
           next if token.blank?
 
-          # RESOLVED FROM THE RENDERER, NOT FROM A CONSTANT, because the current revision depends
-          # on the file's own extension — there is no single value to compare a whole batch
-          # against, which is the same reason `ThumbnailMap.previews_for` filters in Ruby
-          # rather than SQL.
+          # Resolved from the renderer, not a constant: the current revision depends on the file's
+          # extension, so there is no single value to compare a batch against.
           #
-          # A name nothing renders is skipped HERE rather than being left to Enqueue's own nil
-          # return. Enqueue would still do the right thing, but `revision_for_name` answers
-          # BASE_REVISION for such a file, so it would read as stale on every run and be counted
-          # forever by the dry run — a report that never reaches zero.
+          # A name nothing renders is skipped here: `revision_for_name` answers BASE_REVISION for
+          # it, so it would read as stale on every run and the dry run would never reach zero.
           renderer = Previews::Registry.for_filename(node.name)
           next if renderer.nil?
 

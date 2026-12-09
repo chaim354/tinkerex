@@ -1,8 +1,6 @@
 # The tie between an AddonState and one library node it produced, carrying the file's `role`
-# (currently only "output") so the addon and UI know what each file in the bundle is. `role` earns
-# its place the moment an addon emits a second FORMAT; it is not for metadata — the "parameters"
-# role was removed 2026-07-29 because `AddonState#data` already records the params and nothing ever
-# read the file back.
+# (currently only "output"). `role` is for telling output formats apart, not for metadata:
+# `AddonState#data` already records the params.
 class AddonFile < ApplicationRecord
   belongs_to :addon_state
 

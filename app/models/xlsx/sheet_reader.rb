@@ -1,5 +1,5 @@
 module Xlsx
-  # ONE WORKSHEET, STREAMED INTO THE GRID'S PAYLOAD AND STOPPED AT THE ROW CAP.
+  # One worksheet, streamed into the grid's payload and stopped at the row cap.
   #
   # Rows and cells are addressed by their own `r` attributes where the file gives them, and by
   # position where it does not (both are legal OOXML; Excel always writes them, some generators
@@ -7,7 +7,7 @@ module Xlsx
   # empty so its row 7 is the file's row 7 — the edit operations depend on that one-to-one map.
   #
   # Every cell is shown as Excel would show its stored value (Workbook's header). A formula is
-  # also reported by its text so the page can show it; a SHARED formula's dependent cells carry
+  # also reported by its text so the page can show it; a shared formula's dependent cells carry
   # no text of their own, so theirs is the master's translated by the offset — Excel's own rule.
   class SheetReader
     ELEMENT = Nokogiri::XML::Reader::TYPE_ELEMENT

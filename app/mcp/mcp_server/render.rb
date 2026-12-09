@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 module McpServer
-  # THE ONE PLACE A ROW IS SHAPED FOR AN LLM (spec §3). Names and paths over bare ids where a name
-  # exists, ISO-8601 UTC times, floats for the decimal columns, nothing a model has to join by hand.
-  # Every method takes what it renders already LOADED -- `tree:` is the one ::Library::Tree the
+  # The one place a row is shaped for an LLM. Names and paths over bare ids where a name exists,
+  # ISO-8601 UTC times, floats for the decimal columns, nothing a model has to join by hand.
+  # Every method takes what it renders already loaded -- `tree:` is the one ::Library::Tree the
   # tool built, `open_tasks:` a count the tool grouped, `project:` the project a task's caller
   # already holds -- so rendering N rows adds no query (test/integration/mcp/query_budget_test.rb).
   module Render
@@ -12,7 +12,7 @@ module McpServer
     def time(t) = t&.utc&.iso8601
     def number(d) = d&.to_f
 
-    # `nodes.mtime` is unix NANOSECONDS (FileLayer::FileInfo), never seconds.
+    # `nodes.mtime` is unix nanoseconds (FileLayer::FileInfo), never seconds.
     def mtime(nanos) = nanos && Time.at(Rational(nanos, 1_000_000_000)).utc.iso8601
 
     def project(p, tree:, open_tasks: nil)

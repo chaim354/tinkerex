@@ -1,21 +1,19 @@
 # frozen_string_literal: true
 
-# THE MCP SERVER, BUILT PER REQUEST (McpController; spec docs/superpowers/specs/2026-11-04-mcp-server-design.md).
+# The MCP server, built per request by McpController (CLAUDE.md §14d).
 #
-# One MCP::Server per POST, holding the tool classes and a server context of { user:, device: }: the
-# SDK hands that context to every tool call, which is how a tool is scoped to the one account whose
-# token authenticated the request (§8). Nothing is memoised across requests -- the tool classes are
-# constants and the server object is a few hashes -- so there is no per-client state in the process
-# and no cache keyed on less than the user (§14a's transport rule, in miniature).
+# One MCP::Server per POST, with a server context of { user:, device: } that the SDK hands to every
+# tool call; that is how a tool is scoped to the account whose token authenticated the request
+# (§8). Nothing is memoised across requests, so there is no per-client state in the process and no
+# cache keyed on less than the user (§14a's transport rule).
 #
-# TOOLS ON THE MODELS, NEVER ON v1 OVER HTTP: a synchronous client pointed at this same Puma pool is
-# the reentrancy §14e measured at 14-24 s stalls. Each tool calls the models and services the web
-# layer calls, and answers in words a model can use (McpServer::Render).
+# Tools call the models, never v1 over HTTP: a synchronous client pointed at this same Puma pool
+# stalls on reentrancy (§14e). Answers are in words a model can use (McpServer::Render).
 module McpServer
   NAME = "tinkerex"
   VERSION = "1.0.0"
 
-  # A slug, id or path that names nothing in THIS user's data (McpServer::Tool.project! and friends).
+  # A slug, id or path that names nothing in this user's data (McpServer::Tool.project! and friends).
   # Answered as an isError tool result naming what was asked for -- never a hint about whether it
   # exists for someone else (§8).
   NotFound = Class.new(StandardError)

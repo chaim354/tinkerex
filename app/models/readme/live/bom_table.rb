@@ -1,6 +1,6 @@
 class Readme
   module Live
-    # `bom` (spec §4): Ref / Part / Qty / Supplier over the current revision's lines, in position
+    # `bom`: Ref / Part / Qty / Supplier over the current revision's lines, in position
     # order. Part is the line's target (BomLine#target_kind): the inventory item's name, a design file
     # linked by its relative path when it is in the folder, or the free-text name.
     module BomTable
@@ -21,8 +21,8 @@ class Readme
         when :inventory_item then Live.cell(line.inventory_item&.name || line.part_name)
         when :design_file
           row = context.row(line.node_id)
-          # In the folder: a link. Elsewhere in the library: its name, from the context's ONE batched
-          # lookup (spec §4). Gone: said so, the way the public BOM table says it.
+          # In the folder: a link. Elsewhere in the library: its name, from the context's one batched
+          # lookup. Gone: said so, the way the public BOM table says it.
           row ? Live.link(row.node.name, context.relative_path(row)) : Live.cell(context.node_name(line.node_id) || "a file no longer in the library")
         else Live.cell(line.part_name)
         end

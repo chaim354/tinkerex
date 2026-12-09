@@ -1,30 +1,28 @@
-# The calculator modal and the Calculations panel (2026-10-21; plan 2026-10-21-calculator-modal.md).
+# The calculator modal and the Calculations panel.
 module CalculationsHelper
-  # The panel's rows, by project: the target CalculationsController#create's stream replaces, so a
-  # save from the modal lands in the panel when that project's page is the one open.
+  # The panel's rows for a project: the target CalculationsController#create's stream replaces, so a
+  # save lands in the panel when that project's page is open.
   def calculation_rows_id(project) = "calculation-rows-#{project.id}"
 
-  # THE PAGE'S OWN PROJECT, for the save form to preselect: the project page and its children set
-  # `@project`. Anything else — no project, or an ivar some other controller named the same — is nil,
-  # and the form asks.
+  # The page's own project, for the save form to preselect. Anything else, including an ivar another
+  # controller happened to name `@project`, is nil and the form asks.
   def calculator_project_id
     @project.id if @project.is_a?(Project) && @project.persisted?
   end
 
-  # THE KEYBOARD SHORTCUT (calculator_controller.js#shortcut), AS THE MAKER'S KEYBOARD PRINTS IT: ⌥C on
-  # a Mac or an iPad, Alt+C elsewhere. The controller listens for both spellings of the one chord,
-  # so a user agent read wrongly costs a label, never the shortcut. `aria-keyshortcuts` takes the
-  # platform-neutral name, which is always Alt+C.
+  # The keyboard shortcut as the maker's keyboard prints it: ⌥C on a Mac or iPad, Alt+C elsewhere.
+  # calculator_controller.js listens for both, so a misread user agent costs a label, never the
+  # shortcut. `aria-keyshortcuts` always takes Alt+C.
   CALCULATOR_KEYS = "Alt+C".freeze
 
   def calculator_shortcut
     request.user_agent.to_s.match?(/Macintosh|iPhone|iPad/) ? "⌥C" : CALCULATOR_KEYS
   end
 
-  # WHAT THE CALCULATOR SHOWED, AGAIN: the number to ten significant digits with its unit, or for an
-  # inch result saved at 1/16 or 1/32 the fraction the modal drew (`≈` when it rounds). The same
-  # rules as lib/calc.js's formatNumber and formatInches, restated for the server because the panel
-  # renders without running the engine; calculations_test.rb pins the shared cases.
+  # What the calculator showed: the number to ten significant digits with its unit, or, for an inch
+  # result saved at 1/16 or 1/32, the fraction (`≈` when it rounds). The same rules as lib/calc.js's
+  # formatNumber and formatInches, restated because the panel renders without the engine;
+  # calculations_test.rb pins the shared cases.
   def calculation_result_text(calculation)
     if calculation.unit == "in" && calculation.inch_fraction
       inch_fraction_text(calculation.result, calculation.inch_fraction)

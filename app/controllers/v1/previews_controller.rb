@@ -1,7 +1,6 @@
 module V1
-  # Thin CRUD + enqueue, scoped through current_user. The asset BYTES are served via the
-  # ActiveStorage blob URL returned in the JSON (off Rails) — consistent with CLAUDE.md
-  # §8/§15 ("keep bytes out of Rails").
+  # Previews over the API, scoped through current_user. The asset bytes are served from the
+  # ActiveStorage blob URL in the JSON, never through Rails (§15).
   class PreviewsController < V1::BaseController
     def index
       previews = current_user.previews
@@ -12,42 +11,24 @@ module V1
       render json: { previews: previews.map { |p| preview_json(p) } }
     end
 
-    # Enqueue (or return the existing) preview for a node/kind. Idempotent: re-POSTing returns
-    # the existing record.
+    # Enqueue, or return the existing, preview for a node and kind. Idempotent per (node, kind):
+    # there is one row per pair, repointed as content moves, so `version_id` records what the asset
+    # was rendered from rather than something a client chooses.
     #
-    # IDEMPOTENT PER (node, KIND) NOW, not per (node, version, kind) — there is one row per
-    # (node, kind) and it is repointed as the content moves
-    # (20260730001500_one_preview_per_node_and_kind.rb). `version_id` is therefore no longer a
-    # thing a client CHOOSES; it records which content the stored asset was rendered from.
+    # The lifecycle is `Previews::Enqueue`'s; never inline it here, or its staleness rules drift.
+    # After a renderer bump this answers `ready` (the old picture stays served while it rebuilds).
     #
-    # THE LIFECYCLE IS `Previews::Enqueue`'S, NOT THIS CONTROLLER'S. It was inlined here
-    # and had drifted to TWO of Enqueue's FOUR staleness axes, writing `version_id` while leaving
-    # `renderer_revision` at the column default — so a `.stl`/`.3mf`/`.lbrn2`/`.mage` row born
-    # through this door was stale by construction and re-enqueued forever. Teaching it one axis
-    # would leave a fifth copy of a rule that has already drifted; delegating makes the drift
-    # structurally impossible. (Arc, SHAs and reachability: the commit message and STATUS.md.)
-    #
-    # OBSERVABLE WIRE CHANGE, AND IT IS THE CORRECT ONE: after a renderer bump this endpoint now
-    # answers `ready` (the old artifact stays served while the rebuild runs) rather than a fresh
-    # `pending`. That is CLAUDE.md §14h's "A CONTENT REPOINT BLANKS THE ARTIFACT; A RENDERER
-    # REBUILD DOES NOT" arriving at the API, which never had it. The row itself reads
-    # `rebuilding` since F-S08-2; `preview_json` below keeps this wire's `ready`, and says why.
-    #
-    # `skip_unrenderable: false` IS THE ONE POLICY THAT STAYS THIS DOOR'S OWN — see
-    # `Enqueue`'s own comment. An API client must get a pollable row for a name no renderer
-    # handles, so it can observe the terminal `unsupported` the JOB writes. The row is left
-    # `pending` and enqueued rather than written `unsupported` here, because only the job can
-    # tell "no renderer for this type" from "renderer's toolchain missing on this box".
+    # `skip_unrenderable: false` is this door's own policy: an API client must get a pollable row
+    # for a name no renderer handles, so it can observe the terminal `unsupported` the job writes.
+    # Only the job can tell "no renderer for this type" from "toolchain missing on this box".
     def create
       attrs = preview_params
       return if refuse_stale_version!(attrs)
 
       node_id = attrs[:node_id]
       kind    = attrs.fetch(:kind, "thumbnail")
-      # ASKED BEFORE THE CALL, because `Enqueue` finds-or-initializes and saves, so `new_record?`
-      # is no longer observable afterwards — the 201/200 split is this endpoint's contract
-      # (`previews_test.rb`, `catalog_isolation_test.rb`) and `previous_changes` would be a
-      # fragile way to recover it.
+      # Asked before the call, because Enqueue saves and `new_record?` is gone afterwards. The
+      # 201/200 split is this endpoint's contract.
       existed = current_user.previews.exists?(node_id: node_id, kind: kind)
 
       preview = ::Previews::Enqueue.call(
@@ -60,36 +41,24 @@ module V1
 
     private
 
-    # THE NAME THE RENDERER IS CHOSEN BY, AND THE LADDER HAS THREE RUNGS FOR A REASON.
+    # The name the renderer is chosen by. A client may send only a `node_id`, which is a UUID with no
+    # extension, so the node row is consulted, as GeneratePreviewJob does.
     #
-    # `Enqueue` needs a NAME (it resolves a renderer and its revision from the extension), while
-    # this endpoint's client may send only a `node_id` — which in this deployment is a UUID with
-    # no extension. The node row is therefore consulted, exactly as `GeneratePreviewJob` does.
-    #
-    # DO NOT SHORTEN THIS TO `attrs[:filename] || attrs[:node_id]`. That passes a bare UUID as an
-    # EXPLICIT filename, which then WINS over the job's own `node&.name` lookup — so every real
-    # synced file would resolve to no renderer and be marked `unsupported`. Every `node_id` in
-    # this suite happens to be name-shaped (`n1.svg`, `here.svg`, `ready.svg`), so the whole file
-    # stays green over that mistake; `renderer_revision_test.rb` pins it with a UUID.
+    # Do not shorten this to `attrs[:filename] || attrs[:node_id]`: a bare UUID passed as an explicit
+    # filename wins over the job's own lookup, and every real file would be marked `unsupported`.
+    # renderer_revision_test.rb pins it with a UUID.
     def preview_name(attrs)
       attrs[:filename].presence ||
         current_user.nodes.find_by(node_id: attrs[:node_id])&.name ||
         attrs[:node_id]
     end
 
-    # 422 rather than silently repointing the live row at content the library has moved past.
+    # 422 rather than repointing the live row at content the library has moved past: that would
+    # replace the current render with a historical one, and on share/s3 the old bytes do not exist.
+    # The error names the version to ask for.
     #
-    # With one row per (node, kind), honouring a request for an OLD version would throw away the
-    # current render and replace it with a historical one — and on share/s3, where the library is
-    # current-state only, the bytes it names do not exist at all, so the render would then fail
-    # and leave the node with no preview. Refusing is the honest answer, and it names the version
-    # the client should have asked for.
-    #
-    # ONLY WHEN WE CAN ACTUALLY TELL. The port is the only thing that knows the current token, so
-    # a node the backend cannot resolve — never synced, already deleted, an unmounted share —
-    # gives no basis to refuse anything, and the request falls through to the normal repoint. A
-    # gate that guessed here would reject legitimate first-time renders for a node the API client
-    # is about to create.
+    # Only when the port can tell. A node it cannot resolve (not synced, deleted, an unmounted share)
+    # gives no basis to refuse, so the request falls through.
     def refuse_stale_version!(attrs)
       return false if attrs[:version_id].blank?
 
@@ -107,19 +76,11 @@ module V1
       params.require(:preview).permit(:node_id, :version_id, :kind, :filename)
     end
 
-    # `ready` WHENEVER THE ROW IS `servable?`, AND A `url` ONLY THEN (F-S08-2). tinkerex-client's
-    # `Preview` documents "`url` is null until `status == "ready"`", and this wire kept neither half
-    # (a ready row whose asset is gone still reads `ready` with no url, as it always has; the
-    # client's card offers a retry for it, client/maker-app/src/preview-status.js):
-    #   - a picture mid-rebuild is `ready`, an older build's picture of this same content, which is
-    #     what `ready` promised before the status was split (the rebuild note on #create) — while a
-    #     MEASURED kind mid-rebuild is not: its older payload is wrong, so it reads `pending`, the
-    #     web Measure poll's answer for the same row. `rebuilding` itself never reaches this wire;
-    #     exposing a new value is a change to make deliberately, with the client.
-    #   - `url` was emitted for ANY attached asset, so a row repointed at new content (`pending`) or
-    #     one whose render failed handed out an OLDER asset beside a status saying it was not ready.
-    #     No client reads a url off a row that is not ready: tinkerex-client asserts it only on a
-    #     ready one.
+    # The client's contract: `url` is null unless the status is `ready`. `wire_status` maps the
+    # row's states onto that wire: a picture mid-rebuild is `ready` (an older build of the same
+    # content), a measured kind mid-rebuild is `pending` (its old payload is wrong), and `rebuilding`
+    # itself never reaches the wire; adding a value needs the client's agreement. A `ready` row whose
+    # asset is gone still answers `ready` with `url: null`, so a client must keep its retry path.
     def preview_json(p)
       {
         id: p.id, node_id: p.node_id, version_id: p.version_id, kind: p.kind,

@@ -3,76 +3,51 @@ require "nokogiri"
 module Previews
   # SVG (.svg) -> the Measure view's geometry payload.
   #
-  # THIS IS THE ONE FORMAT WHERE THE MEASURE VIEW AND THE THUMBNAIL DO NOT SHARE A TRAVERSAL,
-  # and that is worth stating plainly rather than leaving a reader to notice. For .lbrn2, .mage
-  # and .dxf the thumbnail is drawn by OUR parser, so a second parse for measuring would be a
-  # second copy free to drift — §14b's `LbrnMetadata` bug. An SVG thumbnail is rasterized by
-  # resvg, an external renderer we do not and should not reimplement, so there is no traversal
-  # to share: this parser is necessarily a second, independent reading of the file.
+  # The one format where the Measure view and the thumbnail do not share a traversal: the
+  # thumbnail is rasterised by resvg, an external renderer we should not reimplement, so this is
+  # necessarily a second, independent reading. resvg understands the whole format and this the
+  # geometry subset below, so a file using something outside it measures fewer shapes than the
+  # picture shows; the client reports the shape count it received.
   #
-  # THE CONSEQUENCE IS REAL AND IS NOT PAPERED OVER: resvg understands the whole format, this
-  # parser understands the geometry subset below, so a file using something outside it measures
-  # fewer shapes than the picture shows. That is why the client reports the shape count it
-  # actually received. The alternative — refusing to measure SVG at all — is worse for a format
-  # that is the single most common laser source there is.
-  #
-  # WHAT IS DELIBERATELY NOT PARSED, each because reading it wrong is worse than not reading it:
-  #   * `<text>` — needs font metrics and a shaping engine. LightBurn has the same problem and
-  #     solves it by storing a `<BackupPath>` outline; a plain SVG carries no such fallback, so
-  #     a text element contributes nothing rather than a guessed box. Convert text to paths.
-  #   * `<use>` — would need href resolution back into `<defs>` plus its own transform stack.
-  #     A real gap, not a judgement: an Inkscape "clone" measures as absent.
-  #   * clip paths and masks — they REMOVE geometry. Ignoring them measures the unclipped shape,
-  #     which is too much rather than too little; both are wrong, and this one is at least the
-  #     shape the author drew.
+  # Deliberately not parsed, because reading it wrong is worse than not reading it:
+  #   * `<text>`: needs font metrics and shaping; it contributes nothing rather than a guessed box.
+  #   * `<use>`: would need href resolution into `<defs>` plus its own transform stack. A real
+  #     gap: an Inkscape clone measures as absent.
+  #   * clip paths and masks: they remove geometry. Ignoring them measures the shape the author
+  #     drew, too much rather than too little.
   module SvgGeometry
     module_function
 
-    # WHICH BUILD OF *THIS FILE* PRODUCED A STORED PAYLOAD — see `LbrnGeometry::FORMAT_REVISION`
-    # for the full argument. A change in the SHARED payload builder does NOT belong here; it
-    # belongs in `Geometry::SHARED_REVISION`, which the line below adds in.
+    # Which build of this file produced a stored payload; see `LbrnGeometry::FORMAT_REVISION`. A
+    # change in the shared payload builder belongs in `Geometry::SHARED_REVISION` instead.
     #
     #   1  original
-    #   2  a `<path>`'s curves carry the `"p"` descriptor instead of flattening to chords —
-    #      116,244 `C`, 8,011 `S`, 1,459 `Q`, 859 `A` and 2 `T` across the live corpus. The
-    #      wire form is `Geometry.path_curve`'s and the bump is STILL this format's, not the
-    #      shared term: `Geometry::SHARED_REVISION` carries the argument.
-    #   3  an SVG with NO `viewBox` measures in CSS px whatever unit its `width` is written in. It
-    #      measured in the width's unit, so `width="100mm"` over `<rect width="80">` read 80 mm
-    #      where resvg draws 80 px (21.17 mm) — every side 3.78x too big, and a unitless width
-    #      took the same wrong branch. See `scale`.
+    #   2  a `<path>`'s curves carry the `"p"` descriptor instead of flattening to chords (this
+    #      format's bump, not the shared term; see `Geometry::SHARED_REVISION`)
+    #   3  an SVG with no `viewBox` measures in CSS px whatever unit its `width` is written in.
+    #      See `scale`.
     FORMAT_REVISION = 3
 
-    # What `Enqueue` actually reads — see `Geometry::SHARED_REVISION`.
+    # What `Enqueue` actually reads; see `Geometry::SHARED_REVISION`.
     PAYLOAD_REVISION = Geometry::SHARED_REVISION + FORMAT_REVISION
 
-    # THE ONLY ELEMENTS THIS WALK RECURSES INTO — an ALLOWLIST, and deliberately not the
-    # skip-list it started as.
-    #
-    # Everything else is reached only through `contours_for`, which draws the shapes it knows
-    # and returns nothing for the rest. So `<defs>`, `<symbol>`, `<clipPath>`, `<mask>`,
-    # `<pattern>` and `<marker>` — elements holding geometry that is never drawn WHERE IT IS
-    # DEFINED — are excluded by not being here, rather than by being named somewhere else.
-    #
-    # THE FIRST DRAFT DID NAME THEM, in a SKIPPED constant, and it was DEAD CODE: none of them
-    # was ever in this list, so nothing recursed into them either way. Removing an entry from
-    # that constant left every test green, which is precisely the "guard that has never failed
-    # has not been shown to work" shape §15 warns about — and §14b records the skip-list blind
-    # spot as this repo's own recurring bug, four instances deep. An allowlist cannot have it:
-    # a new template element is excluded the day it is invented, with nobody remembering to add
-    # it. The cost is the opposite failure, a genuine container omitted here rendering as
-    # absent, which is visible rather than silent.
+    # The only elements this walk recurses into: an allowlist, deliberately not a skip-list.
+    # Everything else is reached only through `contours_for`, which draws what it knows. So
+    # `<defs>`, `<symbol>`, `<clipPath>`, `<mask>`, `<pattern>` and `<marker>`, which hold
+    # geometry not drawn where it is defined, are excluded by absence, and a new template element
+    # is excluded the day it is invented. The opposite failure, a real container missing here,
+    # renders as absent, which is visible rather than silent.
     CONTAINERS = %w[svg g a switch].freeze
 
-    # CSS absolute units in millimetres. `px` is 1/96 in BY DEFINITION in CSS/SVG — not a screen
-    # pixel — which is what makes a viewBox-only SVG measurable at all.
+    # CSS absolute units in millimetres. `px` is 1/96 in by definition in CSS/SVG, not a screen
+    # pixel, which is what makes a viewBox-only SVG measurable at all.
     MM_PER_UNIT = {
       "mm" => 1.0, "cm" => 10.0, "in" => 25.4, "pt" => 25.4 / 72, "pc" => 25.4 / 6,
       "px" => 25.4 / 96, "q" => 0.25, "" => 25.4 / 96
     }.freeze
 
-    # An unrotated ellipse sampled at a multiple of 4 hits its axis extents EXACTLY, so the
-    # reported bbox is the true one — the same reason `Lbrn2::ELLIPSE_SAMPLES` is 32.
+    # An unrotated ellipse sampled at a multiple of 4 hits its axis extents exactly, so the bbox is
+    # the true one (the same reason `Lbrn2::ELLIPSE_SAMPLES` is 32).
     ELLIPSE_SAMPLES = 64
 
     # Returns { bytes:, content_type: } — the shape GeneratePreviewJob attaches.
@@ -83,17 +58,16 @@ module Previews
     def build(svg_bytes)
       doc = Nokogiri::XML(svg_bytes) { |c| c.recover.huge }
       root = doc.root
-      # Matches `Lbrn2.to_svg`'s and `LbrnGeometry.build`'s contract: bytes we cannot make sense
-      # of at all raise, so the job records `failed` instead of serving a READY Measure view
-      # that says "No measurable geometry in this file" — a lie about the file. A well-formed
-      # SVG that genuinely draws nothing is a different, honest case and reaches the empty
-      # payload by walking a real document.
+      # Bytes we cannot make sense of raise, so the job records `failed` instead of a ready Measure
+      # view claiming "No measurable geometry" (the same contract as `Lbrn2.to_svg` and
+      # `LbrnGeometry.build`). A well-formed SVG that draws nothing reaches the empty payload by
+      # walking.
       raise ParseError, "not an SVG document" if root.nil? || root.name != "svg"
 
       sx, sy = scale(root)
-      # The flatness bound for curve subdivision, converted from the payload's millimetres into
-      # this document's user units. HALF the payload tolerance, so that sampling error and the
-      # later thinning error cannot add up past what `SIMPLIFY_TOLERANCE` promises the reader.
+      # The flatness bound for curve subdivision, converted from mm into this document's user
+      # units. Half the payload tolerance, so sampling error and later thinning error together
+      # stay within what `SIMPLIFY_TOLERANCE` promises.
       tolerance = (Geometry::SIMPLIFY_TOLERANCE / 2) / [ sx.abs, sy.abs, 1e-9 ].max
 
       counter = Counter.new
@@ -101,12 +75,9 @@ module Previews
         walk(root, IDENTITY, Inherited.new, tolerance, counter) do |paint, points, closed, image, curve, segments|
           out.add(layer: paint, points: points.map { |(x, y)| [ x * sx, y * sy ] },
                   closed:, image:, object_id: counter.value,
-                  # AT MOST ONE DESCRIPTOR PER CONTOUR, AND THE `||` IS UNAMBIGUOUS RATHER THAN A
-                  # PRIORITY. The two come from different branches of `contours_for`: only a
-                  # <circle>/<ellipse> yields an ellipse and only a <path> yields segments, so
-                  # there is no shape for which this chooses. Written as a fallthrough anyway so
-                  # that a THIRD form arriving with an ordering question has to answer it here,
-                  # where the comment is, rather than silently in whichever arm ran last.
+                  # At most one descriptor per contour: only a <circle>/<ellipse> yields an
+                  # ellipse and only a <path> yields segments, so the `||` never chooses. A third
+                  # form would have to decide its ordering here.
                   curve: (curve && Geometry.ellipse_curve(curve[0] * sx, curve[1] * sy,
                                                           curve[2] * sx.abs, curve[3] * sy.abs)) ||
                          (segments && Geometry.path_curve(scale_segments(segments, sx, sy))))
@@ -114,14 +85,9 @@ module Previews
       end
     end
 
-    # THE SAME sx/sy THE POINTS GET, per axis. A descriptor scaled differently from the contour
-    # it describes draws a curve that does not sit on its own outline — and the outline is what
-    # `b` was measured from, so the picture would disagree with the readout beside it. The two
-    # axes are NOT the same number under `preserveAspectRatio="none"`, which is the case that
-    # tells a working implementation from one that reaches for `sx` twice.
-    #
-    # THE COMMAND SYMBOL IS UNTOUCHED AND `[:Z]` HAS NO PAIRS, which is what keeps the closing
-    # command out of the arithmetic.
+    # The same sx/sy the points get, per axis, or the drawn curve leaves the outline `b` was
+    # measured from. The axes differ under `preserveAspectRatio="none"`, so never use `sx` twice.
+    # The command symbol is untouched, and `[:Z]` has no pairs.
     def scale_segments(segments, sx, sy)
       segments.map do |(cmd, *nums)|
         [ cmd, *nums.each_slice(2).flat_map { |(x, y)| [ x * sx, y * sy ] } ]
@@ -130,13 +96,13 @@ module Previews
 
     ParseError = Class.new(StandardError)
 
-    # SVG is ALREADY Y-DOWN, like the client's drawing space, so unlike DXF there is no flip —
-    # only the scale. A flip added here "for symmetry with Dxf" turns every SVG upside down.
+    # SVG is already Y-down like the client's drawing space, so unlike DXF there is no flip, only
+    # the scale. A flip added "for symmetry with Dxf" turns every SVG upside down.
     IDENTITY = [ 1.0, 0.0, 0.0, 1.0, 0.0, 0.0 ].freeze
 
     # `object_id` groups the contours of one element (a `d` with several subpaths is one object
-    # the user clicks once). Ticks per DRAWN ELEMENT, so ids are distinct but not dense — the
-    # same contract `Lbrn2.each_geometry` documents.
+    # the user clicks once). Ticks per drawn element, so ids are distinct but not dense, as in
+    # `Lbrn2.each_geometry`.
     class Counter
       attr_reader :value
 
@@ -167,18 +133,12 @@ module Previews
         counter.succ!
         image = name == "image"
         curve = ellipse_curve_for(child, world)
-        # ONE `apply` FOR THE POINTS AND THE CONTROL POINTS ALIKE, side by side so that dropping
-        # the second is visible. A control point that misses the affine still yields a perfectly
-        # well-formed curve — it is simply not the file's — and this repo's recorded failure
-        # shape is exactly that: plausible output with nothing to go red.
+        # One `apply` for the points and the control points alike, side by side: a control point
+        # that misses the affine still yields a well-formed curve that is not the file's.
         #
-        # AND `ellipse_curve_for`'s AXIS-ALIGNED GATE DOES NOT BIND HERE, WHICH IS THE PART A
-        # LATER READER WILL WANT TO "FIX". That gate exists because the `"e"` wire form carries
-        # rx and ry with no rotation term, so under a rotation or a skew it would export an
-        # upright ellipse the file does not contain. A CUBIC HAS NO SUCH LIMIT: it transforms
-        # affinely under ANY matrix, because a Bézier is a convex combination of its own control
-        # points and an affine map commutes with that. So a rotated or skewed <path> KEEPS its
-        # descriptor, and refusing one here would be a downgrade with no defect behind it.
+        # `ellipse_curve_for`'s axis-aligned gate does not bind here, on purpose. The `"e"` form
+        # has no rotation term, but a cubic transforms affinely under any matrix, so a rotated or
+        # skewed <path> keeps its descriptor. Refusing it would be a downgrade with no defect.
         contours.each do |(points, closed, segments)|
           block.call(here.paint, points.map { |(x, y)| apply(world, x, y) }, closed, image, curve,
                      segments && place_segments(segments, world))
@@ -186,22 +146,19 @@ module Previews
       end
     end
 
-    # Each segment's coordinate PAIRS through `apply`, the command symbol untouched. `[:Z]` has
-    # no pairs and passes through unchanged.
+    # Each segment's coordinate pairs through `apply`, the command symbol untouched. `[:Z]` has no
+    # pairs and passes through unchanged.
     def place_segments(segments, world)
       segments.map do |(cmd, *nums)|
         [ cmd, *nums.each_slice(2).flat_map { |(x, y)| apply(world, x, y) } ]
       end
     end
 
-    # An element → [[points, closed], ...] in its OWN user units, before its transform — except
-    # `path`, which adds a third element, its own cubic segment list (`SvgPath.parse`).
+    # An element -> [[points, closed], ...] in its own user units, before its transform; `path`
+    # adds a third element, its cubic segment list (`SvgPath.parse`).
     #
-    # ONLY `path` PRODUCES A DESCRIPTOR, AND THE OTHER SIX BRANCHES KEEP THEIR TWO-ELEMENT SHAPE.
-    # Five of them are polygons already or have the exact `"e"` form; the sixth, a ROUNDED
-    # `<rect>`, is the one that would acquire a descriptor by accident, since `rect_contours`
-    # builds it out of four `A` commands and hands them to the same parser. It deliberately does
-    # not — see there.
+    # Only `path` produces a descriptor. A rounded `<rect>` is built from four `A` commands through
+    # the same parser and would acquire one by accident; it deliberately does not (see there).
     def contours_for(node, tolerance)
       case node.name
       when "path"     then SvgPath.parse(node["d"], tolerance)
@@ -215,14 +172,12 @@ module Previews
       else []
       end
     rescue SvgPath::ParseError
-      # One malformed `d` must not fail the whole file — every other shape in it is still
-      # measurable, and a partial drawing is what the client already reports honestly.
+      # One malformed `d` must not fail the whole file; every other shape is still measurable.
       []
     end
 
-    # `rx`/`ry` (rounded corners) are NOT approximated as square. A rounded rect measured as
-    # sharp reports a bbox that is correct and corners that are not; drawing the four arcs is
-    # cheap and keeps the outline the one the file describes.
+    # Rounded corners are drawn as arcs, not approximated as square, so the outline is the one the
+    # file describes.
     def rect_contours(node)
       x = num(node["x"]) || 0.0
       y = num(node["y"]) || 0.0
@@ -240,13 +195,10 @@ module Previews
           "V#{y + h - ry} A#{rx},#{ry} 0 0 1 #{x + w - rx},#{y + h} " \
           "H#{x + rx} A#{rx},#{ry} 0 0 1 #{x},#{y + h - ry} " \
           "V#{y + ry} A#{rx},#{ry} 0 0 1 #{x + rx},#{y} Z"
-      # THE SEGMENT LIST IS DROPPED HERE ON PURPOSE, AND IT IS THE ONE PLACE THAT HAPPENS. This
-      # `d` is OURS — the shape of a `<rect>` with an `rx`, synthesised so the corners are arcs
-      # rather than square — where every other descriptor in this app is geometry the FILE
-      # declared. A curve descriptor is a claim about what the author drew, and extending it to
-      # a shape we constructed is a separate change with its own payload measurement, so the
-      # form stops at the door `path` came in by. `.map` rather than a flag on `parse`, because
-      # the decision belongs to this caller and not to the parser.
+      # The segment list is dropped here on purpose. This `d` is synthesised by us, while every
+      # other descriptor is geometry the file declared; a curve descriptor is a claim about what
+      # the author drew. The decision belongs to this caller, hence `.map` rather than a flag on
+      # `parse`.
       SvgPath.parse(d, Geometry::SIMPLIFY_TOLERANCE / 2).map { |(pts, closed)| [ pts, closed ] }
     end
 
@@ -270,19 +222,13 @@ module Previews
       [ [ pts, true ] ]
     end
 
-    # An axis-aligned <circle>/<ellipse> -> [cx, cy, rx, ry] in the SAME space as this element's
-    # yielded points (post-transform, pre-viewBox-scale), or nil. `build` scales both together,
-    # so the two can never disagree about which space they are in.
+    # An axis-aligned <circle>/<ellipse> -> [cx, cy, rx, ry] in the same space as this element's
+    # yielded points (post-transform, pre-viewBox-scale), or nil. `build` scales both together.
     #
-    # GATED ON THE TRANSFORM, AND THAT REFUSAL IS THE POINT. Under a rotation or a skew an SVG
-    # <ellipse> is no longer an SVG <ellipse>; emitting one would export geometry the file does
-    # not contain — and a wrong SHAPE is not a wrong label, it is what a machine cuts. Same test
-    # and same reason as `Lbrn2.axis_aligned?`.
-    #
-    # ONLY THESE TWO ELEMENTS CAN REACH IT. Everything else `contours_for` handles is either a
-    # polygon already or a flattened path, and both may yield MORE THAN ONE contour, which a
-    # single descriptor could not describe. A <rect> with rounded corners is the sharp case: it
-    # is four arcs and four lines, not a primitive.
+    # Gated on the transform, and the refusal is the point: under a rotation or skew the `"e"`
+    # form would export an upright ellipse the file does not contain, and a wrong shape is what a
+    # machine cuts. Same test and reason as `Lbrn2.axis_aligned?`. Other elements are polygons or
+    # flattened paths that may yield several contours, which one descriptor cannot describe.
     def ellipse_curve_for(node, world)
       return nil unless %w[circle ellipse].include?(node.name)
       return nil if world[1].abs > 1e-9 || world[2].abs > 1e-9
@@ -316,17 +262,12 @@ module Previews
 
     # ---- paint (the layer key) ----------------------------------------------------------
 
-    # WHAT A CONTOUR'S "LAYER" IS FOR AN SVG: THE COLOUR IT IS DRAWN IN.
+    # What a contour's "layer" is for an SVG: the colour it is drawn in. SVG has no layer concept
+    # the format guarantees, but colour is how users already organise a laser file (LightBurn
+    # assigns cut settings by stroke colour on import).
     #
-    # SVG has no layer concept the format guarantees (Inkscape's layers are `<g>` elements with
-    # a private attribute; Illustrator's are not the same thing). Colour, though, is exactly how
-    # this app's users already organise a laser file — LightBurn assigns cut settings BY STROKE
-    # COLOUR on import, so "everything red" is a real, intentional grouping in the source file
-    # rather than a category we invented for it.
-    #
-    # STROKE FIRST, THEN FILL. A cut line is stroked; a filled region with no stroke is an
-    # engrave area, and its fill is the only colour it has. `none` on either is not a colour and
-    # falls through to the next, then to nil — which the client draws black.
+    # Stroke first, then fill: a cut line is stroked, and an unstroked filled region is an engrave
+    # area whose fill is its only colour. `none` falls through to the next, then to nil (black).
     def paint_of(node)
       style = inline_style(node["style"])
       %w[stroke fill].each do |prop|
@@ -358,11 +299,10 @@ module Previews
 
     # A colour we can hand the client as a stroke, or nil.
     #
-    # NORMALIZED RATHER THAN PASSED THROUGH, because the value is BOTH the payload's layer key
-    # AND a colour the client writes into an SVG attribute. Unnormalized, `#F00`, `red` and
-    # `rgb(255,0,0)` are three layers of one colour in the panel; and passing an arbitrary
-    # attribute value straight through is the kind of thing that stops being cosmetic. Anything
-    # unrecognised (a `url(#gradient)` paint server, `currentColor`) returns nil and draws black.
+    # Normalized rather than passed through, because the value is both the layer key and a colour
+    # the client writes into an SVG attribute: `#F00`, `red` and `rgb(255,0,0)` must be one layer,
+    # and an arbitrary attribute value must not pass straight through. Anything unrecognised
+    # (`url(#gradient)`, `currentColor`) returns nil and draws black.
     def normalize_color(raw)
       value = raw.to_s.strip.downcase
       return nil if value.empty? || value == "none" || value == "transparent"
@@ -381,26 +321,17 @@ module Previews
 
     # ---- units --------------------------------------------------------------------------
 
-    # MILLIMETRES PER USER UNIT, as [sx, sy].
+    # Millimetres per user unit, as [sx, sy]: the one place an SVG's numbers become physical.
     #
-    # THE ONE PLACE AN SVG'S NUMBERS BECOME PHYSICAL. Three cases, and only the first lets the
-    # width change the scale:
+    #   * width/height with a viewBox: physical size over the viewBox's extent, exact.
+    #   * width/height with no viewBox: user units are CSS px whatever unit the width is written
+    #     in. The width only sizes the canvas; nothing maps user space onto it, so
+    #     `width="100mm"` over `<rect width="80">` is an 80 px rect, as resvg draws it.
+    #   * a viewBox with no usable width/height: CSS px, 96 dpi, as every browser resolves it.
     #
-    #   * width/height WITH a viewBox — the honest case. The physical size divided by the
-    #     viewBox's own extent is the scale, and it is exact.
-    #   * width/height with NO viewBox — user units are CSS px, 1/96 in, WHATEVER UNIT THE WIDTH
-    #     IS WRITTEN IN. The width only sizes the viewport (the canvas); with no viewBox nothing
-    #     maps user space onto it, so `width="100mm"` over `<rect width="80">` is an 80 px rect
-    #     on a 378 px canvas. Measured through resvg, which draws the thumbnail: 21% of the
-    #     canvas, not 80%. Reading the rect in the width's unit made every side 3.78x too big.
-    #   * a viewBox with no usable width/height — user units are CSS px, 1/96 in by definition.
-    #     Inkscape and Illustrator both write real units, but plotter and generator output
-    #     routinely does not, and 96 dpi is what every browser resolves such a file to.
-    #
-    # NON-UNIFORM SCALES ARE ONLY HONOURED FOR `preserveAspectRatio="none"`. Otherwise the
-    # default `meet` fits the viewBox INSIDE the viewport preserving the aspect ratio, so the
-    # real scale is the SMALLER of the two — taking them per-axis would report a stretch the
-    # renderer never applies, on any file whose width:height differs from its viewBox's.
+    # Non-uniform scales are honoured only for `preserveAspectRatio="none"`. The default `meet`
+    # fits the viewBox inside the viewport preserving aspect, so the real scale is the smaller of
+    # the two; per-axis would report a stretch the renderer never applies.
     def scale(root)
       vb = viewbox(root)
       w_mm = length_mm(root["width"])
@@ -436,8 +367,8 @@ module Previews
       return nil if m.nil?
 
       per = MM_PER_UNIT[m[2]]
-      # `em`/`ex`/`rem` depend on a font this parser has no access to. Refusing is what sends
-      # `scale` to its px default rather than silently treating 10em as 10px.
+      # `em`/`ex`/`rem` depend on a font this parser cannot see. Refusing sends `scale` to its px
+      # default rather than silently treating 10em as 10px.
       return nil if per.nil?
 
       m[1].to_f * per
@@ -454,9 +385,8 @@ module Previews
 
     TRANSFORM = /(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)/
 
-    # `transform="A B"` applies A THEN B to the coordinate system, so the composed matrix is
-    # A * B and a point is mapped by parent * A * B. Folding them in the other order mirrors and
-    # mislocates every nested group — visible immediately on any Inkscape file, which nests.
+    # `transform="A B"` applies A then B to the coordinate system, so a point is mapped by
+    # parent * A * B. The other order mirrors and mislocates every nested group.
     def parse_transform(raw)
       return IDENTITY if raw.nil?
 
@@ -478,9 +408,8 @@ module Previews
       end
     end
 
-    # `rotate(a cx cy)` rotates ABOUT (cx, cy) — translate, rotate, translate back. Ignoring the
-    # optional centre silently rotates about the origin, which throws the shape across the page
-    # rather than turning it in place.
+    # `rotate(a cx cy)` rotates about (cx, cy). Ignoring the centre rotates about the origin and
+    # throws the shape across the page.
     def rotate_matrix(v)
       rad = (v[0] || 0.0) * Math::PI / 180
       cos = Math.cos(rad)

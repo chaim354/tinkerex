@@ -1,15 +1,15 @@
 require "strscan"
 
 module Xlsx
-  # REWRITES THE REFERENCES INSIDE A STORED FORMULA, the way Excel does when rows move or when a
+  # Rewrites the references inside a stored formula, the way Excel does when rows move or when a
   # shared formula's dependent cell needs its own text. A workbook stores formulas as A1 text in
   # `<f>` elements with no leading `=`, so inserting or deleting rows in one sheet means rewriting
   # every formula, on every sheet, that points into it.
   #
-  # ONLY WHAT IS RECOGNISED AS A REFERENCE CAN CHANGE. String literals, numbers, error literals,
+  # Only what is recognised as a reference can change. String literals, numbers, error literals,
   # function and defined names, operators and whitespace are copied byte for byte, so anything
   # unfamiliar is left alone rather than mangled. That is only safe because the three constructs
-  # whose targets cannot be placed from the text alone are REFUSED with `Unsupported`: structured
+  # whose targets cannot be placed from the text alone are refused with `Unsupported`: structured
   # table references and external workbook references (any `[`), and 3-D references across a run
   # of sheets (`Sheet1:Sheet3!A1`) — shifting those needs a table's extent, another workbook, or
   # the sheet order. A defined name that points at the sheet is not visible here at all (its
@@ -81,7 +81,7 @@ module Xlsx
         end
       end
 
-      # Moves every RELATIVE row and column part by (rows, cols) and leaves `$` parts where they
+      # Moves every relative row and column part by (rows, cols) and leaves `$` parts where they
       # are: how Excel derives a shared formula's dependent cell from its master. A reference
       # pushed off the sheet becomes #REF!, keeping its sheet prefix.
       def translate(formula, rows:, cols:)

@@ -1,23 +1,20 @@
 module Files
-  # "USE THIS VIEW AS PREVIEW" (2026-10-20). The 3D viewer renders the angle the maker chose as a
-  # 512px PNG and posts it here; it becomes the file's thumbnail (Preview, source
-  # "viewer") until the file's content changes, because Previews::Enqueue treats a viewer
-  # row whose content token still matches as current. Session auth (§14d).
+  # "Use this view as preview": the 3D viewer posts the angle the maker chose as a PNG, and it is the
+  # file's thumbnail until the content changes (Previews::Enqueue treats a viewer row at the current
+  # content token as current).
   #
-  # THE PNG PASSES THROUGH RAILS, AND §15 PERMITS IT: §15 keeps LIBRARY bytes out of Rails; a
-  # preview is app-owned derived data in Active Storage, the same thing POST /v1/previews
-  # already accepts from a device.
+  # The PNG passes through Rails, and §15 permits it: §15 keeps library bytes out of Rails, and a
+  # preview is app-owned derived data, as POST /v1/previews already accepts from a device.
   #
-  # THE ROW IS WRITTEN `ready`, NEVER IN FLIGHT. `Enqueue.needs_job?` answers false for a viewer
-  # row at current content before it reaches its stall check, so a viewer row left `pending` or
-  # `processing` would be believed forever with no job coming to settle it.
+  # The row is written `ready`, never in flight: `Enqueue.needs_job?` trusts a viewer row at current
+  # content before its stall check, so a `pending` one would wait forever for a job that never comes.
   class PreviewsController < ApplicationController
     MAX_BYTES = 2.megabytes
     MAX_SIDE = 1024
     PNG_MAGIC = "\x89PNG\r\n\x1A\n".b.freeze
 
-    # FilesController's mapping, for the same two conditions: a node that is not this user's live
-    # file, and one whose bytes vanished between the row and the stat, are one answer to a browser.
+    # A node that is not this user's live file and one whose bytes vanished before the stat are one
+    # answer to a browser.
     rescue_from ActiveRecord::RecordNotFound, FileLayer::NotFound do
       respond_to do |format|
         format.html { redirect_to files_path, alert: "File not found." }
@@ -25,7 +22,7 @@ module Files
       end
     end
 
-    # POST /files/:node_id/preview { image } -- the viewer's PNG.
+    # POST /files/:node_id/preview { image }
     def create
       node = live_file!
       upload = params[:image]
@@ -55,10 +52,9 @@ module Files
       refuse("The library isn't reachable right now. Try again in a moment.", status: :service_unavailable)
     end
 
-    # DELETE /files/:node_id/preview -- BACK TO THE RENDERER. `rebuilding`, not `pending`: the
-    # maker's picture stays up until the render lands (Preview's `rebuilding` contract), then
-    # the job replaces it. The revision is restamped to this build's, so the render that lands is
-    # current at once rather than one renderer bump behind the picture it replaces.
+    # DELETE /files/:node_id/preview: back to the renderer. `rebuilding`, not `pending`, so the
+    # maker's picture stays up until the render lands. The revision is restamped so the landing
+    # render is current at once, not one renderer bump behind.
     def destroy
       node = live_file!
       preview = current_user.previews.find_by(node_id: node.node_id, kind: "thumbnail")
@@ -72,13 +68,11 @@ module Files
 
     private
 
-    # SCOPED THROUGH current_user: a foreign or tombstoned node_id is a 404, never another
-    # user's row.
+    # Scoped through current_user: a foreign or tombstoned node_id is a 404.
     def live_file! = current_user.nodes.present.find_by!(node_id: params.require(:node_id), kind: "file")
 
     # [width, height] from the IHDR chunk, or nil when this is not a PNG. The length check comes
-    # first: a body holding the signature and nothing after it would otherwise unpack nils into the
-    # size comparison and answer 500 instead of 422.
+    # first, or a bare signature unpacks nils and answers 500 instead of 422.
     def png_size(bytes)
       return nil unless bytes.bytesize >= 24
       return nil unless bytes.byteslice(0, 8) == PNG_MAGIC && bytes.byteslice(12, 4) == "IHDR"

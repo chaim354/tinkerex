@@ -1,15 +1,12 @@
 module Models
-  # Log a print against a model / delete a logged print. The PrintRun after_save/destroy
-  # callback keeps the model's print_status in sync (latest run wins).
+  # Log a print against a model, or delete one. PrintRun's callbacks keep the model's print_status
+  # in sync (latest run wins).
   #
-  # EVERY SUCCESS REDIRECTS BACK (structural redesign §5.4, slice 5), so a print logged from the
-  # Library's model strip stays in that folder; with no usable referer it lands on the model page,
-  # exactly as it always did.
+  # Every success redirects back, so a print logged from the Library's model strip stays in that
+  # folder; with no usable referer it lands on the model page.
   #
-  # A REFUSAL RE-RENDERS THE MODEL PAGE (UX audit 2026-11-01, B3): 422, Details open, the composer
-  # open with its errors and what was typed. It used to redirect back with an alert, which dropped
-  # every field. From the strip that means landing on the model's own page rather than the folder —
-  # the one page that can show this form with its errors, and the price of keeping the input.
+  # A refusal re-renders the model page (422) with Details and the composer open, showing the errors
+  # and what was typed. From the strip that lands on the model page, the one page that can show it.
   class PrintRunsController < ApplicationController
     include Models::Page
 

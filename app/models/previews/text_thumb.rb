@@ -1,43 +1,32 @@
 module Previews
-  # Text file (every extension in FileAttachment::TEXT_EXTENSIONS) → a "document" PNG grid
-  # thumbnail: the file's first lines drawn as monospace text in the palette's ink on a white page
-  # (`Previews::Palette` — the browser multiplies the page onto the themed card, so the
-  # page is exactly `PAPER`, and `INK` is the only other colour it draws). Built as an SVG and
-  # rasterized through the SAME resvg step the SVG/DXF/LightBurn thumbnails use (SvgRasterizer) —
-  # so NO new binary, and the grid gets a uniform PNG like every other cell. The deployed
-  # image already ships DejaVu fonts + fontconfig, so resvg can draw the glyphs.
-  #
-  # These already preview in the DETAIL view as scrollable raw text; this is only the GRID's
-  # at-a-glance thumbnail. `available?` gates on resvg, exactly like Svg.
+  # Text file (every extension in FileAttachment::TEXT_EXTENSIONS) -> a "document" PNG grid
+  # thumbnail: the file's first lines in monospace, the palette's ink on a white page
+  # (`Previews::Palette`; the page must be exactly `PAPER` to multiply onto the card). Rasterised
+  # through SvgRasterizer, so no new binary; the image ships DejaVu fonts and fontconfig for the
+  # glyphs. The detail view shows the text itself.
   module TextThumb
     module_function
 
-    # DERIVED FROM THE ONE VOCABULARY, never listed here (§14d). This was a hand-written
-    # `%w[txt md markdown json]` while `FilesController#preview_kind` answered `:text` for 37
-    # extensions — so 33 of them rendered the source viewer on the detail page and NOTHING in
-    # the grid. Both layers now read the same constant, so the set cannot drift again, and
-    # adding an extension is still a one-line edit to ROLE_BY_EXT.
+    # Derived from the one vocabulary, never listed here (§14d), so the grid and
+    # `FilesController#preview_kind` cannot disagree about what is text.
     #
-    # A TEXT EXTENSION WITH A RICHER RENDERER IS NOT THIS RENDERER'S TO CLAIM — `Registry`
-    # merges its explicit format table OVER these, and `renderer_contract_test.rb` turns red if
-    # that ever happens, rather than letting a shadowed claim sit here reading as coverage.
-    # `html` is the one today (HtmlThumb's fixed drawing, 2026-11-20), subtracted here.
+    # A text extension with a richer renderer is not this renderer's to claim: `Registry` merges
+    # its format table over these, and `renderer_contract_test.rb` goes red on a shadowed claim.
+    # `html` (HtmlThumb) is subtracted here for that reason.
     EXTENSIONS = (FileAttachment::TEXT_EXTENSIONS - Previews::HtmlThumb::EXTENSIONS).freeze
 
     MAX_LINES = 16
     MAX_COLS  = 46 # ~fits a 512px page at the font size below; longer lines clip at the edge
 
-    # WHICH BUILD OF THIS RENDERER PRODUCED A STORED THUMBNAIL (§14h). Text is the bulk of most
-    # libraries (~3,300 rows on the live share box), and a finished file's content never changes,
-    # so a picture change with no bump here is served from the old render forever.
+    # Which build of this renderer produced a stored thumbnail (§14h). Text is the bulk of most
+    # libraries and a finished file never changes, so a picture change with no bump here is served
+    # from the old render forever.
     #
-    #   1 -> (undeclared — `Enqueue::BASE_REVISION`) white page, cool `#1c2230` ink.
-    #   2 -> the palette's ink on paper (2026-10-21): `Palette::PAPER` and `Palette::INK`; was a
-    #        cool #1c2230.
-    #   3 -> SPENT. The Shop manual redesign (0edba844, Libre Franklin / Courier Prime) bumped to
-    #        3 and was DEPLOYED; its revert (7b04b903, 2026-11-19) came back to 2, but rows it drew
-    #        still say 3. The next bump is 4 — returning to 3 would serve the reverted look as
-    #        current (thumbnail_revision_test.rb's BURNED table).
+    #   1 -> (undeclared, `Enqueue::BASE_REVISION`) white page, cool `#1c2230` ink
+    #   2 -> the palette's ink on paper: `Palette::PAPER` and `Palette::INK`
+    #   3 -> spent: a reverted look was deployed at 3, and its rows still say 3. The next bump is
+    #        4; returning to 3 would serve the reverted look as current (thumbnail_revision_test.rb's
+    #        BURNED table).
     THUMBNAIL_REVISION = 2
 
     # One kind (`thumbnail`); the signature matches the measurable renderers' so

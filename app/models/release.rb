@@ -1,4 +1,4 @@
-# A RELEASE IS A SNAPSHOT OF REFERENCES, NEVER OF BYTES (stage 3, S3-5; spec §2.3, §3): the
+# A release is a snapshot of references, never of bytes: the
 # version the maker named, the git tag and the commit it pointed at, the BOM revision that was
 # current, and one row per file with the content token the port reported at that moment. The
 # bytes stay where they are; a download delivers the current file, and the page compares tokens.
@@ -12,7 +12,7 @@ class Release < ApplicationRecord
            foreign_key: :release_id, dependent: :destroy
   has_rich_text :notes
   include TextOnlyRichText
-  # NOT `body`, which is the concern's default and what the other two including models carry.
+  # Not `body`, the concern's default.
   self.text_only_rich_text_attribute = :notes
 
   normalizes :version, with: ->(v) { v.to_s.strip }
@@ -29,9 +29,8 @@ class Release < ApplicationRecord
 
   private
 
-  # §14d: a `*_belongs_to_user` check guarded on the fk's presence makes a DANGLING id lock the
-  # whole row, so `Project` must carry a `dependent:` for this association — it carries
-  # `:destroy`, since a release of a project that no longer exists is nothing.
+  # A presence-guarded `*_belongs_to_user` check makes a dangling id lock the whole row (§14d), so
+  # `Project` must carry a `dependent:` for this association (it destroys).
   def project_belongs_to_user
     return if project_id.nil? || Project.exists?(id: project_id, user_id: user_id)
 

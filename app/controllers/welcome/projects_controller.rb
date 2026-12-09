@@ -12,8 +12,8 @@ module Welcome
       result = @project.save_with_folder
       return render(:new, status: :unprocessable_entity) unless result.created?
 
-      # A PROJECT MADE HERE ENDS THE PENDING STATE, not Done, which is a page a closed tab never
-      # reaches: a person who made a project and walked away must not be sent back to make a second.
+      # A project made here ends the pending state, not Done, which a closed tab never reaches: a
+      # person who made a project and walked away must not be sent back to make a second.
       finish_onboarding!
       redirect_to welcome_files_path(track:, project: @project.slug), notice: result.notice, alert: result.alert
     end

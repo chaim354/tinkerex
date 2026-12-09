@@ -2,8 +2,8 @@
 
 module McpServer
   module Tools
-    # TASKS: across every project or one, open first. A task's owner here is always a project
-    # (Task's other taskable, an Item, is the catalog layer the MCP leaves out; spec §4).
+    # Tasks: across every project or one, open first. A task's owner here is always a project
+    # (Task's other taskable, an Item, is the catalog layer the MCP leaves out).
     module Tasks
       def self.all = [ ListTasks, CreateTask, UpdateTask ]
 

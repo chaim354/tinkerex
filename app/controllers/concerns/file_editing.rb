@@ -1,48 +1,32 @@
-# WHAT A FILE'S PREVIEW AREA MAY OFFER, AND HOW ITS SAVE DOORS REFUSE: the editability rule and the
-# HTML sandbox frame, asked by FilesController#show and Files::EmbedsController#show alike, and the
-# JSON error shape FilesController#update and Files::RestoresController#create answer with. One
-# concern rather than a copy per controller, so a file cannot be editable on its page and read-only
-# in its embed. `FilesController::EDITABLE_MAX_BYTES` still resolves (FilesController includes this),
-# and the other files that cite it read it there.
+# What a file's preview area may offer and how its save doors refuse: the editability rule, the HTML
+# sandbox frame, and the JSON error shape. One concern, so a file cannot be editable on its page and
+# read-only in its embed. `FilesController::EDITABLE_MAX_BYTES` resolves through the include, and
+# other files read it there.
 module FileEditing
   extend ActiveSupport::Concern
 
-  # A TRUNCATED BUFFER IS NEVER EDITABLE, and this is the reason the cap is duplicated on the
-  # server rather than trusted from the client. codeview_controller fetches at most MAX_BYTES and
-  # appends "… (truncated)"; saving that buffer would TRUNCATE THE FILE. The browser already
-  # refuses to mount an editor over the cap, but a refusal that only lives in JavaScript is a
-  # refusal an unmodified `curl` walks straight past.
+  # A truncated buffer is never editable, so the cap is enforced on the server too. The viewer
+  # fetches at most this much and appends "… (truncated)"; saving that buffer would truncate the
+  # file, and a refusal that lives only in JavaScript does not stop `curl`.
   EDITABLE_MAX_BYTES = 200_000
 
-  # WHAT MAY BE EDITED WHERE THERE IS NO UNDO. Inside a working tree, anything text: git is the undo,
-  # which is the argument the editor was built on and this must not take away. OUTSIDE one, a save
-  # replaces the file with nothing to go back to, so the set narrows to the two extensions a maker
-  # writes PROSE in.
-  #
-  # THE NARROWING IS A DELIBERATE STEP BACK FROM "ANY TEXT FILE", taken 2026-09-10 after that
-  # shipped. Widening this far had a consequence worth naming: it left `codeview` — the read-only
-  # source view — reachable only by an over-cap file and a visitor's public page, so a maker
-  # browsing a `.rb` or a `.gcode` their slicer wrote was handed a writable editor over a file with
-  # no history. Reading it is the common case; a writable editor with no undo is a worse offer than
-  # showing it.
-  #
-  # `EXTENSIONS`, NOT A `text?` SUBSET, and the two questions are different: `FileAttachment
-  # .text?` asks "can this be displayed as text" and governs the VIEWER, which is unchanged. This
-  # asks "is losing the previous contents of this acceptable", which only the maker's own prose is.
-  # An extensionless text file is read-only outside a repo for the same reason.
+  # What may be edited where there is no undo. Inside a working tree, any text, because git is the
+  # undo. Outside one, a save replaces the file for good, so only the two prose extensions: a writable
+  # editor over a slicer's `.gcode` with no history is a worse offer than showing it read-only.
+  # Deliberately not `FileAttachment.text?`, which decides what the viewer can display. Extensionless
+  # text is read-only outside a repo for the same reason.
   EDITABLE_WITHOUT_HISTORY = %w[.md .txt].freeze
 
   private
 
-  # THE ONE EDITABILITY ANSWER, for FilesController#show and Files::EmbedsController alike: a text
-  # viewer, under the size cap, and either inside a working tree or one of the two prose extensions.
+  # The one editability answer: a text viewer, under the size cap, and either inside a working tree
+  # or one of the prose extensions.
   def editable_here?(node, kind, repo_root)
     kind == :text && editable?(node) && editable_without_history?(node, repo_root)
   end
 
-  # THE SANDBOX DOOR'S URL FOR AN HTML FILE THAT HAS CONTENT, nil for anything else (2026-11-19,
-  # embedded files; HtmlSandbox). A fresh token per render, so an open page outlives it only
-  # by HtmlSandbox::TTL. The file's own NAME is the path, which is what makes the page's
+  # The sandbox URL for an HTML file with content, nil otherwise. A fresh token per render, so an open
+  # page outlives it only by HtmlSandbox::TTL. The file's own name is the path, so the page's
   # relative links resolve inside its folder.
   def html_frame_url_for(node, info)
     return nil unless info&.content_token && FileAttachment.html?(node.name)

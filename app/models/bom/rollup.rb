@@ -1,6 +1,6 @@
-# The totals a bill of materials shows (stage 2, S2-4), computed once over lines the caller has
-# ALREADY LOADED with their inventory items — this class issues no query, so it cannot become the
-# per-line read page_query_budget_test.rb forbids.
+# The totals a bill of materials shows, computed over lines the caller has already loaded with
+# their inventory items. It must issue no query, or it becomes the per-line read
+# page_query_budget_test.rb forbids.
 class Bom::Rollup
   Short = Data.define(:line, :on_hand)
 
@@ -16,7 +16,7 @@ class Bom::Rollup
   def file_count = by_kind.fetch(:design_file, 0)
   def text_count = by_kind.fetch(:free_text, 0)
 
-  # Sum of quantity × the item's unit_cost over stock lines whose item HAS a cost; nil when no line
+  # Sum of quantity × the item's unit_cost over stock lines whose item has a cost; nil when no line
   # is costed, so a view can say nothing rather than "$0.00".
   def estimated_cost
     costed = lines.select { |l| l.target_kind == :inventory_item && l.inventory_item&.unit_cost }

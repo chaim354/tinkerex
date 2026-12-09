@@ -1,8 +1,8 @@
 module Tinkerex
   # Whether Puma runs the Solid Queue supervisor in-process (config/puma.rb). On by default in
-  # production — a single-container deployment did no background work at all until 2026-10-13
-  # unless the operator knew the variable — with false/0/no as the off-switch for a split
-  # bin/jobs container. No Rails constants: Puma evaluates its config before the app boots.
+  # production, so a single-container deployment does its background work without the operator
+  # knowing the variable; false/0/no turns it off for a split bin/jobs container. No Rails
+  # constants: Puma evaluates its config before the app boots.
   module SolidQueueInPuma
     OFF = %w[false 0 no].freeze
 

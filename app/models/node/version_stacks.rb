@@ -1,51 +1,46 @@
-# VERSION STACKS (shop-manual spec §9): files that are versions, backups or copies of ONE part,
-# grouped so a panel can show them as one figure. Computed on every read from the catalog, never
-# stored: a rename regroups at once, and `nodes` gains no column (CLAUDE.md §14a). The one stored
-# thing is a pull-out (StackExclusion), keyed by node_id so it survives a move (§14b).
+# Version stacks: files that are versions, backups or copies of one part, grouped so a panel can
+# show them as one figure. Computed on every read from the catalog, never stored, so a rename
+# regroups at once and `nodes` gains no column. The one stored thing is a pull-out
+# (StackExclusion), keyed by node_id so it survives a move. Pinned by version_stacks_test.rb.
 #
-# THE RULE, which test/models/node/version_stacks_test.rb pins on catan's names verbatim:
+# The rule:
 #
-#   1. ONE FOLDER, ONE FILE TYPE, LIVE FILES ONLY. Members share a parent node and an extension
+#   1. One folder, one file type, live files only. Members share a parent node and an extension
 #      (case-insensitive). A directory, a symlink or a tombstone is never a member.
-#   2. A NAME IS COMPARED without its extension, case-insensitively, with the separators space,
-#      `_`, `-` and `.` folded together and runs collapsed, AFTER the markers below are parsed out
+#   2. A name is compared without its extension, case-insensitively, with the separators space,
+#      `_`, `-` and `.` folded together and runs collapsed, after the markers below are parsed out
 #      of the unfolded name (where a separator still says which marker it belongs to). Markers
 #      are taken off in this order:
-#        a. BACKUP / COPY, trailing, repeatedly: `backup`, `bak`, `old`, `copy`, `copy N`, `(N)`.
-#           Such a member is a COPY, not a version.
-#        b. A TRAILING DATE, `m-d` or `m-d-yy(yy)`, as the last token after a space, `_` or `.`
-#           (`edge test 7-3`, `edge test 7-20-26`). A date anywhere else is part of the name, so
+#        a. Backup / copy, trailing, repeatedly: `backup`, `bak`, `old`, `copy`, `copy N`, `(N)`.
+#           Such a member is a copy, not a version.
+#        b. A trailing date, `m-d` or `m-d-yy(yy)`, as the last token after a space, `_` or `.`
+#           (`edge test 7-3`). A date anywhere else is part of the name, so
 #           `Screenshot 2024-07-16 at 10.35.23 AM` never stacks, and neither does the `07-16`
 #           tail of an ISO date.
-#        c. A VERSION, wherever it stands as or ends a token: `v<digits>`, optionally followed
+#        c. A version, wherever it stands as or ends a token: `v<digits>`, optionally followed
 #           by `-digits`/`.digits` groups, on its own (`game box v1`, `gamebox-v6-plan` ->
-#           `gamebox plan`) or glued after letters (`boxv1-5` -> `box`, `carboxv1` -> `carbox`).
+#           `gamebox plan`) or glued after letters (`boxv1-5` -> `box`).
 #      A marker that would leave nothing is not a marker (`v2.svg` stays `v2`).
-#   3. A BARE TRAILING NUMBER IS A PART NUMBER, NEVER FOLDED. `game box 2` is a different part
-#      from `game box` (the spec insists), and `tokenbox-tests-1` is itself. It is also why
-#      Finder's `name 2` form is NOT read as a copy: only `copy N` and `(N)` are.
-#   4. A STACK HAS AT LEAST TWO MEMBERS, after pull-outs are set aside.
+#   3. A bare trailing number is a part number, never folded: `game box 2` is a different part
+#      from `game box`. That is also why Finder's `name 2` is not read as a copy.
+#   4. A stack has at least two members, after pull-outs are set aside.
 #
-# LATEST is the most recently modified member that is not a copy, or the newest copy when every
-# member is one. Members run latest first, then by modified time descending, copies last. A tie
-# in modified time (a seeded or bulk-copied folder has many) falls to the name in NATURAL order,
-# descending, so `v10` beats `v9` and `7-20-26` beats `7-5`; then node_id, so the answer is
-# deterministic. Modified time is the catalog's `nodes.mtime` (nanoseconds); a nil reads as 0,
-# the same reading FilesController#sort_key makes.
+# Latest is the most recently modified member that is not a copy, or the newest copy when every
+# member is one. Members run latest first, then by modified time descending, copies last. Ties
+# fall to the name in natural order, descending (`v10` beats `v9`), then node_id, so the answer is
+# deterministic. Modified time is `nodes.mtime` (nanoseconds); nil reads as 0, as
+# FilesController#sort_key reads it.
 #
-# THE NAME is the latest member's name with its markers removed and its edge separators trimmed,
-# in the latest member's own spelling (`harbor-number`, `game box`); `key` is the folded form the
-# members agreed on.
+# The stack's name is the latest member's name with its markers removed and edge separators
+# trimmed, in its own spelling; `key` is the folded form the members agreed on.
 #
-# TWO HALVES. `group` is pure: plain values in, stacks out, no query, which is what the test
-# drives with catan's names. `for_nodes` and `in_folder` load what it needs in TWO queries
-# whatever the number of files — one pluck of the nodes, one of this user's pull-outs among
-# them — and never ask the port (§2: a metadata read answers from the local catalog).
+# `group` is pure: plain values in, stacks out, no query. The loaders cost two queries whatever
+# the number of files, and never ask the port (§2: metadata reads answer from the local catalog).
 module Node::VersionStacks
   module_function
 
-  # `[[:space:]]`, not `\s`: Ruby's `\s` is ASCII-only, and macOS writes a NARROW NO-BREAK SPACE
-  # (U+202F) before the AM/PM of a screenshot's name, as catan's own screenshots carry.
+  # `[[:space:]]`, not `\s`: Ruby's `\s` is ASCII-only, and macOS writes a narrow no-break space
+  # (U+202F) before the AM/PM of a screenshot's name.
   SEP = /[[:space:]_.\-]/
   COPY_MARKER = /(?:#{SEP}+(?:backup|bak|old|copy(?:#{SEP}*\d+)?)|#{SEP}*\(\d+\))#{SEP}*\z/i
   # The lookbehind sits AFTER the leading separators, so the date must follow a space, `_` or
@@ -116,8 +111,8 @@ module Node::VersionStacks
     build(scope, user.stack_exclusions.where(node_id: scope.select(:node_id)))
   end
 
-  # The stacks among Node RECORDS the caller already holds (the project page's listing rows): no
-  # query for the nodes, one for the pull-outs. The caller vouches the records are live.
+  # The stacks among Node records the caller already holds: no query for the nodes, one for the
+  # pull-outs. The caller vouches the records are live.
   def for_records(user, records)
     files = records.select { |n| n.kind == "file" }
     return EMPTY if files.empty?
@@ -133,7 +128,7 @@ module Node::VersionStacks
     group(entries, excluded: exclusions.pluck(:node_id))
   end
 
-  # THE PURE CORE: Entries in, a Result out.
+  # The pure core: Entries in, a Result out.
   def group(entries, excluded: [])
     excluded = excluded.to_set
     buckets = Hash.new { |h, k| h[k] = [] }
