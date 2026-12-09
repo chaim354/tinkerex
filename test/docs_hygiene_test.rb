@@ -88,7 +88,8 @@ class DocsHygieneTest < ActiveSupport::TestCase
   # LOWERED 1,355 -> 1,354 ON 2026-10-20 (shelves): the model catalog lost its Settings page, and
   # §14k's stub its two paths with it.
   # 2026-11-04: +5 for the MCP-door invariant (§14d).
-  MAX_LINES = 1_359
+  # Lowered 1,359 -> 1,238 when each rule lost the story around it and kept its consequence.
+  MAX_LINES = 1_238
 
   test "CLAUDE.md stays under its line ceiling" do
     lines = CLAUDE_MD.readlines.size
