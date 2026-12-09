@@ -50,6 +50,9 @@ class FilingRule < ApplicationRecord
       !Library::ReservedNames.reserved?(name)
   end
 
+  # Seed a user's rules from the default map, once (FilingRule::Lookup.seed! says when it does not).
+  def self.seed!(user) = Lookup.seed!(user)
+
   private
 
   # THE SAME TWO QUESTIONS EVERY OTHER LEAF-NAME DOOR ASKS — Node::Move.valid_leaf_name?

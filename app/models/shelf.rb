@@ -21,6 +21,13 @@ class Shelf < ApplicationRecord
   # `other` is where an extension with no shelf files, so it cannot be removed.
   def fallback? = name == Shelf::Catalog::FALLBACK
 
+  # The Settings page's read: a shelf row for every folder a filing rule names, made on the way in
+  # (Shelf::Catalog.ensure!).
+  def self.ensure_defaults!(user) = Catalog.ensure!(user)
+
+  # The Settings hub's count of shelves, without writing (Shelf::Catalog.count_for).
+  def self.count_for(user) = Catalog.count_for(user)
+
   private
 
   def name_is_a_folder_name

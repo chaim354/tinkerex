@@ -41,12 +41,12 @@ module Files
       return redirect_to(rename_move_landing(node), alert: "Type the new name first.") if name.blank?
       # `valid_leaf_name?` FIRST because ReservedNames is defined over leaves; a name that is not one
       # is Node::Move's to refuse below, with its own reason.
-      if Node::Move.valid_leaf_name?(name) && Library::ReservedNames.reserved?(name)
+      if Node.valid_leaf_name?(name) && Library::ReservedNames.reserved?(name)
         return redirect_to(rename_move_landing(node),
                            alert: "That name isn't allowed: #{name.inspect} is kept for the library's own files.")
       end
 
-      Node::Move.call(current_user, node:, new_parent_node_id: node.parent_node_id, new_name: name)
+      node.move_to(parent_node_id: node.parent_node_id, name:)
       redirect_to rename_move_landing(node), notice: "Renamed to #{node.name}."
     rescue Node::Move::Collision
       redirect_to rename_move_landing(node), alert: "Something named #{name} is already in this folder."

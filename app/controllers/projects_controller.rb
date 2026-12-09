@@ -147,7 +147,7 @@ class ProjectsController < ApplicationController
     # tree that names them exists. It used to be the first thing #show did; it is still read before
     # every load that a hidden panel skips (@bom/@releases/@connections below), which is the
     # property that mattered about being early — being FIRST was never the point.
-    @listing = Project::FolderListing.new(current_user, @project)
+    @listing = @project.folder_listing
     # Upload targets the project's folder (spec §6). A folder in the trash or unreachable this render
     # gives no destination, and the top bar asks with the chooser rather than guess the root.
     # PRIMARY ON THE PAGE, QUIET IN THE EDITOR (2026-10-26, the edit area): edit mode is the edit
@@ -407,7 +407,7 @@ class ProjectsController < ApplicationController
     # the models in this project's folder plus the ones attached from elsewhere, derived from rows
     # that already exist (Project::Models). Only when the panel shows.
     @project_models = if @panel_layout.visible?("models")
-      Project::Models.for(current_user, @project, attached_node_ids: @attachments.map(&:node_id))
+      @project.models_panel(attached_node_ids: @attachments.map(&:node_id))
     end
     # Dead ids never reach a list: @listing only ever holds live nodes, and @attachments has
     # already dropped anything @page_nodes could not find — `stat_all` would answer nothing for a
@@ -525,7 +525,7 @@ class ProjectsController < ApplicationController
       # "Also in this project" (the UX audit's C1): the hidden panels that hold rows, decided here
       # beside the on-demand panels (design-system.md rule 14). ProjectsHelper#project_hidden_rows
       # reads this, and computes it itself where nothing set it.
-      @hidden_rows = Project::HiddenRows.for(project: @project, layout: @panel_layout, sheets: @sheets)
+      @hidden_rows = @project.hidden_rows(layout: @panel_layout, sheets: @sheets)
     end
     # `layout/panel` renders the one body and stops, a view switch made on the page renders that
     # panel as a stream (#switched_panel_streams), and a folder tile or path-bar link answers its
@@ -548,7 +548,7 @@ class ProjectsController < ApplicationController
 
   def create
     @project = current_user.projects.new(project_params)
-    result = Project::Creation.call(current_user, @project) if demo_may_publish?(@project)
+    result = @project.save_with_folder if demo_may_publish?(@project)
     if result&.created?
       redirect_to project_path(@project), notice: result.notice, alert: result.alert
     else

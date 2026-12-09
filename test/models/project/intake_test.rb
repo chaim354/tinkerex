@@ -1005,7 +1005,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
     end
   end
 
-  # THE LOG NAMES THE FILES, not just the count — mirroring Library::Reconciler#unreadable_note's
+  # THE LOG NAMES THE FILES, not just the count — mirroring Reconciler::MassDeletionGuard#unreadable_note's
   # "a refusal should diagnose itself". Split from the behaviour test above the same way the
   # :conflict case splits "a name already taken..." from "a skipped file logs a warning...":
   # the counts/skips assertions already prove #file_all's bookkeeping; this proves the warn line

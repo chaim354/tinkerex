@@ -16,7 +16,7 @@ module Settings
     private
 
     def load_shelves_page
-      Shelf::Catalog.ensure!(current_user)
+      Shelf.ensure_defaults!(current_user)
       @groups = current_user.shelf_groups.order(:position, :name).to_a
       shelves = current_user.shelves.order(:position, :name).to_a
       @ungrouped = shelves.reject(&:shelf_group_id)

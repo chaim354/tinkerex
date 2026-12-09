@@ -149,4 +149,44 @@ class ModelTest < ActiveSupport::TestCase
     assert_includes ids, auto.id
     assert_not_includes ids, dismissed.id
   end
+
+  # The house stub helper (sidecars_tasks_test.rb carries the same body; Minitest 6 has no Object#stub).
+  def replacing(owner, name, replacement)
+    mod = owner.singleton_class
+    own = mod.instance_methods(false).include?(name)
+    original = mod.instance_method(name)
+    mod.define_method(name, &replacement)
+    yield
+  ensure
+    own ? mod.define_method(name, original) : mod.remove_method(name)
+  end
+
+  # The three methods below only reach their nested object; that object's own test is the rule.
+  test "shown_in_folder asks Model::Folder.model_in about this user's folder and answers it" do
+    answer = Object.new
+    seen = nil
+    replacing(Model::Folder, :model_in, ->(user, folder) { seen = [ user, folder ]; answer }) do
+      assert_same answer, Model.shown_in_folder(@user, "d-folder")
+    end
+    assert_equal [ @user, "d-folder" ], seen
+  end
+
+  test "group_by_project hands every argument to Model::Projects.group and answers its groups" do
+    answer = Object.new
+    seen = nil
+    replacing(Model::Projects, :group, ->(user, models, **kw) { seen = [ user, models, kw ]; answer }) do
+      assert_same answer, Model.group_by_project(@user, [ :m ], tree: :t, places: :p, order: :listed)
+    end
+    assert_equal [ @user, [ :m ], { tree: :t, places: :p, order: :listed } ], seen
+  end
+
+  test "project_choices_for asks Model::ProjectChoices.for about this model and answers its Choices" do
+    model = @user.models.create!(title: "Choices")
+    answer = Object.new
+    seen = nil
+    replacing(Model::ProjectChoices, :for, ->(user, m) { seen = [ user, m ]; answer }) do
+      assert_same answer, model.project_choices_for(@user)
+    end
+    assert_equal [ @user, model ], seen
+  end
 end

@@ -72,7 +72,7 @@ module TrashOrigins
   def origins_for(entries)
     listed = entries.to_set(&:node_id)
     rows = current_user.nodes.where(node_id: listed.to_a).pluck(:node_id, :parent_node_id, :trash_root_node_id)
-    tree = Library::Tree.new(current_user)
+    tree = current_user.library_tree
     paths = rows.to_h { |id, parent, _root| [ id, tree.path_for(parent) ] }
     stuck = rows.select { |id, parent, _root| parent && paths[id].nil? }
     parents = pluck_by_id(current_user.nodes, stuck.map { |_id, parent, _root| parent }, :name, :trash_root_node_id)

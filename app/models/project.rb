@@ -95,6 +95,8 @@ class Project < ApplicationRecord
   # Tags (stage 2, S2-5): taggings/tags, tag_list, tag_list=, tagged_with -- Taggable,
   # shared with Model (where it shipped first) and InventoryItem.
   include Taggable
+  include Project::Filing
+  include Project::Page
   has_many :tasks, as: :taskable, dependent: :destroy
   has_many :boms, foreign_key: :project_id, dependent: :destroy
   has_many :sheets, -> { order(:position, :id) }, foreign_key: :project_id, dependent: :destroy

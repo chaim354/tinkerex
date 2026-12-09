@@ -139,7 +139,7 @@ class RepoCommitsController < ApplicationController
   # ONE tree and one root path per request. `Library::Tree` costs a pluck of every live dir,
   # and #show asks it twice now — once to place the pending rows, once to resolve the wider list's
   # nodes — so building it twice would double that pluck for one unchanged answer.
-  def tree = @tree ||= Library::Tree.new(current_user)
+  def tree = @tree ||= current_user.library_tree
 
   def repo_root_path = @repo_root_path ||= tree.path_for(@root.node_id)
 

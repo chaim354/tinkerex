@@ -34,7 +34,7 @@ module Models
                                    alert: "#{project.name} is archived — unarchive it to attach models.")
       end
 
-      result = Project::Attacher.new(user: current_user, project:).attach_model(@model)
+      result = project.attach_model(@model)
       if result.relocation == :empty_model
         return redirect_back_or_to(model_path(@model), alert: "That model has no files to attach.")
       end
@@ -64,7 +64,7 @@ module Models
       # this one's × was what was clicked. Live or tombstoned alike — a deleted file's row is still
       # this model's to clean up.
       node_ids = @model.file_attachments.pluck(:node_id)
-      owners = Project::Attacher.owners_by_node(current_user, node_ids)
+      owners = current_user.model_owners_by_node(node_ids)
       removed = current_user.file_attachments
                             .where(attachable_type: "Project", attachable_id: project.id,
                                    node_id: node_ids.select { |id| owners[id] == @model.id })

@@ -9,7 +9,7 @@ module Welcome
 
     def create
       @project = current_user.projects.new(project_attributes)
-      result = Project::Creation.call(current_user, @project)
+      result = @project.save_with_folder
       return render(:new, status: :unprocessable_entity) unless result.created?
 
       # A PROJECT MADE HERE ENDS THE PENDING STATE, not Done, which is a page a closed tab never

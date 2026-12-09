@@ -1,4 +1,6 @@
 class Node < ApplicationRecord
+  include Node::Movable
+
   belongs_to :user
 
   KINDS = %w[file dir symlink].freeze
@@ -151,4 +153,11 @@ class Node < ApplicationRecord
   def children
     user.nodes.present.where(parent_node_id: node_id)
   end
+
+  # This node's bytes through the port (Node::Bytes.read): the current content, or the one
+  # `version_id` names (a version UUID on chunk_remote, a content hash on share/s3).
+  def read_bytes(version_id: nil) = Node::Bytes.read(user, node_id:, version_id:)
+
+  # The same read by id, for a caller holding a node_id and no row (GeneratePreviewJob).
+  def self.read_bytes(user, node_id:, version_id: nil) = Node::Bytes.read(user, node_id:, version_id:)
 end

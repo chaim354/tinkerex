@@ -17,11 +17,11 @@ module Welcome
     def show
       @folder = project_folder
       if @folder
-        use_folder_destination(@folder.node_id, path: Library::Tree.new(current_user).path_for(@folder.node_id),
+        use_folder_destination(@folder.node_id, path: current_user.library_tree.path_for(@folder.node_id),
                                                 primary: true)
         use_upload_return("welcome_#{track}", url: welcome_done_path(track:, project: @project.slug))
       end
-      rules = FilingRule::Lookup.for(current_user)
+      rules = current_user.filing_rule_lookup
       @shelves = NAMED_EXTS.index_with { |ext| rules.fetch(ext, Project::Folders::OTHER) }
     end
 

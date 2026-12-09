@@ -6,12 +6,12 @@ module Projects
   #
   # THERE IS NO `update`. A release is a record of a moment (spec §2.3), so it is removed and remade
   # rather than edited -- an editable version or changelog would describe a snapshot that was never
-  # taken. `Release::Snapshot` is the ONE door that writes one, here and everywhere.
+  # taken. `Project#release!` (Release::Snapshot) is the ONE door that writes one, here and everywhere.
   #
   # A REFUSAL KEEPS WHAT WAS TYPED (2026-11-02, the UX audit's B3): a version already taken or a tag
   # that is not there comes back as the open composer, its error inside it and the version, the tag
   # and the notes as posted (Projects::ComposerRefusal), 422 — where a redirect with an alert used
-  # to hand back an empty form under a toast. The picker is rebuilt by Release::Tags, the same
+  # to hand back an empty form under a toast. The picker is rebuilt by Project#release_tags, the same
   # options the page offered, so the chosen tag is still chosen.
   class ReleasesController < ApplicationController
     include Projects::ComposerRefusal
@@ -31,8 +31,7 @@ module Projects
       project = current_user.projects.find_by!(slug: params[:project_id])
       attrs = params.require(:release).permit(:version, :git_tag, :repo_node_id, :notes)
       git_tag, repo_node_id = split_tag(attrs[:git_tag], attrs[:repo_node_id])
-      result = Release::Snapshot.call(user: current_user, project:, version: attrs[:version],
-                                           notes: attrs[:notes], git_tag:, repo_node_id:)
+      result = project.release!(version: attrs[:version], notes: attrs[:notes], git_tag:, repo_node_id:)
       redirect_to project_path(project), notice: created_notice(result, git_tag)
     rescue ActiveRecord::RecordInvalid => e
       # The version's uniqueness and format live on Release, so this is where the maker is
@@ -64,8 +63,7 @@ module Projects
     # or the same text is in the field. A fresh, unsaved Release carries the version and the notes,
     # which is what lets the rich-text field re-render from the form's object.
     def refuse(project, attrs, error)
-      repos = Release::Tags.for(user: current_user, capabilities:,
-                                     listing: Project::FolderListing.new(current_user, project))
+      repos = project.release_tags(capabilities:, listing: project.folder_listing)
       draft = Release.new(version: attrs[:version], notes: attrs[:notes])
       refuse_in_composer(project, id: "release-composer", partial: "projects/release_composer",
                          locals: { project:, repos:, draft:, tag: attrs[:git_tag], error: },

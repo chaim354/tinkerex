@@ -138,7 +138,7 @@ class ModelsController < ApplicationController
       # would wedge the share/s3 library scan. Files under a skipped dir fall back to the model
       # root in the importer (folder_map[""]), so nothing is lost.
       next if segs.empty? || segs.any? { |s| s.start_with?(".") }
-      map[rel] = Library::Folder.ensure_path!(current_user, [ "Models", model.slug, *segs ]).node_id
+      map[rel] = current_user.ensure_library_path!([ "Models", model.slug, *segs ]).node_id
     end
     map
   end

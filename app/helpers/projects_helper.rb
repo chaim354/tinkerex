@@ -58,7 +58,7 @@ module ProjectsHelper
   # ProjectsController#show, whose file is not this feature's; a controller that sets @hidden_rows
   # itself is used as-is. The sheets ride in from the page's own load, so they cost no query.
   def project_hidden_rows
-    @hidden_rows ||= Project::HiddenRows.for(project: @project, layout: @panel_layout, sheets: @sheets)
+    @hidden_rows ||= @project.hidden_rows(layout: @panel_layout, sheets: @sheets)
   end
 
   # What "Also in this project" calls one hidden panel: its rows in the maker's words ("1 release",

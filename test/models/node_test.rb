@@ -125,4 +125,64 @@ class NodeTest < ActiveSupport::TestCase
                               parent_node_id: nm.node_id, mtime: 1, size: 1)
     assert_includes @user.nodes.present.visible_entries(false).pluck(:node_id), obj.node_id
   end
+
+  # THE MODEL METHODS ARE DOORS ONTO THE NESTED OBJECTS, NOTHING MORE (Node::Movable, Node#read_bytes).
+  # Each test replaces the object's method, then proves the model method reached it with the right
+  # arguments and handed back exactly what it returned. The objects' behaviour has its own tests
+  # (test/models/node/).
+  def replacing(owner, name, replacement)
+    mod = owner.singleton_class
+    own = mod.instance_methods(false).include?(name)
+    original = mod.instance_method(name)
+    mod.define_method(name, &replacement)
+    yield
+  ensure
+    own ? mod.define_method(name, original) : mod.remove_method(name)
+  end
+
+  test "move_to reaches Node::Move.call as its owner and returns its result" do
+    node = file!("n-mv", "a.stl")
+    seen = nil
+    result = Object.new
+    replacing(Node::Move, :call, ->(user, **kw) { seen = [ user, kw ]; result }) do
+      assert_same result, node.move_to(parent_node_id: "d-to", name: "b.stl")
+    end
+    assert_equal [ @user, { node:, new_parent_node_id: "d-to", new_name: "b.stl" } ], seen
+
+    replacing(Node::Move, :call, ->(user, **kw) { seen = [ user, kw ]; result }) { node.move_to(parent_node_id: nil) }
+    assert_equal({ node:, new_parent_node_id: nil, new_name: nil }, seen.last, "a missing name keeps the node's own")
+  end
+
+  test "valid_leaf_name?, name_taken? and available_name reach Node::Move's own" do
+    result = Object.new
+    seen = nil
+    replacing(Node::Move, :valid_leaf_name?, ->(name) { seen = name; result }) do
+      assert_same result, Node.valid_leaf_name?("x.stl")
+    end
+    assert_equal "x.stl", seen
+
+    replacing(Node::Move, :collision?, ->(user, **kw) { seen = [ user, kw ]; result }) do
+      assert_same result, Node.name_taken?(@user, parent_node_id: "d", name: "x.stl", except_node_id: "n-1")
+    end
+    assert_equal [ @user, { parent_node_id: "d", name: "x.stl", except_node_id: "n-1" } ], seen
+
+    replacing(Node::Move, :available_name, ->(user, **kw) { seen = [ user, kw ]; result }) do
+      assert_same result, Node.available_name(@user, parent_node_id: "d", name: "x.stl")
+    end
+    assert_equal [ @user, { parent_node_id: "d", name: "x.stl" } ], seen
+  end
+
+  test "read_bytes reaches Node::Bytes.read, on the row and by id" do
+    node = file!("n-rb", "a.pdf")
+    result = Object.new
+    seen = nil
+    replacing(Node::Bytes, :read, ->(user, **kw) { seen = [ user, kw ]; result }) do
+      assert_same result, node.read_bytes(version_id: "v-2")
+      assert_equal [ @user, { node_id: "n-rb", version_id: "v-2" } ], seen
+      assert_same result, node.read_bytes
+      assert_equal [ @user, { node_id: "n-rb", version_id: nil } ], seen
+      assert_same result, Node.read_bytes(@user, node_id: "n-x", version_id: "v-3")
+      assert_equal [ @user, { node_id: "n-x", version_id: "v-3" } ], seen
+    end
+  end
 end

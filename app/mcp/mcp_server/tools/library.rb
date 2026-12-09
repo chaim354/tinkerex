@@ -79,7 +79,7 @@ module McpServer
           q = q.to_s.strip.first(QUERY_MAX)
           raise Refused, "Give something to search for." if q.blank?
 
-          tree = ::Library::Tree.new(user)
+          tree = user.library_tree
           pattern = like(Node, q)
           nodes = user.nodes.present.visible_entries(false).where("LOWER(name) LIKE ? ESCAPE '\\'", pattern).order(:name)
           files = nodes.where(kind: "file").limit(PER_KIND).to_a

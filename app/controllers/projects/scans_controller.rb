@@ -99,7 +99,7 @@ module Projects
       #
       # THE JOB, NOT Project::Discovery — the idiom Library::ScanJob already uses, and for the
       # same two reasons: the job is the only place a run is LOGGED, and #chain_intake is what
-      # sweeps a project this call has just created (`.for_project` below sweeps THIS project only).
+      # sweeps a project this call has just created (`@project.intake` below sweeps THIS project only).
       # `perform_now` creates no job row, so ProjectDiscoveryJob's `limits_concurrency` does not
       # engage here — the same gap that job's own header records for Library::ScanJob's call. What
       # bounds it here is this controller's `rate_limit to: 3, within: 1.minute, by: user`. A
@@ -110,7 +110,7 @@ module Projects
       # shipped without one). A capped run tells the maker "N of M; the rest on the next scan".
       run = ProjectDiscoveryJob.perform_now(user_id: current_user.id,
                                                    cap: Project::Discovery::EAGER_MAX_PROJECTS)
-      result = Project::Intake.for_project(user: current_user, project: @project)
+      result = @project.intake
       redirect_to project_path(@project), notice: scan_notice(result, run)
     end
 

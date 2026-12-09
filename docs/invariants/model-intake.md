@@ -157,7 +157,7 @@
   `/files/models`, keeping `q`/`status`/`tag`/`sort`; import stays at `/models/new`, and its
   `model_url` lands on the new model's page.
 - **`Model::Folder` IS THE ONE ANSWER TO "WHICH MODEL DOES THIS FOLDER SHOW?", AND IT KEYS ON
-  `folder_node_id`, NEVER `auto_node_id`.** `model_in` feeds `FilesController#index`'s strip; the
+  `folder_node_id`, NEVER `auto_node_id`.** `model_in` (asked as `Model.shown_in_folder`) feeds `FilesController#index`'s strip; the
   module's second answer, where `/models/:id` sent you, went with the redirect on 2026-10-21.
   `folder_node_id` is the column every folder model sets: an IMPORT's `Models/<slug>` sets only it,
   an auto FOLDER model sets both to the folder, and a one-file auto model's `auto_node_id` is a FILE

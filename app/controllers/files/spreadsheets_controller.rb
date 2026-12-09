@@ -58,8 +58,8 @@ module Files
 
       bytes = Xlsx::Edit.apply(FileLayer.current.read(current_user, node_id: node.node_id), params[:ops])
       root = Library::WorkingTree.new(current_user).root_for(node)
-      result = Node::TextSave.call(user: current_user, node:, parent_node_id: node.parent_node_id,
-                                    name: node.name, body: bytes, base_token:, repo_root_node_id: root&.node_id)
+      result = current_user.save_library_file(node:, parent_node_id: node.parent_node_id,
+                                              name: node.name, body: bytes, base_token:, repo_root_node_id: root&.node_id)
       return refuse(result.status, result.error) unless result.ok
 
       render json: { ok: true, content_token: result.content_token }

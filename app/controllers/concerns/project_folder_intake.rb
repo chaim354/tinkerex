@@ -84,7 +84,7 @@ module ProjectFolderIntake
   # spelling it out means that safety does not quietly depend on Logger's own return value forever.
   def intake_project_folder(node_id)
     node = current_user.nodes.present.find_by(node_id:)
-    Project::Intake.for_node(user: current_user, node:) if node&.file?
+    current_user.intake_project_owning(node) if node&.file?
   rescue StandardError => e
     Rails.logger.warn("#{self.class.name}#intake_project_folder(#{node_id}): #{e.class}: #{e.message}")
     nil

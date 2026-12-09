@@ -60,7 +60,7 @@ module FileDetails
   # drops it. This app cannot know what the share is mounted as on the maker's machine, so an
   # smb:// or file:// here would be a guess printed as a fact; the maker pastes this into
   # whatever their own Finder/Explorer path is.
-  def library_path_for(node, tree = Library::Tree.new(current_user))
+  def library_path_for(node, tree = current_user.library_tree)
     folder_path = tree.path_for(node.parent_node_id)
     folder_path && [ folder_path.presence, node.name ].compact.join("/")
   end

@@ -65,7 +65,7 @@ module Projects
     # Returns a redirect (already performed) or nil. Split out so #create reads as the four steps
     # it is; every branch here creates NOTHING, which is what makes a refusal recoverable.
     def refusal_for(node)
-      unless Project::Discovery.adoptable_name?(node.name)
+      unless Project.adoptable_name?(node.name)
         return refuse(node, "A folder whose name starts with a dot can't be a project.")
       end
 
@@ -112,7 +112,7 @@ module Projects
     # claims its folder, and THE ROW IS THE MEMORY. Filtering archived rows out here is precisely
     # how a dismissed folder comes back — with a button on it.
     def claim_on(node)
-      tree  = Library::Tree.new(current_user)
+      tree  = current_user.library_tree
       chain = tree.ancestors_of(node.node_id)
       # nil is an unresolvable/cyclic chain (library_tree.rb's :broken sentinel). Refuse rather
       # than adopt into a tree we cannot describe — and name the act that repairs it, like every

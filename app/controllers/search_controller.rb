@@ -155,7 +155,7 @@ class SearchController < ApplicationController
   # kind and asserts the page stays constant.
   def folders_for(folder_ids) = helpers.result_folders(folder_ids, tree: library_tree)
 
-  def library_tree = @library_tree ||= Library::Tree.new(current_user)
+  def library_tree = @library_tree ||= current_user.library_tree
 
   # Skips a kind entirely when it has no matches, so the view never renders an empty
   # `.result-group--<kind>` shell. `total` (not `records.size`) is what "See all N" reads --

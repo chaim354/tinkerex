@@ -48,7 +48,7 @@ module Files
       # folder the card names are the same answer, and the page plucks the folders once. A page with
       # no model on it (a filter that matches nothing) places nothing and reads no folder at all.
       if @models.any?
-        tree = Library::Tree.new(current_user)
+        tree = current_user.library_tree
         places = Model.placements(current_user, @models, tree:)
       end
       # GROUPED BY PROJECT (Model::Projects), AFTER every filter and the sort: an empty group never
@@ -57,7 +57,7 @@ module Files
       # project whose model changed last, which is where the newest-first list already puts it; title
       # and status keep the projects A to Z, since neither is a property a project has.
       order = SORTS.key?(@filters[:sort]) && @filters[:sort] != "recent" ? :name : :listed
-      @groups = Model::Projects.group(current_user, @models, tree:, places:, order:)
+      @groups = Model.group_by_project(current_user, @models, tree:, places:, order:)
       @covers = Previews::ThumbnailMap.for(current_user, @models.map(&:cover_node_id))
       # EACH CARD'S EXTENSIONS AND FOLDER (UX audit E1): one more query whatever the number of models,
       # read here rather than from the view so the page's queries are the controller's to count.

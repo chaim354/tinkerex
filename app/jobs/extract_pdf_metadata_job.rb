@@ -18,7 +18,7 @@ class ExtractPdfMetadataJob < ApplicationJob
     node  = model&.user&.nodes&.present&.find_by(node_id:)
     return unless node
 
-    text = read_pdf_text(model.user, node)
+    text = read_pdf_text(node)
     return if text.blank?
 
     data = PrintablesPdf.extract(text:, filename: node.name, title: model.title)
@@ -27,9 +27,9 @@ class ExtractPdfMetadataJob < ApplicationJob
 
   private
 
-  def read_pdf_text(user, node)
+  def read_pdf_text(node)
     return nil unless PdfText.available? # no pdfium -> skip the byte-read entirely
-    bytes = Node::Bytes.read(user, node_id: node.node_id) # FetchError propagates to retry_on
+    bytes = node.read_bytes # FetchError propagates to retry_on
     return nil if bytes.blank?
     Tempfile.create([ "pdfmeta", ".pdf" ]) do |tmp|
       tmp.binmode

@@ -48,7 +48,7 @@
       components.css is not touched. The label comes from Project::Kind, never `kind.humanize`
       -- "Cnc" is not a word. %>
   <% unless project.kind == Project::Kind::DEFAULT %>
-    <span class="badge project-kind"><%= Project::Kind.label(project.kind) %></span>
+    <span class="badge project-kind"><%= project.kind_label %></span>
   <% end %>
   <% if project.status == "archived" %>
     <%= button_to "Unarchive", unarchive_project_path(project), method: :patch, class: "linkbtn" %>

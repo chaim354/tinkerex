@@ -664,4 +664,15 @@ class ProjectFolderListingTest < ActiveSupport::TestCase
     assert_equal 0, count_queries { recent = listing.recent_files }
     assert_equal [], recent
   end
+
+  test "loose_filing_notes asks Project::LooseFilingNotes for this listing's user" do
+    listing = Project::FolderListing.new(@user, project_with_folder(nil, name: "Notes"))
+    rows = [ :row ]
+    answer = Object.new
+    seen = nil
+    replacing(Project::LooseFilingNotes, :for, ->(**kw) { seen = kw; answer }) do
+      assert_same answer, listing.loose_filing_notes(rows)
+    end
+    assert_equal({ user: @user, listing:, rows: }, seen)
+  end
 end

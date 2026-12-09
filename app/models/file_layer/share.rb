@@ -225,7 +225,7 @@ module FileLayer
     # against `stat` sees the ROW and a Finder edit made in between is silently overwritten —
     # measured. The comparison has to happen here because only the adapter knows what "current"
     # means on its store, and on this one that is the same sha256 the scan computes
-    # (Library::Reconciler#hash_for's own `Digest::SHA256.file`, streaming — a 2GB file must not be
+    # (Library::Reconciler::Identity#hash_for's `Digest::SHA256.file`, streaming — a 2GB file must not be
     # read into memory to answer this).
     #
     # HASHED EVERY TIME, WITH NO mtime FAST PATH. A second definition of "changed" beside the scan's

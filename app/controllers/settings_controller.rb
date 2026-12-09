@@ -19,7 +19,7 @@ class SettingsController < ApplicationController
       else
         capabilities.presignable? ? "server storage" : "sync server"
       end
-    @shelf_count = Shelf::Catalog.count_for(current_user)
+    @shelf_count = Shelf.count_for(current_user)
     @supplier_count = current_user.suppliers.count
     @location_count = current_user.locations.count
     @tag_count = current_user.tags.count

@@ -14,6 +14,11 @@ class Bom < ApplicationRecord
   validates :revision, numericality: { only_integer: true, greater_than: 0 }
   validate :project_belongs_to_user
 
+  # THE TOTALS OVER THIS BOM'S LINES (Bom::Rollup). The caller passes the lines it has ALREADY
+  # loaded with their inventory items: the rollup issues no query, and reading `lines` here would
+  # load them again without the items, one more read per stock line.
+  def rollup(lines) = Rollup.new(lines)
+
   private
 
   def project_belongs_to_user

@@ -127,7 +127,7 @@ module Models
       @printers, @materials = PrintRun.composer_choices(current_user)
       # THE "IN PROJECTS" ROW (2026-10-21, attach-a-model spec), Details' like the rest of this list —
       # the folder strip renders the same partial off the same object, so the two offer the same projects.
-      @project_choices = Model::ProjectChoices.for(current_user, @model)
+      @project_choices = @model.project_choices_for(current_user)
     end
 
     # Fetch the whole present subtree under a folder node (BFS — one query per depth level, not per

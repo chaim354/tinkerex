@@ -19,7 +19,7 @@ module Tools
     # on a parent cycle, folder_options blowing the stack (a 500 on the page) where folder_path_label
     # printed a partial path. Library::Tree owns the walk, its cycle guard and the `:broken`
     # sentinel (§14k, docs/invariants/model-intake.md).
-    def library_tree = @library_tree ||= Library::Tree.new(current_user)
+    def library_tree = @library_tree ||= current_user.library_tree
 
     # The human path of ONE folder ("/Projects/harbor"), for the chooser's trigger button.
     def folder_path_label(node_id)

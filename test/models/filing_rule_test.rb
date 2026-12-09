@@ -78,4 +78,24 @@ class FilingRuleTest < ActiveSupport::TestCase
     assert_not rule.valid?
     assert_includes rule.errors[:folder].join, "blank"
   end
+
+  # The house stub helper (sidecars_tasks_test.rb carries the same body; Minitest 6 has no Object#stub).
+  def replacing(owner, name, replacement)
+    mod = owner.singleton_class
+    own = mod.instance_methods(false).include?(name)
+    original = mod.instance_method(name)
+    mod.define_method(name, &replacement)
+    yield
+  ensure
+    own ? mod.define_method(name, original) : mod.remove_method(name)
+  end
+
+  test "seed! runs FilingRule::Lookup.seed! for that user and answers what it answers" do
+    answer = Object.new
+    seen = nil
+    replacing(FilingRule::Lookup, :seed!, ->(user) { seen = user; answer }) do
+      assert_same answer, FilingRule.seed!(@user)
+    end
+    assert_equal @user, seen
+  end
 end

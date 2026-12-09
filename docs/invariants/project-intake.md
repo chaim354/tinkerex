@@ -1,6 +1,7 @@
 # Project-folder intake
 
-> CLAUDE.md §14f's area file. Read before touching `app/models/project/intake.rb`,
+> CLAUDE.md §14f's area file. Read before touching `app/models/project/intake.rb` (and
+> `app/models/project/intake/`), `app/models/project/filing.rb`, `app/models/user/project_filing.rb`,
 > `app/models/project/discovery.rb`, `app/models/project/attacher.rb`,
 > `app/models/project/folders.rb`, `app/models/project/folder_listing.rb`,
 > `app/jobs/project_intake_job.rb`, `app/jobs/project_discovery_job.rb`, or
@@ -93,7 +94,8 @@
 - **`Project::Discovery.adoptable_name?` IS THE ONE DEFINITION OF THAT NAME RULE, AND IT HAS
   THREE CALLERS SINCE STAGE 4, S4-6.** The sweep's own `adoptable`,
   `Projects::AdoptionsController#refusal_for` (the second door, below) and the folder view's menu
-  gate in `app/views/files/index.html.erb` (the control that opens that door) all ask it. A door or
+  gate in `app/views/files/index.html.erb` (the control that opens that door) all ask it — the last
+  two through `Project.adoptable_name?` (`Project::Filing`), which only delegates. A door or
   a control that spells the rule itself is the second copy §14d names a service to end, and one
   definition is also what keeps the control from OFFERING what the door would refuse. **It refuses a
   BLANK name too, and that arm is the door's, not the sweep's:** `Node` validates `name` presence so
@@ -170,7 +172,7 @@
   never one model whichever runs first. **It calls the JOB with `perform_now`, not
   `Project::Discovery` directly** — the idiom `Library::ScanJob` already uses, and for the same
   two reasons: the job is the only place a run is LOGGED, and `#chain_intake` is what sweeps a
-  project this call has just created (`.for_project` below it sweeps THAT project only). **`perform_now`
+  project this call has just created (`Project#intake` below it sweeps THAT project only). **`perform_now`
   creates no job row, so `limits_concurrency` does not engage here** (the bullet at the end of this
   section); what bounds the door is its own `rate_limit to: 3, within: 1.minute, by: current_user.id`.
   **On share/s3 the door ENQUEUES AND STOPS** — the scan-overlap race the Filing section records — so

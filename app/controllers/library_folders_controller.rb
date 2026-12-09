@@ -9,14 +9,14 @@ class LibraryFoldersController < ApplicationController
     name   = params[:name].to_s.strip
     parent = resolve_dir(params[:parent_node_id])
     return folder_error("Folder name can't be blank.") if name.blank?
-    # ONE name check, AT THE DOOR, backend-neutral — Node::Move.valid_leaf_name?, the same
+    # ONE name check, AT THE DOOR, backend-neutral — Node.valid_leaf_name?, the same
     # validator Tools::AddonsController#parse_files uses (§14c). An `include?("/")` of its own is
     # the exact defect that method was extracted to close: share and s3 each refuse a non-leaf in
     # their own `leaf!`, but CHUNK — the main deployment — has no name check anywhere downstream
     # (Sync::Mutation validates the manifest and not the name; Node validates `name` for presence
     # only), so a private, weaker spelling here means `..`, a backslash, a NUL byte and an
     # unbounded length all become live dir nodes bound for the changelog and every device mount.
-    return folder_error("That folder name isn't allowed.") unless Node::Move.valid_leaf_name?(name)
+    return folder_error("That folder name isn't allowed.") unless Node.valid_leaf_name?(name)
     # THE SECOND HALF OF THE SAME CHECK — syntax above, the library's own reserved NAMESPACE here,
     # always asked together. Same asymmetry, same reason it survived: share and s3 refuse these in
     # `observable!` (reached via Library::Folder's port mkdir, and surfacing as the
@@ -39,7 +39,7 @@ class LibraryFoldersController < ApplicationController
     #
     # TrashOrigins carries this same class in its rescue_from for the same reason, and its
     # comment says so; this door never got the equivalent update.
-    node = Library::Folder.create_child!(current_user, parent_node_id: parent&.node_id, name:)
+    node = current_user.create_library_folder!(parent_node_id: parent&.node_id, name:)
     # TWO DOORS, ONE ACTION. The file chooser posts JSON (Accept: application/json) and gets the row
     # back; the top bar's New ▸ Folder posts a browser form and lands IN the new folder. JSON is
     # listed FIRST so an ambiguous Accept (*/*) keeps getting the JSON it always got.

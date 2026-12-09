@@ -2,7 +2,7 @@ namespace :models do
   desc "Catalogue every model-role file in the library (MODEL_CATALOG_MAX_MODELS to raise the cap)"
   task catalog: :environment do
     User.find_each do |user|
-      run = Model::Intake.for_user(user:)
+      run = user.catalogue_models
       puts "user #{user.id}: created #{run.created}, attached #{run.attached}, " \
            "skipped #{run.skipped} (no shelf above them), status #{run.status}"
       puts "  capped at #{run.cap} - run again to continue" if run.status == :capped
@@ -20,7 +20,7 @@ namespace :models do
     apply = ENV["APPLY"].present?
     puts(apply ? "APPLYING." : "DRY RUN - re-run with APPLY=1 to write.")
     User.find_each do |user|
-      run = Model::Intake::Prune.for_user(user:, apply:)
+      run = user.prune_models(apply:)
       next unless run.any?
 
       puts "user #{user.id}:"

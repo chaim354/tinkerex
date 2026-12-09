@@ -20,7 +20,7 @@ module Public
       # wrong). An unlisted project without its token still refuses at `public_project!` first.
       raise ActiveRecord::RecordNotFound unless pub.panel_visible?("bom")
 
-      send_data Bom::Csv.render(pub.bom_lines, pub),
+      send_data pub.bom_csv,
                 type: "text/csv", disposition: "attachment",
                 filename: "#{pub.project.slug}-bom.csv"
     end

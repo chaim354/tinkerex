@@ -31,7 +31,7 @@ module Projects
                                   "You can claim one here."
       end
 
-      @pub = Project::Publication.new(@project)
+      @pub = @project.publication
     end
   end
 end

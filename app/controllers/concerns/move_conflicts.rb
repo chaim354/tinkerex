@@ -78,20 +78,21 @@ module MoveConflicts
     # and for a project folder that had itself been tombstoned. This subsumes it: a node already in
     # the folder cannot collide with itself, which is exactly what `except_node_id` says. It also
     # fixes the suggestion — available_name is now only ever asked about a name that IS taken.
-    return nil unless Node::Move.collision?(current_user, parent_node_id: project.folder_node_id,
-                                                 name: node.name, except_node_id: node.node_id)
+    return nil unless Node.name_taken?(current_user, parent_node_id: project.folder_node_id,
+                                       name: node.name, except_node_id: node.node_id)
 
     # AND DON'T OFFER A BUTTON THE SERVICE WILL REFUSE. A model's file, a file another project
     # claims, and a directory all keep their bytes where they are by policy — the prompt for one
     # would be a dialog whose every word is false, wired to a move that (now) answers a refusal.
     # The app never mints ?move_conflict= for any of them; typing the id does.
-    return nil if Project::Attacher.new(user: current_user, project:).refusal_for(node)
+    # `user:` stays explicit: this project was reached through an attachment, so no scope guarantees its owner.
+    return nil if project.relocation_refusal_for(node, user: current_user)
 
     ConflictPrompt.new(
       project:, node:,
       # nil when "(2)" through "(9)" are all taken — the partial then renders the explanation
       # without the button, rather than offering to move the file to a name of nothing.
-      suggested_name: Node::Move.available_name(
+      suggested_name: Node.available_name(
         current_user, parent_node_id: project.folder_node_id, name: node.name
       )
     )

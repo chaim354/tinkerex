@@ -63,14 +63,14 @@ module Files
       @groups = []
       return if @files.empty?
 
-      tree = Library::Tree.new(current_user)
+      tree = current_user.library_tree
       # "" for a file at the library root and nil for a broken chain; the card reads both as Library.
       @folders = @files.to_h { |node| [ node.node_id, tree.path_for(node.parent_node_id) ] }
-      projects = Project::Groups.claims(current_user)
+      projects = current_user.projects_by_folder
       # THE SORT ORDERS THE PROJECTS TOO (2026-12-08): recent leads with the project holding the
       # newest file, which is where the newest-first list already puts it; name puts them A to Z.
       order = @sort == "name" ? :name : :listed
-      @groups = projects.empty? ? [ [ nil, @files ] ] : Project::Groups.by_folder(@files, projects:, tree:, order:, &:parent_node_id)
+      @groups = projects.empty? ? [ [ nil, @files ] ] : Project.group_by_folder(@files, projects:, tree:, order:, &:parent_node_id)
       # Every file a place holds has a renderer today (g-code included, as text), and one that did not
       # would cost nothing here: the backfill skips a file no renderer claims, and the card's thumb
       # partial, handed the name, draws the terminal badge rather than a spinner nothing resolves.

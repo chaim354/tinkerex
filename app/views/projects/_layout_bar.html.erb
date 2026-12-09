@@ -69,7 +69,7 @@
     <%# "AS TEXT", NOT "AS YAML" (the UX audit's §H): the format's name is the app's business. What a
         maker needs to know is that the arrangement can be copied out and pasted back. %>
     <button type="button" class="btn small" data-action="layout-editor#toggleDrawer" aria-expanded="false">Edit as text</button>
-    <%= button_to "Reset to #{Project::Kind.label(@project.kind)} defaults", project_panels_path(@project),
+    <%= button_to "Reset to #{@project.kind_label} defaults", project_panels_path(@project),
                   method: :delete, class: "linkbtn small",
                   form: { data: { turbo_confirm: "Reset the page to its type's defaults? Order, hidden panels, views, widths, titles, intros and tabs all go back.",
                                   action: "turbo:submit-start->layout-editor#discard turbo:submit-end->layout-editor#resumeGuard" } } %>

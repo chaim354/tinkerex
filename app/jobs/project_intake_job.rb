@@ -31,7 +31,7 @@ class ProjectIntakeJob < ApplicationJob
   # entry points that run this work synchronously are untouched, which is required rather than
   # incidental: Library::ScanJob#intake_project_folders calls `perform_now` (§14f — the intake
   # MUST run inline, after the reconcile, or a move races the Scanner's observations), and the
-  # eager nudge calls Project::Intake directly rather than going through this job at all.
+  # eager nudge calls Project::Intake (User#intake_project_owning) rather than going through this job at all.
   #
   # duration: a capped sweep is bounded work (MAX_MOVES 500) and measured in tens of ms at
   # steady state, so 15 minutes — one schedule tick — is ample cover for a crashed worker.
@@ -40,7 +40,7 @@ class ProjectIntakeJob < ApplicationJob
 
   def perform(user_id:)
     user = User.find(user_id)
-    run = Project::Intake.for_user(user:)
+    run = user.intake_projects
     report(run, user)
     run
   end

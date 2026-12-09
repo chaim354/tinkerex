@@ -361,4 +361,34 @@ class FileAttachmentTest < ActiveSupport::TestCase
                    "HTML_EXTS is a display subset of the code role, never a second vocabulary"
     end
   end
+
+  # The house stub helper (sidecars_tasks_test.rb carries the same body; Minitest 6 has no Object#stub).
+  def replacing(owner, name, replacement)
+    mod = owner.singleton_class
+    own = mod.instance_methods(false).include?(name)
+    original = mod.instance_method(name)
+    mod.define_method(name, &replacement)
+    yield
+  ensure
+    own ? mod.define_method(name, original) : mod.remove_method(name)
+  end
+
+  test "reap_all! runs FileAttachment::Reaper.reap_all! with its arguments and the Reaper's default grace" do
+    seen = []
+    replacing(FileAttachment::Reaper, :reap_all!, ->(**kw) { seen << kw; 7 }) do
+      assert_equal 7, FileAttachment.reap_all!(grace: 3.days, dry_run: true)
+      assert_equal 7, FileAttachment.reap_all!
+    end
+    assert_equal [ { grace: 3.days, dry_run: true }, { grace: FileAttachment::Reaper::GRACE, dry_run: false } ], seen
+  end
+
+  test "reap! runs FileAttachment::Reaper.reap! for that user with its arguments" do
+    seen = []
+    replacing(FileAttachment::Reaper, :reap!, ->(user, **kw) { seen << [ user, kw ]; 3 }) do
+      assert_equal 3, FileAttachment.reap!(@user, grace: 1.day, dry_run: true)
+      assert_equal 3, FileAttachment.reap!(@user)
+    end
+    assert_equal [ [ @user, { grace: 1.day, dry_run: true } ],
+                   [ @user, { grace: FileAttachment::Reaper::GRACE, dry_run: false } ] ], seen
+  end
 end

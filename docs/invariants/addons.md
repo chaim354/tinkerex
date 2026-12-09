@@ -266,7 +266,7 @@
   a future bundle needs an SVG in an `<img src>`, add it back **with a
   `Content-Security-Policy: sandbox` response header**, not by relaxing the list.
 - **An addon save validates its filenames AT THE DOOR, backend-neutrally** —
-  `Node::Move.valid_leaf_name?` in `parse_files`, not inside any adapter. Share and S3 each
+  `Node.valid_leaf_name?` in `parse_files`, not inside any adapter. Share and S3 each
   refuse a traversing name in their own `leaf!`; **chunk has no name check anywhere** (
   the sync server's commit validates the manifest exhaustively and the name not at all, and `Node`
   validates `name` for **presence only**), so `"../../escape.txt"` created a live node on the

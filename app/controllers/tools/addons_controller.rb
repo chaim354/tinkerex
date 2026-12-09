@@ -587,8 +587,8 @@ module Tools
     # rule from living only in prose.
     def refuse_taken_names!(files, parent_node_id, owned)
       taken = files.map(&:name).select do |name|
-        Node::Move.collision?(current_user, parent_node_id:, name:,
-                                   except_node_id: owned[[ parent_node_id, name ]])
+        Node.name_taken?(current_user, parent_node_id:, name:,
+                               except_node_id: owned[[ parent_node_id, name ]])
       end
       return if taken.empty?
 
@@ -636,8 +636,7 @@ module Tools
     # `owned` IS REQUIRED HERE FOR THE SAME REASON — see #refuse_taken_names!'s note on the pair.
     def resolve_placements(files, parent_node_id, owned)
       files.map do |f|
-        dest = Project::Intake.destination_for(user: current_user, parent_node_id:,
-                                                    name: f.name)
+        dest = current_user.filing_destination_for(parent_node_id:, name: f.name)
         occupied = dest&.occupied_by
         if occupied
           { folder: dest.folder, parent_node_id: occupied.parent_node_id, replace: true,
@@ -731,7 +730,7 @@ module Tools
       # deployment, and the one door with no name validation anywhere downstream) that produced a
       # live node with that name, bound for every device's mount. See Node::Move.valid_leaf_name?
       # for the full argument and why the guard belongs here rather than in the chunk adapter.
-      return nil unless parsed.all? { |f| Node::Move.valid_leaf_name?(f["name"]) }
+      return nil unless parsed.all? { |f| Node.valid_leaf_name?(f["name"]) }
       # THE SECOND HALF OF THE SAME DOOR CHECK, and the two are always asked together: the line
       # above is SYNTAX ("is this a storable leaf at all"), this one is the library's own reserved
       # NAMESPACE. Identical asymmetry, identical reason it survived — share and s3 refuse these in

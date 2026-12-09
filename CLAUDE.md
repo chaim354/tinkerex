@@ -742,7 +742,7 @@ area belongs there too, with a stub here.
   `.DS_Store`/`.trash`/`.maker-tmp-x` output was **302 + a live node on chunk** and **422 on
   share/s3** — §14a's one-condition-two-answers, with the main deployment on the wrong side.
   **SIX web doors mint a leaf name and all six ask two questions in the same breath**:
-  `Node::Move.valid_leaf_name?` (syntax) then `ReservedNames.reserved?` (the library's own
+  `Node.valid_leaf_name?` (syntax) then `ReservedNames.reserved?` (the library's own
   namespace) — `Tools::AddonsController#parse_files`, `LibraryFoldersController#create`,
   `Files::UploadsController#create`, `Files::TextFilesController#create` (2026-09-10), `Files::RenamesController#update` (F, 2026-10-13), `Files::UnpacksController#create` (a model zip's folder, 2026-10-21). `begin_upload` had **neither** and was the weakest door in the app
   (`begin=200, finalize=200`, a live node named `"../../escape.txt"` in the changelog); it is
@@ -1086,7 +1086,7 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
 
 ### 14f. Project-folder intake → **`docs/invariants/project-intake.md`**
 
-**Read that file before touching** `app/models/project/intake.rb`,
+**Read that file before touching** `app/models/project/intake{.rb,/}`, `app/models/project/filing.rb`,
 `app/models/project/discovery.rb`, `app/models/project/attacher.rb`,
 `app/models/project/folders.rb`, `app/jobs/project_intake_job.rb`,
 `app/jobs/project_discovery_job.rb`, or `Library::ScanJob`'s post-reconcile sequence. It
@@ -1181,7 +1181,7 @@ Four rules survive on **this** side of the boundary:
 
 ### 14k. The model catalog and shelves → **`docs/invariants/model-intake.md`**
 
-**Read that file before touching** `app/models/{model_intake*,library_tree.rb,model_folder.rb}`,
+**Read that file before touching** `app/models/{model/intake*,library/tree.rb,model/folder.rb}`,
 `app/models/{model,item}.rb`, `app/views/files/_model_strip.html.erb`, `app/jobs/model_intake_job.rb`, or `models`'
 `origin`, `auto_node_id`, `folder_node_id`, `dismissed_at`. Nearest-shelf; a shelf is a PATH and a model
 a NODE ID; dismissing is not deleting; ScanJob ordering; `path_for`'s cycle guard and memo; Model and

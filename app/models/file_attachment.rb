@@ -432,6 +432,11 @@ class FileAttachment < ApplicationRecord
   # validation, which is safe only while every ROLE_BY_EXT value is one of ROLES; the
   # table-derived test in file_attachment_classify_test.rb asserts every row it rewrites still
   # validates.
+  # Destroy the rows that point at a node gone for good, past the grace window
+  # (FileAttachment::Reaper). -> the number of rows changed.
+  def self.reap_all!(grace: Reaper::GRACE, dry_run: false) = Reaper.reap_all!(grace:, dry_run:)
+  def self.reap!(user, grace: Reaper::GRACE, dry_run: false) = Reaper.reap!(user, grace:, dry_run:)
+
   def self.classify_unclassified!(user)
     unclassified = user.file_attachments.where(role: "other")
     names = unclassified.joins("JOIN nodes ON nodes.user_id = file_attachments.user_id " \

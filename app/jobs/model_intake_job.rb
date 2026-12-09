@@ -14,7 +14,7 @@ class ModelIntakeJob < ApplicationJob
 
   def perform(user_id:)
     user = User.find(user_id)
-    run = Model::Intake.for_user(user:)
+    run = user.catalogue_models
     if run.created.positive? || run.status == :capped
       Rails.logger.info("ModelIntakeJob: user #{user.id} created #{run.created}, " \
                         "attached #{run.attached}, status #{run.status}")

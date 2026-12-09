@@ -51,6 +51,10 @@ module Library
   # repaired by the next pass rather than by a rollback (tombstone-then-crash revives on the
   # next pass; a ghost directory survives one extra pass). Per-row `update!` is already atomic,
   # which is the only atomicity a single node's correctness needs.
+  #
+  # THREE PARTS ARE NESTED OBJECTS, each with one question: Identity (a file's content_hash, and
+  # the skip), MovePlan (step 2's decision) and MassDeletionGuard (may this pass tombstone that
+  # many?). Everything that WRITES stays here, because every write keeps #live in step.
   class Reconciler
     # How much of the observable library one pass may tombstone before we assume the input is a
     # lie rather than the user's intent.
@@ -102,9 +106,8 @@ module Library
       @user = user
       @observations = observations
       @unreadable_dirs = unreadable_dirs
-      @max_delete_pct = max_delete_pct
-      @root = root && Pathname.new(root).expand_path
-      @reader = reader
+      @guard = MassDeletionGuard.new(unreadable_dirs:, max_delete_pct:)
+      @identity = Identity.new(root: root && Pathname.new(root).expand_path, reader:)
     end
 
     # The live file nodes these observations do not account for — the set this pass would
@@ -169,66 +172,10 @@ module Library
 
     private
 
-    # Refuse to reconcile a pass that would tombstone an implausible share of the library. An
-    # unmounted NAS, a wrong LIBRARY_PATH, and a half-mounted share all look identical to "the
-    # user deleted everything" — and those tombstones propagate to every project attachment.
-    # Immich, Photoprism and Plex each learned this one the hard way (spec §6).
-    #
-    # `doomed_count` is the POST-pairing count — what would actually be tombstoned — never
-    # vanished_paths. Guarding the upper bound would count every rename as a deletion and refuse
-    # any reorganization above the threshold, which is precisely the thing this phase exists to
-    # survive: the headline case (one file moved to a new folder) is a 100% "vanish" and a 0%
-    # deletion.
-    #
-    # The denominator is the OBSERVABLE library, not the whole of it. A large unreadable region
-    # would otherwise dilute the percentage until a genuine mass deletion slipped under it (5 of
-    # the only 5 readable files gone reading as 4.8% of 105).
-    #
-    # KNOWN TRADE: a percentage has no floor, so a 3-file library loses a file at 33% and the
-    # scan refuses until the operator raises the threshold. Small libraries are not the use case
-    # this backend is for (a NAS archive is), and an absolute floor would blind the guard to the
-    # unmount of a small library — which is the one thing it is here to stop. Stated so a future
-    # floor has to argue with this paragraph rather than quietly widen the hole.
-    #
-    # SCOPE: this guards FILES only — tombstone_vanished_dirs is in neither the numerator nor the
-    # denominator, even though #call tombstones directories too. Deliberate, and the window is
-    # narrow and self-healing: reaching a dir-only tombstone requires observable_count to be zero
-    # (a library of directories and no files) with the root present but empty, and ensure_dirs
-    # revives a tombstoned directory by storage_path with its original node_id on the next pass.
-    # No attachment points at a dir node. Threading dirs into both sides would disturb the
-    # numerator/denominator symmetry for a low payoff; it belongs with Phase 2b, whose write path
-    # would add a second producer of observations. Stated so that work argues with this position
-    # rather than discovering the gap.
-    def guard_mass_deletion!(doomed_count, observable_count)
-      return if doomed_count.zero? || observable_count.zero?
-
-      pct = (doomed_count.to_f / observable_count) * 100
-      return if pct <= max_delete_pct
-
-      raise Library::Scanner::UnsafeScan,
-            "scan would tombstone #{doomed_count}/#{observable_count} observable files " \
-            "(#{pct.round(1)}% > #{max_delete_pct}%).#{unreadable_note} Refusing — is the share " \
-            "mounted? Set LIBRARY_SCAN_MAX_DELETE_PCT to override."
-    end
-
-    # A refusal should diagnose itself. "N directories were unreadable" is usually the whole
-    # explanation for a half-mounted share, and those subtrees are excluded from BOTH sides of
-    # the fraction above — so without this the operator sees a percentage computed over a
-    # population they have no way to know was reduced.
-    def unreadable_note
-      return "" if @unreadable_dirs.empty?
-      " #{@unreadable_dirs.size} directories were unreadable and excluded " \
-        "(#{@unreadable_dirs.first(3).map(&:inspect).join(', ')}#{'...' if @unreadable_dirs.size > 3})."
-    end
-
-    # Read PER CALL, not frozen into a constant at class load: the raise above names this
-    # variable as the operator's way out, and a value fixed at boot makes that advice false
-    # inside a running process (and unreachable from a test, which is how an escape hatch rots
-    # shut). One ENV fetch per scan — not per file — costs nothing.
-    def max_delete_pct
-      @max_delete_pct ||
-        Integer(ENV.fetch("LIBRARY_SCAN_MAX_DELETE_PCT", DEFAULT_MAX_DELETE_PCT.to_s))
-    end
+    # Reconciler::MassDeletionGuard: refuse a pass that would tombstone an implausible share of the
+    # library. `doomed_count` is the POST-pairing count; the guard's own comment says why.
+    def guard_mass_deletion!(doomed_count, observable_count) =
+      @guard.check!(doomed_count, observable_count)
 
     # Live file paths this pass was actually in a position to see. An unreadable directory's
     # subtree is absent from the observations through no fault of the filesystem's CONTENTS —
@@ -334,37 +281,6 @@ module Library
       end
     end
 
-    # "This observation says nothing the node does not already record" — the incremental skip,
-    # and the reason a 2TB archive is not re-read every pass. `mtime`/`size`/`content_hash` are
-    # the node's plucked values; `o` is what the observer just saw.
-    #
-    # NO SUPPLIED IDENTITY (every share scan today): (mtime, size), exactly as before. A stat is
-    # all the Scanner has, and asking for more would mean reading the bytes — which is the cost
-    # this skip exists to avoid. Bit-for-bit the 2a behavior, and pinned as such by a test.
-    #
-    # A SUPPLIED IDENTITY additionally has to match. The observer already knows it and comparing
-    # it costs nothing (no read, no reader), so refusing to look at it would be a choice to be
-    # wrong for free — and on S3 it is the difference that matters: `last_modified` is
-    # SECOND-granularity, so an edit landing inside the same second as the last one, at the same
-    # size, is invisible to (mtime, size) and would be skipped forever. Comparing the identity
-    # closes that window exactly.
-    #
-    # Why the (mtime, size) half still applies when an identity IS supplied — a deliberate
-    # departure from the plan, which said the skip should compare identity INSTEAD. Identical
-    # bytes re-uploaded under a new `last_modified` (a copy, a re-sync, a lifecycle transition)
-    # change the mtime and nothing else. Comparing identity alone would skip that and leave
-    # nodes.mtime stale forever — the UI's date, permanently wrong, for no gain. Falling through
-    # costs one SELECT and one UPDATE for an event that is rare, and costs the no-op scan nothing
-    # at all: unchanged bytes at an unchanged mtime still skip here, before the row is loaded.
-    # This can never skip something the plan's version would have applied — it only applies more.
-    # (It does assume an observer's mtime is STABLE for an unmodified entry. One that stamped the
-    # clock instead would turn every no-op scan into a full write pass — slow, not wrong, and it
-    # would be a broken observer either way. S3's last_modified is stable.)
-    def unchanged?(o, mtime, size, content_hash)
-      return false if o.content_hash && o.content_hash != content_hash
-      mtime == o.mtime && size == o.size
-    end
-
     # The nodes behind vanished_paths. Re-read after step 1 so anything step 1 tombstoned (a
     # kind collision) is already gone from `present` and cannot be handled twice.
     def vanished_nodes(paths)
@@ -373,60 +289,13 @@ module Library
       @user.nodes.present.where(kind: "file", storage_path: paths).order(:storage_path).to_a
     end
 
-    # Step 2, DECIDE. Pair a vanished path with an unexplained new one by (content_hash, size) —
-    # that is a move. Returns [moves, doomed, leftovers]: the pairings, the vanished nodes nothing
-    # explained, and the [observation, hash] pairs nothing claimed (for steps 3-4).
-    #
-    # Deciding and applying are split so the guard can read the real tombstone count — `doomed` —
-    # while every one of those nodes is still live. Fused, the only number available before the
-    # first tombstone is the rename-inflated upper bound.
-    def plan_moves(vanished, unmatched)
-      # filter_map: an unreadable NEW file yields no hash, so it cannot be paired and must not
-      # be created half-indexed (a node with a nil content_hash is a preview that can never be
-      # keyed). Leaving it out entirely means the next pass indexes it properly.
-      #
-      # READ THIS BEFORE "FIXING" IT. Dropping an observation here does not skip a step for it —
-      # `candidates` is what becomes `leftovers`, which is what create_or_revive! indexes, so a
-      # dropped observation is NEVER INDEXED AT ALL. No error, no log, no node. The comment above
-      # is what makes that acceptable, and it rests entirely on hash_for's nil being TRANSIENT:
-      # its only nil comes from `rescue SystemCallError`, i.e. an EACCES/ENOENT blip on a share,
-      # which clears and the next pass indexes the file. An observer whose identity could be
-      # PERMANENTLY underivable would be invisible here forever instead — a file in the library
-      # that simply never appears. That is why FileLayer::S3::ObjectIdentity is TOTAL (md5: /
-      # sha256: / etag:, never nil): nothing from S3 can reach this branch, so the assumption
-      # above stays true and this line stays as it is. Weakening either half re-arms it.
-      candidates = unmatched.filter_map { |o| (h = hash_for(o)) && [ o, h ] }
-      # Bucketed by the pairing key, so a vanished node probes only the byte-identical
-      # candidates instead of scanning all of them. `group_by` preserves each bucket's original
-      # order, and a missing key reads as nil rather than mutating the hash.
-      by_key = candidates.group_by { |o, h| [ h, o.size ] }
-      moves = []
-      doomed = []
-      claimed = {}.compare_by_identity
+    # Step 2, DECIDE -- Reconciler::MovePlan. Returns [moves, doomed, leftovers]: the pairings, the
+    # vanished nodes nothing explained, and the [observation, hash] pairs nothing claimed.
+    def plan_moves(vanished, unmatched) = MovePlan.new(@identity).call(vanished, unmatched)
 
-      vanished.each do |node|
-        pair = best_pairing(by_key, node)
-        if pair
-          # Consumed as we go — from the bucket, so no later node can pair with it, and from
-          # `claimed`, so it is excluded from the leftovers handed to steps 3 & 4. Both are
-          # keyed by object identity: two candidates are `==` if their observation and hash
-          # match, and `delete`/`reject` would then drop the wrong one.
-          o, hash = pair
-          by_key[[ hash, o.size ]].delete_if { |c| c.equal?(pair) }
-          claimed[pair] = true
-          moves << [ node, o, hash ]
-        else
-          # Tombstone, never destroy: a project shows "file missing" instead of an attachment
-          # silently vanishing. A move AND an edit within one interval is indistinguishable
-          # from delete+create — the bytes changed, so there is nothing left to pair on — and
-          # degrades to exactly that. Accepted and tested, not silent.
-          doomed << node
-        end
-      end
-
-      # `candidates`, minus what pairing consumed, in its original order.
-      [ moves, doomed, candidates.reject { |p| claimed.key?(p) } ]
-    end
+    # Reconciler::Identity: the incremental skip, and the content_hash it falls back to reading.
+    def unchanged?(o, mtime, size, content_hash) = @identity.unchanged?(o, mtime, size, content_hash)
+    def hash_for(o) = @identity.hash_for(o)
 
     # Step 2, APPLY. A move is the one write that changes a row's KEY rather than its columns, and
     # #write! re-keys it in #live — a stale entry would leave the old path claimed by a node that
@@ -437,59 +306,6 @@ module Library
                      parent_node_id: parent_id_for(o.rel_path),
                      mtime: o.mtime, size: o.size, content_hash: hash)
       end
-    end
-
-    # Several byte-identical files make pairing non-unique (a CAD library is full of them), so
-    # "the right answer" does not exist. Prefer the candidate sharing the longest directory
-    # prefix with the old path, then lexical: any DETERMINISTIC answer beats a crash or a lost
-    # file. Returns the [observation, hash] pair, or nil when nothing matches.
-    #
-    # Why bucketing gives the SAME answer the old full scan gave — and the argument matters,
-    # because the obvious one is wrong. It is NOT "the tie-break key is unique so min_by cannot
-    # tie": that leans on rel_path uniqueness, a property of the INPUT that nothing here
-    # enforces, so a future second observation source would appear to invalidate this code when
-    # it in fact would not.
-    #
-    # The real guarantee is order, and it holds even when the key ties: `group_by` preserves
-    # array order, so a bucket IS exactly the subsequence the old `each_index.select` walked, in
-    # the same order — and `min_by` returns the FIRST minimum. Same sequence, same rule, same
-    # element.
-    #
-    # Do not weaken the key to just the prefix length. That is not a correctness argument (the
-    # above still holds) but a legibility one: a key that ties often makes the answer depend on
-    # an ordering nobody reading this would think to check.
-    #
-    # This used to scan every candidate per vanished node, under a comment claiming "O(n*m) by
-    # design: 10k renamed files measures at ~2s of CPU, which is dwarfed by the hashing those
-    # same 10k files already require." BOTH halves were wrong, which is why it survived:
-    #
-    #   - the number was off by ~4.5x. A full 10k all-renamed reconcile measured 8.88s, not ~2s,
-    #     and the shape was plainly super-linear: 2k/5k/10k = 0.93s / 3.09s / 8.88s.
-    #   - "dwarfed by the hashing" cannot hold, because hashing is LINEAR and this was QUADRATIC.
-    #     A crossover is built into the claim: it stops being true exactly when the library grows
-    #     big enough for it to matter. Extrapolated, 100k renames ran ~15 min — and ScanJob fires
-    #     every 15 minutes, so a large reorganization was on course to overlap itself.
-    #
-    # Bucketing by the pairing key makes the common case (distinct bytes -> buckets of 1) a hash
-    # lookup. Measured, all-files-renamed, distinct bytes:
-    #
-    #    2k   0.93s -> 0.64s     10k   8.88s -> 3.09s
-    #    5k   3.09s -> 1.52s     50k   (not attempted before) -> 19.05s
-    #
-    # What remains at 10k+ is the per-move UPDATE and the hashing, which are linear and real; the
-    # quadratic term is gone from the distinct-bytes case.
-    #
-    # HONEST REMAINING BOUND: a bucket of N byte-identical files still costs O(N) per probe, so a
-    # library that is one file duplicated N times stays quadratic — measured all-identical, 2k
-    # 2.36s -> 2.01s and 5k 12.59s -> 10.64s, i.e. barely improved. That is INHERENT to the
-    # tie-break above, which must compare the old path against every identical candidate in order
-    # to be deterministic; it is not an oversight, and removing it would trade a crash-free
-    # guarantee for speed. The realistic shape is many small buckets, not one enormous one.
-    def best_pairing(by_key, node)
-      return nil if node.content_hash.blank?
-      bucket = by_key[[ node.content_hash, node.size ]]
-      return nil if bucket.nil? || bucket.empty?
-      bucket.min_by { |o, _h| [ -common_prefix_len(node.storage_path, o.rel_path), o.rel_path ] }
     end
 
     # Eagerly render a thumbnail for content the scan just put in the catalog — whether the file
@@ -526,14 +342,6 @@ module Library
              name: File.basename(o.rel_path), kind: "file", deleted: false,
              storage_path: o.rel_path, parent_node_id: parent_id_for(o.rel_path),
              size: o.size, mtime: o.mtime, content_hash: hash)
-    end
-
-    def common_prefix_len(a, b)
-      x = File.dirname(a.to_s).split("/")
-      y = File.dirname(b.to_s).split("/")
-      i = 0
-      i += 1 while i < x.length && i < y.length && x[i] == y[i]
-      i
     end
 
     # Directory nodes are synthesized from paths so parent_node_id still forms the tree — that
@@ -751,29 +559,6 @@ module Library
     # `.where(kind: "file").order(:storage_path).pluck` it replaces.
     def live_file_paths
       live.select { |_path, row| row.kind == "file" }.keys.sort
-    end
-
-    # Hash on demand — only for a file whose (path, mtime, size) says it actually changed, and
-    # only for an observer that does not already know the answer.
-    #
-    # An observation that CARRIES its identity is taken verbatim and the reader is never called.
-    # That is not an optimization: an S3 lister gets the identity free in the listing, so "saving"
-    # a read here would mean downloading the object to recompute something we were handed — a full
-    # egress of the bucket on first scan. The value is opaque (a share's bare SHA-256 hex; S3's
-    # namespaced md5:/sha256:/etag:) and only ever compared for equality — see Library::Observation.
-    #
-    # The filesystem path goes through Digest::SHA256.file (streaming: a 2GB STEP file must not
-    # be read into memory to be hashed). Returns nil when the bytes cannot be read; every caller
-    # treats nil as "skip this file", never as "this file is gone". A permission blip, a stale
-    # NFS handle, or an unmounted subtree must never tombstone anything.
-    def hash_for(o)
-      return o.content_hash if o.content_hash
-      return Digest::SHA256.hexdigest(@reader.call(o.rel_path)) if @reader
-      Digest::SHA256.file(@root.join(o.rel_path)).hexdigest
-    rescue SystemCallError => e
-      Rails.logger.warn("library reconcile: cannot hash #{o.rel_path.inspect}: " \
-                        "#{e.class} (#{e.message}) — skipping, not tombstoning")
-      nil
     end
   end
 end

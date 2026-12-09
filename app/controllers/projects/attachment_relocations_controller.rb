@@ -1,7 +1,7 @@
 module Projects
   # Finish an attach whose auto-move hit a name collision: move the file into the project's folder
   # under a new name. Split out of Projects::AttachmentsController; the policy is still
-  # Project::Attacher, reached through Projects::Attaching exactly as that controller reaches it.
+  # Project::Attacher, reached through the project (Project::Filing) exactly as that controller reaches it.
   class AttachmentRelocationsController < ApplicationController
     include Attaching
 
@@ -43,8 +43,7 @@ module Projects
       # rather than guessing: a symbol nobody worded is a programming error, and the loud version
       # is the one that gets fixed (the same argument LibraryCapabilities makes for leaving
       # NotImplementedError un-rescued).
-      service = attach_to_project
-      case service.relocate(node, new_name: params[:new_name].presence)
+      case @project.relocate(node, new_name: params[:new_name].presence)
       when :moved              then relocated notice: "Moved #{node.name} into #{@project.name}."
       when :already_there      then relocated notice: "#{node.name} is already in #{@project.name}."
       when :conflict           then relocated alert: "That name is taken too — left the file where it is."
@@ -52,7 +51,7 @@ module Projects
       when :unavailable        then relocated alert: "Couldn't move #{node.name} right now."
       when :not_attached       then relocated alert: "#{node.name} isn't attached to #{@project.name}."
       when :not_a_file         then relocated alert: "Only files can be moved into a project folder."
-      when :model_bundle       then relocated alert: model_bundle_alert(node, service)
+      when :model_bundle       then relocated alert: model_bundle_alert(node)
       when :attached_elsewhere then relocated alert: "#{node.name} belongs to another project, so it stays in that project's folder."
       else raise ArgumentError, "unhandled relocate outcome for node=#{node.node_id}"
       end
@@ -71,8 +70,8 @@ module Projects
     # Asks the SERVICE for the model rather than re-running its query here: that duplication is
     # what this whole refactor removed. `&.` because the row can vanish between the refusal and
     # this sentence, and a flash must not 500.
-    def model_bundle_alert(node, service)
-      model = service.model_owning(node)
+    def model_bundle_alert(node)
+      model = @project.model_owning(node)
       "#{node.name} is part of #{model&.title || 'a model'} — a model's files stay together in " \
         "the model's own folder."
     end

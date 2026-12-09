@@ -31,7 +31,7 @@ module Files
         return redirect_to(rename_move_landing(node), alert: "That folder isn't in your library any more.")
       end
 
-      Node::Move.call(current_user, node:, new_parent_node_id: parent_id)
+      node.move_to(parent_node_id: parent_id)
       redirect_to rename_move_landing(node), notice: "Moved #{node.name} to #{dest&.name || 'the library root'}."
     rescue Node::Move::Collision
       redirect_to rename_move_landing(node),

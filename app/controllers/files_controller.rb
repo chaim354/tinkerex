@@ -242,7 +242,7 @@ class FilesController < ApplicationController
       # the files. Model::Folder is the strip's one definition. A project's claim wins, so a
       # claimed folder never asks. Constant in N, beside @folder_project's lookup and for the same
       # reason.
-      @folder_model = (@folder && @folder_project.nil?) ? Model::Folder.model_in(current_user, @folder.node_id) : nil
+      @folder_model = (@folder && @folder_project.nil?) ? Model.shown_in_folder(current_user, @folder.node_id) : nil
       load_model_strip(@folder_model) if @folder_model
       # `.outside_repo_metadata` here for the same reason it is on the flat scope above, and on
       # the scope rather than the orders below so @child_count paginates what is actually shown.
@@ -429,7 +429,7 @@ class FilesController < ApplicationController
     @move_conflict = move_conflict_prompt
     # ONE Library::Tree FOR THE PATH ROW AND THE RENDERED MARKDOWN'S LINKS: a single pluck of the
     # user's dirs, which both read in memory.
-    tree = Library::Tree.new(current_user)
+    tree = current_user.library_tree
     @library_path = library_path_for(@node, tree)
     # A MARKDOWN FILE'S RENDERED VIEW (2026-11-02, the UX audit's D8): the source view fetches its
     # bytes in the browser, so rendering them is ONE port read here — of the file this page is about,
@@ -491,9 +491,9 @@ class FilesController < ApplicationController
     # cap above (the SERVER is what enforces it — git-editing.md) and the FetchError → 503 below.
     # The UPLOAD doors share no save, but they share its re-enqueue: LibraryOutput.enqueue_preview,
     # the one stat-then-enqueue Node::TextSave calls, is theirs too (F-S21-2).
-    result = Node::TextSave.call(user: current_user, node:, parent_node_id: node.parent_node_id,
-                                  name: node.name, body: params[:content], base_token: params[:base_token],
-                                  repo_root_node_id: root&.node_id)
+    result = current_user.save_library_file(node:, parent_node_id: node.parent_node_id,
+                                            name: node.name, body: params[:content], base_token: params[:base_token],
+                                            repo_root_node_id: root&.node_id)
     return render_save_error(result.status, result.error) unless result.ok
 
     render json: { ok: true, content_token: result.content_token }
@@ -1035,7 +1035,7 @@ class FilesController < ApplicationController
   # folder link goes to node.parent_node_id either way, so navigation is untouched and the label
   # stops claiming a folder that is not there. Same one query; only the flat view calls this.
   def folder_paths_for(nodes)
-    tree = Library::Tree.new(current_user)
+    tree = current_user.library_tree
     nodes.to_h { |n| [ n.node_id, tree.path_for(n.parent_node_id) ] }
   end
 
@@ -1050,7 +1050,7 @@ class FilesController < ApplicationController
     @strip_covers = Previews::ThumbnailMap.for(current_user, @strip_cover_live ? [ cover ] : [])
     @strip_print_runs = model.print_runs.reorder(printed_on: :desc, id: :desc).to_a
     @strip_printers, @strip_materials = PrintRun.composer_choices(current_user)
-    @strip_projects = Model::ProjectChoices.for(current_user, model)
+    @strip_projects = model.project_choices_for(current_user)
   end
 
   # `params[:folder]` is USER INPUT in a URL. Accept it ONLY when it names a `dir` the

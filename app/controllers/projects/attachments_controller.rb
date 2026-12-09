@@ -7,8 +7,8 @@ module Projects
   # folder; a model's file brings the whole bundle and moves nothing) is a decision with TWO doors
   # now, and while the rules lived inline in #create the second door was written below all of them:
   # the relocate door (Projects::AttachmentRelocationsController#create) pulled one file out of a
-  # model's bundle folder and reported success. Both doors call the same object (Projects::Attaching
-  # builds it for each), so a rule cannot be missed by a door again without someone writing down
+  # model's bundle folder and reported success. Both doors call the same object (the project's
+  # Project::Filing methods build it for each), so a rule cannot be missed by a door again without someone writing down
   # that they are opting out.
   #
   # Ownership is a DB fact (current_user.nodes) — deliberately NOT a FileLayer.stat check, so an
@@ -41,7 +41,7 @@ module Projects
       scope = current_user.nodes.present.where(kind: "file")
       scope = scope.where("name LIKE ? ESCAPE '\\'", "%#{ActiveRecord::Base.sanitize_sql_like(params[:q])}%") if params[:q].present?
       @results = scope.order(updated_at: :desc).limit(RECENT_LIMIT).to_a
-      @rows = Project::AttachPicker.rows(user: current_user, project: @project, nodes: @results)
+      @rows = @project.attach_picker_rows(@results)
       @thumbs = Previews::ThumbnailMap.for(current_user, @results.map(&:node_id))
     end
 
@@ -68,7 +68,7 @@ module Projects
         end
       end
 
-      result = attach_to_project.call(node)
+      result = @project.attach(node)
 
       respond_to do |format|
         format.html { redirect_to attach_redirect_path(node, conflict_id(result)), notice: attach_notice(node, result) }

@@ -322,4 +322,22 @@ class PublicProjectTest < ActiveSupport::TestCase
                "the folder's own root is under no panel"
     assert_nil Timeout.timeout(5) { Project::Publication.depth_one_dir("cyc-a", tree:, folder_node_id: folder_id) }
   end
+
+  # `bom_csv` is Bom::Csv over this page's own BOM lines, with this page as the permission source.
+  test "bom_csv renders this page's BOM lines through Bom::Csv with this page" do
+    page = pub
+    seen = nil
+    answer = "csv"
+    real = Bom::Csv.singleton_class.instance_method(:render)
+    Bom::Csv.singleton_class.define_method(:render) { |lines, p| seen = [ lines, p ]; answer }
+    begin
+      assert_same answer, page.bom_csv
+    ensure
+      Bom::Csv.singleton_class.define_method(:render, real)
+    end
+
+    assert_operator page.bom_lines.size, :>, 0, "the fixture's BOM has lines, so the pair below is not vacuous"
+    assert_same page.bom_lines, seen.first
+    assert_same page, seen.last
+  end
 end

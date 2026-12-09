@@ -24,7 +24,7 @@ module FileLayer
     #                         delete+create -- a missed rename, never a wrong pairing.
     #
     # THE LADDER IS TOTAL BY CONSTRUCTION -- it never returns nil, and that is a data-loss
-    # guard, not tidiness. Reconciler#plan_moves does
+    # guard, not tidiness. Reconciler::MovePlan#call does
     #
     #     candidates = unmatched.filter_map { |o| (h = hash_for(o)) && [ o, h ] }
     #

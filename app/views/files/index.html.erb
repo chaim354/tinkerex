@@ -34,7 +34,7 @@
     button here as well, one control in two places; New ▾ creates in this same folder
     (FolderDestination), so nothing is lost by its going. %>
 <% adoptable_folder = @folder && @folder_project.nil? &&
-                      Project::Discovery.adoptable_name?(@folder.name) &&
+                      Project.adoptable_name?(@folder.name) &&
                       !(@folder.parent_node_id.nil? && @folder.name == Project::Folders::ROOT) %>
 <%# THE MENU RENDERS ONLY WHEN IT WILL HOLD AN ITEM, and the folder arm therefore asks what the
     folder arm actually offers. Until slice 2 of the 2026-10-08 redesign "is there a folder" was

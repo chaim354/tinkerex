@@ -1,17 +1,13 @@
 module Projects
   # WHAT THE TWO ATTACH DOORS SHARE: Projects::AttachmentsController (#new, #create) and
-  # Projects::AttachmentRelocationsController#create. The project by `:project_id`, the ONE policy
-  # object both call (Project::Attacher — that class's header says why there is one), and the
-  # node id read off the request the same way at each.
+  # Projects::AttachmentRelocationsController#create. The project by `:project_id` — whose
+  # Project::Filing methods reach the ONE policy object both doors use (Project::Attacher — that
+  # class's header says why there is one) — and the node id read off the request the same way at each.
   module Attaching
     private
 
     def set_project
       @project = current_user.projects.find_by!(slug: params[:project_id])
-    end
-
-    def attach_to_project
-      Project::Attacher.new(user: current_user, project: @project)
     end
 
     # `node_id` MUST BE A BARE STRING. It arrives from the request, so `node_id[a]=b` makes it an

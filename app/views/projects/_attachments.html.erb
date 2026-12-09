@@ -218,7 +218,7 @@
               Asked only where filing will run: a repository and an autofile-off project file
               nothing, and their caption says so for every row at once. %>
           <% files_itself = @project.autofile? && !@listing.root_repo? %>
-          <% notes = files_itself ? Project::LooseFilingNotes.for(user: current_user, listing: @listing, rows: loose) : {} %>
+          <% notes = files_itself ? @listing.loose_filing_notes(loose) : {} %>
           <%= render "attachment_group", key: "loose", label: "Loose", rows: loose, open: true, view:, notes: notes,
                      folder_id: @listing.folder_id %>
           <%# THE CAPTION MUST BE TRUE OF THIS FOLDER (stage 4, S4-1): the filing pass does not file

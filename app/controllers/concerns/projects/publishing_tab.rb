@@ -9,7 +9,7 @@ module Projects
     # #update's refusal.
     def load_publishing
       id = @project.folder_node_id.presence
-      tree = id && Library::Tree.new(current_user)
+      tree = id && current_user.library_tree
       @folder_path = tree&.dir?(id) ? tree.path_for(id) : nil
     end
   end

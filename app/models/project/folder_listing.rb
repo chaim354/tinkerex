@@ -217,6 +217,10 @@ class Project::FolderListing
     @loose
   end
 
+  # { node_id => sentence } for the loose `rows` the next filing pass will leave where they are —
+  # Project::LooseFilingNotes, asked for this listing's user.
+  def loose_filing_notes(rows) = Project::LooseFilingNotes.for(user: @user, listing: self, rows:)
+
   # THE PROJECT FOLDER'S OWN FILES, and how many of them the cap left out (2026-11-24). The root
   # has no Dir to carry a `hidden_count` (its files are #loose), so these are its two halves: what
   # the Files panel's "Showing X of Y files in this folder" counts, the way a folder panel counts

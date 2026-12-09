@@ -123,7 +123,7 @@ class GeneratePreviewJob < ApplicationJob
       raise Unsupported, "renderer toolchain unavailable for .#{ext}" unless Previews::Registry.available_for?(renderer, preview.kind)
       refuse_if_oversized!(node, ext)
 
-      bytes  = Node::Bytes.read(preview.user, node_id: preview.node_id, version_id: preview.version_id)
+      bytes  = Node.read_bytes(preview.user, node_id: preview.node_id, version_id: preview.version_id)
       result = Previews::Registry.render(renderer, bytes, ext:, kind: preview.kind)
 
       commit_if_current(preview, target) do

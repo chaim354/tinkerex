@@ -43,7 +43,7 @@ module McpServer
           return answer.merge(bom: nil) if bom.nil?
 
           lines = bom.lines.includes(:inventory_item, :supplier).to_a
-          rollup = ::Bom::Rollup.new(lines)
+          rollup = bom.rollup(lines)
           answer.merge(bom: Render.bom(bom, lines: lines.size).merge(
             lines: lines.map { |l| Render.line(l) },
             short: rollup.short.map do |s|

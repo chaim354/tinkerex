@@ -34,7 +34,7 @@ module Files
       final = free_name(dest, name)
       return invalid_name(final) unless leaf_ok?(final)
 
-      folder = Library::Folder.create_child!(current_user, parent_node_id: dest&.node_id, name: final)
+      folder = current_user.create_library_folder!(parent_node_id: dest&.node_id, name: final)
       render json: { folder_node_id: folder.node_id, folder_url: files_path(folder: folder.node_id),
                      folder_map: folder_map(folder) }, status: :created
     rescue FileLayer::FetchError
@@ -55,7 +55,7 @@ module Files
     end
 
     def leaf_ok?(name)
-      Node::Move.valid_leaf_name?(name) && !Library::ReservedNames.reserved?(name)
+      Node.valid_leaf_name?(name) && !Library::ReservedNames.reserved?(name)
     end
 
     def invalid_name(name)
@@ -79,7 +79,7 @@ module Files
       return parent if parent.nil? || !current_user.projects.exists?(folder_node_id: parent.node_id)
 
       models = Project::Folders::ROLE_FOLDERS.fetch("model")
-      Library::Folder.create_child!(current_user, parent_node_id: parent.node_id, name: models)
+      current_user.create_library_folder!(parent_node_id: parent.node_id, name: models)
     end
 
     # A TAKEN NAME GETS A NUMBER, and "taken" is any live child — a FILE called `dragon` blocks a
@@ -109,7 +109,7 @@ module Files
         next if segs.empty? || !segs.all? { |s| leaf_ok?(s) && !s.start_with?(".") }
 
         leaf = segs.reduce(folder) do |dir, seg|
-          Library::Folder.create_child!(current_user, parent_node_id: dir.node_id, name: seg)
+          current_user.create_library_folder!(parent_node_id: dir.node_id, name: seg)
         end
         map[rel] = leaf.node_id
       end

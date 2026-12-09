@@ -23,13 +23,13 @@ module Files
       # TWO QUESTIONS IN THE SAME BREATH (§14b). `valid_leaf_name?` answers syntax; `reserved?`
       # answers the library's own namespace (.trash, .maker-tmp-*, .git, OS clutter). The upload
       # door shipped asking NEITHER and minted a live node named "../../escape.txt".
-      unless Node::Move.valid_leaf_name?(name) && !Library::ReservedNames.reserved?(name)
+      unless Node.valid_leaf_name?(name) && !Library::ReservedNames.reserved?(name)
         return refuse(:unprocessable_entity,
                       "#{name.presence || "That"} is not a name this library can use.")
       end
 
-      result = Node::TextSave.call(user: current_user, node: nil, parent_node_id: @parent_node_id,
-                                    name:, body: "", base_token: nil, repo_root_node_id: nil)
+      result = current_user.save_library_file(node: nil, parent_node_id: @parent_node_id,
+                                              name:, body: "", base_token: nil, repo_root_node_id: nil)
       return refuse(result.status, result.error) unless result.ok
 
       redirect_to file_path(result.node_id), notice: "Created #{name}."
@@ -76,7 +76,7 @@ module Files
     # Delete — reads "Choose a folder" with no crumbs, rather than claim the root it would not be:
     # the label must not disagree with the value in the direction that looks like it worked.
     def describe_folder
-      tree = Library::Tree.new(current_user)
+      tree = current_user.library_tree
       # nil for an id that is not a live folder, "" for the root (no id), the path otherwise.
       path = tree.path_for(@parent_node_id)
       @folder_label =

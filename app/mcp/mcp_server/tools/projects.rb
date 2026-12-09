@@ -25,7 +25,7 @@ module McpServer
           scope = user.projects.by_status(status).order(updated_at: :desc, id: :desc)
           scope = scope.where("LOWER(name) LIKE ? ESCAPE '\\'", like(Project, q)) if q.present?
           rows, truncated = capped(scope)
-          tree = ::Library::Tree.new(user)
+          tree = user.library_tree
           open = user.tasks.open.where(taskable_type: "Project", taskable_id: rows.map(&:id))
                      .group(:taskable_id).count
           { projects: rows.map { |p| Render.project(p, tree:, open_tasks: open.fetch(p.id, 0)) }, truncated: }
@@ -44,7 +44,7 @@ module McpServer
 
         def self.perform(user, slug:)
           p = project!(user, slug)
-          tree = ::Library::Tree.new(user)
+          tree = user.library_tree
           tasks = p.tasks.reorder(Arel.sql("CASE status WHEN 'done' THEN 1 ELSE 0 END"), :position, :id).to_a
           entries = p.build_log_entries.reorder(logged_at: :desc, id: :desc).limit(ENTRIES)
                      .includes(:rich_text_body).to_a
@@ -85,7 +85,7 @@ module McpServer
         def self.perform(user, name:, description: nil, status: nil, kind: nil)
           p = user.projects.create!({ name:, description:, status:, kind: }.compact)
           note = ensure_folder(user, p)
-          Render.project(p, tree: ::Library::Tree.new(user), open_tasks: 0)
+          Render.project(p, tree: user.library_tree, open_tasks: 0)
                 .merge(description: p.description, note: note).compact
         end
 
@@ -125,7 +125,7 @@ module McpServer
           p = project!(user, slug)
           # The stamp follows the status inside the model (Project's before_save).
           p.update!({ name:, description:, kind:, status: }.compact)
-          Render.project(p, tree: ::Library::Tree.new(user))
+          Render.project(p, tree: user.library_tree)
                 .merge(description: p.description, archived_at: Render.time(p.archived_at))
         end
       end
