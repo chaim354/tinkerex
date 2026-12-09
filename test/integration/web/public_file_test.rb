@@ -131,6 +131,25 @@ module Web
       assert_response :not_found
     end
 
+    # An attachment is the project's by its row, wherever the file sits, so the refusal of a
+    # repository's internals must not depend on the project having a live folder. The file has real
+    # bytes behind it: without the refusal the second request answers 200.
+    test "an attached file beneath a .git marker is 404, with a project folder and without one" do
+      git = make_dir!(@user, Library::RepoMetadata::DIR_NAME, @f[:models])
+      config = make_file!(@user, "config", git, body: "[core]\n")
+      @project.file_attachments.create!(user: @user, node_id: config.node_id, role: "model", position: 0)
+
+      get file_path_for(config.node_id)
+      assert_response :not_found
+
+      @project.update_column(:folder_node_id, nil)
+      get file_path_for(config.node_id)
+      assert_response :not_found
+
+      get file_path_for(@f[:entry_photo].node_id)
+      assert_delivered "inline", "shot.png"
+    end
+
     # --- 10. visibility gates the bytes, not just the page -----------------------------
 
     test "a private project's file is 404, and an unlisted one's needs the token" do

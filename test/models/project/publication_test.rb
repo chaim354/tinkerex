@@ -199,6 +199,58 @@ class PublicProjectTest < ActiveSupport::TestCase
     assert refused.permits?(@f[:base]), "a sibling outside the marker is still delivered"
   end
 
+  # The same refusal must not depend on the project having a live folder. An attachment is the
+  # project's by its row, wherever the file sits, so with the folder check skipped an attached
+  # `.git/config` was a public download.
+  test "an attached file beneath a .git marker is refused when the project has no folder" do
+    git = make_dir!(@user, Library::RepoMetadata::DIR_NAME, @f[:models])
+    config = make_file!(@user, "config", git)
+    @project.file_attachments.create!(user: @user, node_id: config.node_id, role: "model", position: 0)
+    @project.update_column(:folder_node_id, nil)
+
+    folderless = Project::Publication.new(@project.reload)
+    assert_not folderless.permits?(config), "attached, but a repository's internals are never a public download"
+    assert folderless.permits?(@f[:entry_photo]), "an ordinary attachment is still delivered"
+  end
+
+  # Tombstoning the project folder does two things at once: the project no longer has a live
+  # folder, and the chain of directories above the marker is broken, so `ancestors_of` answers nil.
+  # The marker sits below the break and must still refuse.
+  test "an attached file beneath a .git marker is refused when the chain above the marker is broken" do
+    git = make_dir!(@user, Library::RepoMetadata::DIR_NAME, @f[:models])
+    hooks = make_dir!(@user, "hooks", git)
+    hook = make_file!(@user, "pre-commit", hooks)
+    @project.file_attachments.create!(user: @user, node_id: hook.node_id, role: "model", position: 0)
+    @user.nodes.find_by!(node_id: @project.folder_node_id).update_column(:deleted, true)
+
+    orphaned = Project::Publication.new(@project.reload)
+    assert_nil Library::Tree.new(@user).ancestors_of(hooks.node_id), "the fixture must break the chain"
+    assert_not orphaned.permits?(hook), "nested under the marker and attached: still refused"
+    assert orphaned.permits?(@f[:entry_photo]), "an ordinary attachment is still delivered"
+  end
+
+  # The walk that looks for the marker follows parent pointers itself, so it needs its own guard
+  # against a cycle. An attached file inside the cycle is still the project's by its row.
+  test "the marker walk stops on a parent cycle instead of hanging" do
+    @user.nodes.create!(node_id: "loop-a", name: "alpha", kind: "dir", parent_node_id: "loop-b", mtime: 1, size: 0)
+    @user.nodes.create!(node_id: "loop-b", name: "bravo", kind: "dir", parent_node_id: "loop-a", mtime: 1, size: 0)
+    inside = @user.nodes.create!(node_id: "loop-file", name: "part.stl", kind: "file", parent_node_id: "loop-a",
+                                 mtime: 1, size: 3)
+    @project.file_attachments.create!(user: @user, node_id: inside.node_id, role: "model", position: 0)
+
+    looping = Project::Publication.new(@project.reload)
+    assert(Timeout.timeout(5) { looping.permits?(inside) })
+  end
+
+  test "a cover beneath a .git marker is not a permitted cover when the project has no folder" do
+    git = make_dir!(@user, Library::RepoMetadata::DIR_NAME, @f[:models])
+    picture = make_file!(@user, "logo.png", git)
+    @project.file_attachments.create!(user: @user, node_id: picture.node_id, role: "image", position: 0)
+    @project.update_columns(folder_node_id: nil, cover_node_id: picture.node_id)
+
+    assert_empty Project.permitted_cover_ids(@user, [ @project.reload ])
+  end
+
   test "a node of another user is refused, and nil is refused" do
     other = make_owner!(handle: "bob")
     theirs = other.nodes.create!(node_id: SecureRandom.uuid, name: "theirs.stl", kind: "file",
