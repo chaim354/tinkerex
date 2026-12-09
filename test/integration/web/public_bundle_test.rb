@@ -83,7 +83,7 @@ module Web
     # --- 2. what it leaves out --------------------------------------------------------
 
     # A BACKUP AND A DOT-FILE ARE OUT FOR DIFFERENT REASONS AND BOTH MUST STAY OUT. The rescue copy
-    # is noise the page already drops (`PublicProject#sections`); the dot-file is a `.env`
+    # is noise the page already drops (`Project::Publication#sections`); the dot-file is a `.env`
     # sitting beside the models, which the file route refuses too (public_file_test.rb) — a bundle
     # that carried it would be a way around that refusal.
     test "a backup and a dot-file are not in the bundle" do
@@ -106,11 +106,11 @@ module Web
     end
 
     # THE CAP IS REPORTED, NOT HIDDEN, ON BOTH SURFACES. Seeded past FILE_CAP for real rather than
-    # stubbed: `truncated?` is set inside ProjectFolderListing's constructor from the row count it
+    # stubbed: `truncated?` is set inside Project::FolderListing's constructor from the row count it
     # actually fetched, and a stub would assert about a value nothing in the app computes. Plain
     # rows with no bytes behind them — this test reads the manifest and the label, never a file.
     test "a folder past FILE_CAP says so in the manifest and on the button" do
-      cap = ProjectFolderListing::FILE_CAP
+      cap = Project::FolderListing::FILE_CAP
       cap.times do |i|
         @user.nodes.create!(node_id: "cap-#{i}", name: format("cap-%03d.stl", i), kind: "file",
                             parent_node_id: @f[:folder].node_id, size: 1, mtime: 1)
@@ -246,15 +246,15 @@ module Web
     end
 
     # THE BUNDLE HAS NO PANEL GATE, AND THIS IS THE TRIPWIRE ON THE REASON WHY. `attachments` is in
-    # ProjectKind::ALWAYS, so `layout_for` subtracts it from `hidden` and no override can
-    # hide the folder panel — which is why PublicProject#bundle_files carries a comment
+    # Project::Kind::ALWAYS, so `layout_for` subtracts it from `hidden` and no override can
+    # hide the folder panel — which is why Project::Publication#bundle_files carries a comment
     # instead of a gate the plan asked for and nothing could ever drive false. The constant is
     # asserted DIRECTLY beside the behaviour: removing `attachments` from ALWAYS makes this test red
     # at the line that names the rule, rather than silently converting the manifest into a way
     # around a panel the maker just hid.
     test "the folder panel cannot be hidden, which is why the bundle carries no gate" do
-      assert_includes ProjectKind::ALWAYS, "attachments",
-                      "if this is gone, gate PublicProject#bundle_files and the manifest's " \
+      assert_includes Project::Kind::ALWAYS, "attachments",
+                      "if this is gone, gate Project::Publication#bundle_files and the manifest's " \
                       "`truncated` on panel_visible?(\"attachments\") — see that method's comment"
 
       @project.update!(panels: { "hidden" => %w[attachments] })
@@ -278,7 +278,7 @@ module Web
       assert_includes manifest["files"].map { |f| f["path"] }, "models/base.stl",
                       "the visible arm, so the assertions below are a CHANGE and not the status quo"
 
-      @project.update!(panels: { "hidden" => [ ProjectKind.folder_key(@f[:models].node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:models].node_id) ] })
 
       json = manifest
       assert_equal %w[README.md driver.kicad_sch firmware/README.md photos/pic.png],
@@ -295,7 +295,7 @@ module Web
     # so a URL the README or a BOM row already handed out keeps working. What a hidden folder
     # changes is only what the page and the manifest ADVERTISE.
     test "a hidden folder's file still delivers on its own link" do
-      @project.update!(panels: { "hidden" => [ ProjectKind.folder_key(@f[:models].node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:models].node_id) ] })
 
       assert_url_delivers(public_file_path("ada", @project.slug, @f[:base].node_id, download: 1))
     end
@@ -306,7 +306,7 @@ module Web
     # for a permitted file the listing does not hold — because hidden is not unpermitted: the file
     # still delivers on its own link and its name is not a secret.
     test "a BOM line pointing into a hidden folder names the file, not a path the zip lacks" do
-      @project.update!(panels: { "hidden" => [ ProjectKind.folder_key(@f[:models].node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:models].node_id) ] })
 
       get public_bom_path("ada", @project.slug, format: :csv)
       assert_response :success
@@ -334,10 +334,10 @@ module Web
     end
 
     # THE BUTTON, THE MANIFEST AND THE ZIP AGREE BY CONSTRUCTION — all three are
-    # `PublicProject#bundle_files`, so this is the one assertion that says the count a
+    # `Project::Publication#bundle_files`, so this is the one assertion that says the count a
     # visitor reads is the list they will get.
     test "the button's count follows the manifest when a folder is hidden" do
-      @project.update!(panels: { "hidden" => [ ProjectKind.folder_key(@f[:models].node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:models].node_id) ] })
 
       # THE MANIFEST FIRST: `manifest` issues its own request, so reading it after the page would
       # assert against the JSON response rather than the page that carries the button.

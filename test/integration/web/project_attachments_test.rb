@@ -40,7 +40,7 @@ module Web
     end
 
     # A node placed INSIDE a folder — the project's own root, or a subfolder created separately
-    # with kind: "dir" and passed as `parent`. This is what ProjectFolderListing walks, so a
+    # with kind: "dir" and passed as `parent`. This is what Project::FolderListing walks, so a
     # test about the tree, Backups, or a repository needs its fixtures here rather than at
     # attach_node's library root. Ensures the project's folder once; the ensure is idempotent
     # (Project#ensure_library_folder!), so calling it once per fixture in a test with several
@@ -141,7 +141,7 @@ module Web
     # WAS: "degrades to an unavailable placeholder". That placeholder was the bug — a file deleted
     # from the share sat in every project it was attached to forever, as a ⚠️ tile with a Remove
     # button nobody was going to click once per project. It leaves the panel now; the row itself is
-    # destroyed later by AttachmentReaper, once the tombstone's undo window has closed.
+    # destroyed later by FileAttachment::Reaper, once the tombstone's undo window has closed.
     test "a deleted attached node leaves the project's Files panel entirely" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
@@ -332,7 +332,7 @@ module Web
       project = user.projects.create!(name: "Lamp")
       folder = project.ensure_library_folder!(user)
       now = Time.current
-      Node.insert_all((ProjectFolderListing::FILE_CAP + 1).times.map do |i|
+      Node.insert_all((Project::FolderListing::FILE_CAP + 1).times.map do |i|
         { node_id: "cap-#{i}", name: format("f%03d.stl", i), kind: "file", user_id: user.id,
           parent_node_id: folder.node_id, deleted: false, created_at: now, updated_at: now }
       end)
@@ -341,7 +341,7 @@ module Web
       assert_response :success
       # THE GROUPS' TILES: the recent row above them draws its own 8 by design (slice 6), and is
       # not part of the cap this pins.
-      assert_select ".attachment-group .attachment-tile", ProjectFolderListing::FILE_CAP
+      assert_select ".attachment-group .attachment-tile", Project::FolderListing::FILE_CAP
       # `text:` on the LINK selector below checks the link's own text ("Open the folder"), not the
       # paragraph's — the count sentence is asserted on the paragraph itself.
       assert_select ".attachments-panel .attachments-truncated", text: /Showing 300 of 301 files in this folder\./
@@ -658,12 +658,12 @@ module Web
       project = user.projects.create!(name: "Lamp")
       folder = project_folder_rows!(user, project)
       day_ago = 1.day.ago
-      Node.insert_all((ProjectFolderListing::FILE_CAP + 1).times.map do |i|
+      Node.insert_all((Project::FolderListing::FILE_CAP + 1).times.map do |i|
         { node_id: "cap-#{i}", name: format("f%03d.stl", i), kind: "file", user_id: user.id,
           parent_node_id: folder.node_id, deleted: false, size: 5, mtime: 1_000_000_000,
           content_hash: "h-cap-#{i}", current_version_id: "v-cap-#{i}", created_at: day_ago, updated_at: day_ago }
       end)
-      last = "cap-#{ProjectFolderListing::FILE_CAP}"
+      last = "cap-#{Project::FolderListing::FILE_CAP}"
       user.nodes.find_by!(node_id: last).update_columns(updated_at: Time.current)
       state = user.addon_states.create!(addon_key: "boxes", name: "shelf box", data: {}, revision: 1)
       state.files.create!(node_id: last, role: "output", position: 0)
@@ -691,7 +691,7 @@ module Web
       project = user.projects.create!(name: "Lamp")
       folder = project.ensure_library_folder!(user)
       now = Time.current
-      Node.insert_all((ProjectFolderListing::DIR_CAP + 1).times.map do |i|
+      Node.insert_all((Project::FolderListing::DIR_CAP + 1).times.map do |i|
         { node_id: "dcap-#{i}", name: format("sub%03d", i), kind: "dir", user_id: user.id,
           parent_node_id: folder.node_id, deleted: false, created_at: now, updated_at: now }
       end)
@@ -707,19 +707,19 @@ module Web
     # LINKED IS A FOLDER QUESTION, NOT A LIST QUESTION. The listing is capped at FILE_CAP, so an
     # attached file past the cap is absent from the tiles — and must NOT come back as "linked from
     # elsewhere": it sits in the folder, and the truncation line stands for it. The controller asks
-    # the tree (`ProjectFolderListing#contains?`), never the capped id set; asking the set instead
+    # the tree (`Project::FolderListing#contains?`), never the capped id set; asking the set instead
     # renders exactly the phantom Linked group this test forbids.
     test "an attached file past the cap is in the folder, not linked" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
       folder = project.ensure_library_folder!(user)
       now = Time.current
-      Node.insert_all((ProjectFolderListing::FILE_CAP + 1).times.map do |i|
+      Node.insert_all((Project::FolderListing::FILE_CAP + 1).times.map do |i|
         { node_id: "cap-#{i}", name: format("f%03d.stl", i), kind: "file", user_id: user.id,
           parent_node_id: folder.node_id, deleted: false, created_at: now, updated_at: now }
       end)
       # f300.stl sorts last, past the cap of 300 tiles.
-      project.file_attachments.create!(user:, node_id: "cap-#{ProjectFolderListing::FILE_CAP}", role: "model")
+      project.file_attachments.create!(user:, node_id: "cap-#{Project::FolderListing::FILE_CAP}", role: "model")
 
       get project_path(project)
       assert_response :success

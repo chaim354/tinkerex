@@ -6,7 +6,7 @@ module Web
   # "Models" where the rail says "3D models". Rows now carry their folder under the name, as a link
   # into it; a row whose folder is unknown names none rather than claim the library root.
   #
-  # NO PORT IS TOUCHED — the search reads `nodes` and the folder walk is LibraryTree's pluck —
+  # NO PORT IS TOUCHED — the search reads `nodes` and the folder walk is Library::Tree's pluck —
   # so bare catalog rows behave the same on every backend leg.
   class SearchFoldersTest < ActionDispatch::IntegrationTest
     PASSWORD = "correct horse battery staple".freeze
@@ -72,7 +72,7 @@ module Web
       assert_equal "Library", path_under(:model, model_path(b)).text
     end
 
-    # A BROKEN CHAIN NAMES NOTHING: LibraryTree#path_for answers nil for a row whose folder is
+    # A BROKEN CHAIN NAMES NOTHING: Library::Tree#path_for answers nil for a row whose folder is
     # gone, and saying "Library" there would put the file at the root.
     test "a file whose folder is gone names no folder" do
       @catan.update!(deleted: true)

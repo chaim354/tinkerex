@@ -262,7 +262,7 @@ module Tools
     # the root, exactly as step 3's `[nil]` does for an output saved there, rather than falling
     # through to wherever a newer output went.
     #
-    # THE FILE'S FOLDER MUST BE A LIVE DIR, asked of the request's own LibraryTree (one pluck,
+    # THE FILE'S FOLDER MUST BE A LIVE DIR, asked of the request's own Library::Tree (one pluck,
     # already built for the picker) rather than a second query. A live file under a tombstoned folder
     # is reachable on share and s3 between a NAS reorganisation and the scan that tombstones its
     # children; `owning_project_folder` answers nil for that broken chain, and `|| parent` would then
@@ -320,7 +320,7 @@ module Tools
     end
 
     # The nearest folder at-or-above `folder_id` that a project claims, or nil. The walk is the
-    # request's own LibraryTree (#show already builds it for the picker), so it costs one
+    # request's own Library::Tree (#show already builds it for the picker), so it costs one
     # pluck of the claimed folder ids and no query per level.
     def owning_project_folder(folder_id)
       chain = library_tree.ancestors_of(folder_id)
@@ -555,7 +555,7 @@ module Tools
     # `overwrite` can make somebody else's file the right thing to rewrite.
     #
     # THE EXEMPTION EXCLUDES ONE NODE, IT DOES NOT SKIP THE QUESTION — `except_node_id:` is the
-    # parameter MoveNode.collision? has always had for exactly this, and it was being passed
+    # parameter Node::Move.collision? has always had for exactly this, and it was being passed
     # nil. Skipping the query instead ("this state owns that (parent, name), so wave it through")
     # is not the same rule, and the difference is a live defect measured on chunk: two live
     # siblings sharing (parent, name) are reachable there, since Sync::Commit validates a manifest
@@ -587,8 +587,8 @@ module Tools
     # rule from living only in prose.
     def refuse_taken_names!(files, parent_node_id, owned)
       taken = files.map(&:name).select do |name|
-        MoveNode.collision?(current_user, parent_node_id:, name:,
-                                   except_node_id: owned[[ parent_node_id, name ]])
+        Node.name_taken?(current_user, parent_node_id:, name:,
+                               except_node_id: owned[[ parent_node_id, name ]])
       end
       return if taken.empty?
 
@@ -612,7 +612,7 @@ module Tools
     #      a folder this method resolves separately — there IS an occupant, so its parent is the
     #      category folder and it already exists. Nothing here mkdirs: a save that needs a folder
     #      made still lands at the picked folder and the sweep files it, exactly as before.
-    #   2. THE PICKED FOLDER ALREADY HOLDS THIS STATE'S OWN OUTPUT. ProjectIntake
+    #   2. THE PICKED FOLDER ALREADY HOLDS THIS STATE'S OWN OUTPUT. Project::Intake
     #      .destination_for answers nil for anything that is not a project folder's own root, so the
     #      ordinary "re-save a box that lives in a plain library folder" — the mainline revision
     #      flow, and the dead end spec §1.3 is about — never reaches arm 1 at all. Without this arm
@@ -636,8 +636,7 @@ module Tools
     # `owned` IS REQUIRED HERE FOR THE SAME REASON — see #refuse_taken_names!'s note on the pair.
     def resolve_placements(files, parent_node_id, owned)
       files.map do |f|
-        dest = ProjectIntake.destination_for(user: current_user, parent_node_id:,
-                                                    name: f.name)
+        dest = current_user.filing_destination_for(parent_node_id:, name: f.name)
         occupied = dest&.occupied_by
         if occupied
           { folder: dest.folder, parent_node_id: occupied.parent_node_id, replace: true,
@@ -729,9 +728,9 @@ module Tools
       # THE NAME CHECK, BACKEND-NEUTRAL AND BEFORE ANY WRITE. This used to be `f["name"].present?`,
       # which is not a filename check — it accepted "../../escape.txt", and on chunk (the main
       # deployment, and the one door with no name validation anywhere downstream) that produced a
-      # live node with that name, bound for every device's mount. See MoveNode.valid_leaf_name?
+      # live node with that name, bound for every device's mount. See Node::Move.valid_leaf_name?
       # for the full argument and why the guard belongs here rather than in the chunk adapter.
-      return nil unless parsed.all? { |f| MoveNode.valid_leaf_name?(f["name"]) }
+      return nil unless parsed.all? { |f| Node.valid_leaf_name?(f["name"]) }
       # THE SECOND HALF OF THE SAME DOOR CHECK, and the two are always asked together: the line
       # above is SYNTAX ("is this a storable leaf at all"), this one is the library's own reserved
       # NAMESPACE. Identical asymmetry, identical reason it survived — share and s3 refuse these in

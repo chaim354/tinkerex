@@ -1,11 +1,11 @@
 # THE "EDIT IN <ADDON>" LINK FOR A PAGE OF LIBRARY NODES — the controller half of
-# AddonOrigin, shared by the three actions that render a file (FilesController#index,
+# AddonFile::Origin, shared by the three actions that render a file (FilesController#index,
 # FilesController#show, ProjectsController#show) rather than written out three times.
 #
 # TWO STEPS, AND THE ORDER IS THE POINT: the cheap indexed query FIRST, and the Registry — a
 # manifest fetch over HTTP behind a 5-minute cache — ONLY if that query found something. A library
 # with no addon output must never make an addon-source outage into a slow Files page for a user who
-# has never opened /tools. AddonOrigin proved its own half of that property (it makes no
+# has never opened /tools. AddonFile::Origin proved its own half of that property (it makes no
 # Registry call at all); this method is where the other half lives, and
 # test/integration/web/addon_origin_surfaces_test.rb pins it with a counting double through a real
 # request — the ordering is a property of a private controller method, so only driving the page
@@ -35,12 +35,12 @@ module AddonOrigins
   # A BUILT Addon ALWAYS HAS A TITLE (`Registry::REQUIRED` includes it and `build` returns nil
   # without it), so there is no "Edit in " with nothing after it to guard against here.
   def addon_origins_for(node_ids)
-    origins = AddonOrigin.for(user: current_user, node_ids:)
+    origins = AddonFile.origins_for(user: current_user, node_ids:)
     return {} if origins.empty?
 
     addons = Addons::Registry.all
     origins.filter_map { |node_id, state|
-      link = AddonOrigin.link_for(state, addons:)
+      link = AddonFile.origin_link_for(state, addons:)
       next if link.nil?
 
       [ node_id, { url: link[:url], label: "Edit in #{link[:title]}", title: link[:title], state: } ]

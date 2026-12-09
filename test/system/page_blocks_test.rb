@@ -250,7 +250,7 @@ class PageBlocksTest < ApplicationSystemTestCase
   end
 
   # APPLY CAN PUT A BLOCK ON THE PAGE THAT WAS NOT THERE A MOMENT AGO, which no other case here
-  # reaches: LayoutDocument mints `block:new-N` for a `block:` entry whose `id:` names no row
+  # reaches: Project::LayoutDocument mints `block:new-N` for a `block:` entry whose `id:` names no row
   # of this project (spec decision 3), so the browser has to mint the matching SLOT — the same
   # template Add uses — or the pasted block would exist in the draft with nothing to show or edit,
   # and Save would write it from a page that never displayed it.

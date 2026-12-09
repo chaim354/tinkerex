@@ -17,7 +17,7 @@ module Models
       # that used to silently write a duplicate row now 500d instead — verified directly before
       # this fix existed. "Already attached" is this request's intent already satisfied by
       # whichever request won the race, not an error to surface — so this re-reads the row that
-      # won instead of raising (AttachToProject#call's comment has the full argument,
+      # won instead of raising (Project::Attacher#call's comment has the full argument,
       # including the residual find_by!-finds-nothing race this does not special-case either).
       att = @model.file_attachments.create_or_find_by!(user: current_user, node_id: node.node_id) do |a|
         a.role = FileAttachment.role_for(node.name)

@@ -2,8 +2,8 @@ require "test_helper"
 
 module Web
   # THE SHELVES PAGE (2026-10-20): /settings/shelves (Settings::ShelvesController), one card per
-  # folder the intake sweep files into inside each project (ProjectFolders.folder_for,
-  # ProjectIntake) -- its extensions, its default view and its group -- plus the groups
+  # folder the intake sweep files into inside each project (Project::Folders.folder_for,
+  # Project::Intake) -- its extensions, its default view and its group -- plus the groups
   # themselves (Settings::ShelfGroupsController). Session-authed (§14d), like the
   # Suppliers/Locations lists settings_reference_test.rb pins.
   #
@@ -37,8 +37,8 @@ module Web
     # ============================================================ index
 
     # STORY 4.3: "laser files go to laser/", not 130 extension rows. ONE CARD PER SHELF, and on a
-    # new user's page the shelves are DERIVED from ProjectFolders::ROLE_FOLDERS through the filing
-    # seed (Shelves.ensure!) -- a second literal list here is the drift §14d exists to stop,
+    # new user's page the shelves are DERIVED from Project::Folders::ROLE_FOLDERS through the filing
+    # seed (Shelf::Catalog.ensure!) -- a second literal list here is the drift §14d exists to stop,
     # and it would go stale the first time a role is added (S4-2 added one). `other` is last, and
     # is there although no seeded rule names it.
     test "the page renders one card per folder, in the seed's own order" do
@@ -47,7 +47,7 @@ module Web
       assert_response :success
       assert_select "h1", "Shelves"
       folders = css_select(".filing-card .filing-folder").map { |el| el.text.strip.chomp("/") }
-      assert_equal ProjectFolders::ROLE_FOLDERS.values.uniq, folders
+      assert_equal Project::Folders::ROLE_FOLDERS.values.uniq, folders
     end
 
     test "each card holds its own extensions as chips" do
@@ -62,9 +62,9 @@ module Web
 
     # A FOLDER THE SEED NEVER NAMED STILL GETS A CARD -- otherwise a maker whose rule names
     # `prints` (moved by FilingRulesController#update, or written by an older version of this app)
-    # could not see or remove it. Shelves.ensure! makes its shelf on the visit.
+    # could not see or remove it. Shelf::Catalog.ensure! makes its shelf on the visit.
     test "a custom folder a user's rules name gets a card of its own" do
-      FilingRules.seed!(@user)
+      FilingRule::Lookup.seed!(@user)
       @user.filing_rules.find_by!(ext: "stl").update!(folder: "prints")
 
       get settings_shelves_path
@@ -95,16 +95,16 @@ module Web
     end
 
     # UNLIKE Suppliers/Locations/Tags, THERE IS NO REACHABLE "NO RULES AT ALL" STATE THROUGH THIS
-    # DOOR TO PIN: #index calls FilingRules.seed! (through Shelves.ensure!) before it
+    # DOOR TO PIN: #index calls FilingRule::Lookup.seed! (through Shelf::Catalog.ensure!) before it
     # reads a single row, so destroying every rule and then visiting the page reseeds the lot right
     # back -- every
-    # FileAttachment::ROLE_BY_EXT extension PLUS FilingRules::BEYOND_ROLE_BY_EXT's two
+    # FileAttachment::ROLE_BY_EXT extension PLUS FilingRule::Lookup::BEYOND_ROLE_BY_EXT's two
     # KiCad keys since stage 4, S4-2, which is why no count here is spelled as ROLE_BY_EXT.size
     # alone any more.
     #
     # THE `.empty` BRANCH IS NOT DEAD ANY MORE, THOUGH, and that is the change from the flat list:
     # it is PER CARD, and `other/` reaches it on a freshly seeded user -- no extension in the
-    # vocabulary carries the `other` role (`ProjectFolders::ROLE_FOLDERS` maps it, `ROLE_BY_EXT`
+    # vocabulary carries the `other` role (`Project::Folders::ROLE_FOLDERS` maps it, `ROLE_BY_EXT`
     # never names it), so that one card renders "Nothing files here yet." on every default page.
     # template_hygiene_test.rb's sweep therefore renders both of the partial's branches for free.
 
@@ -168,7 +168,7 @@ module Web
     end
 
     test "a shelf's view and group are saved" do
-      Shelves.ensure!(@user)
+      Shelf::Catalog.ensure!(@user)
       group = @user.shelf_groups.create!(name: "Fabrication")
       laser = @user.shelves.find_by!(name: "laser")
       patch settings_shelf_path(laser), params: { shelf: { default_view: "list", shelf_group_id: group.id } }
@@ -178,7 +178,7 @@ module Web
     end
 
     test "another user's group cannot be chosen, and the refusal sits on that shelf's card" do
-      Shelves.ensure!(@user)
+      Shelf::Catalog.ensure!(@user)
       theirs = other_user!.shelf_groups.create!(name: "Theirs")
       laser = @user.shelves.find_by!(name: "laser")
       patch settings_shelf_path(laser), params: { shelf: { default_view: "list", shelf_group_id: theirs.id } }
@@ -192,7 +192,7 @@ module Web
     end
 
     test "removing a shelf removes its rules, so its extensions file into other" do
-      Shelves.ensure!(@user)
+      Shelf::Catalog.ensure!(@user)
       laser = @user.shelves.find_by!(name: "laser")
       assert @user.filing_rules.exists?(folder: "laser")
       delete settings_shelf_path(laser)
@@ -203,7 +203,7 @@ module Web
     end
 
     test "other cannot be removed" do
-      Shelves.ensure!(@user)
+      Shelf::Catalog.ensure!(@user)
       delete settings_shelf_path(@user.shelves.find_by!(name: "other"))
       assert @user.shelves.exists?(name: "other")
       assert_match(/can't be removed/, flash[:alert])
@@ -229,7 +229,7 @@ module Web
     end
 
     test "a group's shelves render under its heading" do
-      Shelves.ensure!(@user)
+      Shelf::Catalog.ensure!(@user)
       group = @user.shelf_groups.create!(name: "Fabrication")
       @user.shelves.find_by!(name: "laser").update!(shelf_group: group)
       get settings_shelves_path
@@ -251,7 +251,7 @@ module Web
     # `tar.gz`, NOT `kicad_pcb`, SINCE STAGE 4, S4-2. This test posted `kicad_pcb` from S3-1 until
     # FilingRule::KEY_RE widened to admit an underscore and twelve characters, at which point
     # it was asserting a refusal that had become a feature. A DOT is what KEY_RE still refuses and
-    # `ProjectFolders.ext_of` (everything after the LAST dot) can never produce, so `tar.gz`
+    # `Project::Folders.ext_of` (everything after the LAST dot) can never produce, so `tar.gz`
     # is the same claim about the same boundary, made where the boundary actually is now.
     test "a bad extension is refused in the card it was typed into, open, with the typed text" do
       post settings_filing_rules_path, params: { filing_rule: { ext: "tar.gz", folder: "cad" } }
@@ -293,13 +293,13 @@ module Web
 
       assert_response :unprocessable_entity
       assert_select ".form-errors[role=alert]", /Could not save the rule for \.iges: .*folder isn't allowed/i
-      # The re-rendered page seeds the default rules (Shelves.ensure!, as every visit does), so
+      # The re-rendered page seeds the default rules (Shelf::Catalog.ensure!, as every visit does), so
       # `.iges` may now exist on its seeded shelf; what must not exist is the refused one.
       assert_not @user.filing_rules.exists?(folder: ".trash")
     end
 
     test "adding a duplicate extension is refused with the model's error" do
-      FilingRules.seed!(@user)
+      FilingRule::Lookup.seed!(@user)
 
       post settings_filing_rules_path, params: { filing_rule: { ext: "STL", folder: "prints" } }
 
@@ -311,7 +311,7 @@ module Web
     # ============================================================ update
 
     test "updating a rule's folder redirects back with a flash" do
-      FilingRules.seed!(@user)
+      FilingRule::Lookup.seed!(@user)
       rule = @user.filing_rules.find_by!(ext: "stl")
 
       patch settings_filing_rule_path(rule), params: { filing_rule: { folder: "prints" } }
@@ -322,7 +322,7 @@ module Web
     end
 
     test "updating a rule to a reserved folder name is refused with the model's error" do
-      FilingRules.seed!(@user)
+      FilingRule::Lookup.seed!(@user)
       rule = @user.filing_rules.find_by!(ext: "stl")
 
       patch settings_filing_rule_path(rule), params: { filing_rule: { folder: ".git" } }
@@ -347,7 +347,7 @@ module Web
     # ============================================================ destroy
 
     test "removing a filing rule redirects back with a flash" do
-      FilingRules.seed!(@user)
+      FilingRule::Lookup.seed!(@user)
       rule = @user.filing_rules.find_by!(ext: "stl")
 
       delete settings_filing_rule_path(rule)
@@ -400,7 +400,7 @@ module Web
     end
 
     test "a shelf in no group is an h2, a grouped shelf an h3 under its group's h2" do
-      Shelves.ensure!(@user)
+      Shelf::Catalog.ensure!(@user)
       group = @user.shelf_groups.create!(name: "Fabrication")
       @user.shelves.find_by!(name: "laser").update!(shelf_group: group)
 

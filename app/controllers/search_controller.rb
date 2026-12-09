@@ -107,7 +107,7 @@ class SearchController < ApplicationController
     #
     # README TEXT IS DELIBERATELY NOT HERE, and the reason is a measurement rather than a
     # preference: Readme reads a README through the PORT at request time from an in-memory
-    # ProjectFolderListing, so searching them costs one listing plus one port read PER PROJECT --
+    # Project::FolderListing, so searching them costs one listing plus one port read PER PROJECT --
     # on chunk_remote a WAN stream each. page_query_budget_test.rb's search#index case grows
     # projects and asserts constancy in N, so that shape fails a guard by construction. README
     # search needs a stored, scan-maintained index; that is a design, not a group. Story 3.5
@@ -150,12 +150,12 @@ class SearchController < ApplicationController
   private
 
   # The folder each RENDERED row sits in, from `{ record id => folder id }` (FilesHelper#result_folders,
-  # which TagsController asks too). ONE LibraryTree for the whole page, so three groups cost one
+  # which TagsController asks too). ONE Library::Tree for the whole page, so three groups cost one
   # pluck of the user's folders between them — page_query_budget_test.rb's search case grows every
   # kind and asserts the page stays constant.
   def folders_for(folder_ids) = helpers.result_folders(folder_ids, tree: library_tree)
 
-  def library_tree = @library_tree ||= LibraryTree.new(current_user)
+  def library_tree = @library_tree ||= current_user.library_tree
 
   # Skips a kind entirely when it has no matches, so the view never renders an empty
   # `.result-group--<kind>` shell. `total` (not `records.size`) is what "See all N" reads --
@@ -174,19 +174,19 @@ class SearchController < ApplicationController
   # screen `search`): one row per stack, in name order where its first member stood, linking its
   # latest member. `total` counts FIGURES and `files` the files they stand for, so the head can say
   # "5 results · 8 files". FIVE QUERIES WHATEVER THE NUMBER OF MATCHES: the count, the bounded id
-  # list, VersionStacks.for_nodes' two, and the nodes of the rows shown.
+  # list, Node::VersionStacks.for_nodes' two, and the nodes of the rows shown.
   def add_stacked_files(files)
     matched = files.count
     return if matched.zero?
 
     ids = files.order(:name).limit(STACK_SCAN).pluck(:node_id)
-    stacks = VersionStacks.for_nodes(current_user, ids)
+    stacks = Node::VersionStacks.for_nodes(current_user, ids)
     figures = stacks.collapse(ids)
     shown = figures.first(PER_GROUP)
-    nodes = current_user.nodes.where(node_id: shown.map { |f| f.is_a?(VersionStacks::Stack) ? f.latest.node_id : f })
+    nodes = current_user.nodes.where(node_id: shown.map { |f| f.is_a?(Node::VersionStacks::Stack) ? f.latest.node_id : f })
                         .index_by(&:node_id)
     records = shown.filter_map do |f|
-      f.is_a?(VersionStacks::Stack) ? (nodes[f.latest.node_id] && StackHit.new(stack: f, node: nodes[f.latest.node_id])) : nodes[f]
+      f.is_a?(Node::VersionStacks::Stack) ? (nodes[f.latest.node_id] && StackHit.new(stack: f, node: nodes[f.latest.node_id])) : nodes[f]
     end
     group = { title: "Files", kind: :file, records:, total: figures.size + (matched - ids.size), files: matched,
               more_path: files_path(q: @q) }

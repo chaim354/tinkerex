@@ -52,7 +52,7 @@ module WebHelpers
   # A project plus a library folder to upload into — the shape most of these tests need. Returns
   # [Project, Node], the folder being the leaf DIR NODE (not an id).
   #
-  # Goes through LibraryFolder rather than creating a Node row directly, so the fixture uses
+  # Goes through Library::Folder rather than creating a Node row directly, so the fixture uses
   # the same door the app does and cannot drift from it. That service is described in its own header
   # as "THE ONE PLACE the cross-backend folder-creation branch lives" — hand-rolling a node here
   # would bypass the port_writable? decision it exists to own, and would then behave differently
@@ -60,8 +60,8 @@ module WebHelpers
   def project_with_folder(user, name: "Lamp", folder: "parts")
     project = user.projects.create!(name:)
     # ensure_path! takes an ARRAY OF SEGMENTS and returns the leaf dir Node. There is no `mkdir`
-    # class method on this service — verified against app/services/library_folder.rb.
-    folder_node = LibraryFolder.ensure_path!(user, [ folder ])
+    # class method on this service — verified against app/models/library/folder.rb.
+    folder_node = Library::Folder.ensure_path!(user, [ folder ])
     [ project, folder_node ]
   end
 

@@ -108,7 +108,7 @@ module Web
       end
     end
 
-    # THE RACE TASK 9a's FOLLOW-UP CLOSES HERE, GENUINELY (unlike AttachToProject#call —
+    # THE RACE TASK 9a's FOLLOW-UP CLOSES HERE, GENUINELY (unlike Project::Attacher#call —
     # see that method's own comment for the correction). Models::AttachmentsController#create
     # calls a BARE create!, with no find-first step of any kind, so a concurrent request landing
     # the identical (user, attachable_type, attachable_id, node_id) tuple raised

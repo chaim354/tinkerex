@@ -177,8 +177,8 @@ module ActiveSupport
     # sync-server library per email (eleven and two errors respectively, 2026-09-04). A test that
     # goes on to upload or move BYTES still needs use_fresh_share_library! and create_node!.
     def project_folder_rows!(user, project)
-      projects = user.nodes.find_by(name: ProjectFolders::ROOT, kind: "dir", parent_node_id: nil, deleted: false) ||
-                 user.nodes.create!(node_id: SecureRandom.uuid, name: ProjectFolders::ROOT, kind: "dir",
+      projects = user.nodes.find_by(name: Project::Folders::ROOT, kind: "dir", parent_node_id: nil, deleted: false) ||
+                 user.nodes.create!(node_id: SecureRandom.uuid, name: Project::Folders::ROOT, kind: "dir",
                                     mtime: 1, size: 0)
       folder = user.nodes.create!(node_id: SecureRandom.uuid, name: project.slug, kind: "dir",
                                   parent_node_id: projects.node_id, mtime: 1, size: 0)
@@ -233,7 +233,7 @@ module ActiveSupport
     # Simulates a genuinely CONCURRENT writer landing the identical (user, attachable_type,
     # attachable_id, node_id) row an instant before this block's own create_or_find_by! attempts
     # to insert it — the race Task 9a's follow-up (RecordNotUnique -> "treat it as already
-    # attached") closes on AttachToProject#call, Models::AttachmentsController#create and
+    # attached") closes on Project::Attacher#call, Models::AttachmentsController#create and
     # Projects::EntryPhotosController#create (and closed on the current project's addon attach
     # until slice 4 of the 2026-10-08 redesign retired it). Shared here rather than duplicated
     # per file (unlike e.g. project_intake_test.rb's with_broken_move) because it is genuinely easy
@@ -305,7 +305,7 @@ module ActiveSupport
     end
 
     # AN ATTACHMENT WHOSE NODE HAS GONE: the state Library::Reset leaves, or a hard-deleted node
-    # before AttachmentReaper's grace window ends. FileAttachment refuses to CREATE a
+    # before FileAttachment::Reaper's grace window ends. FileAttachment refuses to CREATE a
     # row naming a node the user does not have (pentest I2c), so a test reaches this state the way
     # the app does: the node exists, the row is written, then the node goes.
     def ghost_attachment!(attachable, user:, node_id:, **attrs)

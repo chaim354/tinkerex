@@ -2,7 +2,7 @@ module Projects
   # THE DRAWER'S TWO CONVERSIONS (2026-09-09, the page editor; spec §5). Both are READ-ONLY: a draft
   # in, YAML out (this controller); YAML in, a draft plus notes and errors out
   # (Projects::LayoutDraftsController). Neither touches the column — Save is
-  # PanelsController#update's document branch — and LayoutDocument is the one grammar the
+  # PanelsController#update's document branch — and Project::LayoutDocument is the one grammar the
   # three share, which is why the browser never parses or emits YAML itself (spec decision 2).
   #
   # `yaml` for a draft that does not validate answers the CURRENT layout's text rather than an

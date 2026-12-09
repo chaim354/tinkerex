@@ -137,7 +137,7 @@ class ProjectsController < ApplicationController
     end
 
     # THE FOLDER IS WHAT THE PANEL SHOWS; @attachments stay the file→project RELATION (detach,
-    # cover, addon origin, the missing count). ProjectFolderListing reads folder_node_id and
+    # cover, addon origin, the missing count). Project::FolderListing reads folder_node_id and
     # never mints a folder — the ensure above is the one writer, and it runs first. An attachment
     # whose node lives outside the project's folder is not drawn on this page (the "Linked from
     # elsewhere" group left on 2026-11-19).
@@ -147,7 +147,7 @@ class ProjectsController < ApplicationController
     # tree that names them exists. It used to be the first thing #show did; it is still read before
     # every load that a hidden panel skips (@bom/@releases/@connections below), which is the
     # property that mattered about being early — being FIRST was never the point.
-    @listing = ProjectFolderListing.new(current_user, @project)
+    @listing = @project.folder_listing
     # Upload targets the project's folder (spec §6). A folder in the trash or unreachable this render
     # gives no destination, and the top bar asks with the chooser rather than guess the root.
     # PRIMARY ON THE PAGE, QUIET IN THE EDITOR (2026-10-26, the edit area): edit mode is the edit
@@ -159,8 +159,8 @@ class ProjectsController < ApplicationController
 
     # THE PAGE'S PANEL LIST (stage 4, S4-7; story 6.5): this project's kind's preset with its own
     # overrides on top, over a vocabulary that now includes this folder's own depth-one subfolders
-    # (ProjectKind's header). Two columns off the row `set_project` already loaded, plus
-    # `panel_folders` — the tree above plus ONE shelves query (2026-10-20, Shelves.by_name),
+    # (Project::Kind's header). Two columns off the row `set_project` already loaded, plus
+    # `panel_folders` — the tree above plus ONE shelves query (2026-10-20, Shelf::Catalog.by_name),
     # memoised on the listing and constant in the number of folders.
     # CONTENT BLOCKS (2026-09-09; spec §2). ONE query, and ONE read: the layout's `blocks:` pairs
     # and the index the partials render from come from the same array, so a block created between
@@ -182,7 +182,7 @@ class ProjectsController < ApplicationController
     # them. The heading, where there is one, is the only thing that tells two apart at a glance.
     # Off the walk, never `tree`: no row may load before #shown! below has been called.
     @panel_labels = Project::PANEL_LABELS.merge(
-      @listing.panel_folder_names.to_h { |id, name| [ ProjectKind.folder_key(id), name ] }
+      @listing.panel_folder_names.to_h { |id, name| [ Project::Kind.folder_key(id), name ] }
     ).merge(@blocks.to_h { |b| [ b.layout_key, helpers.block_label(b) ] })
 
     # EDIT MODE (2026-09-09, the page editor; spec §5). `editing` arrives only as the DEFAULT of the
@@ -203,7 +203,7 @@ class ProjectsController < ApplicationController
       asked = params[:panel].to_s
       @panel_key = @panel_layout.order.find { |k| k == asked }
       wanted = params[:view].to_s
-      raise ActiveRecord::RecordNotFound unless @panel_key && ProjectKind.offered_views(@panel_key).include?(wanted)
+      raise ActiveRecord::RecordNotFound unless @panel_key && Project::Kind.offered_views(@panel_key).include?(wanted)
 
       @panel_layout = @panel_layout.with(views: @panel_layout.views.merge(@panel_key => wanted))
     end
@@ -241,7 +241,7 @@ class ProjectsController < ApplicationController
     # TOMBSTONES rather than destroys (deliberately — it is what makes a NAS reorganisation
     # survivable), so no `dependent:` callback fires and nothing swept these.
     #
-    # HIDING IS THE INSTANT HALF; DESTROYING IS `AttachmentReaper`'s AND IT WAITS. A
+    # HIDING IS THE INSTANT HALF; DESTROYING IS `FileAttachment::Reaper`'s AND IT WAITS. A
     # tombstone is one undo away from returning with the SAME node_id, and the attachment is keyed
     # on that id — so destroying inside the undo window would turn "restore from Trash" into
     # "restore, then re-file this into every project by hand". Hiding is reversible, so it is
@@ -288,13 +288,13 @@ class ProjectsController < ApplicationController
     # the page's ONE PageNodes union below, but ONLY so projects/_bom_lines can resolve a file
     # line's node — nothing else on the page reads a BOM node id out of that union, so an empty
     # list narrows it and changes no other panel. `@tasks` and `@sheets` are counted by the STATS
-    # LINE and `@entries` is read by ProjectPhotos through entry_photo_ids, so skipping any
+    # LINE and `@entries` is read by Project::Photos through entry_photo_ids, so skipping any
     # of those three would change a surface other than its own panel.
     bom_shown = @panel_layout.visible?("bom")
     @bom = bom_shown ? @project.current_bom : nil
     @bom_lines = @bom ? @bom.lines.includes(:inventory_item, :supplier).to_a : []
     @bom_lines_shown = @bom_lines.first(Projects::BomLinesController::PANEL_CAP)
-    @bom_rollup = BomRollup.new(@bom_lines)
+    @bom_rollup = Bom::Rollup.new(@bom_lines)
     @items = bom_shown ? current_user.inventory_items.order(:name).pluck(:name, :id) : []
     @suppliers = bom_shown ? current_user.suppliers.order(:name).pluck(:name, :id) : []
     # THE COVER JOINS THE UNION (stage 4, S4-1): the hero renders it, and liveness is answered by
@@ -357,7 +357,7 @@ class ProjectsController < ApplicationController
     readme_shown = @panel_layout.visible?("readme")
     if @listing.available?
       if @listing.root_repo?
-        root_dir = ProjectFolderListing::Dir.new(node_id: @listing.folder_id, name: @project.name,
+        root_dir = Project::FolderListing::Dir.new(node_id: @listing.folder_id, name: @project.name,
                                                         path: @listing.path, repo?: true,
                                                         children: @listing.tree, files: @listing.loose)
         # `readme: false`: the root card keeps its git facts; the README is the panel's.
@@ -405,9 +405,9 @@ class ProjectsController < ApplicationController
     @release_repos = releases_shown && capabilities.local_worktree? ? release_repo_tags(repo_dirs, repo_roots) : []
     # THE MODELS PANEL (2026-10-21; docs/superpowers/specs/2026-10-20-attach-model-to-project-design.md):
     # the models in this project's folder plus the ones attached from elsewhere, derived from rows
-    # that already exist (ProjectModels). Only when the panel shows.
+    # that already exist (Project::Models). Only when the panel shows.
     @project_models = if @panel_layout.visible?("models")
-      ProjectModels.for(current_user, @project, attached_node_ids: @attachments.map(&:node_id))
+      @project.models_panel(attached_node_ids: @attachments.map(&:node_id))
     end
     # Dead ids never reach a list: @listing only ever holds live nodes, and @attachments has
     # already dropped anything @page_nodes could not find — `stat_all` would answer nothing for a
@@ -437,11 +437,11 @@ class ProjectsController < ApplicationController
                @shown_dir_ids.flat_map { |id| @listing.dir(id)&.files&.map(&:node_id) || [] }
     # PHOTOS (stage 4, S4-1): the public page's own definition, on the maker's page too, and ITS OWN
     # TERM IN THE UNION, which is why it is computed here, above it. The panel is always shown
-    # (ProjectKind::ALWAYS) and paints every image in the folder at any depth, a hidden
+    # (Project::Kind::ALWAYS) and paints every image in the folder at any depth, a hidden
     # panel's and a browsed repository's included, so `tile_ids` cannot stand in for it. Its entry
     # half is every live build-log photo, exactly what projects/_log_entry paints. In memory over
     # @listing, @entries and @page_nodes, all loaded above, so nothing here queries.
-    @photo_rows = ProjectPhotos.rows(listing: @listing, entries: @entries, page_nodes: @page_nodes)
+    @photo_rows = Project::Photos.rows(listing: @listing, entries: @entries, page_nodes: @page_nodes)
     # THE PICKERS' OWN ROWS, IN EDIT MODE ONLY (content blocks; spec §2): the image block's picker
     # and the page intro's cover picker both draw the FOLDER'S images as thumbnails. They need no
     # union term: they are exactly the folder half of @photo_rows, which the union already holds.
@@ -454,7 +454,7 @@ class ProjectsController < ApplicationController
     block_thumb_ids = @blocks.select { |b| b.kind == "image" }.filter_map(&:node_id).select { |id| @page_nodes.key?(id) }
     # THE RECENT ROW'S TILES ARE TILES TOO, and they are not all in `tile_ids`: a recent file can sit
     # past FILE_CAP, and a tile this map never backfilled spins for its 41 polls. Usually they ARE
-    # already there — ThumbnailMap and AddonOrigin both take a union, so a duplicate costs nothing.
+    # already there — ThumbnailMap and AddonFile::Origin both take a union, so a duplicate costs nothing.
     # FIRST IN THE UNION, because BACKFILL_LIMIT is spent in the order given and this row is the top
     # of the Files panel: behind 300 listed tiles, a recent file past the cap would wait renders for
     # a slot (project_attachments_test.rb).
@@ -505,8 +505,8 @@ class ProjectsController < ApplicationController
     # url and the hint is gone by construction.
     @scan_started = params[:scanning] == "1"
     # WHICH ON-DEMAND PANELS LEAVE THE PAGE (structural redesign §6, slice 6), decided HERE and never
-    # in ProjectKind.layout_for: the layout is shared with the public page, its feed, its
-    # bundle and its BOM CSV (PublicProject#layout), which already omit an empty panel in
+    # in Project::Kind.layout_for: the layout is shared with the public page, its feed, its
+    # bundle and its BOM CSV (Project::Publication#layout), which already omit an empty panel in
     # their own partials — and an empty BOM's header-only CSV is a different answer from a hidden
     # one's 404. Last, because every panel's data is loaded by now.
     #   A panel the maker HID stays hidden: the menu asks `visible?` first and the page loop draws
@@ -525,7 +525,7 @@ class ProjectsController < ApplicationController
       # "Also in this project" (the UX audit's C1): the hidden panels that hold rows, decided here
       # beside the on-demand panels (design-system.md rule 14). ProjectsHelper#project_hidden_rows
       # reads this, and computes it itself where nothing set it.
-      @hidden_rows = ProjectHiddenRows.for(project: @project, layout: @panel_layout, sheets: @sheets)
+      @hidden_rows = @project.hidden_rows(layout: @panel_layout, sheets: @sheets)
     end
     # `layout/panel` renders the one body and stops, a view switch made on the page renders that
     # panel as a stream (#switched_panel_streams), and a folder tile or path-bar link answers its
@@ -548,7 +548,7 @@ class ProjectsController < ApplicationController
 
   def create
     @project = current_user.projects.new(project_params)
-    result = CreateProject.call(current_user, @project) if demo_may_publish?(@project)
+    result = @project.save_with_folder if demo_may_publish?(@project)
     if result&.created?
       redirect_to project_path(@project), notice: result.notice, alert: result.alert
     else
@@ -594,7 +594,7 @@ class ProjectsController < ApplicationController
   #
   # "STOP TREATING THIS FOLDER AS A PROJECT" (labelled "Not a project" until 2026-11-02) AND
   # "ARCHIVE" ARE ONE WRITE AND TWO SENTENCES (stage 4, S4-6; story 1.6).
-  # Archiving IS the dismissal mechanism — the claim lookup in ProjectDiscovery#adoptable is
+  # Archiving IS the dismissal mechanism — the claim lookup in Project::Discovery#adoptable is
   # unscoped, so an archived project keeps folder_node_id and the sweep passes over its folder
   # forever (docs/invariants/project-intake.md). That was true and undocumented; the maker had to
   # discover that "Archive" also meant "stop offering me this folder". A SECOND ROUTE performing
@@ -651,7 +651,7 @@ class ProjectsController < ApplicationController
   # `view[<key>]` branch and read through Layout#view_for). `?view=` on this action is inert, and
   # the cookie is simply never read again — nothing has to clear it.
 
-  # VERSION STACKS ON THIS PAGE (Shop manual spec §9): ONE VersionStacks result over every
+  # VERSION STACKS ON THIS PAGE (Shop manual spec §9): ONE Node::VersionStacks result over every
   # file a STACKING panel draws as a tile or a row, and one query for it (the pull-outs; the rows are
   # the listing's own). A panel stacks when the project does (Layout#stacked?, which asks
   # Project#stacking?: the project's own choice on its Edit page, else the owner's default in
@@ -668,7 +668,7 @@ class ProjectsController < ApplicationController
     skipped = no_tiles.flat_map(&:subtree_dir_ids).to_set
     owner = {}
     @listing.tree.each do |dir|
-      key = ProjectKind.folder_key(dir.node_id)
+      key = Project::Kind.folder_key(dir.node_id)
       next if skipped.include?(dir.node_id) || !@panel_layout.stacked?(key)
 
       stacking_dirs(dir, skipped).each { |id| owner[id] = key }
@@ -676,7 +676,7 @@ class ProjectsController < ApplicationController
     owner[@listing.folder_id] = "attachments" if @listing.folder_id && @panel_layout.stacked?("attachments")
     rows = @listing.all_rows.select { |row| owner.key?(row.node.parent_node_id) }
                    .reject { |row| row.node_id == @readme_row&.node_id }
-    @stacks = VersionStacks.for_records(current_user, rows.map(&:node))
+    @stacks = Node::VersionStacks.for_records(current_user, rows.map(&:node))
     @stacked_backups = @listing.backups.select { |row| @stacks.stacked?(row.node_id) }
                                .group_by { |row| row.node.parent_node_id }
   end
@@ -688,7 +688,7 @@ class ProjectsController < ApplicationController
   end
 
   # Every repo? Dir anywhere in the tree, at any depth — mirrors
-  # ProjectFolderListing#flatten_dirs (private there, and rightly so: that walk is the
+  # Project::FolderListing#flatten_dirs (private there, and rightly so: that walk is the
   # LISTING's business, this one is the CARD's). @listing.repos already flattens the same set, but
   # throws away #files/#children into a bare node_id/name/path Repo struct; RepoCard needs
   # the full Dir to find a README among a repo's own root files.
@@ -697,7 +697,7 @@ class ProjectsController < ApplicationController
   end
 
   # { panel folder id => [dir ids from the panel's own folder down to the open one] }, for each
-  # panel whose `at` names a folder beneath it in the walk (ProjectFolderListing#walk_path),
+  # panel whose `at` names a folder beneath it in the walk (Project::FolderListing#walk_path),
   # and nothing else: a stale, foreign or hand-made id, a file, a dot-dir, a non-String all leave
   # the panel at its own folder, never a 404 (spec §1). Off the walk, so it answers before the rows
   # load. The editor arranges panels and opens none.
@@ -730,7 +730,7 @@ class ProjectsController < ApplicationController
   # recent row and the version stacks keep it (spec §1).
   def untiled_panel_ids
     @listing.panel_folder_names.keys.select do |id|
-      key = ProjectKind.folder_key(id)
+      key = Project::Kind.folder_key(id)
       (!@editing && !@panel_layout.visible?(key)) || @panel_layout.view_for(key) == "browser"
     end
   end
@@ -779,7 +779,7 @@ class ProjectsController < ApplicationController
     return if @editing || !request.accepts.include?(Mime[:turbo_stream])
 
     key = @panel_layout.visible.find { |k| k == params[:panel] }
-    key if key && ProjectKind.offered_views(key).any?
+    key if key && Project::Kind.offered_views(key).any?
   end
 
   # THE PANEL THAT WAS SWITCHED, replaced by id: the Files panel's section by its layout key
@@ -863,7 +863,7 @@ class ProjectsController < ApplicationController
   # WHAT A VISIBILITY CHANGE ACTUALLY DID, IN THE MAKER'S TERMS (stage 4, S4-4; story 5.2). "Project
   # updated." (now "Saved NAME.") was the whole feedback for publishing until now — no URL, and no word about the fact
   # that EVERY visible file in the project's folder — and every file attached to the project or its
-  # build log, wherever it lives — became downloadable (PublicProject#permits?). A maker
+  # build log, wherever it lives — became downloadable (Project::Publication#permits?). A maker
   # cannot consent to what nobody told them.
   #
   # `saved_change_to_visibility?` RATHER THAN `published?`: the sentence is about the CHANGE, so a

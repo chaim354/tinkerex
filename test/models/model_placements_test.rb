@@ -32,7 +32,7 @@ class ModelPlacementsTest < ActiveSupport::TestCase
   end
 
   def places(models = @user.models.includes(:file_attachments).order(:id).to_a)
-    Model.placements(@user, models, tree: LibraryTree.new(@user))
+    Model.placements(@user, models, tree: Library::Tree.new(@user))
   end
 
   def statements
@@ -89,7 +89,7 @@ class ModelPlacementsTest < ActiveSupport::TestCase
   end
 
   # THE CHOSEN READING OF A KEY IN THE TRASH: the model keeps the folder that held it. A tombstone
-  # still has its parent, and AttachmentReaper clears the model's rows only after the grace
+  # still has its parent, and FileAttachment::Reaper clears the model's rows only after the grace
   # window, so until then the group heading (which always read the tombstone) and the card (which
   # did not, and showed no folder) now agree. One sentence for a file and for a folder alike.
   test "a model whose file or folder is in the trash keeps the folder that held it" do
@@ -114,7 +114,7 @@ class ModelPlacementsTest < ActiveSupport::TestCase
     end
     measure = lambda do
       models = @user.models.order(:id).to_a
-      tree = LibraryTree.new(@user)
+      tree = Library::Tree.new(@user)
       statements { Model.placements(@user, models, tree:) }.size
     end
 
@@ -133,7 +133,7 @@ class ModelPlacementsTest < ActiveSupport::TestCase
     file("n-pic", "pic.jpg", "d-models")
     attach(@user.models.create!(title: "loose", origin: "import"), "n-pic", role: "image")
     models = @user.models.includes(:file_attachments).order(:id).to_a
-    tree = LibraryTree.new(@user)
+    tree = Library::Tree.new(@user)
 
     issued = statements { assert_equal [ "d-models" ], Model.placements(@user, models, tree:).values }
     assert_empty issued.grep(/file_attachments/), "the loaded files were read again"

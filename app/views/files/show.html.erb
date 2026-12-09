@@ -62,7 +62,7 @@
         THIS RENDER, and that is the whole design: listing tools means reading the addon registry,
         a manifest fetch over HTTP behind a 5-minute cache, and this page must never depend on it —
         on an addon-source outage that is a slow file page for a maker who has never opened /tools,
-        the cost AddonOrigin is built to avoid. So the page only POINTS at
+        the cost AddonFile::Origin is built to avoid. So the page only POINTS at
         Tools::OpenWithMenusController#show and the buttons arrive by a second request, once the row is
         in view. Empty for a file no tool opens; the public file page has no such frame.
 

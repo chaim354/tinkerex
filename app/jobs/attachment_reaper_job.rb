@@ -13,8 +13,8 @@
 class AttachmentReaperJob < ApplicationJob
   queue_as :background
 
-  def perform(grace: AttachmentReaper::GRACE, dry_run: false)
-    reaped = AttachmentReaper.reap_all!(grace:, dry_run:)
+  def perform(grace: FileAttachment::Reaper::GRACE, dry_run: false)
+    reaped = FileAttachment.reap_all!(grace:, dry_run:)
     Rails.logger.info("AttachmentReaperJob #{dry_run ? '[dry-run] would reap' : 'reaped'} " \
                       "#{reaped} attachment(s)/cover(s) whose node no longer exists")
     reaped

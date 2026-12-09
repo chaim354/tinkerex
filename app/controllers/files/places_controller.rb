@@ -1,11 +1,11 @@
 module Files
   # THE LASER, CNC AND DESIGN PLACES (2026-12-08): three Library views under the sidebar's Places,
   # beside 3D models. Each is a gallery of every file of its kind across the whole library, grouped
-  # by the project whose folder holds it. What a place holds is FilePlaces' answer; this
+  # by the project whose folder holds it. What a place holds is Library::Places' answer; this
   # controller lists it.
   #
   # ONE CONTROLLER, THREE PATHS (`/files/laser`, `/files/cnc`, `/files/design`), the place in the
-  # route segment and constrained to FilePlaces::KEYS there. Its own path for the reason the
+  # route segment and constrained to Library::Places::KEYS there. Its own path for the reason the
   # 3D models view gives (Files::ModelsController): `view` is the Library's cookie-persisted
   # list/grid toggle, and this page's `q`/`sort`/`ext` mean different things from the Library's.
   # The sidebar lights the place, not Library (ShellHelper#sidebar_current).
@@ -34,7 +34,7 @@ module Files
     def index
       # The route's constraint admits only a place's key, so this cannot miss — and if a route is
       # ever drawn without it, a 404 is the honest answer rather than a NoMethodError on nil.
-      @place = FilePlaces.find(params[:place].to_s) or raise ActionController::RoutingError, "Not Found"
+      @place = Library::Places.find(params[:place].to_s) or raise ActionController::RoutingError, "Not Found"
 
       # EVERY FILTER IS A STRING OR ABSENT, the 3D models view's rule: a crafted `?q[a]=b` arrives as
       # a hash, and echoed into a chip's URL it would 500.
@@ -63,14 +63,14 @@ module Files
       @groups = []
       return if @files.empty?
 
-      tree = LibraryTree.new(current_user)
+      tree = current_user.library_tree
       # "" for a file at the library root and nil for a broken chain; the card reads both as Library.
       @folders = @files.to_h { |node| [ node.node_id, tree.path_for(node.parent_node_id) ] }
-      projects = ProjectGroups.claims(current_user)
+      projects = current_user.projects_by_folder
       # THE SORT ORDERS THE PROJECTS TOO (2026-12-08): recent leads with the project holding the
       # newest file, which is where the newest-first list already puts it; name puts them A to Z.
       order = @sort == "name" ? :name : :listed
-      @groups = projects.empty? ? [ [ nil, @files ] ] : ProjectGroups.by_folder(@files, projects:, tree:, order:, &:parent_node_id)
+      @groups = projects.empty? ? [ [ nil, @files ] ] : Project.group_by_folder(@files, projects:, tree:, order:, &:parent_node_id)
       # Every file a place holds has a renderer today (g-code included, as text), and one that did not
       # would cost nothing here: the backfill skips a file no renderer claims, and the card's thumb
       # partial, handed the name, draws the terminal badge rather than a spinner nothing resolves.

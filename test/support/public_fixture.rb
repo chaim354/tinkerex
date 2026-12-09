@@ -106,8 +106,8 @@ module PublicFixture
   # `ensure_library_folder!`.
   def make_project_folder!(user, project)
     folder = project_folder_rows!(user, project)
-    user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
-    folder.update!(storage_path: File.join(ProjectFolders::ROOT, project.slug))
+    user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Project::Folders::ROOT)
+    folder.update!(storage_path: File.join(Project::Folders::ROOT, project.slug))
     @root.join(folder.storage_path).mkpath
     folder
   end
@@ -132,7 +132,7 @@ module PublicFixture
   # `write_kicad_schematic!` reads that ivar.
   #
   # THE ENTRY PHOTO DELIBERATELY LIVES OUTSIDE THE FOLDER (at the library root), because that is
-  # what makes the ATTACHMENT arm of `PublicProject#permits?` reachable at all: everything
+  # what makes the ATTACHMENT arm of `Project::Publication#permits?` reachable at all: everything
   # inside the folder is already permitted by ancestry, so a photo seeded in the folder would leave
   # the attachment branch untested and the "drop attached_ids" mutation green.
   def seed_public_project!(owner, name: "Desk Lamp", visibility: "public", tags: "lamp, laser")

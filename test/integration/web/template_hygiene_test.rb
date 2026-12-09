@@ -245,7 +245,7 @@ module Web
       # `d-pcb` covers its tiles arm.
       #
       # `views` HIDES NOTHING, which is what keeps it compatible with the `kind: "other"` rule
-      # stated further down: ProjectKind.layout_for reads `order` and `hidden` off the
+      # stated further down: Project::Kind.layout_for reads `order` and `hidden` off the
       # overrides and neither is set here, so every panel this sweep needs still renders.
       models_dir = @user.nodes.create!(node_id: "d-models", name: "models", kind: "dir",
                                        parent_node_id: folder.node_id)
@@ -302,7 +302,7 @@ module Web
       # page here — projects/_block_panel and public/projects/_block_panel on the two detail pages,
       # projects/_block_editor, _block_templates and _page_intro on the edit-mode entry. The IMAGE
       # block names `n-photo`, which is already a live file inside the folder, so it renders the
-      # picture on the maker's page and passes `PublicProject#permits?` on the visitor's —
+      # picture on the maker's page and passes `Project::Publication#permits?` on the visitor's —
       # an image block whose node is not live renders NOTHING at all, which would leave that
       # partial's populated arm unswept while the coverage assertion still counted the file.
       @project.blocks.create!(user: @user, kind: "text", heading: "Why a printed shade",
@@ -399,7 +399,7 @@ module Web
       # are unreachable from any page here, which is the same argument the BOM lines three blocks up
       # make for seeding one line of each kind.
       #
-      # ROWS RATHER THAN ReleaseSnapshot, deliberately: the snapshot reads the folder through
+      # ROWS RATHER THAN Release::Snapshot, deliberately: the snapshot reads the folder through
       # the port and these fixtures have no bytes behind them, so it would capture nothing on the
       # s3 and chunk_remote legs and this sweep must render the same markup on all three.
       # `token_for` keeps the CURRENT file's row unchanged on every backend (§14a: the token is the
@@ -426,7 +426,7 @@ module Web
       # covered by @unlisted's page and this sweep stayed GREEN. With it on both, the assertion
       # goes red naming projects/_bom, _wiring, _releases and _sheets — and public/projects/_bom
       # and _releases with them, because the visitor's page reads the SAME layout off the project
-      # (PublicProject#visible_panels), which is the other half of this fixture's coverage.
+      # (Project::Publication#visible_panels), which is the other half of this fixture's coverage.
       # projects/_panel_slot and _panel_strip render on a project detail page whatever the kind —
       # the slot wraps every panel, and the strip is on every slot of the edit-mode entry below —
       # so both are covered either way.
@@ -450,7 +450,7 @@ module Web
       # available on every leg and the project page renders the card with its editor.
       project_folder_rows!(@user, @unlisted)
       # STAGE 4, S4-2: OR projects/_attachments' sweep-note NEVER RENDERS — the populated branch
-      # needs both a count and a timestamp. `update_columns`, matching ProjectIntake#record_sweep!:
+      # needs both a count and a timestamp. `update_columns`, matching Project::Intake#record_sweep!:
       # no `updated_at` bump, so nothing above re-orders. The autofile-off branch is the other arm
       # of the same `if`, and this sweep's coverage is per TEMPLATE, not per branch — the two
       # request tests in project_attachments_test.rb are what cover both.
@@ -486,7 +486,7 @@ module Web
 
       # THE SHELVES PAGE'S TWO GROUP BRANCHES (2026-10-20): a group holding one shelf renders its
       # cards under its heading, and an empty one renders the "No shelves in this group yet" line.
-      # The page makes every other shelf itself on the visit (Shelves.ensure!), ungrouped.
+      # The page makes every other shelf itself on the visit (Shelf::Catalog.ensure!), ungrouped.
       fabrication = @user.shelf_groups.create!(name: "Fabrication", position: 0)
       @user.shelf_groups.create!(name: "Paperwork", position: 1)
       @user.shelves.create!(name: "laser", shelf_group: fabrication)
@@ -715,7 +715,7 @@ module Web
         # STAGE 4, S4-5: the visitor's file page, and the MEASURE branch of it — the one viewer whose
         # public render differs from the private one at all (`save: false` drops the two library
         # saves). `n-stl` and `n-bak` sit OUTSIDE the project folder in this fixture, so they are
-        # permitted only through the attachment arm of `PublicProject#permits?` — and they
+        # permitted only through the attachment arm of `Project::Publication#permits?` — and they
         # are, by the two `@project.file_attachments.create!` rows in setup.
         "public file (3d)" => public_file_view_path(@user.handle, @project.slug, "n-stl"),
         "public file (measure)" => public_file_view_path(@user.handle, @project.slug, "n-bak"),

@@ -53,7 +53,7 @@
           accident otherwise has no thread to pull. It counts ATTACHMENTS, which is a different
           question from the heading above (that one counts what is in Models/<slug>/ on disk); a
           file can be missing here and present there, and vice versa. It clears itself when
-          AttachmentReaper destroys the rows after the undo window. %>
+          FileAttachment::Reaper destroys the rows after the undo window. %>
       <% if @missing_attachment_count.positive? %>
         <p class="muted attachments-missing">
           <%= pluralize(@missing_attachment_count, "attached file") %> no longer in your library.
@@ -70,7 +70,7 @@
     danger link with its consequence beside it, the shape of the project's Danger zone line.
 
     THE BUTTON MUST SAY WHAT THE CONTROLLER WILL ACTUALLY DO. An auto model is DISMISSED, not
-    destroyed -- the row survives so ModelIntake does not recreate it on the next sweep
+    destroyed -- the row survives so Model::Intake does not recreate it on the next sweep
     -- so a button reading "Delete" over a confirm promising deletion describes the other
     branch of models#destroy. Both halves already keep the files; what differs is the row. The
     Library's model strip (files/_model_strip) carries the same two branches in the same words

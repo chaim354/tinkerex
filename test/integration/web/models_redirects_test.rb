@@ -69,7 +69,7 @@ module Web
       assert_select ".page-head details.menu a.menu-item[href=?]", new_model_path, text: "Import a Printables zip"
       assert_select ".page-head details.menu a.menu-item[href=?]", help_path(anchor: "models"), text: "From a file in your library"
       # NO POINTER AT SETTINGS (2026-10-20): which folders are models is a built-in rule now
-      # (ModelIntake::SHELVES), and /settings/shelves is the project-folder Shelves page,
+      # (Model::Intake::SHELVES), and /settings/shelves is the project-folder Shelves page,
       # which says nothing about this view. The "Settings -> Shelves" hint that sat here went.
       assert_select "main a[href=?]", settings_shelves_path, count: 0
       # Model tiles are links, never selection items (a model is not a file in a listing).

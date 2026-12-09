@@ -10,7 +10,7 @@ module Web
   # reaches it — asserted through a helper that branches on `FileLayer.current.capabilities`, never
   # on an adapter class (§14a), with both arms genuinely taken: the bulk of the suite runs on a
   # pinned share library and the redirect test pins S3 with FakeS3, mirroring s3_delivery_test.rb.
-  # The PERMISSION is PublicProject's, and it is the whole reason this route can exist at
+  # The PERMISSION is Project::Publication's, and it is the whole reason this route can exist at
   # all — nine of the tests below are one refusal each.
   #
   # WHY THE SHARE PIN RATHER THAN THE AMBIENT BACKEND: these tests fetch REAL BYTES, and a

@@ -27,7 +27,7 @@ class RederiveModelRolesMigrationTest < ActiveSupport::TestCase
     rows = FileAttachment::ROLE_BY_EXT.filter_map do |ext, role|
       next if NEW_EXTS.include?(ext)
 
-      { user_id: user.id, ext:, folder: ProjectFolders::ROLE_FOLDERS.fetch(role),
+      { user_id: user.id, ext:, folder: Project::Folders::ROLE_FOLDERS.fetch(role),
         created_at: now, updated_at: now }
     end
     FilingRule.insert_all(rows)
@@ -50,14 +50,14 @@ class RederiveModelRolesMigrationTest < ActiveSupport::TestCase
       assert_equal "models", @user.filing_rules.find_by!(ext:).folder, ext
     end
     assert_equal "prints", @user.filing_rules.find_by!(ext: "stl").folder, "an edit survives the top-up"
-    assert_equal "models", ProjectFolders.folder_for(@user, "scan.glb")
+    assert_equal "models", Project::Folders.folder_for(@user, "scan.glb")
   end
 
   test "a user who has never been seeded gets nothing from the migration and everything from seed!" do
     run_up
     assert_equal 0, @user.filing_rules.count
 
-    assert_equal "models", ProjectFolders.folder_for(@user, "scan.glb"), "the first read seeds the full table"
+    assert_equal "models", Project::Folders.folder_for(@user, "scan.glb"), "the first read seeds the full table"
   end
 
   test "an other attachment on a new-format node becomes model; a deliberate role and a ghost are untouched" do
@@ -120,6 +120,6 @@ class RederiveModelRolesMigrationTest < ActiveSupport::TestCase
       assert_equal RederiveModelRolesAndSeedFilingRules::NEW_ROLE,
                    FileAttachment::ROLE_BY_EXT[ext], "migration copies #{ext} as model"
     end
-    assert_equal ProjectFolders::ROLE_FOLDERS.fetch("model"), RederiveModelRolesAndSeedFilingRules::FOLDER
+    assert_equal Project::Folders::ROLE_FOLDERS.fetch("model"), RederiveModelRolesAndSeedFilingRules::FOLDER
   end
 end

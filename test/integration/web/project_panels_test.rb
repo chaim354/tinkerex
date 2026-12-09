@@ -31,7 +31,7 @@ module Web
       # browser — the browser is what the repo assertions below are about.
       @user.nodes.create!(node_id: "f-main", name: "main.c", kind: "file",
                           parent_node_id: firmware.node_id, size: 10, mtime: 1_000_000_000)
-      [ ProjectKind.folder_key("d-models"), ProjectKind.folder_key("d-firmware") ]
+      [ Project::Kind.folder_key("d-models"), Project::Kind.folder_key("d-firmware") ]
     end
 
     # --- the view toggle ------------------------------------------------------------------------
@@ -39,7 +39,7 @@ module Web
     test "a view toggle writes that panel's view, keeps the others, and lands on the panel" do
       models, firmware = seed_folders!
       # THE RETIRED PER-PANEL STACK SWITCH (2026-11-24): a row still holding its key loses it on this
-      # write, so ProjectKind's "dropped on the next layout write" holds for a toggle as well.
+      # write, so Project::Kind's "dropped on the next layout write" holds for a toggle as well.
       @project.update!(panels: { "unstacked" => [ models ] })
 
       patch project_panels_path(@project), params: { view: { models => "list" } }
@@ -187,7 +187,7 @@ module Web
       assert_redirected_to project_path(@project, panel: models, anchor: models)
 
       # THE VIEW IT HAD IS THE LAYOUT'S ANSWER, NOT THE STORED ONE: a repository with nothing stored
-      # opens in the browser (ProjectKind.default_view), so its first switch leaves it.
+      # opens in the browser (Project::Kind.default_view), so its first switch leaves it.
       assert_nil @project.reload.panels.dig("views", firmware)
       patch project_panels_path(@project), params: { view: { firmware => "tiles" }, in_place: "1" }
       assert_redirected_to project_path(@project, panel: firmware, files: "1", anchor: firmware)

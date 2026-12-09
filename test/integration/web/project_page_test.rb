@@ -24,7 +24,7 @@ module Web
       sign_in_web!(@user, password: PASSWORD)
       @project = @user.projects.create!(name: "Desk Lamp", description: "An articulated lamp.")
       # BOTH FILES LIVE IN THE PROJECT'S FOLDER, not at the library root: the stats line's file
-      # count is now ProjectFolderListing#total (the folder), not file_attachments —
+      # count is now Project::FolderListing#total (the folder), not file_attachments —
       # an attachment to a node outside the folder is the Linked case, set up separately below so
       # it does not inflate this count.
       folder = project_folder_rows!(@user, @project)
@@ -89,7 +89,7 @@ module Web
     # guard for what the first slot holds. (The ⋯ menu that sat in the second went behind Edit on
     # 2026-10-26; the test above pins its absence.)
     test "the head carries the cover and the PROJECT eyebrow outside the h1" do
-      folder = ProjectFolderListing.new(@user, @project).folder_id
+      folder = Project::FolderListing.new(@user, @project).folder_id
       @user.nodes.create!(node_id: "n-cover", name: "lamp.png", kind: "file", parent_node_id: folder,
                           size: 1, mtime: 1_000_000_000)
       @project.update!(cover_node_id: "n-cover")
@@ -137,7 +137,7 @@ module Web
       assert_select "section.attachments-panel .recent-files .attachment-tile a[href=?]", file_path("r1")
       assert_select ".recent-files .grid-name", { text: "r0.stl", count: 0 }, "a file outside the folder is not recent here"
       assert_select "section.attachments-panel .panel-head a.panel-path[href=?][title=?]",
-                    files_path(folder: folder.node_id), "#{ProjectFolders::ROOT}/#{project.slug}", text: "Open folder →"
+                    files_path(folder: folder.node_id), "#{Project::Folders::ROOT}/#{project.slug}", text: "Open folder →"
     end
 
     # WHAT THE PAGE KEEPS CLOSED, THE ROW DOES NOT OPEN. A LightBurn rescue copy is folded into the
@@ -147,11 +147,11 @@ module Web
     test "the recent row leaves out backups, a hidden panel's files and a browsed repository's" do
       project = folder_panel_project!
       @user.nodes.find_by!(node_id: "f-loose").update_columns(updated_at: 1.day.ago)
-      folder = ProjectFolderListing.new(@user, project).folder_id
+      folder = Project::FolderListing.new(@user, project).folder_id
       @user.nodes.create!(node_id: "f-bak", name: "sign_backup.lbrn2", kind: "file", parent_node_id: folder,
                           size: 1, mtime: 1_000_000_000)
       project.update!(panels: { "hidden" => [ folder_key("d-models") ] })
-      (ProjectFolderListing.new(@user, project).node_ids - %w[f-loose]).each do |id|
+      (Project::FolderListing.new(@user, project).node_ids - %w[f-loose]).each do |id|
         @user.nodes.find_by!(node_id: id).update_columns(updated_at: 1.minute.ago)
       end
       @user.nodes.find_by!(node_id: "f-main").update_columns(updated_at: 1.minute.ago)
@@ -421,7 +421,7 @@ module Web
       assert_select "section.tasks-panel", count: 0
     end
 
-    # NOTHING PERSISTS: the column ?add= might have written is the one LayoutDocument's Save
+    # NOTHING PERSISTS: the column ?add= might have written is the one Project::LayoutDocument's Save
     # owns, and a panel opened and left empty is gone on the next visit.
     test "?add= writes nothing, and the panel is gone again on the next visit" do
       fresh = @user.projects.create!(name: "Blank")
@@ -518,7 +518,7 @@ module Web
     end
 
     # PHOTOS (stage 4, S4-1): the public page's gallery, on the maker's own page, over the ONE
-    # definition (ProjectPhotos) both pages read. `p-a` is BOTH a folder image and an entry
+    # definition (Project::Photos) both pages read. `p-a` is BOTH a folder image and an entry
     # photo and must be counted once; `p-z` lives outside the folder, which is where the upload
     # door normally puts an entry photo.
     test "the photos panel shows folder images and entry photos once each, and is absent with none" do
@@ -618,7 +618,7 @@ module Web
                       "electronics lifts Wiring above the build log (story 6.2)"
     end
 
-    # THE THREE PANELS NOBODY MAY HIDE (ProjectKind::ALWAYS). Driven through a real request
+    # THE THREE PANELS NOBODY MAY HIDE (Project::Kind::ALWAYS). Driven through a real request
     # rather than asserted on the constant, because the thing that must hold is what the PAGE does
     # with a column someone wrote by hand.
     test "Files stays on the page however hard the column tries to hide it" do
@@ -659,14 +659,14 @@ module Web
       project
     end
 
-    def folder_key(node_id) = ProjectKind.folder_key(node_id)
+    def folder_key(node_id) = Project::Kind.folder_key(node_id)
 
     def panel_ids = css_select(PANEL_SECTIONS).map { |s| s["id"].to_s }
 
     def panel_classes = css_select(PANEL_SECTIONS).map { |s| s["class"].to_s }
 
     # THE HEADLINE: a panel per DEPTH-ONE subfolder, immediately after Files, in disk order — the
-    # placement ProjectKind's after-Files rule exists for, driven through a real request.
+    # placement Project::Kind's after-Files rule exists for, driven through a real request.
     test "each depth-one subfolder is its own panel, after Files, in disk order, named and counted" do
       get project_path(folder_panel_project!)
 
@@ -686,7 +686,7 @@ module Web
       assert_select "section.folder-panel[id=?] .panel-head .mono.muted", folder_key("d-firmware"), text: "1 file"
     end
 
-    # THE DEFAULT VIEW IS WHAT THE PANEL IS (ProjectKind.default_view): a working tree opens
+    # THE DEFAULT VIEW IS WHAT THE PANEL IS (Project::Kind.default_view): a working tree opens
     # in the Finder browser, everything else in tiles. Both halves in one test, because the pair is
     # what "defaults reproduce today's page" means.
     # A REPOSITORY PANEL OFF THE BROWSER RENDERS TILES, SO ITS FILES MUST REACH THE THUMBNAIL MAP
@@ -751,7 +751,7 @@ module Web
     end
 
     # CASES (a) AND (b). The images are the second control and the reason the folder is not simply
-    # dropped from the union whole: the Photos panel (always shown, ProjectKind::ALWAYS)
+    # dropped from the union whole: the Photos panel (always shown, Project::Kind::ALWAYS)
     # paints every image in the folder at any depth, a hidden panel's and a browsed one's included.
     test "a hidden or browsed folder panel backfills no tile it does not draw, and still backfills its photos" do
       project = folder_panel_project!
@@ -1017,7 +1017,7 @@ module Web
     # `folder_panel_project!` RATHER THAN `@project`: the setup's project has no subfolder at all,
     # and half of what these two assert is that a FOLDER panel takes a title from the layout the
     # same way a fixed one does — the case that needs the caller-supplied default (the folder's own
-    # name), which is the whole reason ProjectKind::Layout#title_for takes one.
+    # name), which is the whole reason Project::Kind::Layout#title_for takes one.
 
     test "a custom title replaces the heading and an intro renders under it, on fixed and folder panels" do
       project = folder_panel_project!

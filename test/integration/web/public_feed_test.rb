@@ -17,7 +17,7 @@ module Web
   class PublicFeedTest < ActionDispatch::IntegrationTest
     include PublicFixture
 
-    CAP = PublicProject::FEED_CAP
+    CAP = Project::Publication::FEED_CAP
 
     setup do
       @root = use_fresh_share_library!

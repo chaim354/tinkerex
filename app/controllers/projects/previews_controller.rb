@@ -7,14 +7,14 @@ module Projects
 
     # GET /projects/:id/preview — what a visitor sees, at any visibility, for the owner (story 5.1).
     #
-    # THE SAME OBJECT THE PUBLIC PAGE USES, BUILT DIRECTLY. PublicProject takes the project
+    # THE SAME OBJECT THE PUBLIC PAGE USES, BUILT DIRECTLY. Project::Publication takes the project
     # alone, reads `project.user` for every query and port call, and consults no session anywhere —
     # so building one here needs no change to Public::BaseController and no session-aware branch
     # inside it. What this route does NOT do is relax the public gate: /u/:handle/:slug still 404s a
     # private project to everyone, its owner included, and project_preview_test.rb asserts both
     # halves in the same file so the pair cannot drift.
     #
-    # THE LINKS ARE THE VISITOR'S, NOT THE OWNER'S. `PublicProject#file_url_for` is the ONE
+    # THE LINKS ARE THE VISITOR'S, NOT THE OWNER'S. `Project::Publication#file_url_for` is the ONE
     # answer to "where does this file's link point" — the reason that class exists — so the preview
     # does not rewrite them to /files/:id. For an unlisted or public project they work identically
     # for the maker and for a stranger, which is the case a maker previews for; for a private one
@@ -31,7 +31,7 @@ module Projects
                                   "You can claim one here."
       end
 
-      @pub = PublicProject.new(@project)
+      @pub = @project.publication
     end
   end
 end

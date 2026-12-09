@@ -25,7 +25,7 @@
   <%= link_to public_project_path(project.user.handle, project.slug), class: "card-cover", aria: { label: project.name } do %>
     <%# THE PUBLIC PREVIEW ROUTE, NEVER `url_for(thumb.asset)` (hardening, 2026-09-08;
         tinkerex#278). A blob URL is unauthenticated and never expires, so this card's cover kept
-        answering after its project went private — the route asks `PublicProject#deliverable!`
+        answering after its project went private — the route asks `Project::Publication#deliverable!`
         per request instead and redirects to a service URL that lives five minutes. `thumb` is a
         Preview, which carries the `node_id` the route needs, so no extra local. NO `k`
         TOKEN: a card only ever renders for a `publicly_listed` project, and an unlisted one is

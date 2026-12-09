@@ -34,7 +34,7 @@ class FilingRuleTest < ActiveSupport::TestCase
 
   # `"UPPER"` IS DELIBERATELY ABSENT FROM THIS LIST: `normalizes` downcases before validation
   # runs, so it lands on the same row as `"upper"` and IS valid — asserting it invalid would be
-  # asserting the normalization away. What stays are the keys `ProjectFolders.ext_of` can
+  # asserting the normalization away. What stays are the keys `Project::Folders.ext_of` can
   # never produce (a dot), the ones past the bound, and the characters KEY_RE does not admit.
   test "a key that is not an extension at all is still refused" do
     [ "tar.gz", "way_too_long_ext", "with space", "", "a-b" ].each do |ext|
@@ -77,5 +77,25 @@ class FilingRuleTest < ActiveSupport::TestCase
     rule = @user.filing_rules.new(ext: "stl", folder: "")
     assert_not rule.valid?
     assert_includes rule.errors[:folder].join, "blank"
+  end
+
+  # The house stub helper (sidecars_tasks_test.rb carries the same body; Minitest 6 has no Object#stub).
+  def replacing(owner, name, replacement)
+    mod = owner.singleton_class
+    own = mod.instance_methods(false).include?(name)
+    original = mod.instance_method(name)
+    mod.define_method(name, &replacement)
+    yield
+  ensure
+    own ? mod.define_method(name, original) : mod.remove_method(name)
+  end
+
+  test "seed! runs FilingRule::Lookup.seed! for that user and answers what it answers" do
+    answer = Object.new
+    seen = nil
+    replacing(FilingRule::Lookup, :seed!, ->(user) { seen = user; answer }) do
+      assert_same answer, FilingRule.seed!(@user)
+    end
+    assert_equal @user, seen
   end
 end

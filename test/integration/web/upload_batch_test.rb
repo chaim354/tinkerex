@@ -231,7 +231,7 @@ module Web
     #
     # The loop called an `enqueue_preview` it did not define, and each controller that includes it
     # carried its own near-identical private copy (FilesController, Projects::UploadsController)
-    # beside Addons::LibraryOutput.enqueue_preview, the one TextSave already uses. Every
+    # beside Addons::LibraryOutput.enqueue_preview, the one Node::TextSave already uses. Every
     # upload door now goes through that one. Recording what it is handed is what tells "every door
     # enqueues THROUGH it" from "every door enqueues": a door back on a copy of its own still enqueues
     # a job, and hands the recorder nothing.

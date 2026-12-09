@@ -44,8 +44,8 @@ class PublicBundleTest < ApplicationSystemTestCase
     # block gives them a storage_path and a real directory, exactly as shell_test.rb's own sweep
     # fixture does.
     folder = project_folder_rows!(@user, @project)
-    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
-    folder.update!(storage_path: File.join(ProjectFolders::ROOT, @project.slug))
+    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Project::Folders::ROOT)
+    folder.update!(storage_path: File.join(Project::Folders::ROOT, @project.slug))
     @root.join(folder.storage_path).mkpath
     models = dir!("models", folder)
     # EXACTLY TWO FILES, ONE OF THEM IN A SUBFOLDER, so the count in the status line is unambiguous

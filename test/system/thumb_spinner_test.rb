@@ -38,8 +38,8 @@ class ThumbSpinnerTest < ApplicationSystemTestCase
     create_node!(@user, node_id: SecureRandom.uuid, name: "part.stl", kind: "file", mtime: 1, size: 1)
     project = @user.projects.create!(name: "Desk Lamp", visibility: "public")
     folder = project_folder_rows!(@user, project)
-    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
-    folder.update!(storage_path: File.join(ProjectFolders::ROOT, project.slug))
+    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Project::Folders::ROOT)
+    folder.update!(storage_path: File.join(Project::Folders::ROOT, project.slug))
     @root.join(folder.storage_path).mkpath
     # THREE PUBLIC RENDER SITES: a loose file at the folder's root (`.public-files`, on the old list),
     # a build-log photo (`.entry-photos`) and an image block (`a.block-thumb`), the two it missed.

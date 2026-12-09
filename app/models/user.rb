@@ -1,4 +1,7 @@
 class User < ApplicationRecord
+  include User::LibraryAccess
+  include User::ProjectFiling
+
   has_many :devices, dependent: :destroy
   has_many :nodes, dependent: :destroy
   # The manifests FileLayer::ChunkRemote reads, mirrored from the sync server by its ChangelogSync
@@ -54,7 +57,7 @@ class User < ApplicationRecord
   has_many :build_log_entries, dependent: :destroy
   has_many :locations, dependent: :destroy
   has_many :suppliers, dependent: :destroy
-  # Stage 3, S3-1: the per-user extension map (FilingRules, edited on /settings/shelves).
+  # Stage 3, S3-1: the per-user extension map (FilingRule::Lookup, edited on /settings/shelves).
   # `:destroy` for the same reason as the reference lists just above -- no callbacks, no
   # dependents, nothing a faster delete would need to skip.
   has_many :filing_rules, dependent: :destroy
@@ -225,6 +228,16 @@ class User < ApplicationRecord
   # The tools pinned to the sidebar, in pinned order (ToolPins; `pinned_tools`, 2026-10-22).
   # Memoised on the user, so the rail and the Tools page read the one row the request loaded.
   def tool_pins = @tool_pins ||= ToolPins.new(self)
+
+  # Sweep this user's library into the model catalog (Model::Intake) -> its RunResult.
+  def catalogue_models(cap: nil) = Model::Intake.for_user(user: self, cap:)
+
+  # The model catalog's repair half, DRY unless `apply:` (Model::Intake::Prune) -> its Result.
+  def prune_models(apply: false) = Model::Intake::Prune.for_user(user: self, apply:)
+
+  # extension => the Projects/<slug>/ subfolder it files into, seeding on the first read
+  # (FilingRule::Lookup). Not memoised: every read is a fresh pluck, as it always was.
+  def filing_rule_lookup = FilingRule::Lookup.for(self)
 
   # THE ONE SPELLING OF "when did a library scan last finish" (stage 4, S4-3). The page renders it
   # into a data attribute and scanreload_controller.js compares the poll's answer to it as a

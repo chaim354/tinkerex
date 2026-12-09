@@ -235,7 +235,7 @@ class RepoHistoryFlowTest < ActionDispatch::IntegrationTest
   # SAME REFUSAL STYLE AS THE COMMIT BOX, and deliberately the same METHOD: two pages over one
   # repository must not disagree about whether it can be opened.
   test "a folder that is not a repository redirects rather than 500ing" do
-    dir = LibraryFolder.ensure_path!(@user, [ "plain-#{SecureRandom.hex(4)}" ])
+    dir = Library::Folder.ensure_path!(@user, [ "plain-#{SecureRandom.hex(4)}" ])
 
     get repo_history_path(dir.node_id)
 
@@ -345,7 +345,7 @@ class RepoHistoryAmbientBackendTest < ActionDispatch::IntegrationTest
   # exercises a repository git can genuinely open. Without that the share arm would be asserting a
   # Rugged error dressed as a refusal — a green branch about the wrong thing.
   def repo_file!
-    repo = LibraryFolder.ensure_path!(@user, [ "h-#{SecureRandom.hex(4)}" ])
+    repo = Library::Folder.ensure_path!(@user, [ "h-#{SecureRandom.hex(4)}" ])
     if FileLayer.current.capabilities.local_worktree?
       require "rugged"
       Rugged::Repository.init_at(FileLayer.current.absolute_path(repo).to_s)

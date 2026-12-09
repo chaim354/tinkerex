@@ -23,8 +23,8 @@ module Web
       sign_in_web!(@user, password: PASSWORD)
       @project = @user.projects.create!(name: "Desk Lamp")
       @folder = project_folder_rows!(@user, @project)
-      @user.nodes.find_by!(node_id: @folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
-      @folder.update!(storage_path: File.join(ProjectFolders::ROOT, @project.slug))
+      @user.nodes.find_by!(node_id: @folder.parent_node_id).update!(storage_path: Project::Folders::ROOT)
+      @folder.update!(storage_path: File.join(Project::Folders::ROOT, @project.slug))
       @root.join(@folder.storage_path).mkpath
     end
 
@@ -230,7 +230,7 @@ module Web
       error = refusal
       assert_match(/Release not added/, error)
       assert_match(/v9\.9\.9/, error)
-      # THE PICKER COMES BACK (ReleaseTags, the page's own options), not a free-text field,
+      # THE PICKER COMES BACK (Release::Tags, the page's own options), not a free-text field,
       # and the version as typed.
       assert_select "#release-composer select[name=?] option[value=?]", "release[git_tag]", "#{firmware.node_id}:v0.1.0"
       assert_select "#release-composer input[name=?][value=?]", "release[version]", "v1.0.0"
@@ -343,7 +343,7 @@ module Web
     # row forever (`files_truncated` is a column). The snapshot's cap is injected at 1 -- building
     # five thousand files is not a test -- through the constant the default kwarg reads.
     def with_snapshot_cap(cap)
-      klass = ReleaseSnapshot
+      klass = Release::Snapshot
       original = klass::FILE_CAP
       klass.send(:remove_const, :FILE_CAP)
       klass.const_set(:FILE_CAP, cap)

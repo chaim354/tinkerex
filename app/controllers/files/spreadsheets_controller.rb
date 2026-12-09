@@ -2,7 +2,7 @@ module Files
   # THE WORKBOOK VIEWER'S TWO DOORS (2026-10-21): GET hands the grid its payload, PATCH writes a list
   # of edits back to the SAME library file. JSON both ways, for spreadsheet_controller.js.
   #
-  # THE SAVE IS TextSave, NOT A FOURTH COPY OF IT. Its name says text and its body takes bytes;
+  # THE SAVE IS Node::TextSave, NOT A FOURTH COPY OF IT. Its name says text and its body takes bytes;
   # what must not drift between the doors that rewrite a library file in place is all there — the
   # stale check against the catalog AND the store (`expect_token:`), `replace: true` so the node and
   # everything keyed on it survives, the pending git edit inside a working tree, the preview
@@ -11,10 +11,10 @@ module Files
   # rule). This door adds only what is a workbook's: reading the bytes, applying the operations
   # (Xlsx::Edit), and the bounds.
   #
-  # THE TOKEN IS CHECKED HERE BEFORE THE READ, AND AGAIN BY TextSave AT THE WRITE. The operations
+  # THE TOKEN IS CHECKED HERE BEFORE THE READ, AND AGAIN BY Node::TextSave AT THE WRITE. The operations
   # were made against one version of the file; applied to another they would edit cells the maker
   # never saw. The early check answers the common case — the file changed since the page loaded —
-  # before paying for a read and a rebuild; TextSave's two arms close the window between this read
+  # before paying for a read and a rebuild; Node::TextSave's two arms close the window between this read
   # and the write. The share caveat git-editing.md records holds here too: on share and s3 the
   # catalog answers from the last scan, and the store arm is what catches a desktop edit made since.
   #
@@ -42,7 +42,7 @@ module Files
     rescue FileLayer::FetchError
       refuse(:service_unavailable, ::FilesController::UNREACHABLE)
     rescue FileLayer::NotFound
-      refuse(:not_found, TextSave::REMOVED)
+      refuse(:not_found, Node::TextSave::REMOVED)
     end
 
     def update
@@ -53,13 +53,13 @@ module Files
 
       base_token = params[:base_token].to_s
       info = FileLayer.current.stat(current_user, node_id: node.node_id)
-      return refuse(:conflict, TextSave::STALE) if info.content_token.to_s != base_token
+      return refuse(:conflict, Node::TextSave::STALE) if info.content_token.to_s != base_token
       return refuse(:unprocessable_entity, too_large) if info.size.to_i > Xlsx::Package::MAX_BYTES
 
       bytes = Xlsx::Edit.apply(FileLayer.current.read(current_user, node_id: node.node_id), params[:ops])
       root = Library::WorkingTree.new(current_user).root_for(node)
-      result = TextSave.call(user: current_user, node:, parent_node_id: node.parent_node_id,
-                                    name: node.name, body: bytes, base_token:, repo_root_node_id: root&.node_id)
+      result = current_user.save_library_file(node:, parent_node_id: node.parent_node_id,
+                                              name: node.name, body: bytes, base_token:, repo_root_node_id: root&.node_id)
       return refuse(result.status, result.error) unless result.ok
 
       render json: { ok: true, content_token: result.content_token }
@@ -68,7 +68,7 @@ module Files
     rescue FileLayer::FetchError
       refuse(:service_unavailable, ::FilesController::UNREACHABLE)
     rescue FileLayer::NotFound
-      refuse(:conflict, TextSave::REMOVED)
+      refuse(:conflict, Node::TextSave::REMOVED)
     end
 
     private

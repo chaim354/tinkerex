@@ -1,4 +1,6 @@
 class Node < ApplicationRecord
+  include Node::Movable
+
   belongs_to :user
 
   KINDS = %w[file dir symlink].freeze
@@ -26,7 +28,7 @@ class Node < ApplicationRecord
 
   # THE `.git` MARKER IS INDEXED ON PURPOSE AND DISPLAYED NEVER. Library::RepoMetadata explains
   # why it is kept: it is the evidence that a directory IS a working tree, which is what
-  # AttachToProject's :in_working_tree reads to stop the intake sweep filing a repo's root
+  # Project::Attacher's :in_working_tree reads to stop the intake sweep filing a repo's root
   # files away by category. None of that is a reason to render a tile for it.
   #
   # EXCLUDED BY NAME, which is exact and costs no extra query — and on share and s3 the name is
@@ -57,7 +59,7 @@ class Node < ApplicationRecord
   #
   # `.git` IS EXCLUDED SEPARATELY AND STAYS HIDDEN EVEN WITH HIDDEN FILES SHOWN. It is not more
   # dot-prefixed clutter: Library::RepoMetadata keeps the marker indexed as the EVIDENCE that a
-  # directory is a working tree (AttachToProject reads it), and on share and s3 nothing
+  # directory is a working tree (Project::Attacher reads it), and on share and s3 nothing
   # beneath it is observed at all — so revealing it offers an empty folder that cannot be opened
   # usefully. Folding it into this scope would also make "show hidden" quietly change what the
   # intake sweep's marker looks like to a reader debugging it. Two rules, two reasons.
@@ -151,4 +153,11 @@ class Node < ApplicationRecord
   def children
     user.nodes.present.where(parent_node_id: node_id)
   end
+
+  # This node's bytes through the port (Node::Bytes.read): the current content, or the one
+  # `version_id` names (a version UUID on chunk_remote, a content hash on share/s3).
+  def read_bytes(version_id: nil) = Node::Bytes.read(user, node_id:, version_id:)
+
+  # The same read by id, for a caller holding a node_id and no row (GeneratePreviewJob).
+  def self.read_bytes(user, node_id:, version_id: nil) = Node::Bytes.read(user, node_id:, version_id:)
 end

@@ -146,7 +146,7 @@ module SchemaMap
     # THE THIRD BARE-STRING JOIN OUT OF models: an app-level reference nothing derives, so
     # the arrow is authored here — and leaving it out goes red, because the completeness rule
     # (`classification_problems`, beside NOT_EDGES below) refuses a `*_id` column that is neither
-    # drawn nor listed. ModelIntake keys an auto-catalogued model on the node it came from
+    # drawn nor listed. Model::Intake keys an auto-catalogued model on the node it came from
     # -- a DIR for a folder model, a FILE for a one-file model -- which is why it points at
     # `nodes.node_id` and not at either kind specifically.
     [ "models.auto_node_id",         "nodes.node_id",       "app", "catalogued from" ],
@@ -165,7 +165,7 @@ module SchemaMap
     # above — a file deleted after a release keeps its row, and the page says so.
     [ "release_files.node_id",        "nodes.node_id",      "app", "released file" ],
     # A RELEASE RECORDS THE REPOSITORY ITS TAG WAS VERIFIED IN — a dir node, written by
-    # ReleaseSnapshot only when the tag resolved there — soft like every arrow into `nodes`
+    # Release::Snapshot only when the tag resolved there — soft like every arrow into `nodes`
     # above. It went undrawn until the completeness rule (NOT_EDGES, below) asked about it.
     [ "releases.repo_node_id",        "nodes.node_id",      "app", "tagged in" ],
     # AN IMAGE BLOCK POINTS AT THE PICTURE IT SHOWS (2026-09-09, content blocks), and the pointer

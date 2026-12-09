@@ -30,7 +30,7 @@ module Web
       @user.shelves.create!(name: "docs")
     end
 
-    def folder_key(node_id) = ProjectKind.folder_key(node_id)
+    def folder_key(node_id) = Project::Kind.folder_key(node_id)
 
     # One grid's children, in order: a heading reads `head:<text>`, a folder panel its folder's
     # name, anything else its section's id — so the sibling order is what the assertion compares.
@@ -108,7 +108,7 @@ module Web
     end
 
     # THE VISITOR'S PAGE DRAWS THEM TOO, through the same projects/_panel_groups partial and the
-    # OWNER's shelves (PublicProject builds its listing for the owner).
+    # OWNER's shelves (Project::Publication builds its listing for the owner).
     test "the public page heads the group the same way" do
       @user.update!(handle: "ps-#{SecureRandom.hex(4)}")
       @project.update!(visibility: "public")

@@ -58,7 +58,7 @@ module Library
     #
     # The share sibling moves the library's ONLY file, which is a 100% vanish. That is a fine test
     # of the guard's post-pairing rule, and it is the second test below. But it is the WRONG fixture
-    # for THIS claim, and the difference is what a mutation shows: break Reconciler#best_pairing and
+    # for THIS claim, and the difference is what a mutation shows: break MovePlan#best_pairing and
     # a one-file library dies at `scan!` with UnsafeScan 1/1 — the guard catching it, incidentally,
     # before the attachment is ever consulted. The orphaned attachment this test is named for is
     # never reached, so the assertion that matters is never exercised.

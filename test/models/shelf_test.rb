@@ -2,7 +2,7 @@ require "test_helper"
 
 # A SHELF IS A FOLDER INSIDE EVERY PROJECT (2026-10-20), so its name answers the same question
 # FilingRule#folder answers, through the SAME check (FilingRule.plain_segment?).
-# The model catalog's shelves are ModelIntake::SHELVES and are tested beside it.
+# The model catalog's shelves are Model::Intake::SHELVES and are tested beside it.
 class ShelfTest < ActiveSupport::TestCase
   setup do
     @user = User.create!(email: "shelf-#{SecureRandom.hex(4)}@example.com",
@@ -57,5 +57,33 @@ class ShelfTest < ActiveSupport::TestCase
   test "only other is the fallback" do
     assert_predicate @user.shelves.new(name: "other"), :fallback?
     assert_not_predicate @user.shelves.new(name: "laser"), :fallback?
+  end
+
+  # The house stub helper (sidecars_tasks_test.rb carries the same body; Minitest 6 has no Object#stub).
+  def replacing(owner, name, replacement)
+    mod = owner.singleton_class
+    own = mod.instance_methods(false).include?(name)
+    original = mod.instance_method(name)
+    mod.define_method(name, &replacement)
+    yield
+  ensure
+    own ? mod.define_method(name, original) : mod.remove_method(name)
+  end
+
+  test "ensure_defaults! runs Shelf::Catalog.ensure! for that user and answers what it answers" do
+    answer = Object.new
+    seen = nil
+    replacing(Shelf::Catalog, :ensure!, ->(user) { seen = user; answer }) do
+      assert_same answer, Shelf.ensure_defaults!(@user)
+    end
+    assert_equal @user, seen
+  end
+
+  test "count_for answers Shelf::Catalog.count_for for that user" do
+    seen = nil
+    replacing(Shelf::Catalog, :count_for, ->(user) { seen = user; 42 }) do
+      assert_equal 42, Shelf.count_for(@user)
+    end
+    assert_equal @user, seen
   end
 end

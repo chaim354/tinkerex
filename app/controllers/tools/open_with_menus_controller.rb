@@ -10,7 +10,7 @@ module Tools
     # THE FRAME IS WHY THIS IS AN ENDPOINT AND NOT PART OF THE FILE PAGE'S RENDER. Listing tools
     # means reading the addon registry — a manifest fetch over HTTP behind a 5-minute cache — and the
     # file page must never depend on it: on an addon-source outage that is a slow file page for a
-    # maker who has never opened /tools, the cost `AddonOrigin` is built to avoid (it consults
+    # maker who has never opened /tools, the cost `AddonFile::Origin` is built to avoid (it consults
     # the registry only when a node query found addon output). A frame the page merely points at
     # costs the page nothing, and `loading="lazy"` costs the maker nothing until the buttons are in
     # view. The same argument keeps this OUT of the right-click file menu, which is built per row on

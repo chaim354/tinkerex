@@ -102,7 +102,7 @@ module Web
 
     # THE PANEL SHOWS THE MODEL'S FILES, NOT THE FOLDER'S CONTENTS (2026-09-02). It walked
     # folder_node_id's subtree, which was the same set back when a folder model claimed everything
-    # under it -- so when ModelIntake stopped claiming the whole subtree, this panel went on
+    # under it -- so when Model::Intake stopped claiming the whole subtree, this panel went on
     # listing the .dxf drawings the catalog had just let go, under a heading counting them. An empty
     # folder is dropped with its files, or the page grows a `docs/` that opens onto nothing.
     test "the file tree omits folder files the model does not claim" do

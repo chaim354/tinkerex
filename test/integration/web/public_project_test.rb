@@ -154,7 +154,7 @@ module Web
     test "the README is a panel in the layout's order, headed, and leaves the page when hidden" do
       get path
       assert_select ".panel-slot .readme-panel .panel-head h2", text: "README"
-      # The default order leads with the README (ProjectKind::LEAD) — asserted so that a
+      # The default order leads with the README (Project::Kind::LEAD) — asserted so that a
       # README pinned LAST inside the grid cannot pass the reordered check below by accident.
       slots = css_select(".project-panels .panel-slot .panel").map { |p| p["class"] }
       assert_operator slots.index { |c| c.include?("readme-panel") }, :<, slots.index { |c| c.include?("photos-panel") }
@@ -176,7 +176,7 @@ module Web
     #
     # THE HAND-WRITTEN `![plate](models/base.stl)` IS WHAT REACHES THE IMAGE ARM (spec §5's own
     # example): the emitter never writes an image of a model without a thumbnail, so without a picture
-    # the maker typed, `PublicProject#image_url_for` answering STL bytes for every file left this
+    # the maker typed, `Project::Publication#image_url_for` answering STL bytes for every file left this
     # test green (measured while writing it). The arm answers nil and the picture is DROPPED; once a
     # thumbnail is READY both pictures of the model — the region's and the typed one — are that
     # thumbnail through the public preview route, never the bytes.
@@ -353,7 +353,7 @@ module Web
     end
 
     # THE ORDER IS THE MAKER'S OWN, AND THE DEFAULT PUTS THE FOLDERS AFTER FILES IN DISK ORDER —
-    # the arrangement a maker who has never touched the chooser gets (ProjectKind's
+    # the arrangement a maker who has never touched the chooser gets (Project::Kind's
     # after-Files rule), read here off the rendered page rather than off the layout.
     test "each depth-one subfolder is its own panel, after Files and in disk order" do
       get path
@@ -404,7 +404,7 @@ module Web
       assert_select ".repo-browser", count: 0
       assert_select "[data-controller*=filebrowser]", count: 0
 
-      @project.update!(panels: { "views" => { ProjectKind.folder_key(@f[:models].node_id) => "browser" } })
+      @project.update!(panels: { "views" => { Project::Kind.folder_key(@f[:models].node_id) => "browser" } })
 
       get path
       models = css_select("section.folder-panel").find { |s| s.css("h2").text == "models" }
@@ -414,7 +414,7 @@ module Web
     end
 
     test "a stored view of list renders that panel as a table and leaves the others as tiles" do
-      @project.update!(panels: { "views" => { ProjectKind.folder_key(@f[:models].node_id) => "list" } })
+      @project.update!(panels: { "views" => { Project::Kind.folder_key(@f[:models].node_id) => "list" } })
 
       get path
 
@@ -429,7 +429,7 @@ module Web
     # The FILES go with it, nested ones included; the direct link still delivers, which is that
     # suite's half.
     test "a hidden folder panel and its whole subtree are absent from the visitor's page" do
-      @project.update!(panels: { "hidden" => [ ProjectKind.folder_key(@f[:models].node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:models].node_id) ] })
 
       get path
 
@@ -440,7 +440,7 @@ module Web
     end
 
     test "a stored order can lift a folder panel above the build log" do
-      key = ProjectKind.folder_key(@f[:firmware].node_id)
+      key = Project::Kind.folder_key(@f[:firmware].node_id)
       @project.update!(panels: { "order" => [ key, "build_log", "attachments" ] })
 
       get path
@@ -481,7 +481,7 @@ module Web
     # pictures one panel down. The entry photo lives outside the folder and stays.
     test "a hidden folder's images are not in the visitor's Photos panel" do
       photos_dir = @user.nodes.present.find_by!(name: "photos", kind: "dir")
-      @project.update!(panels: { "hidden" => [ ProjectKind.folder_key(photos_dir.node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(photos_dir.node_id) ] })
 
       get path
 
@@ -495,7 +495,7 @@ module Web
     # library path, the README and a public link into the folder), the Schematics panel (whose
     # first row is the KiCanvas embed's file) and the hero (the page's largest picture).
     test "a hidden repository folder shows no repo card to a visitor" do
-      @project.update!(panels: { "hidden" => [ ProjectKind.folder_key(@f[:firmware].node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:firmware].node_id) ] })
 
       get path
 
@@ -506,7 +506,7 @@ module Web
     test "a hidden folder's board leaves the visitor's Schematics panel and its embed" do
       make_file!(@user, "board.kicad_sch", @f[:models], body: "(kicad_sch (version 1))")
       Library::Scanner.call(@user, root: @root.to_s)
-      @project.update!(panels: { "hidden" => [ ProjectKind.folder_key(@f[:models].node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:models].node_id) ] })
 
       get path
 
@@ -518,7 +518,7 @@ module Web
     test "a hidden folder's image is not the visitor's hero" do
       photos_dir = @user.nodes.present.find_by!(name: "photos", kind: "dir")
       @project.update_column(:cover_node_id, @f[:pic].node_id)
-      @project.update!(panels: { "hidden" => [ ProjectKind.folder_key(photos_dir.node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(photos_dir.node_id) ] })
 
       get path
 
@@ -535,15 +535,15 @@ module Web
     # public_bundle_test.rb uses. The picture is real, because the last request downloads it: the
     # file stays permitted.
     test "a hidden folder's picture past FILE_CAP is neither the hero nor an image block, and still delivers" do
-      ProjectFolderListing::FILE_CAP.times do |i|
+      Project::FolderListing::FILE_CAP.times do |i|
         @user.nodes.create!(node_id: "cap-#{i}", name: format("cap-%03d.stl", i), kind: "file",
                             parent_node_id: @f[:photos].node_id, size: 1, mtime: 1)
       end
       late = make_file!(@user, "z.jpg", @f[:photos], body: PublicFixture::PNG_BYTES)
       block = @project.blocks.create!(user: @user, kind: "image", node_id: late.node_id)
       @project.update_column(:cover_node_id, late.node_id)
-      @project.update!(panels: { "hidden" => [ ProjectKind.folder_key(@f[:photos].node_id) ] })
-      assert_nil ProjectFolderListing.new(@user, @project.reload).row_for(late.node_id),
+      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:photos].node_id) ] })
+      assert_nil Project::FolderListing.new(@user, @project.reload).row_for(late.node_id),
                  "the precondition: the capped listing does not hold the picture"
 
       get path
@@ -566,7 +566,7 @@ module Web
     test "a visit backfills thumbnails for what the page paints, never a hidden folder's file or a backup" do
       backup = make_file!(@user, "sign_backup.lbrn2", @f[:folder], body: "<LightBurnProject/>")
       [ @f[:pic], @f[:deep_file], backup ].each { |node| node.update!(content_hash: "h-#{node.node_id}") }
-      @project.update!(panels: { "hidden" => [ ProjectKind.folder_key(@f[:models].node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:models].node_id) ] })
 
       get path
 
@@ -710,7 +710,7 @@ module Web
     # THE CARD ASKS THE SAME QUESTION THE HERO ASKS. Found in S4-5's review: it did not — a cover
     # chosen from anywhere in the library (the chooser browses the whole library on purpose),
     # outside the folder and unattached, rendered its thumbnail on /u/:handle while the project
-    # page's hero refused the very same node. One rule, `PublicProject.claimed?`, on both
+    # page's hero refused the very same node. One rule, `Project::Publication.claimed?`, on both
     # surfaces, asked ONCE for the whole page (`permitted_cover_ids`) so the page's budget stays
     # constant in the number of projects (page_query_budget_test.rb).
     test "a maker's page shows no cover the project does not permit" do
@@ -824,7 +824,7 @@ module Web
     # --- 10. the owner's own panel layout, honoured for a visitor (stage 4, S4-7) ---
 
     # STAGE 4, S4-7 (story 6.5): THE VISITOR SEES THE PAGE THE MAKER ARRANGED. One layout, read off
-    # the project through PublicProject, so the two pages cannot disagree about what is
+    # the project through Project::Publication, so the two pages cannot disagree about what is
     # hidden — a maker who hid Wiring did not hide it only from themselves. The fixture already
     # seeds two connections, which is what makes the panel present in the first place.
     # THE PAGE, NOT EVERY PUBLIC DOOR (found in review): the Atom feed, the bundle manifest and the
@@ -897,8 +897,8 @@ module Web
       make_file!(@user, "base.stl", models, body: "solid base")
       project.build_log_entries.create!(user: @user, body: "Cut the base tonight.",
                                         logged_at: Time.zone.local(2026, 5, 1, 12, 0, 0))
-      folder_key = ProjectKind.folder_key(models.node_id)
-      # BOTH WIDTHS ARE THE OPPOSITE OF THEIR DEFAULT (ProjectKind.default_width: a folder is full,
+      folder_key = Project::Kind.folder_key(models.node_id)
+      # BOTH WIDTHS ARE THE OPPOSITE OF THEIR DEFAULT (Project::Kind.default_width: a folder is full,
       # build_log is half), so each assertion below fails if the width class is written from the
       # default rather than from the maker's own layout.
       project.update!(panels: { "titles" => { folder_key => "Prints", "build_log" => "Diary" },
@@ -939,7 +939,7 @@ module Web
       shown = project.blocks.create!(user: @user, kind: "image", node_id: side.node_id, caption: "c")
       in_hidden = project.blocks.create!(user: @user, kind: "image", node_id: hidden_img.node_id)
       hidden_block = project.blocks.create!(user: @user, kind: "text", body: "hidden")
-      project.update!(panels: { "hidden" => [ hidden_block.layout_key, ProjectKind.folder_key(secret.node_id) ] })
+      project.update!(panels: { "hidden" => [ hidden_block.layout_key, Project::Kind.folder_key(secret.node_id) ] })
 
       get public_project_path("ada", project.slug)
 

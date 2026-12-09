@@ -28,7 +28,7 @@ module Welcome
     private
 
     # WHAT LANDED, grouped by the folder each file sits in. The project's ATTACHMENTS, because the
-    # upload's filing sweep attaches before it moves (ProjectIntake), so an attachment is
+    # upload's filing sweep attaches before it moves (Project::Intake), so an attachment is
     # exactly "a file this project holds", filed or not. A nil key is the project folder itself (a
     # README is never filed); it sorts first. Two queries, whatever the count.
     def landed_groups

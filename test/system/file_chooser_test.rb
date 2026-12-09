@@ -44,12 +44,12 @@ class FileChooserTest < ApplicationSystemTestCase
 
   setup do
     @user = sign_in_as("chooser@example.com")
-    harbor = LibraryFolder.ensure_path!(@user, [ "Projects", "harbor" ])
+    harbor = Library::Folder.ensure_path!(@user, [ "Projects", "harbor" ])
     # A CATALOG ROW IS ALL THE CHOOSER READS. `/library/children` lists `nodes`; nothing here
     # fetches bytes, so `nodes.create!` is honest rather than a shortcut past the port — and it is
     # what keeps this test identical on all three LIBRARY_BACKEND legs. (Contrast the save-door
     # tests, which must go through the real write door because a `nodes.create!` node has a NULL
-    # storage_path — §14a.) The folders above still go through LibraryFolder, because the
+    # storage_path — §14a.) The folders above still go through Library::Folder, because the
     # "+ New folder" test asserts against that same door.
     @file = @user.nodes.create!(node_id: SecureRandom.uuid, name: "beacon.stl", kind: "file",
                                 parent_node_id: harbor.node_id)
@@ -237,7 +237,7 @@ class FileChooserTest < ApplicationSystemTestCase
     assert_selector ".filechooser-crumbs", text: /exports/
 
     # A REAL NODE, not just a row in the modal. This is the one action in the chooser that writes,
-    # and it goes through LibraryFolder — the cross-backend mkdir seam — so asserting the DOM
+    # and it goes through Library::Folder — the cross-backend mkdir seam — so asserting the DOM
     # alone would pass over a modal that draws an optimistic entry for a folder never made.
     parent = @user.nodes.present.find_by(name: "Projects", kind: "dir")
     assert @user.nodes.present.exists?(name: "exports", parent_node_id: parent.node_id, kind: "dir")
@@ -252,7 +252,7 @@ class FileChooserTest < ApplicationSystemTestCase
     click_on "Create"
 
     # The door's refusal, surfaced where the user is looking. `..` is refused by
-    # MoveNode.valid_leaf_name? in LibraryFoldersController — on CHUNK that door is the only
+    # Node::Move.valid_leaf_name? in LibraryFoldersController — on CHUNK that door is the only
     # guard in the stack, so this is the browser-side half of that unit test.
     assert_text "That folder name isn't allowed."
     assert_equal 2, @user.nodes.present.where(kind: "dir").count, "nothing was created"
@@ -298,7 +298,7 @@ class FileChooserTest < ApplicationSystemTestCase
   # contents of a folder that is no longer selected. The slow network is the held request; the
   # chooser, the endpoint and the catalog are the real ones.
   test "a folder clicked while another is still loading shows only its own columns" do
-    slow = LibraryFolder.ensure_path!(@user, [ "Archive" ])
+    slow = Library::Folder.ensure_path!(@user, [ "Archive" ])
     @user.nodes.create!(node_id: SecureRandom.uuid, name: "old-part.stl", kind: "file", parent_node_id: slow.node_id)
     open_form
     find(".folder-field-btn").click

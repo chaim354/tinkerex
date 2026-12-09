@@ -170,7 +170,7 @@ export default class extends Controller {
   }
 
   // WHY A SAVE WAS NOT TAKEN, as a sentence. The server's own refusal is already written for a maker
-  // (TextSave's stale and removed answers, the size cap, the library being unreachable), so it is
+  // (Node::TextSave's stale and removed answers, the size cap, the library being unreachable), so it is
   // used as it is; only an answer with no sentence in it — a bare status from something in front of
   // Rails — is put into words here, and never as the status number alone.
   //

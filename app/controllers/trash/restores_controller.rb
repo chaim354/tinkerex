@@ -39,7 +39,7 @@ module Trash
     # rather than claim the root.
     def restored_sentence(info)
       parent = current_user.nodes.where(node_id: info.node_id).pick(:parent_node_id)
-      path = LibraryTree.new(current_user).path_for(parent)
+      path = current_user.library_tree.path_for(parent)
       return "Restored #{info.name}." if path.nil?
 
       "Restored #{info.name} to #{path.presence || "the top of the Library"}."

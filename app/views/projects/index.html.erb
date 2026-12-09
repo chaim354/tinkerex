@@ -33,7 +33,7 @@
         <%= link_to "All types", projects_path(tag: @tag, archived: (@archived_view ? 1 : nil)),
                     class: "filter chip#{' active' if @kind.blank?}" %>
         <% @project_kinds.each do |k| %>
-          <%= link_to ProjectKind.label(k),
+          <%= link_to Project::Kind.label(k),
                       projects_path(kind: k, tag: @tag, archived: (@archived_view ? 1 : nil)),
                       class: "filter chip#{' active' if @kind == k}" %>
         <% end %>

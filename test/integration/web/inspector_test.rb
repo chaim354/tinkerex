@@ -135,8 +135,8 @@ module Web
       assert_redirected_to files_path(folder: @dir.node_id, selected: @file.node_id)
     end
 
-    # A FIRST ATTACH MOVES THE FILE INTO THE PROJECT'S FOLDER (AttachToProject), so "the
-    # file's folder" is the one it is in AFTER the move — MoveNode reloads the node it was
+    # A FIRST ATTACH MOVES THE FILE INTO THE PROJECT'S FOLDER (Project::Attacher), so "the
+    # file's folder" is the one it is in AFTER the move — Node::Move reloads the node it was
     # handed. Landing in the folder it left would select a file that listing no longer holds.
     test "an attach that moves the file lands in the folder it moved to, still selected" do
       project = @user.projects.create!(name: "Shop Stool")

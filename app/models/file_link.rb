@@ -8,9 +8,9 @@
 #
 # BOTH COLUMNS ARE BARE node_id STRINGS WITH NO FOREIGN KEY, and LIVENESS IS ANSWERED AT READ
 # TIME by `nodes.present`, never by the row (§14a). A link whose partner is a tombstone is
-# dropped by the page immediately and destroyed by AttachmentReaper once that node's undo
+# dropped by the page immediately and destroyed by FileAttachment::Reaper once that node's undo
 # window closes — hiding is instant because hiding is reversible, destroying waits because it is
-# not (DeadNodes owns that rule and this table is its third subject).
+# not (Node::Dead owns that rule and this table is its third subject).
 #
 # NO OWNERSHIP VALIDATION ON EITHER NODE, AND THAT IS THE SIBLINGS' RULE RATHER THAN AN OMISSION.
 # Note, FileAttachment, Preview and ReleaseFile all validate a node

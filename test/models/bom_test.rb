@@ -42,4 +42,17 @@ class BomTest < ActiveSupport::TestCase
       @project.destroy
     end
   end
+
+  # Bom#rollup is Bom::Rollup over the lines the caller loaded, never a second read of `lines`.
+  test "rollup totals exactly the lines it is handed" do
+    bom = @project.boms.create!(user: @user)
+    bom.lines.create!(user: @user, part_name: "22 AWG wire", quantity: 1)
+    loaded = bom.lines.includes(:inventory_item, :supplier).to_a
+
+    rollup = bom.rollup(loaded)
+
+    assert_instance_of Bom::Rollup, rollup
+    assert_same loaded, rollup.lines
+    assert_equal 0, bom.rollup([]).count, "the totals are over the lines handed in, not the association"
+  end
 end

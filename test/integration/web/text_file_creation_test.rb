@@ -89,7 +89,7 @@ module Web
     end
 
     test "no pending git edit is recorded outside a working tree" do
-      # THE HALF THAT NEEDED NO BRANCH. TextSave records a RepoEdit only when a repo
+      # THE HALF THAT NEEDED NO BRANCH. Node::TextSave records a RepoEdit only when a repo
       # root is NAMED and the backend holds the working tree, so this door passing nil is the whole
       # difference between a file inside a repository and one outside it. Recording one here would
       # put a row in the commit box for a repository that does not exist.

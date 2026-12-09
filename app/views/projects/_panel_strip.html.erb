@@ -16,13 +16,13 @@
   view switch, because a block has no views to offer. It gains Delete, the one control a panel has
   no use for — a panel can only be hidden, a block can be gone.
 
-  Locals: key, hidden, width, offered (ProjectKind.offered_views(key)); optionally label and
+  Locals: key, hidden, width, offered (Project::Kind.offered_views(key)); optionally label and
   blockish, which projects/_block_templates passes because a TEMPLATE's key (`block:new-__N__`)
   names no row — @panel_labels cannot answer for it and @panel_layout has never heard of it.
 %>
 <% label = local_assigns.fetch(:label) { @panel_labels.fetch(key) } %>
 <% blockish = local_assigns.fetch(:blockish) { @panel_layout.block?(key) } %>
-<% always = ProjectKind::ALWAYS.include?(key) %>
+<% always = Project::Kind::ALWAYS.include?(key) %>
 <div class="panel-strip">
   <span class="panel-strip-handle" title="Drag to move" aria-hidden="true">⋮⋮</span>
   <span class="panel-strip-name">
@@ -39,7 +39,7 @@
               data-layout-editor-target="eye"><%= hidden ? "Show" : "Hide" %></button>
     <% end %>
     <span class="view-toggle" role="group" aria-label="Width of <%= label %>">
-      <% ProjectKind::WIDTHS.each do |w| %>
+      <% Project::Kind::WIDTHS.each do |w| %>
         <button type="button" class="toggle<%= " active" if width == w %>" aria-pressed="<%= width == w %>" data-action="layout-editor#width" data-width="<%= w %>"><%= w.capitalize %></button>
       <% end %>
     </span>
@@ -67,10 +67,10 @@
       <summary class="linkbtn small" aria-label="Rename <%= label %>">✎</summary>
       <div class="panel-strip-popover">
         <label class="field"><span>Title</span>
-          <input type="text" maxlength="<%= ProjectKind::TITLE_MAX %>" value="<%= @panel_layout.titles[key] %>"
+          <input type="text" maxlength="<%= Project::Kind::TITLE_MAX %>" value="<%= @panel_layout.titles[key] %>"
                  placeholder="<%= label %>" data-action="input->layout-editor#title"></label>
         <label class="field"><span>Intro</span>
-          <input type="text" maxlength="<%= ProjectKind::INTRO_MAX %>" value="<%= @panel_layout.intros[key] %>"
+          <input type="text" maxlength="<%= Project::Kind::INTRO_MAX %>" value="<%= @panel_layout.intros[key] %>"
                  placeholder="One line under the heading" data-action="input->layout-editor#intro"></label>
       </div>
     </details>

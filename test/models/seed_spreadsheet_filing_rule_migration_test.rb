@@ -18,7 +18,7 @@ class SeedSpreadsheetFilingRuleMigrationTest < ActiveSupport::TestCase
 
   # THE PRE-xlsx WORLD: today's seed without the one key.
   def seed_without_xlsx!(user)
-    FilingRules.seed!(user)
+    FilingRule::Lookup.seed!(user)
     user.filing_rules.where(ext: "xlsx").delete_all
   end
 
@@ -44,7 +44,7 @@ class SeedSpreadsheetFilingRuleMigrationTest < ActiveSupport::TestCase
   end
 
   # A REMOVED SHELF STAYS REMOVED: no rule names `docs`, so the top-up must not name it either, or
-  # Shelves.ensure! brings the shelf back on the next visit.
+  # Shelf::Catalog.ensure! brings the shelf back on the next visit.
   test "a user who files nothing into docs any more is left alone" do
     seed_without_xlsx!(@user)
     @user.filing_rules.where(folder: "docs").delete_all
@@ -58,7 +58,7 @@ class SeedSpreadsheetFilingRuleMigrationTest < ActiveSupport::TestCase
     run_up
     assert_equal 0, @user.filing_rules.count
 
-    FilingRules.seed!(@user)
+    FilingRule::Lookup.seed!(@user)
     assert_equal "docs", @user.filing_rules.find_by!(ext: "xlsx").folder
   end
 
@@ -79,6 +79,6 @@ class SeedSpreadsheetFilingRuleMigrationTest < ActiveSupport::TestCase
   test "the migration's copy still equals the vocabulary" do
     role = FileAttachment::ROLE_BY_EXT.fetch(SeedSpreadsheetFilingRule::EXT)
     assert_equal "spreadsheet", role
-    assert_equal SeedSpreadsheetFilingRule::FOLDER, ProjectFolders::ROLE_FOLDERS.fetch(role)
+    assert_equal SeedSpreadsheetFilingRule::FOLDER, Project::Folders::ROLE_FOLDERS.fetch(role)
   end
 end

@@ -38,7 +38,7 @@ module Settings
     end
 
     # THE RULES GO WITH THE SHELF, in one transaction: a rule naming a folder with no shelf would
-    # recreate the shelf on the next visit (Shelves.ensure!). Its extensions then file into
+    # recreate the shelf on the next visit (Shelf::Catalog.ensure!). Its extensions then file into
     # `other`, which is why `other` itself cannot go. The page draws no Remove on `other`, so its
     # refusal stays a redirect: nothing was typed to keep.
     def destroy

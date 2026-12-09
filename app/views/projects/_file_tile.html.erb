@@ -3,7 +3,7 @@
   the folder panels can render the identical tile without a second copy of the
   thumb_cell_data/file_menu_data wire contract (docs/invariants/files-preview.md).
 
-  Local: row (ProjectFolderListing::Row). Reads @project, @addon_origins and @page_thumbs
+  Local: row (Project::FolderListing::Row). Reads @project, @addon_origins and @page_thumbs
   off the enclosing template — exactly as the block this was extracted from always did — because
   every caller on this page already builds those three the same way, over the same tile_ids union.
 

@@ -7,7 +7,7 @@ module Web
   # PORT-FREE ON PURPOSE, and that is what makes it identical on all three CI legs: the door reads
   # `nodes`, writes one `projects` row, destroys at most one auto Model, and never
   # touches FileLayer — the same property docs/invariants/project-intake.md records for the
-  # discovery sweep, and the property ModelIntake::Prune states for the destroy itself.
+  # discovery sweep, and the property Model::Intake::Prune states for the destroy itself.
   # Fixtures are therefore bare `nodes.create!` rows; ensure_library_folder! must never appear here.
   class ProjectAdoptionsTest < ActionDispatch::IntegrationTest
     PASSWORD = "correct horse battery staple".freeze
@@ -81,7 +81,7 @@ module Web
       post adopt_projects_path, params: { node_id: tray.node_id }
 
       assert_equal before, @user.nodes.order(:node_id).pluck(:node_id, :name, :parent_node_id)
-      assert_nil @user.nodes.find_by(name: ProjectFolders::ROOT, parent_node_id: nil)
+      assert_nil @user.nodes.find_by(name: Project::Folders::ROOT, parent_node_id: nil)
     end
 
     # AMENDMENT 4. "My NAS layout stays mine" (story 1.3) is the point of adopting in place, and a
@@ -135,14 +135,14 @@ module Web
     # would have done on its next tick, and doing it now is not a different act. The claim the row
     # takes is what makes the sweep pass over it afterwards (the row is the memory).
     test "a folder under Projects can be adopted by hand, and the sweep then passes over it" do
-      root = dir("d-projects", ProjectFolders::ROOT)
+      root = dir("d-projects", Project::Folders::ROOT)
       lamp = dir("d-lamp", "Desk Lamp", root.node_id)
 
       post adopt_projects_path, params: { node_id: lamp.node_id }
       assert_equal lamp.node_id, @user.projects.order(:id).last.folder_node_id
 
       assert_no_difference "Project.count" do
-        ProjectDiscovery.for_user(user: @user)
+        Project::Discovery.for_user(user: @user)
       end
     end
 
@@ -194,7 +194,7 @@ module Web
     end
 
     test "the Projects root itself is refused" do
-      root = dir("d-projects", ProjectFolders::ROOT)
+      root = dir("d-projects", Project::Folders::ROOT)
 
       assert_no_difference "Project.count" do
         post adopt_projects_path, params: { node_id: root.node_id }
@@ -303,7 +303,7 @@ module Web
     # --- the model that was already there -------------------------------------
 
     # STORY 1.3's measured friction: the built-in `*` shelf makes every top-level folder a shelf, so
-    # `designs/tray` had already become a MODEL. ModelIntake stops accreting the moment a
+    # `designs/tray` had already become a MODEL. Model::Intake stops accreting the moment a
     # project claims the folder (model_intake.rb:87-95), but the ROW SURVIVES — its own comment says
     # clearing it is Prune's job — so without this the folder is a project AND a model, forever.
     #
@@ -352,18 +352,18 @@ module Web
       designs = dir("d-designs", "designs")
       tray = dir("d-tray", "tray", designs.node_id)
       file("n-stl", "tray.stl", tray.node_id)
-      ModelIntake.for_user(user: @user)
+      Model::Intake.for_user(user: @user)
       assert @user.models.exists?(origin: "auto", auto_node_id: tray.node_id),
              "the sweep catalogues designs/tray before anyone adopts it"
 
       post adopt_projects_path, params: { node_id: tray.node_id }
       refute @user.models.exists?(auto_node_id: tray.node_id)
       assert_no_difference "Model.count", "a claimed folder is not re-catalogued" do
-        ModelIntake.for_user(user: @user)
+        Model::Intake.for_user(user: @user)
       end
 
       @user.projects.order(:id).last.destroy!
-      ModelIntake.for_user(user: @user)
+      Model::Intake.for_user(user: @user)
 
       model = @user.models.find_by(origin: "auto", auto_node_id: tray.node_id)
       assert model, "releasing the folder re-catalogues it"
@@ -398,7 +398,7 @@ module Web
 
       assert_response :success
       assert_equal tray.node_id, project.reload.folder_node_id
-      assert_nil @user.nodes.find_by(name: ProjectFolders::ROOT, parent_node_id: nil)
+      assert_nil @user.nodes.find_by(name: Project::Folders::ROOT, parent_node_id: nil)
       # "Open folder →" since slice 6; the path is still on the link, as its title.
       assert_select ".attachments-panel a.panel-path[href=?][title=?]", files_path(folder: tray.node_id),
                     "designs/tray", text: "Open folder →"

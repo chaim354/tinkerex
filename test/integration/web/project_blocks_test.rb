@@ -81,7 +81,7 @@ module Web
       b = block!(kind: "text", body: "b")
       get project_path(@project)
       ids = css_select(PANEL_SECTIONS).map { |s| s["id"] }
-      # `project-readme`: the README panel leads the fixed panels since 2026-11-05 (ProjectKind::LEAD).
+      # `project-readme`: the README panel leads the fixed panels since 2026-11-05 (Project::Kind::LEAD).
       assert_equal [ bkey(a), bkey(b), "project-readme" ], ids.first(3)
     end
 
@@ -236,7 +236,7 @@ module Web
     end
 
     # THE MODEL IS THE SECOND LOCK AND THE TRANSACTION IS WHAT MAKES IT SAFE (spec §5). `https://[`
-    # passes LayoutDocument's URL_FORMAT — that pattern asks about the SHAPE of the string
+    # passes Project::LayoutDocument's URL_FORMAT — that pattern asks about the SHAPE of the string
     # and never parses it — and fails ProjectBlock, whose `valid_link_url?` does. So the
     # draft is accepted, the earlier block is UPDATED, and only then does a row refuse to save:
     # without one transaction around the lot, this Save would leave half a document written.

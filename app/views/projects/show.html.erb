@@ -122,7 +122,7 @@
 <%# "ALSO IN THIS PROJECT" (C1): the panels the project's TYPE hides that hold rows, each linked
     to its own page where it has one (the BOM page, a lone sheet) and otherwise to the layout editor
     at that panel, whose strip carries its Show control. Never in the editor, which draws every
-    panel. ProjectHiddenRows decides; ProjectsHelper words and links. %>
+    panel. Project::HiddenRows decides; ProjectsHelper words and links. %>
 <% if hidden_rows.any? %>
   <p class="project-also muted">
     Also in this project:
@@ -132,9 +132,9 @@
 
 <%#
   THE PANELS, AS DATA (stage 4, S4-7; story 6.5). Ten hard-coded renders became one loop over
-  ProjectKind::Layout#visible — this project's kind's preset with its own overrides on top.
+  Project::Kind::Layout#visible — this project's kind's preset with its own overrides on top.
   The key IS the partial's basename, and Project::PANELS is the only place a FIXED key may
-  come from: ProjectKind.layout_for intersects the stored column with it and
+  come from: Project::Kind.layout_for intersects the stored column with it and
   Projects::PanelsController intersects every write, so this render can never be handed a partial
   name that does not exist.
 
@@ -195,7 +195,7 @@
        data-layout-editor-preview-url-value="<%= preview_project_layout_path(@project) %>"
        data-layout-editor-block-cap-value="<%= ProjectBlock::CAP %>"
        data-layout-editor-block-kinds-value="<%= ProjectBlock::KINDS.to_json %>"
-       data-layout-editor-tab-cap-value="<%= ProjectKind::TAB_CAP %>">
+       data-layout-editor-tab-cap-value="<%= Project::Kind::TAB_CAP %>">
     <%= render "projects/layout_bar" %>
     <%= render "projects/page_intro" %>
     <div class="project-panels layout-editing" data-controller="masonry" data-layout-editor-target="grid">

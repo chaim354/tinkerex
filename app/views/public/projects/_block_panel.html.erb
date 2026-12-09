@@ -16,7 +16,7 @@
       folder — three conditions the maker's page has no reason to ask. It renders NOTHING when the
       answer is nil, and public/projects/_page's captured body then leaves no slot either.
 
-  Locals: pub (PublicProject), key (the section's id), block (a ProjectBlock).
+  Locals: pub (Project::Publication), key (the section's id), block (a ProjectBlock).
 %>
 <%# A FILE BLOCK (2026-11-19, embedded files) answers to the image block's three rules through
     `pub.block_file_node`, and renders nothing when the answer is nil. %>
@@ -59,7 +59,7 @@
       </figure>
     <% when "file" %>
       <%# READ-ONLY, THROUGH THE PUBLIC SEAM: the public file page's own chain in the frame, or the
-          sandbox door under a token naming this project (PublicProject#sandbox_url_for). %>
+          sandbox door under a token naming this project (Project::Publication#sandbox_url_for). %>
       <%= render "shared/file_embed", name: node.name, heading: block.heading, open_url: pub.view_url_for(node.node_id),
                  frame_url: (pub.sandbox_url_for(node) if FileAttachment.html?(node.name)),
                  embed_url: pub.embed_url_for(node.node_id) %>

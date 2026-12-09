@@ -29,7 +29,7 @@
     unattended 15-minute pass, which is how discovery actually runs. It takes the place of
     "Planning" rather than sitting beside it, and never beside a later status: a discovered project
     set to Done from its edit page is Done, not new. `discovered_at.present?` IS the definition of
-    auto-created — ProjectDiscovery is the only writer, and Projects::AdoptionsController
+    auto-created — Project::Discovery is the only writer, and Projects::AdoptionsController
     leaves it nil on purpose (a project you made is never new to you). It clears itself on the
     first open — ProjectsController#show stamps `opened_at` — so nothing has to be dismissed. All
     three columns come off the row this card already holds, so the badge costs no query on the
@@ -45,10 +45,10 @@
       one of five things worth saying). Beside the status rather than inside the link_to, so the
       tile's badges are one group and none of them is part of the card's own click target.
       `.badge` is a component (design-system rule 3); `project-kind` is a qualifier, and
-      components.css is not touched. The label comes from ProjectKind, never `kind.humanize`
+      components.css is not touched. The label comes from Project::Kind, never `kind.humanize`
       -- "Cnc" is not a word. %>
-  <% unless project.kind == ProjectKind::DEFAULT %>
-    <span class="badge project-kind"><%= ProjectKind.label(project.kind) %></span>
+  <% unless project.kind == Project::Kind::DEFAULT %>
+    <span class="badge project-kind"><%= project.kind_label %></span>
   <% end %>
   <% if project.status == "archived" %>
     <%= button_to "Unarchive", unarchive_project_path(project), method: :patch, class: "linkbtn" %>

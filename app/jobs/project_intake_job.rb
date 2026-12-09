@@ -31,7 +31,7 @@ class ProjectIntakeJob < ApplicationJob
   # entry points that run this work synchronously are untouched, which is required rather than
   # incidental: Library::ScanJob#intake_project_folders calls `perform_now` (§14f — the intake
   # MUST run inline, after the reconcile, or a move races the Scanner's observations), and the
-  # eager nudge calls ProjectIntake directly rather than going through this job at all.
+  # eager nudge calls Project::Intake (User#intake_project_owning) rather than going through this job at all.
   #
   # duration: a capped sweep is bounded work (MAX_MOVES 500) and measured in tens of ms at
   # steady state, so 15 minutes — one schedule tick — is ample cover for a crashed worker.
@@ -40,7 +40,7 @@ class ProjectIntakeJob < ApplicationJob
 
   def perform(user_id:)
     user = User.find(user_id)
-    run = ProjectIntake.for_user(user:)
+    run = user.intake_projects
     report(run, user)
     run
   end
@@ -59,7 +59,7 @@ class ProjectIntakeJob < ApplicationJob
   # said a fix would have to take rather than the shape it said would be worse.
   #
   # A file arriving through the MOUNT had no fast path at all: the three web upload doors call
-  # ProjectIntake.for_node inline, but a device push never did, so it waited up to 15
+  # Project::Intake.for_node inline, but a device push never did, so it waited up to 15
   # minutes for the periodic sweep. §12.10 rejected the obvious fix on solid grounds —
   # Sync::Commit#finalize runs once PER FILE, so sweeping there would turn a 500-file device sync
   # into 500 synchronous full-project sweeps.
@@ -119,7 +119,7 @@ class ProjectIntakeJob < ApplicationJob
   private
 
   # THE LOG IS THE ENTIRE AUDIT TRAIL. Nothing persists a marker for what was filed, so these
-  # lines are the only record of it — the same argument AttachToProject#log_failure makes,
+  # lines are the only record of it — the same argument Project::Attacher#log_failure makes,
   # and the counts are behaviour rather than phrasing.
   #
   # ONE LINE PER PROJECT THAT DID SOMETHING, so a steady state (every 15 minutes, forever,

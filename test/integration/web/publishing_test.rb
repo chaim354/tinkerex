@@ -218,9 +218,9 @@ module Web
     end
 
     test "the warning names the project's ACTUAL folder, not a path rebuilt from its slug" do
-      # A discovered project (ProjectDiscovery) keeps the folder's own name and gets a
+      # A discovered project (Project::Discovery) keeps the folder's own name and gets a
       # slugified slug: folder `Projects/Desk Lamp`, slug `desk-lamp`. Permission is granted from
-      # the folder NODE (PublicProject#permits?), so the sentence must name that folder.
+      # the folder NODE (Project::Publication#permits?), so the sentence must name that folder.
       @user.update!(handle: "chaim")
       folder = project_folder_rows!(@user, @project)
       folder.update!(name: "Desk Lamp")

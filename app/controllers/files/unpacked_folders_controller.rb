@@ -5,7 +5,7 @@ module Files
   class UnpackedFoldersController < ApplicationController
     # POST /files/unpacked (JSON) { folder_node_id } -> 202
     #
-    # ENQUEUES, NEVER SWEEPS: nothing sweeps inside a web request (ModelIntake::MAX_MODELS
+    # ENQUEUES, NEVER SWEEPS: nothing sweeps inside a web request (Model::Intake::MAX_MODELS
     # says why there is no in-request cap), and the job's own limits_concurrency discards a second
     # nudge while one is queued. Without it the model card waits for the next 15-minute sweep.
     def create

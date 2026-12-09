@@ -2,7 +2,7 @@
 <%# THE PROJECT PANELS OF THE FOUR PLACES (2026-12-08): the 3D models view and the Laser, CNC and
     Design places draw their groups here and nowhere else, so the four cannot drift. Rendered as a
     layout, `render layout: "files/project_groups", locals: { groups:, scope: } do |items| ... end`:
-    `groups` is [[project, items], ...] already in display order (ProjectGroups), and each
+    `groups` is [[project, items], ...] already in display order (Project::Groups), and each
     group yields its items back to the page, which draws its own cards.
 
     A HEADED GROUP IS A details PANEL, so it folds with no script at all; the summary keeps the

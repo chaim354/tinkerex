@@ -2,7 +2,7 @@
   The project folder's ROOT, shown as the Files panel (stage 3, S3-1; folder panels 2026-09-08):
   the Recently changed row first (slice 6 — the newest files ANYWHERE under the folder, the one
   part of this panel that reaches into subfolders), then loose root files (the sweep's inbox), then
-  Backups. Each real SUBFOLDER is its own panel now — see the note below. ProjectFolderListing
+  Backups. Each real SUBFOLDER is its own panel now — see the note below. Project::FolderListing
   (@listing) computes the tree, the loose files and the cross-cutting Backups list.
 
   NO GENERATED AND NO "LINKED FROM ELSEWHERE" GROUP (2026-11-19, the owner's call). Tool output is a
@@ -52,7 +52,7 @@
 %>
 <% view = @panel_layout.view_for("attachments") %>
 <%# `id="attachments"`: the view toggle below redirects to this panel's anchor, and a dead anchor
-    is worse than no panel (ProjectKind's own argument for ALWAYS; found in review).
+    is worse than no panel (Project::Kind's own argument for ALWAYS; found in review).
     IT IS ALSO WHAT A VIEW SWITCH REPLACES (2026-11-16): the stream ProjectsController#show answers
     a press with targets this section by its layout key, so the id and the key must stay one. %>
 <section class="panel attachments-panel" id="attachments">
@@ -184,7 +184,7 @@
       <div data-controller="thumbs filemenu stack" data-thumbs-url-value="<%= thumbnails_files_path %>">
         <%#
           RECENTLY CHANGED (structural redesign §6, slice 6): the newest files ANYWHERE under the
-          folder (ProjectFolderListing#recent_files, one query) — intake files most things into
+          folder (Project::FolderListing#recent_files, one query) — intake files most things into
           subfolders, so the folder's root (Loose, below) is often near-empty and the work in
           progress sits in the folder panels further down. A file can show here AND in its own
           group; this row is about when, the groups about where. WHAT THE PAGE KEEPS CLOSED STAYS
@@ -202,7 +202,7 @@
             <div class="attachments-grid">
               <% @recent_files.each do |node| %>
                 <% row = @listing.row_for(node.node_id) ||
-                         ProjectFolderListing::Row.new(node: node, attachment: nil, linked: false, section: "") %>
+                         Project::FolderListing::Row.new(node: node, attachment: nil, linked: false, section: "") %>
                 <%= render "file_tile", row: row %>
               <% end %>
             </div>
@@ -214,11 +214,11 @@
         <% if loose.any? %>
           <%# A ROW THE NEXT PASS CANNOT FILE SAYS SO ON ITSELF (C3): "design/x.svg already exists —
               rename one to file it", where the caption below used to promise the next pass for it
-              too. LooseFilingNotes predicts it from the filing rules and the tree in memory.
+              too. Project::LooseFilingNotes predicts it from the filing rules and the tree in memory.
               Asked only where filing will run: a repository and an autofile-off project file
               nothing, and their caption says so for every row at once. %>
           <% files_itself = @project.autofile? && !@listing.root_repo? %>
-          <% notes = files_itself ? LooseFilingNotes.for(user: current_user, listing: @listing, rows: loose) : {} %>
+          <% notes = files_itself ? @listing.loose_filing_notes(loose) : {} %>
           <%= render "attachment_group", key: "loose", label: "Loose", rows: loose, open: true, view:, notes: notes,
                      folder_id: @listing.folder_id %>
           <%# THE CAPTION MUST BE TRUE OF THIS FOLDER (stage 4, S4-1): the filing pass does not file

@@ -36,7 +36,7 @@ class GeneratePreviewJob < ApplicationJob
 
   # THE CEILING A PREVIEW IS WORTH, WHICH IS NOT THE CEILING A FILE IS ALLOWED TO BE.
   #
-  # Rendering buffers the WHOLE file (FileBytes.read returns a String), and the only bound
+  # Rendering buffers the WHOLE file (Node::Bytes.read returns a String), and the only bound
   # on that was FileLayer::MAX_BYTES — 256 MiB, which exists to cap an UPLOAD, not a thumbnail.
   # Three consequences, worst first:
   #   - On S3 the first index of a large library enqueues one of these per renderable object and
@@ -68,7 +68,7 @@ class GeneratePreviewJob < ApplicationJob
   # After attempts are exhausted, ActiveJob re-raises; the preview stays non-terminal (in flight:
   # `processing`, or `rebuilding` with its old picture still up) so a later re-enqueue — the
   # STALLED_AFTER heal — can still succeed.
-  retry_on FileBytes::FetchError, wait: :polynomially_longer, attempts: 5
+  retry_on Node::Bytes::FetchError, wait: :polynomially_longer, attempts: 5
 
   def perform(preview_id, filename: nil)
     # find OUTSIDE the begin/rescue so a missing record propagates to discard_on,
@@ -123,7 +123,7 @@ class GeneratePreviewJob < ApplicationJob
       raise Unsupported, "renderer toolchain unavailable for .#{ext}" unless Previews::Registry.available_for?(renderer, preview.kind)
       refuse_if_oversized!(node, ext)
 
-      bytes  = FileBytes.read(preview.user, node_id: preview.node_id, version_id: preview.version_id)
+      bytes  = Node.read_bytes(preview.user, node_id: preview.node_id, version_id: preview.version_id)
       result = Previews::Registry.render(renderer, bytes, ext:, kind: preview.kind)
 
       commit_if_current(preview, target) do
@@ -138,7 +138,7 @@ class GeneratePreviewJob < ApplicationJob
     rescue Unsupported => e
       # Not an error — a deliberate terminal state. Don't re-raise (no retries).
       commit_if_current(preview, target) { preview.update!(status: "unsupported", error: e.message) }
-    rescue FileBytes::FetchError => e
+    rescue Node::Bytes::FetchError => e
       # Transient (auth/network/5xx). Do NOT mark terminal — leave its in-flight status alone
       # and re-raise so retry_on schedules a backed-off retry (or re-raises once exhausted).
       commit_if_current(preview, target) { preview.update!(error: "#{e.class}: #{e.message} (retrying)") }

@@ -126,7 +126,7 @@ module FilesHelper
   # RENDER (a node's parent; a model's place, which is Model.placements' own shape). A nil
   # folder id is the library root and its path is "". A row with NO ENTRY has no folder to name (a
   # model with nothing to place it by), and a row whose chain is broken gets none either:
-  # LibraryTree#path_for answers nil there, and the row then names nothing rather than claim
+  # Library::Tree#path_for answers nil there, and the row then names nothing rather than claim
   # the root. `tree` is the caller's, one per request, so every group on a page shares one pluck.
   def result_folders(folder_ids, tree:)
     folder_ids.each_with_object({}) do |(record_id, folder_id), out|

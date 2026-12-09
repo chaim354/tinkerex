@@ -90,7 +90,7 @@ module Web
       save!(node, [ set(1, 1, "12") ], token: "stale")
 
       assert_response :conflict
-      assert_equal TextSave::STALE, response.parsed_body["error"]
+      assert_equal Node::TextSave::STALE, response.parsed_body["error"]
       assert_equal original, read_back(node)
     end
 
@@ -109,7 +109,7 @@ module Web
     end
 
     # THE STORE ARM: the catalog still agrees (no scan since the desktop edit), so only the port's
-    # `expect_token:` comparison against the bytes on disk can refuse — TextSave's header.
+    # `expect_token:` comparison against the bytes on disk can refuse — Node::TextSave's header.
     test "a desktop edit the catalog has not seen yet is refused, not overwritten" do
       node = seed_xlsx!("bom.xlsx", xlsx_bytes)
       token = token_for(node)
@@ -185,7 +185,7 @@ module Web
       assert_response :not_found
     end
 
-    # INSIDE A WORKING TREE THE SAVE IS A PENDING EDIT FOR THE COMMIT BOX, through TextSave
+    # INSIDE A WORKING TREE THE SAVE IS A PENDING EDIT FOR THE COMMIT BOX, through Node::TextSave
     # like every edit there (git-editing.md), and the bytes still go through the port.
     test "a workbook inside a git working tree records a pending edit" do
       make_repo!(name: "lamp", files: { "README.md" => "lamp\n" })

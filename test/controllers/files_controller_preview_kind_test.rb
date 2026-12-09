@@ -88,7 +88,7 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
   test "viewing a FreeCAD project in 3D did not move its role or its folder" do
     assert_equal :model3d, kind("body.fcstd")
     assert_equal "cad_source", FileAttachment.role_for("body.fcstd")
-    assert_equal "cad", ProjectFolders.default_folder_for("body.fcstd")
+    assert_equal "cad", Project::Folders.default_folder_for("body.fcstd")
   end
 
   # THE `:gerber` BRANCH (tracespace). Every one of these is plain ASCII and `.gbrjob` is JSON, so
@@ -218,7 +218,7 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
   # WOULD need one.
   test "viewing scad as text did not move its role or its folder" do
     assert_equal "cad_source", FileAttachment.role_for("bracket.scad")
-    assert_equal "cad", ProjectFolders.default_folder_for("bracket.scad")
+    assert_equal "cad", Project::Folders.default_folder_for("bracket.scad")
   end
 
   # EVERY ENTRY MUST BE DOING WORK. An extension whose role is already a text role reaches the
@@ -308,7 +308,7 @@ class FilesControllerPreviewKindTest < ActiveSupport::TestCase
   # mutation that cannot express the defect proves nothing about the guard.
   test "previewing an extensionless text file did not move its role or its folder" do
     assert_equal "other", FileAttachment.role_for("LICENSE")
-    assert_equal "other", ProjectFolders.default_folder_for("LICENSE")
+    assert_equal "other", Project::Folders.default_folder_for("LICENSE")
   end
 
   # THE DERIVATION ASSERTED AS A PROPERTY: every extension whose role is a text role must actually

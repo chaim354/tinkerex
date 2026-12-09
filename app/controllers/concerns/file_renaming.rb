@@ -26,7 +26,7 @@ module FileRenaming
   # WHERE A RENAME OR MOVE LANDS, whichever way it went. `return_to` IS AN ALLOWLISTED FLAG, NOT A
   # URL — the attach control's rule (Projects::AttachmentsController#attach_redirect_path), so it
   # cannot become an open redirect. "library" is the inspector: back to the Library at the folder
-  # the file is in NOW (MoveNode reloads the node it moved), selected so its panel reopens on the
+  # the file is in NOW (Node::Move reloads the node it moved), selected so its panel reopens on the
   # result; otherwise the file's own page. A FOLDER (refused, FOLDERS_NOT_YET) has no file page, so
   # it lands in the listing that shows it, the one its refusal is about.
   def rename_move_landing(node)

@@ -1,7 +1,7 @@
 # Invariants — shape measurement, the Measure view (CLAUDE.md §14h)
 
 > **This is CLAUDE.md's §14h, moved out of the always-loaded file on 2026-08-25.** It binds when you
-> touch `app/services/previews/`, `Previews::Geometry` and the four formats that feed
+> touch `app/models/previews/`, `Previews::Geometry` and the four formats that feed
 > it, `measure_controller.js`, `lib/print_sheet.js`, `lib/shape_svg.js`, `lib/export_svg.js`, or
 > anything that reads a `previews` row — and not at all otherwise. **The rules did not change
 > and nothing was dropped.** (The two `lib/` modules were added on 2026-09-02 with the curve

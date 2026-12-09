@@ -108,7 +108,7 @@
      its own `overflow-x: auto` and is where a long line belongs. */
   .project-panels { display: grid; grid-template-columns: 1fr; gap: 16px; }
   /* THE GRID ITEM IS THE SLOT (2026-09-09, the page editor): projects/_panel_slot wraps every panel
-     in `div.panel-slot.panel--<width>`, and the width is the LAYOUT's answer (ProjectKind
+     in `div.panel-slot.panel--<width>`, and the width is the LAYOUT's answer (Project::Kind
      ::Layout#width_for) rather than this sheet naming three panel classes. `.panel` stays in the
      rule for the public page's repo cards, which render outside a slot. */
   .project-panels > .panel, .project-panels > .panel-slot { min-width: 0; }
@@ -132,7 +132,7 @@
   }
 
   /* --- Folder panels (2026-09-08): one per depth-one subfolder of the project's folder, each with
-     its own view. Full width by default — ProjectKind.default_width, since the page editor.
+     its own view. Full width by default — Project::Kind.default_width, since the page editor.
 
      THE VIEW TOGGLE IS THREE `button_to` FORMS, NOT LINKS, because choosing a view is a WRITE now.
      Two consequences the component sheet cannot know about: each button arrives wrapped in its own

@@ -7,12 +7,12 @@ module Web
   # PINNED TO CHUNK for every test that actually moves a file: the rule is backend-neutral, but the
   # move it drives is the two-door branch, and on share/s3 the port would need a real disk/bucket
   # behind every fixture. The doors themselves are covered per-backend in
-  # test/services/move_node_test.rb; what this file tests is the POLICY, one branch above.
+  # test/models/node/move_test.rb; what this file tests is the POLICY, one branch above.
   #
-  # The exception is #with_broken_move, which swaps in a port-writable fake to make MoveNode take
+  # The exception is #with_broken_move, which swaps in a port-writable fake to make Node::Move take
   # the OTHER door and raise there. That is not a second backend under test — the fake holds no
   # bytes and the move never succeeds; it is the cheapest way to reach the failure branches, and
-  # it deliberately drives the real MoveNode rather than stubbing it.
+  # it deliberately drives the real Node::Move rather than stubbing it.
   class AttachAutoMoveTest < ActionDispatch::IntegrationTest
     PASSWORD = "correct horse battery staple".freeze
 
@@ -39,7 +39,7 @@ module Web
 
     # "The library backend is having a bad day", the house way (projects_flow_test.rb): swap
     # FileLayer.current for an object answering only what the code under test calls. Deliberately
-    # NOT a stub of MoveNode — the point of these two tests is that the REAL move service
+    # NOT a stub of Node::Move — the point of these two tests is that the REAL move service
     # runs and the controller catches what it really raises. The caller pre-creates the project
     # folder, so ensure_library_folder! resolves from `nodes` and never reaches this fake's mkdir.
     def with_broken_move(error_class)
@@ -214,7 +214,7 @@ module Web
 
     # --- what must NOT be swallowed ----------------------------------------------
 
-    # THE NARROWING IS THE POINT. AttachToProject#move's rescue wraps the whole method, so a
+    # THE NARROWING IS THE POINT. Project::Attacher#move's rescue wraps the whole method, so a
     # too-wide list turns bugs into "the library is having a bad day" with a green suite. A bare
     # ArgumentError — arity drift in a port adapter's #move, a kwarg rename, a nil reaching
     # File.extname — must reach the error handler, not the flash.
@@ -230,7 +230,7 @@ module Web
 
     # …while the one ArgumentError this flow really can produce still degrades gracefully. Reached
     # for real, not by a fake: Node validates name PRESENCE only, so a row whose name carries a
-    # separator is storable and MoveNode#leaf! rejects it.
+    # separator is storable and Node::Move#leaf! rejects it.
     test "a node whose own name is not a leaf degrades instead of 500-ing" do
       create_node!(@user, node_id: "f-3", name: "sub/dir.stl", kind: "file")
 
@@ -447,7 +447,7 @@ module Web
     # rather than not at all, and certainly rather than offering a nil name.
     test "with every suggestion taken the prompt still explains itself, minus the button" do
       folder = seed_collision
-      (2..MoveNode::HIGHEST_SUFFIX).each do |i|
+      (2..Node::Move::HIGHEST_SUFFIX).each do |i|
         create_node!(@user, node_id: "f-taken-#{i}", name: "bracket (#{i}).stl", kind: "file",
                             parent_node_id: folder.node_id)
       end
@@ -475,8 +475,8 @@ module Web
       assert_equal "f-1", @node.node_id
       # THE NOTICE NAMES THE NEW NAME, which is the only thing telling the user what to look for —
       # the file they clicked "bracket.stl" on is now called something else. It reads off the
-      # object MoveNode hands back, so it is a consumer of that class's reload contract (pinned
-      # per-backend in test/services/move_node_test.rb; this leg is chunk).
+      # object Node::Move hands back, so it is a consumer of that class's reload contract (pinned
+      # per-backend in test/models/node/move_test.rb; this leg is chunk).
       assert_match(/Moved bracket \(2\)\.stl into Desk Lamp/, flash[:notice])
     end
 
@@ -508,7 +508,7 @@ module Web
       assert_match(/name isn't allowed/i, flash[:alert])
     end
 
-    # THE kind: "file" FILTER IS A GUARD. Both ids come from the request here, and MoveNode
+    # THE kind: "file" FILTER IS A GUARD. Both ids come from the request here, and Node::Move
     # deliberately has no cycle check — a crafted node_id naming a DIRECTORY would move a dir under
     # its own descendant on share and chunk, and a cycle in `nodes` makes Sync::Search's WITH
     # RECURSIVE walk spin unboundedly (fatal on SQLite, which has no statement timeout).
@@ -573,7 +573,7 @@ module Web
     #
     # THE BUG THESE EXIST FOR: the rules used to live inline in #create, and the relocate door called the
     # move directly, below all of them. Three did not come along. They are one object now
-    # (AttachToProject), unit-tested per rule in test/services/attach_to_project_test.rb;
+    # (Project::Attacher), unit-tested per rule in test/models/project/attacher_test.rb;
     # these drive the same rules through the endpoint a browser can reach.
 
     # THE CRITICAL ONE. #create refuses to pull one file out of a model's bundle — "would pull ONE

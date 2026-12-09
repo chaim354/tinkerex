@@ -39,8 +39,8 @@ class NarrowNamesTest < ApplicationSystemTestCase
     # Rows plus the directory they claim to be, never through the port (ensure_library_folder! is a
     # real mkdir) — public_fixture.rb's make_project_folder!, inline.
     folder = project_folder_rows!(@user, project)
-    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
-    folder.update!(storage_path: File.join(ProjectFolders::ROOT, project.slug))
+    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Project::Folders::ROOT)
+    folder.update!(storage_path: File.join(Project::Folders::ROOT, project.slug))
     @root.join(folder.storage_path).mkpath
     # AT THE LIBRARY ROOT, so the picker predicts a move and its button carries the project's name.
     file = create_node!(@user, node_id: SecureRandom.uuid, kind: "file", name: "#{LONG}.stl")

@@ -12,7 +12,7 @@ module Files
   # are resolved through `current_user.nodes.present` before anything is written, and a node
   # belonging to someone else simply is not found. LIVENESS IS A READ-TIME QUESTION (§14a), so
   # `.present` here is what refuses a link INTO a tombstone; a link whose end dies afterwards is
-  # dropped by the page and destroyed later by AttachmentReaper.
+  # dropped by the page and destroyed later by FileAttachment::Reaper.
   class LinksController < ApplicationController
     # POST /files/:node_id/links { kind, other_node_id }
     def create

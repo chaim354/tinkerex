@@ -23,9 +23,9 @@ class SeedImageFilingRulesMigrationTest < ActiveSupport::TestCase
   def seed_without_image_keys!(user)
     now = Time.current
     from_vocabulary = FileAttachment::ROLE_BY_EXT.map do |ext, role|
-      [ ext, ProjectFolders::ROLE_FOLDERS.fetch(role) ]
+      [ ext, Project::Folders::ROLE_FOLDERS.fetch(role) ]
     end
-    rows = (from_vocabulary + FilingRules::BEYOND_ROLE_BY_EXT.to_a).filter_map do |ext, folder|
+    rows = (from_vocabulary + FilingRule::Lookup::BEYOND_ROLE_BY_EXT.to_a).filter_map do |ext, folder|
       next if NEW_KEYS.include?(ext)
 
       { user_id: user.id, ext:, folder:, created_at: now, updated_at: now }
@@ -55,7 +55,7 @@ class SeedImageFilingRulesMigrationTest < ActiveSupport::TestCase
     run_up
     assert_equal 0, @user.filing_rules.count
 
-    FilingRules.seed!(@user)
+    FilingRule::Lookup.seed!(@user)
     NEW_KEYS.each { |ext| assert_equal "images", @user.filing_rules.find_by!(ext:).folder }
   end
 
@@ -101,7 +101,7 @@ class SeedImageFilingRulesMigrationTest < ActiveSupport::TestCase
   test "the migration's copy still equals the model's vocabulary" do
     SeedImageFilingRulesAndRederiveRoles::RULES.each do |ext, (folder, _prior, new_role)|
       assert_equal new_role, FileAttachment::ROLE_BY_EXT.fetch(ext), "#{ext}'s role drifted"
-      assert_equal folder, ProjectFolders::ROLE_FOLDERS.fetch(new_role), "#{ext}'s folder drifted"
+      assert_equal folder, Project::Folders::ROLE_FOLDERS.fetch(new_role), "#{ext}'s folder drifted"
     end
   end
 

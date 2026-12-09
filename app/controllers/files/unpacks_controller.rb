@@ -12,7 +12,7 @@ module Files
   # ModelsController#ensure_folders is the Import page's twin, and the two differ on purpose: that
   # one builds `Models/<slug>/` for a catalogue row it has just made; this one builds wherever the
   # Upload button said it saves to (a project's `models/` at its root, #destination) and makes no
-  # row — ModelIntake's shelves catalogue the folder like any other model folder.
+  # row — Model::Intake's shelves catalogue the folder like any other model folder.
   class UnpacksController < ApplicationController
     # A BOUND ON THE MKDIRS ONE REQUEST CAN ASK FOR; dirs past it are left out (files fall back to the root).
     MAX_DIRS = 1000
@@ -34,7 +34,7 @@ module Files
       final = free_name(dest, name)
       return invalid_name(final) unless leaf_ok?(final)
 
-      folder = LibraryFolder.create_child!(current_user, parent_node_id: dest&.node_id, name: final)
+      folder = current_user.create_library_folder!(parent_node_id: dest&.node_id, name: final)
       render json: { folder_node_id: folder.node_id, folder_url: files_path(folder: folder.node_id),
                      folder_map: folder_map(folder) }, status: :created
     rescue FileLayer::FetchError
@@ -55,7 +55,7 @@ module Files
     end
 
     def leaf_ok?(name)
-      MoveNode.valid_leaf_name?(name) && !Library::ReservedNames.reserved?(name)
+      Node.valid_leaf_name?(name) && !Library::ReservedNames.reserved?(name)
     end
 
     def invalid_name(name)
@@ -64,8 +64,8 @@ module Files
     end
 
     # AT A PROJECT'S OWN FOLDER THE ZIP GOES TO `models/` — THE SHELF THE CATALOG READS, NOT WHERE
-    # FILING WOULD SEND AN STL. ModelIntake::SHELVES names `Projects/*/models`, and only a
-    # folder under a shelf becomes a model; ProjectFolders.folder_for reads the maker's own
+    # FILING WOULD SEND AN STL. Model::Intake::SHELVES names `Projects/*/models`, and only a
+    # folder under a shelf becomes a model; Project::Folders.folder_for reads the maker's own
     # filing rules, which can send `stl` to `prints/` or `other/`, and a folder unpacked there would
     # never be catalogued. ROLE_FOLDERS' "model" entry is the same `models` the shelf names. The
     # project root is the sweep's inbox (§14f), and intake moves FILES only, so a folder left there
@@ -78,8 +78,8 @@ module Files
     def destination(parent)
       return parent if parent.nil? || !current_user.projects.exists?(folder_node_id: parent.node_id)
 
-      models = ProjectFolders::ROLE_FOLDERS.fetch("model")
-      LibraryFolder.create_child!(current_user, parent_node_id: parent.node_id, name: models)
+      models = Project::Folders::ROLE_FOLDERS.fetch("model")
+      current_user.create_library_folder!(parent_node_id: parent.node_id, name: models)
     end
 
     # A TAKEN NAME GETS A NUMBER, and "taken" is any live child — a FILE called `dragon` blocks a
@@ -109,7 +109,7 @@ module Files
         next if segs.empty? || !segs.all? { |s| leaf_ok?(s) && !s.start_with?(".") }
 
         leaf = segs.reduce(folder) do |dir, seg|
-          LibraryFolder.create_child!(current_user, parent_node_id: dir.node_id, name: seg)
+          current_user.create_library_folder!(parent_node_id: dir.node_id, name: seg)
         end
         map[rel] = leaf.node_id
       end

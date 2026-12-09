@@ -16,7 +16,7 @@ require "application_system_test_case"
 # THE REAL ATTACH-AND-RELOCATE FLOW IS A PLAIN, TURBO-DISABLED RAILS FORM, not a Stimulus
 # controller at all: files/show.html.erb renders `form_with url: attachments_path, method: :post,
 # data: { turbo: false }` (a <select> of projects + a submit button), which POSTs to
-# Projects::AttachmentsController#create -> AttachToProject#call -> MoveNode. A
+# Projects::AttachmentsController#create -> Project::Attacher#call -> Node::Move. A
 # collision renders projects/_move_conflict.html.erb -- a plain `<dialog open>` (no JS opens it;
 # `open` sits in the static markup) holding a `button_to "Move it in as “#{suggested_name}”",
 # relocate_project_attachments_path(...)` -- a second ordinary form, not a text prompt of any
@@ -34,21 +34,21 @@ require "application_system_test_case"
 # content-addressed blob can make a broken mutation read green):
 #   - Commenting out the outside-click listener in filemenu_controller.js#connect goes RED on
 #     test 1's close assertion: "expected not to find visible css '.file-menu', found 1 match".
-#   - Changing AttachToProject#call's `relocation: (move(node) if refusal.nil?)` to
+#   - Changing Project::Attacher#call's `relocation: (move(node) if refusal.nil?)` to
 #     `relocation: nil` (skip the relocate call) goes RED on test 2, and confirms the predicted
 #     asymmetry: the failure is at the parent_node_id assert_eventually (line ~77), which only
 #     happens once the FIRST assert_eventually (the attachment row) has already returned
 #     successfully — the row exists, the node just never moved.
-#   - Disabling MoveNode#collision!'s guard (`return` unconditionally instead of `return unless
+#   - Disabling Node::Move#collision!'s guard (`return` unconditionally instead of `return unless
 #     collision?`) goes RED on test 3 -- but at the FIRST assertion (the dialog never renders),
 #     not the bytes assertion, and ROOT-CAUSED rather than accepted at face value: on this
 #     backend, `chunk_move` (Sync::Mutation.apply) reassigns columns ONLY on the node object it is
 #     handed, so it can never reach or alter a sibling's row by name lookup. Disabling the
 #     pre-write guard converts what would be a byte-level clobber on share/s3 into "two live
-#     nodes share one name" on chunk -- AttachToProject#move then returns :moved instead of
+#     nodes share one name" on chunk -- Project::Attacher#move then returns :moved instead of
 #     :conflict, no ?move_conflict= param is minted, and the dialog simply stops appearing. A
 #     SECOND, more surgical mutation was tried specifically to isolate the bytes assertion --
-#     rewriting the `rescue MoveNode::Collision` branch to destroy the colliding sibling
+#     rewriting the `rescue Node::Move::Collision` branch to destroy the colliding sibling
 #     and retry the move, simulating an actual clobber-on-collision implementation -- and it ALSO
 #     reddened at the dialog assertion, for the same reason: that rescue only fires on a call this
 #     app's own code already routed through `collision!`, so bypassing it here likewise turns the
@@ -320,7 +320,7 @@ class FileMenuTest < ApplicationSystemTestCase
       project.file_attachments.exists?(node_id: node.node_id)
     end
 
-    # THE ASSERTION WITH TEETH. AttachToProject owns an attach-AND-RELOCATE policy: an
+    # THE ASSERTION WITH TEETH. Project::Attacher owns an attach-AND-RELOCATE policy: an
     # attach that records the link but leaves the file sitting in "parts" would satisfy the
     # assertion above — the real bug this exists to catch — and still read green without this.
     assert_eventually("the file's node never moved into the project folder") do

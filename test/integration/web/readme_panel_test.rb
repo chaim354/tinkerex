@@ -173,7 +173,7 @@ module Web
       @root.join("Projects", project.slug, "README.md").write("<!-- tinkerex:image #{box.node_id} The box -->\n")
       Library::ScanJob.new.perform(user_id: @user.id)
       laser = @user.nodes.present.find_by!(name: "laser", parent_node_id: project.reload.folder_node_id)
-      project.update!(panels: { "hidden" => [ ProjectKind.folder_key(laser.node_id) ] })
+      project.update!(panels: { "hidden" => [ Project::Kind.folder_key(laser.node_id) ] })
       preview = ready_thumbnail!(box)
 
       get project_path(project)

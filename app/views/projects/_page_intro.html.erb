@@ -11,7 +11,7 @@
   elsewhere in the library has no such path. A cover set from a file's own page from outside the
   folder KEEPS WORKING — it is a raw column and this card never clears it — the picker simply
   cannot choose one, and the export says so rather than dropping it silently
-  (LayoutDocument::COVER_OUTSIDE_NOTE).
+  (Project::LayoutDocument::COVER_OUTSIDE_NOTE).
 
   Reads @project, @page_nodes (for the cover's own name — a tombstoned cover has none, and "No
   cover" is the honest word for a picture that is not there), @folder_images and @page_thumbs.
@@ -38,7 +38,7 @@
                action: "layout-editor#pickCover", selected: shown_id, pick_class: "cover-pick" %>
     <button type="button" class="linkbtn small" data-action="layout-editor#removeCover">Use automatic cover</button>
   </div>
-  <%# PLAIN TEXT, AND ITS LINE BREAKS ARE CONTENT: LayoutDocument strips the description but
+  <%# PLAIN TEXT, AND ITS LINE BREAKS ARE CONTENT: Project::LayoutDocument strips the description but
       never collapses it, and the page renders it as the column holds it. %>
   <label class="field page-intro-description"><span>Description</span>
     <textarea rows="4" data-action="input->layout-editor#description"><%= @project.description %></textarea></label>

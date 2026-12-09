@@ -52,7 +52,7 @@ module Models
       #
       # A MODEL WITH NO FOLDER FALLS BACK TO ITS ATTACHMENTS, AND THE PANEL IS A LIE WITHOUT IT. This
       # walked `folder_node_id`'s subtree and answered `[]` otherwise -- so a model holding live
-      # attachments and no folder rendered "Files (0) / No files yet." ModelIntake makes that
+      # attachments and no folder rendered "Files (0) / No files yet." Model::Intake makes that
       # the ordinary case rather than an edge: a ONE-FILE auto model is keyed on a FILE node, so it
       # has no folder by construction, and roughly half of what the sweep creates is one of those.
       # It was reachable before the sweep too -- `ensure_library_folder!` is best-effort at import
@@ -127,7 +127,7 @@ module Models
       @printers, @materials = PrintRun.composer_choices(current_user)
       # THE "IN PROJECTS" ROW (2026-10-21, attach-a-model spec), Details' like the rest of this list —
       # the folder strip renders the same partial off the same object, so the two offer the same projects.
-      @project_choices = ModelProjectChoices.for(current_user, @model)
+      @project_choices = @model.project_choices_for(current_user)
     end
 
     # Fetch the whole present subtree under a folder node (BFS — one query per depth level, not per
@@ -143,7 +143,7 @@ module Models
 
     # THE FOLDER'S SHAPE, THE MODEL'S FILES. Walking the subtree gives the nesting an imported zip
     # had; `@attachments` says which of those files the model actually claims, and since 2026-09-02
-    # those are NOT the same set — ModelIntake stopped giving a folder model every file
+    # those are NOT the same set — Model::Intake stopped giving a folder model every file
     # beneath it (§14k), so the unfiltered walk went on listing the .dxf drawings the catalog had
     # just let go, under a heading counting them.
     #

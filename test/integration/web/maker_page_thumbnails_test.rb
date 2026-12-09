@@ -222,11 +222,11 @@ module Web
     # rather than by the backend because these fixtures carry no bytes on any leg. Captured and
     # restored, never prepended (generate_preview_job_test.rb says why).
     def during_its_job(row, look)
-      original = FileBytes.method(:read)
-      FileBytes.define_singleton_method(:read) { |*, **| look.call; CUBE_3MF }
+      original = Node::Bytes.method(:read)
+      Node::Bytes.define_singleton_method(:read) { |*, **| look.call; CUBE_3MF }
       GeneratePreviewJob.perform_now(row.id)
     ensure
-      FileBytes.define_singleton_method(:read, original)
+      Node::Bytes.define_singleton_method(:read, original)
     end
 
     # `.3mf` because its renderer needs no toolchain (it lifts the slicer's embedded thumbnail), so

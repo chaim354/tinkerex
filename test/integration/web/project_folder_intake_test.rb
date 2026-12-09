@@ -80,7 +80,7 @@ module Web
 
       # THE COLLIDING FOLDER IS THE ONE THE SWEEP TRIED, AND FOR A BOARD ZIP THAT IS NOT WHAT THE
       # NAME SAYS (stage 4, S4-2; story 2.8). `zip` is role `source_archive` -> `archives/`, but
-      # ProjectIntake#place reads the bytes and files a Gerber export into `pcb/`. Before
+      # Project::Intake#place reads the bytes and files a Gerber export into `pcb/`. Before
       # 521bfb30 recorded the folder a conflict tried (a side map then, the conflict's own Filing
       # since F-S06-1), the sentence re-derived the folder from the NAME — which, beside that
       # commit's own board-zip rule, names `archives/`, a folder the file was never near. This is
@@ -111,7 +111,7 @@ module Web
       # refused with a flash. Now the first upload's nudge files it into models/ within its own
       # request, which vacates the root, so the second write succeeds too. Its own nudge then collides
       # in models/ and leaves it at the root: the :conflict outcome a later sweep gives any same-named
-      # collision (ProjectIntake#place), reached one upload sooner. Nothing is lost. Two nodes
+      # collision (Project::Intake#place), reached one upload sooner. Nothing is lost. Two nodes
       # with distinct bytes both attach, one filed and one not.
       #
       # What briefly went missing was the FEEDBACK: the door threw the nudge's Result away and said a
@@ -139,8 +139,8 @@ module Web
         assert_equal @folder.node_id, stuck.first.parent_node_id
         # FilesController#create makes no `file_attachments.create!` of its own -- BOTH rows here
         # exist only because #intake_project_folder's own #attach step made them, and attach is the
-        # durable half regardless of whether filing succeeded (AttachToProject's rule, applied
-        # by ProjectIntake#call).
+        # durable half regardless of whether filing succeeded (Project::Attacher's rule, applied
+        # by Project::Intake#call).
         assert_equal 2, @project.file_attachments.count
       end
 
@@ -153,8 +153,8 @@ module Web
       # minitest/mock). The ensure-restore is load-bearing: a leak would break every later test in
       # this process.
       test "an intake failure does not fail the upload, and the flash stays clean" do
-        original = ProjectIntake.method(:for_node)
-        ProjectIntake.define_singleton_method(:for_node) { |**| raise "intake exploded" }
+        original = Project::Intake.method(:for_node)
+        Project::Intake.define_singleton_method(:for_node) { |**| raise "intake exploded" }
         begin
           upload("panel.svg", "<svg/>")
           assert_response :redirect
@@ -163,7 +163,7 @@ module Web
           assert_equal "Uploaded panel.svg.", flash[:notice],
                        "a rescued failure must read exactly like the ordinary, no-conflict case"
         ensure
-          ProjectIntake.define_singleton_method(:for_node, original)
+          Project::Intake.define_singleton_method(:for_node, original)
         end
       end
     end

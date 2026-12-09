@@ -24,7 +24,7 @@
       (files/_list_stack). ONE tbody, so the table's rules and the selection read every row. %>
   <tbody>
     <% @figures.each do |figure| %>
-      <% if figure.is_a?(VersionStacks::Stack) %>
+      <% if figure.is_a?(Node::VersionStacks::Stack) %>
         <%= render "files/list_stack", stack: figure %>
       <% else %>
         <%= render "files/list_row", node: @node_by_id[figure], member: nil %>

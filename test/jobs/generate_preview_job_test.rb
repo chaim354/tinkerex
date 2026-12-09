@@ -377,16 +377,16 @@ class GeneratePreviewJobTest < ActiveSupport::TestCase
   end
 
   test "a transient FetchError is retried, NOT marked terminally failed" do
-    # A 403/5xx/network blip reaching the chunk store surfaces as FileBytes::FetchError.
+    # A 403/5xx/network blip reaching the chunk store surfaces as Node::Bytes::FetchError.
     # The chunk may well exist — we just couldn't read it this instant — so the job must
     # re-raise (ActiveJob retries) and leave the preview NON-terminal (processing),
     # rather than burning it to "failed". This is the prod creds-outage scenario.
     stage_version(node_id: "flaky.svg", version_id: "vf", bytes: @svg)
     preview = @user.previews.create!(node_id: "flaky.svg", version_id: "vf")
 
-    original = FileBytes.method(:read)
-    FileBytes.define_singleton_method(:read) do |*, **|
-      raise FileBytes::FetchError, "HTTP 403 transient"
+    original = Node::Bytes.method(:read)
+    Node::Bytes.define_singleton_method(:read) do |*, **|
+      raise Node::Bytes::FetchError, "HTTP 403 transient"
     end
 
     begin
@@ -396,7 +396,7 @@ class GeneratePreviewJobTest < ActiveSupport::TestCase
         GeneratePreviewJob.perform_now(preview.id, filename: "flaky.svg")
       end
     ensure
-      FileBytes.define_singleton_method(:read, original)
+      Node::Bytes.define_singleton_method(:read, original)
     end
 
     preview.reload

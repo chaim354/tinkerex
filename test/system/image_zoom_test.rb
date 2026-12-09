@@ -164,8 +164,8 @@ class ImageZoomTest < ApplicationSystemTestCase
     @user.update!(handle: "zoomer")
     project = @user.projects.create!(name: "Lamp", visibility: "public")
     folder = project_folder_rows!(@user, project)
-    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
-    folder.update!(storage_path: File.join(ProjectFolders::ROOT, project.slug))
+    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Project::Folders::ROOT)
+    folder.update!(storage_path: File.join(Project::Folders::ROOT, project.slug))
     @root.join(folder.storage_path).mkpath
     body = File.binread(Rails.root.join("test/fixtures/files/sample.png"))
     photo = create_node!(@user, node_id: SecureRandom.uuid, name: "lamp.png", kind: "file",

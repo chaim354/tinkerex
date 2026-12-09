@@ -2,7 +2,7 @@ module Files
   # THE LIBRARY'S 3D MODELS VIEW (structural redesign §5.4, slice 5) — the old /models index, moved
   # verbatim from ModelsController#index (which now 301s here; its history stays in
   # models_controller.rb). Every catalogued model as a cover tile; a tile links to model_path, which
-  # lands on the model's folder whenever that folder shows its strip (ModelFolder) — decided at
+  # lands on the model's folder whenever that folder shows its strip (Model::Folder) — decided at
   # click time, so rendering the grid needs no liveness query per tile.
   #
   # ITS OWN PATH, NOT `?view=models` on FilesController: `view` is the Library's list/grid toggle and
@@ -39,7 +39,7 @@ module Files
       @models = models.order(SORTS.fetch(@filters[:sort], SORTS["recent"])).to_a
       # AN AUTO MODEL WITH NO ATTACHMENTS IS AN EMPTIED FOLDER, and it is hidden rather than dismissed
       # or destroyed: the row keeps the user's title and tags and returns the moment a file does. The
-      # rows themselves are cleared on the ordinary schedule by AttachmentReaper once the
+      # rows themselves are cleared on the ordinary schedule by FileAttachment::Reaper once the
       # tombstones age out, so this is a display rule and not a second reaper. Filtering in Ruby off
       # the ALREADY-LOADED :file_attachments include -- a `where.missing` would be a second query and
       # would disagree with what the cards render.
@@ -48,16 +48,16 @@ module Files
       # folder the card names are the same answer, and the page plucks the folders once. A page with
       # no model on it (a filter that matches nothing) places nothing and reads no folder at all.
       if @models.any?
-        tree = LibraryTree.new(current_user)
+        tree = current_user.library_tree
         places = Model.placements(current_user, @models, tree:)
       end
-      # GROUPED BY PROJECT (ModelProjects), AFTER every filter and the sort: an empty group never
+      # GROUPED BY PROJECT (Model::Projects), AFTER every filter and the sort: an empty group never
       # renders, and the chosen sort holds inside each one. THE SORT ORDERS THE PROJECTS TOO
       # (2026-12-08): recent (the default, and what an unknown sort falls back to) leads with the
       # project whose model changed last, which is where the newest-first list already puts it; title
       # and status keep the projects A to Z, since neither is a property a project has.
       order = SORTS.key?(@filters[:sort]) && @filters[:sort] != "recent" ? :name : :listed
-      @groups = ModelProjects.group(current_user, @models, tree:, places:, order:)
+      @groups = Model.group_by_project(current_user, @models, tree:, places:, order:)
       @covers = Previews::ThumbnailMap.for(current_user, @models.map(&:cover_node_id))
       # EACH CARD'S EXTENSIONS AND FOLDER (UX audit E1): one more query whatever the number of models,
       # read here rather than from the view so the page's queries are the controller's to count.

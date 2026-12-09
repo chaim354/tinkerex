@@ -14,7 +14,7 @@ module Projects
       @bom = @project.current_bom
       @lines = @bom ? @bom.lines.includes(:inventory_item, :supplier).to_a : []
       @line_nodes = live_nodes_for(@lines.filter_map(&:node_id))
-      @rollup = BomRollup.new(@lines)
+      @rollup = Bom::Rollup.new(@lines)
       @items = current_user.inventory_items.order(:name).pluck(:name, :id)
       @suppliers = current_user.suppliers.order(:name).pluck(:name, :id)
     end

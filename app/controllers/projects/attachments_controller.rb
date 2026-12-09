@@ -2,21 +2,21 @@ module Projects
   # Attach an EXISTING library file to a project (or detach it). Finishing an attach whose
   # auto-move hit a name collision is Projects::AttachmentRelocationsController.
   #
-  # THE POLICY IS NOT HERE — it is AttachToProject, and that is the point. What "attach"
+  # THE POLICY IS NOT HERE — it is Project::Attacher, and that is the point. What "attach"
   # means (create a reference AND, on a file's first project, relocate it into that project's
   # folder; a model's file brings the whole bundle and moves nothing) is a decision with TWO doors
   # now, and while the rules lived inline in #create the second door was written below all of them:
   # the relocate door (Projects::AttachmentRelocationsController#create) pulled one file out of a
-  # model's bundle folder and reported success. Both doors call the same object (Projects::Attaching
-  # builds it for each), so a rule cannot be missed by a door again without someone writing down
+  # model's bundle folder and reported success. Both doors call the same object (the project's
+  # Project::Filing methods build it for each), so a rule cannot be missed by a door again without someone writing down
   # that they are opting out.
   #
   # Ownership is a DB fact (current_user.nodes) — deliberately NOT a FileLayer.stat check, so an
   # unmounted backend cannot block attaching a file the user demonstrably owns.
   #
-  # NO CAPABILITY GATE, even though it moves bytes: MoveNode picks the door this deployment
+  # NO CAPABILITY GATE, even though it moves bytes: Node::Move picks the door this deployment
   # has (port move on share/s3, Sync::Mutation on chunk) and every backend has one, so there is
-  # nothing to 501. The §10 boundary holds the same way LibraryFolder's does — this
+  # nothing to 501. The §10 boundary holds the same way Library::Folder's does — this
   # controller calls maker services and never reaches into Sync:: or the port itself.
   #
   # #create answers JSON as well as HTML: the chunk inline-upload flow (uploader_controller.js)
@@ -33,7 +33,7 @@ module Projects
     # without it sanitize_sql_like's backslash is matched literally and "100%" finds nothing.
     #
     # EACH ROW SAYS WHERE THE FILE IS AND WHAT ATTACH WILL DO (2026-11-02, the UX audit's C9):
-    # AttachPicker gives the folder and whether the attach moves the file into this project's
+    # Project::AttachPicker gives the folder and whether the attach moves the file into this project's
     # folder, and ThumbnailMap the picture — three "tetra" rows or forty bare names could not be
     # told apart. A build-log entry's photo is attached to the ENTRY and never moves, so that arm
     # asks no prediction.
@@ -41,7 +41,7 @@ module Projects
       scope = current_user.nodes.present.where(kind: "file")
       scope = scope.where("name LIKE ? ESCAPE '\\'", "%#{ActiveRecord::Base.sanitize_sql_like(params[:q])}%") if params[:q].present?
       @results = scope.order(updated_at: :desc).limit(RECENT_LIMIT).to_a
-      @rows = AttachPicker.rows(user: current_user, project: @project, nodes: @results)
+      @rows = @project.attach_picker_rows(@results)
       @thumbs = Previews::ThumbnailMap.for(current_user, @results.map(&:node_id))
     end
 
@@ -58,7 +58,7 @@ module Projects
     # never reaches this action at all: the model importer, which posts to
     # Models::AttachmentsController, attaches to a Model and does not move. So this
     # action enforces the rule for the files that pass through it; nothing enforces it
-    # library-wide. AttachToProject#refusal_for holds the exceptions INSIDE it.
+    # library-wide. Project::Attacher#refusal_for holds the exceptions INSIDE it.
     def create
       node = current_user.nodes.present.find_by(node_id: node_id_param)
       unless node
@@ -68,7 +68,7 @@ module Projects
         end
       end
 
-      result = attach_to_project.call(node)
+      result = @project.attach(node)
 
       respond_to do |format|
         format.html { redirect_to attach_redirect_path(node, conflict_id(result)), notice: attach_notice(node, result) }
@@ -166,7 +166,7 @@ module Projects
     # the project page, which is why the param travels rather than the prompt living on one.
     #
     # "THE FILE'S FOLDER" IS THE ONE IT IS IN NOW. A first attach moves the file into the project's
-    # folder, and MoveNode reloads the node it was handed, so `node.parent_node_id` here is
+    # folder, and Node::Move reloads the node it was handed, so `node.parent_node_id` here is
     # the post-move parent — the listing that actually holds the file being selected.
     def attach_redirect_path(node, conflict_id)
       case params[:return_to]

@@ -1,0 +1,70 @@
+require "test_helper"
+
+# User::ProjectFiling is delegation and nothing else: each method must reach its nested Project
+# object with this user and the caller's arguments, and answer exactly what that object answered.
+class UserProjectFilingTest < ActiveSupport::TestCase
+  ANSWER = Object.new
+
+  setup do
+    @user = User.create!(email: "user-filing@example.com")
+  end
+
+  def replacing(owner, name, replacement)
+    mod = owner.singleton_class
+    own = mod.instance_methods(false).include?(name)
+    original = mod.instance_method(name)
+    mod.define_method(name, &replacement)
+    yield
+  ensure
+    own ? mod.define_method(name, original) : mod.remove_method(name)
+  end
+
+  test "discover_projects calls Project::Discovery.for_user with the cap" do
+    seen = nil
+    replacing(Project::Discovery, :for_user, ->(**kw) { seen = kw; ANSWER }) do
+      assert_same ANSWER, @user.discover_projects(cap: 3)
+    end
+    assert_equal({ user: @user, cap: 3 }, seen)
+  end
+
+  test "intake_projects calls Project::Intake.for_user with dry_run and cap" do
+    seen = nil
+    replacing(Project::Intake, :for_user, ->(**kw) { seen = kw; ANSWER }) do
+      assert_same ANSWER, @user.intake_projects(dry_run: true, cap: 9)
+    end
+    assert_equal({ user: @user, dry_run: true, cap: 9 }, seen)
+  end
+
+  test "intake_project_owning calls Project::Intake.for_node with the node" do
+    seen = nil
+    node = Object.new
+    replacing(Project::Intake, :for_node, ->(**kw) { seen = kw; ANSWER }) do
+      assert_same ANSWER, @user.intake_project_owning(node)
+    end
+    assert_equal({ user: @user, node: }, seen)
+  end
+
+  test "filing_destination_for calls Project::Intake.destination_for" do
+    seen = nil
+    replacing(Project::Intake, :destination_for, ->(**kw) { seen = kw; ANSWER }) do
+      assert_same ANSWER, @user.filing_destination_for(parent_node_id: "d-1", name: "x.svg")
+    end
+    assert_equal({ user: @user, parent_node_id: "d-1", name: "x.svg" }, seen)
+  end
+
+  test "model_owners_by_node calls Project::Attacher.owners_by_node" do
+    seen = nil
+    replacing(Project::Attacher, :owners_by_node, ->(*args) { seen = args; ANSWER }) do
+      assert_same ANSWER, @user.model_owners_by_node(%w[n-1 n-2])
+    end
+    assert_equal [ @user, %w[n-1 n-2] ], seen
+  end
+
+  test "projects_by_folder calls Project::Groups.claims" do
+    seen = nil
+    replacing(Project::Groups, :claims, ->(user) { seen = user; ANSWER }) do
+      assert_same ANSWER, @user.projects_by_folder
+    end
+    assert_same @user, seen
+  end
+end

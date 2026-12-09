@@ -968,7 +968,7 @@ module Tools
     # pin on the IDENTITY; neither substitutes for the other.
     test "the exemption is scoped to the folder it owns, not to the name" do
       clash = "clash-#{SecureRandom.hex(4)}.svg"
-      subfolder = LibraryFolder.ensure_path!(@user, [ "boxes-#{SecureRandom.hex(4)}" ])
+      subfolder = Library::Folder.ensure_path!(@user, [ "boxes-#{SecureRandom.hex(4)}" ])
       state = save_box(name: "shelf box", file: clash, parent_node_id: subfolder.node_id)
       save_box(name: "unrelated", file: clash)   # a DIFFERENT state owns that name AT THE ROOT
 
@@ -1833,9 +1833,9 @@ module Tools
     # current_version and the 404 arrives from the port instead. The double removes that safety net
     # so the controller's own filter is what is being asserted.
     test "a directory node is not readable as a file" do
-      # The mkdir goes through the REAL port (LibraryFolder asks it for `capabilities`), so the
+      # The mkdir goes through the REAL port (Library::Folder asks it for `capabilities`), so the
       # double is installed after it, not before.
-      dir = LibraryFolder.create_child!(@user, parent_node_id: nil, name: "AddonReadDir")
+      dir = Library::Folder.create_child!(@user, parent_node_id: nil, name: "AddonReadDir")
       FileLayer.current = PermissiveDownloadPort.new
 
       get tools_addon_file_path(READER_KEY, dir.node_id)

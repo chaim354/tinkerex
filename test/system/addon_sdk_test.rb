@@ -127,7 +127,7 @@ class AddonSdkTest < ApplicationSystemTestCase
       user:, state:, parent_node_id: folder.node_id,
       files: [ { name:, bytes: "<svg>v1</svg>".b, content_type: "image/svg+xml", role: "output" } ]
     )
-    ProjectIntake.for_user(user:)
+    Project::Intake.for_user(user:)
     filed = user.nodes.present.find_by!(name:)
 
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&fname=#{name}&decline=1"
@@ -366,10 +366,10 @@ class AddonSdkTest < ApplicationSystemTestCase
   # is never swept, so both outputs stay put.
   test "files.pickFile returns a selection, filters by extension, and answers null on cancel" do
     user = User.find_by!(email: "sdk@example.com")
-    # Created through LibraryFolder (the one cross-backend mkdir seam) and the FILES through
+    # Created through Library::Folder (the one cross-backend mkdir seam) and the FILES through
     # the real save door, for §14a's reason: a node built with nodes.create! has a NULL
     # storage_path, which cannot exist on share or s3.
-    folder = LibraryFolder.create_child!(user, parent_node_id: nil, name: "picker-files")
+    folder = Library::Folder.create_child!(user, parent_node_id: nil, name: "picker-files")
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&bname=pick-me.3mf&tname=pick-other.svg"
     click_button "Save and read back"
     assert_selector "[data-role=sdk-roundtrip-result]", text: "bin=#{BINARY_HEX}"
@@ -425,7 +425,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   # exactly the pile-up this feature exists to end.
   test "files.save carries stateId through to the save door as a revision" do
     user = User.find_by!(email: "sdk@example.com")
-    folder = LibraryFolder.create_child!(user, parent_node_id: nil, name: "sdk-revise")
+    folder = Library::Folder.create_child!(user, parent_node_id: nil, name: "sdk-revise")
 
     state = save_through_sdk_fixture(user, folder, fname: "revise-one.svg")
     assert_equal 1, state.revision
@@ -450,7 +450,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   # endpoint to be wrong.
   test "state.revisions reads the history newest first, each with the params it was saved with" do
     user = User.find_by!(email: "sdk@example.com")
-    folder = LibraryFolder.create_child!(user, parent_node_id: nil, name: "sdk-history")
+    folder = Library::Folder.create_child!(user, parent_node_id: nil, name: "sdk-history")
 
     state = save_through_sdk_fixture(user, folder, fname: "history-one.svg")
     fill_in_state_id(state.id)
@@ -480,7 +480,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   # test aimed at nothing passed under mutation because "refused" and "not found" both produce a 404.
   test "a state id that cannot be spelled is refused before any request, at both doors" do
     user = User.find_by!(email: "sdk@example.com")
-    folder = LibraryFolder.create_child!(user, parent_node_id: nil, name: "sdk-guards")
+    folder = Library::Folder.create_child!(user, parent_node_id: nil, name: "sdk-guards")
 
     state = save_through_sdk_fixture(user, folder, fname: "guards-one.svg")
     fill_in_state_id(state.id)
@@ -511,7 +511,7 @@ class AddonSdkTest < ApplicationSystemTestCase
 
   test "host.launch carries the resolved deep link, and none is not an error" do
     user = User.find_by!(email: "sdk@example.com")
-    folder = LibraryFolder.create_child!(user, parent_node_id: nil, name: "sdk-launch")
+    folder = Library::Folder.create_child!(user, parent_node_id: nil, name: "sdk-launch")
 
     state = save_through_sdk_fixture(user, folder, fname: "launch-one.svg")
 
@@ -539,7 +539,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   # frame loads and stays empty.
   test "a .txt file page offers Open in SDK Fixture, and the tool receives the file's id and name" do
     user = User.find_by!(email: "sdk@example.com")
-    folder = LibraryFolder.create_child!(user, parent_node_id: nil, name: "open-with")
+    folder = Library::Folder.create_child!(user, parent_node_id: nil, name: "open-with")
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&bname=open-no.3mf&tname=open-me.txt"
     click_button "Save and read back"
     assert_selector "[data-role=sdk-roundtrip-result]", text: "bin=#{BINARY_HEX}"

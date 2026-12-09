@@ -1,7 +1,7 @@
 module Public
   # GET /u/:handle/:slug — one project, read-only, for anyone (stage 3, S3-4).
   #
-  # EVERY QUESTION THE PAGE ASKS GOES TO ONE OBJECT. `PublicProject` is loaded here and
+  # EVERY QUESTION THE PAGE ASKS GOES TO ONE OBJECT. `Project::Publication` is loaded here and
   # rendered through; the view reads `@pub` and nothing else off this controller except the project
   # itself, so the page and the file route (Public::FilesController) can never disagree about what
   # is public. Deliberately NOT a controller full of ivars mirroring ProjectsController#show: that
