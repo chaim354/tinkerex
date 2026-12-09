@@ -3,7 +3,7 @@
 module McpServer
   module Tools
     # TASKS: across every project or one, open first. A task's owner here is always a project
-    # (Maker::Task's other taskable, an Item, is the catalog layer the MCP leaves out; spec §4).
+    # (Task's other taskable, an Item, is the catalog layer the MCP leaves out; spec §4).
     module Tasks
       def self.all = [ ListTasks, CreateTask, UpdateTask ]
 
@@ -13,18 +13,18 @@ module McpServer
       class ListTasks < McpServer::Tool
         tool_name "list_tasks"
         description "Tasks across every project, or one project's (give its slug), open tasks first. " \
-                    "Filter by status (#{Maker::Task::STATUSES.join(", ")}). At most #{LIST_CAP}."
+                    "Filter by status (#{Task::STATUSES.join(", ")}). At most #{LIST_CAP}."
         input_schema(
           properties: {
             project: { type: "string", description: "A project slug." },
-            status: { type: "string", enum: Maker::Task::STATUSES }
+            status: { type: "string", enum: Task::STATUSES }
           },
           required: [], additionalProperties: false
         )
         reads!
 
         def self.perform(user, project: nil, status: nil)
-          scope = user.maker_tasks.includes(:taskable).order(*ORDER)
+          scope = user.tasks.includes(:taskable).order(*ORDER)
           scope = scope.where(taskable: project!(user, project)) if project
           scope = scope.where(status: status) if status
           rows, truncated = capped(scope)
@@ -40,7 +40,7 @@ module McpServer
             project: { type: "string", description: "The project's slug." },
             title: { type: "string", minLength: 1, maxLength: 200 },
             notes: { type: "string" },
-            status: { type: "string", enum: Maker::Task::STATUSES }
+            status: { type: "string", enum: Task::STATUSES }
           },
           required: %w[project title], additionalProperties: false
         )
@@ -48,7 +48,7 @@ module McpServer
 
         def self.perform(user, project:, title:, notes: nil, status: nil)
           p = project!(user, project)
-          t = user.maker_tasks.create!(taskable: p, title: title, notes: notes, status: status || "todo")
+          t = user.tasks.create!(taskable: p, title: title, notes: notes, status: status || "todo")
           { task: Render.task(t, project: p) }
         end
       end
@@ -62,7 +62,7 @@ module McpServer
             id: { type: "integer" },
             title: { type: "string", minLength: 1, maxLength: 200 },
             notes: { type: "string" },
-            status: { type: "string", enum: Maker::Task::STATUSES }
+            status: { type: "string", enum: Task::STATUSES }
           },
           required: %w[id], additionalProperties: false
         )

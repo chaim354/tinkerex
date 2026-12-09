@@ -19,13 +19,13 @@ import { chooseFile } from "lib/file_chooser"
 // this is the courteous half, the same split FilesController::EDITABLE_MAX_BYTES already has.
 //
 // LIVE REGIONS (2026-11-05; spec §7). A fetched README has its regions COLLAPSED to their opening
-// line before it reaches the buffer: the bodies are generated (Maker::Readme::Live), editing them is
+// line before it reaches the buffer: the bodies are generated (Readme::Live), editing them is
 // wasted, and the server regenerates them on Save whatever was posted — so the collapse is a
 // courtesy, not a rule, and a draft (already the maker's own text) is left alone. The Insert bar
 // writes a region at the cursor: opener, blank line, closer; the Save fills it. Image opens the
 // Miller-columns chooser ROOTED AT THE PROJECT FOLDER, so a pick cannot leave the project.
 const MAX_BYTES = 200_000
-// The grammar, mirrored from Maker::Readme::Live (OPEN_RE / CLOSE_RE): an opener, then a closer
+// The grammar, mirrored from Readme::Live (OPEN_RE / CLOSE_RE): an opener, then a closer
 // before the next opener closes the region; an opener with no such closer is the opener line alone.
 const OPEN = /^[ \t]*<!--[ \t]*tinkerex:[a-z]+(?:[ \t]+[^\n]*?)?[ \t]*-->[ \t]*\r?$/
 const CLOSE = /^[ \t]*<!--[ \t]*\/tinkerex[ \t]*-->[ \t]*\r?$/

@@ -16,12 +16,12 @@ module Settings
     private
 
     def load_shelves_page
-      Maker::Shelves.ensure!(current_user)
-      @groups = current_user.maker_shelf_groups.order(:position, :name).to_a
-      shelves = current_user.maker_shelves.order(:position, :name).to_a
+      Shelves.ensure!(current_user)
+      @groups = current_user.shelf_groups.order(:position, :name).to_a
+      shelves = current_user.shelves.order(:position, :name).to_a
       @ungrouped = shelves.reject(&:shelf_group_id)
       @by_group = shelves.select(&:shelf_group_id).group_by(&:shelf_group_id)
-      @by_folder = current_user.maker_filing_rules.order(:ext).to_a.group_by(&:folder)
+      @by_folder = current_user.filing_rules.order(:ext).to_a.group_by(&:folder)
       @shelf_names = shelves.map(&:name)
     end
 

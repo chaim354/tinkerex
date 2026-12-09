@@ -1,6 +1,6 @@
 module Tools
   # The params behind any addon state, as the download the `.params.json` library file used to be.
-  # That file was removed 2026-07-29: nothing ever read it back, and `Maker::AddonState#data` is the
+  # That file was removed 2026-07-29: nothing ever read it back, and `AddonState#data` is the
   # record. Addon-agnostic on purpose — `data` IS each addon's own shape, so there is nothing here to
   # branch on, and one endpoint serves boxes, generators and openscad alike.
   #
@@ -9,10 +9,10 @@ module Tools
   # self-describing; the show pages' list shows only `params` because they already print the
   # generator above it.
   class AddonParamsController < BaseController
-    # `current_user.maker_addon_states.find` is the tenant scope: another user's id raises
+    # `current_user.addon_states.find` is the tenant scope: another user's id raises
     # RecordNotFound -> 404, by construction rather than by a check someone can forget.
     def show
-      state = current_user.maker_addon_states.find(params[:id])
+      state = current_user.addon_states.find(params[:id])
       send_data JSON.pretty_generate(state.data),
                 type: "application/json", disposition: "attachment", filename: filename_for(state)
     end

@@ -6,7 +6,7 @@
 # app that serves user-uploaded bytes is already closed in the right place. Files::BlobsController#show
 # serves `inline` only for a raster allowlist plus application/pdf and forces everything else —
 # naming SVG and HTML — to `attachment` with X-Content-Type-Options: nosniff. Action Text
-# sanitises rich text and Maker::TextOnlyRichText strips attachments server-side. CSP is here to
+# sanitises rich text and TextOnlyRichText strips attachments server-side. CSP is here to
 # catch the NEXT inline-serving mistake, not today's.
 #
 # WHY NOT ENFORCING YET: the app ships a vendored Jspreadsheet grid, the Lexxy rich-text editor,

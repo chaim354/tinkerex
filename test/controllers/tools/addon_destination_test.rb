@@ -17,7 +17,7 @@ module Tools
     setup do
       @prior_cache = Rails.cache
       Rails.cache = ActiveSupport::Cache::MemoryStore.new
-      Maker::Addons::Source.stub = FakeAddonSource.new(
+      Addons::Source.stub = FakeAddonSource.new(
         manifests: [ MANIFEST ], assets: { "destkit/dest.js" => "export default { mount() {} }" }
       )
       @user = User.create!(email: "dest-#{SecureRandom.hex(4)}@example.com",
@@ -26,7 +26,7 @@ module Tools
     end
 
     teardown do
-      Maker::Addons::Source.reset!
+      Addons::Source.reset!
       Rails.cache = @prior_cache
       FileLayer.reset!
     end
@@ -44,7 +44,7 @@ module Tools
     # recent", so tests set it explicitly rather than trusting creation order (memory: a sort fixture
     # must disagree with the default order, or the mutation reads green).
     def saved(node_id, at:, key: "destkit")
-      state = @user.maker_addon_states.create!(addon_key: key, name: "box #{node_id}", data: {})
+      state = @user.addon_states.create!(addon_key: key, name: "box #{node_id}", data: {})
       state.files.create!(node_id:, role: "output")
       state.update_columns(updated_at: at)
       state
@@ -52,7 +52,7 @@ module Tools
 
     # ONE STATE WHOSE TWO SAVES PUT THEIR OUTPUT IN TWO FOLDERS: revision 1 in `d-old`, revision 2 in
     # `d-new`. A revision that renamed its output, or was saved into another folder, leaves the earlier
-    # row in place on purpose (Maker::Addons::LibraryOutput#upsert_file!). Both rows hold position 0
+    # row in place on purpose (Addons::LibraryOutput#upsert_file!). Both rows hold position 0
     # and the revision-1 row is created FIRST, so creation order and the old (position, id) tiebreak
     # both answer `d-old`; only the stored revision answers `d-new`.
     def revised_across_folders(at:)
@@ -60,7 +60,7 @@ module Tools
       dir("d-new", "new")
       file("n-v1", "v1.svg", "d-old")
       file("n-v2", "v2.svg", "d-new")
-      state = @user.maker_addon_states.create!(addon_key: "destkit", name: "revised box", data: {}, revision: 2)
+      state = @user.addon_states.create!(addon_key: "destkit", name: "revised box", data: {}, revision: 2)
       state.files.create!(node_id: "n-v1", role: "output", revision: 1)
       state.files.create!(node_id: "n-v2", role: "output", revision: 2)
       state.update_columns(updated_at: at)
@@ -145,7 +145,7 @@ module Tools
     # question at the project root rather than the terminal 422 inside the category folder.
     # The project folder is ROWS ONLY (`project_folder_rows!`) — never a mkdir through the port.
     test "a ?file= inside a project's category folder starts the tool at the project folder" do
-      project = @user.maker_projects.create!(name: "Desk Lamp")
+      project = @user.projects.create!(name: "Desk Lamp")
       folder = project_folder_rows!(@user, project)
       dir("d-models", "models", folder.node_id)
       file("n-lamp", "lamp.stl", "d-models")
@@ -229,7 +229,7 @@ module Tools
     end
 
     test "an output the intake sweep filed into a project's category folder starts at the project folder" do
-      project = @user.maker_projects.create!(name: "Desk Lamp")
+      project = @user.projects.create!(name: "Desk Lamp")
       folder = project_folder_rows!(@user, project)
       dir("d-design", "design", folder.node_id)
       file("n-lamp", "lamp.svg", "d-design")
@@ -252,7 +252,7 @@ module Tools
     # STEP 2 — a reopened file starts in ITS folder, even when another box is newer, and WITHOUT the
     # project mapping: a revision replaces its own output in place wherever that output lives.
     test "?state= starts where that state's own output lives" do
-      project = @user.maker_projects.create!(name: "Desk Lamp")
+      project = @user.projects.create!(name: "Desk Lamp")
       folder = project_folder_rows!(@user, project)
       dir("d-design", "design", folder.node_id)
       dir("d-new", "new")
@@ -292,7 +292,7 @@ module Tools
       dir("d-second", "second")
       file("n-second", "second.svg", "d-second")
       file("n-first", "first.svg", "d-first")
-      state = @user.maker_addon_states.create!(addon_key: "destkit", name: "two-file box", data: {}, revision: 2)
+      state = @user.addon_states.create!(addon_key: "destkit", name: "two-file box", data: {}, revision: 2)
       state.files.create!(node_id: "n-second", role: "output", position: 1, revision: 2)
       state.files.create!(node_id: "n-first", role: "output", position: 0, revision: 2)
       get tools_addon_path("destkit")

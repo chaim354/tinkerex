@@ -9,7 +9,7 @@ module Web
   # carry, resolved through current_user. And a filter that matches nothing says so and offers the
   # way back, where it said "No inventory yet" (E3).
   #
-  # No library involvement: these pages read and write Maker::* rows only.
+  # No library involvement: these pages read and write * rows only.
   class InventoryPlacesTest < ActionDispatch::IntegrationTest
     setup do
       @user = User.create!(email: "places-#{SecureRandom.hex(4)}@example.com",
@@ -17,7 +17,7 @@ module Web
       sign_in_web!(@user)
     end
 
-    def item!(name, **attrs) = @user.maker_inventory_items.create!(name:, unit: "each", **attrs)
+    def item!(name, **attrs) = @user.inventory_items.create!(name:, unit: "each", **attrs)
 
     test "the Inventory page links Suppliers and Locations beside its one action" do
       get inventory_items_path
@@ -34,16 +34,16 @@ module Web
       assert_select "label[for='inventory_item_location_id']", text: "Location"
       assert_select "label[for='inventory_item_supplier_id']", text: "Supplier"
 
-      @user.maker_suppliers.create!(name: "McMaster")
-      @user.maker_locations.create!(name: "Bin A1")
+      @user.suppliers.create!(name: "McMaster")
+      @user.locations.create!(name: "Bin A1")
       get new_inventory_item_path
       assert_select ".field-hint a[href=?]", suppliers_path, count: 0
       assert_select ".field-hint a[href=?]", locations_path, count: 0
     end
 
     test "a supplier's count opens Inventory narrowed to it, and the facet rides the chips" do
-      mcmaster = @user.maker_suppliers.create!(name: "McMaster")
-      digikey = @user.maker_suppliers.create!(name: "Digikey")
+      mcmaster = @user.suppliers.create!(name: "McMaster")
+      digikey = @user.suppliers.create!(name: "Digikey")
       item!("Bolt", supplier: mcmaster, category: "Fasteners")
       item!("Nut", supplier: mcmaster, category: "Fasteners")
       item!("Resistor", supplier: digikey, category: "Fasteners")
@@ -63,7 +63,7 @@ module Web
     end
 
     test "a location's count opens Inventory narrowed to it" do
-      bin = @user.maker_locations.create!(name: "Bin A1")
+      bin = @user.locations.create!(name: "Bin A1")
       item!("Bolt", location: bin)
       item!("Nut")
 
@@ -75,8 +75,8 @@ module Web
     end
 
     test "the item page's supplier and location link to the items they hold" do
-      supplier = @user.maker_suppliers.create!(name: "McMaster")
-      location = @user.maker_locations.create!(name: "Bin A1")
+      supplier = @user.suppliers.create!(name: "McMaster")
+      location = @user.locations.create!(name: "Bin A1")
       item = item!("Bolt", supplier:, location:)
       get inventory_item_path(item)
       assert_select "dl.meta dd a[href=?]", inventory_items_path(supplier: supplier.id), text: "McMaster"
@@ -87,7 +87,7 @@ module Web
     # never "every item" under an id that resolved to no row of ours.
     test "a foreign or unknown supplier id narrows to nothing and names nothing" do
       theirs = User.create!(email: "places-o-#{SecureRandom.hex(4)}@example.com", confirmed_at: Time.current,
-                            omniauth_signup: true).maker_suppliers.create!(name: "Their Secret Supplier")
+                            omniauth_signup: true).suppliers.create!(name: "Their Secret Supplier")
       item!("Bolt")
 
       get inventory_items_path(supplier: theirs.id)
@@ -107,7 +107,7 @@ module Web
         assert_select "a[href=?]", inventory_items_path, text: "Clear filters"
       end
 
-      @user.maker_inventory_items.destroy_all
+      @user.inventory_items.destroy_all
       get inventory_items_path
       assert_select "p.empty", text: /No inventory yet/ do
         assert_select "a[href=?]", new_inventory_item_path

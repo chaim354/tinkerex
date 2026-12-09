@@ -21,7 +21,7 @@ module Web
         @user = User.create!(email: "ups-#{SecureRandom.hex(4)}@example.com",
                              password: PASSWORD, confirmed_at: Time.current)
         sign_in_web!(@user, password: PASSWORD)
-        @project = @user.maker_projects.create!(name: "Lamp")
+        @project = @user.projects.create!(name: "Lamp")
         @entry = @project.build_log_entries.create!(user: @user, body: "glued the base")
       end
 

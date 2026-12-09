@@ -102,7 +102,7 @@ module Web
     test "a connected photo's link is named for the photo" do
       node = file!("lid.lbrn2")
       photo = file!("lid on the bench.jpg")
-      @user.maker_file_links.create!(kind: "photo_of", from_node_id: photo.node_id, to_node_id: node.node_id)
+      @user.file_links.create!(kind: "photo_of", from_node_id: photo.node_id, to_node_id: node.node_id)
       get file_path(node.node_id)
       assert_select ".connections-photos a.photo-cell[aria-label=?]", "lid on the bench.jpg"
     end

@@ -13,7 +13,7 @@ module McpServer
         reads!
 
         def self.perform(user)
-          { suppliers: user.maker_suppliers.order(:name, :id).map { |s| Render.supplier(s) } }
+          { suppliers: user.suppliers.order(:name, :id).map { |s| Render.supplier(s) } }
         end
       end
 
@@ -28,7 +28,7 @@ module McpServer
         writes!
 
         def self.perform(user, name:, url: nil, notes: nil)
-          { supplier: Render.supplier(user.maker_suppliers.create!(name: name, url: url, notes: notes)) }
+          { supplier: Render.supplier(user.suppliers.create!(name: name, url: url, notes: notes)) }
         end
       end
 
@@ -39,7 +39,7 @@ module McpServer
         reads!
 
         def self.perform(user)
-          { locations: user.maker_locations.includes(:parent).order(:name, :id).map { |l| Render.location(l) } }
+          { locations: user.locations.includes(:parent).order(:name, :id).map { |l| Render.location(l) } }
         end
       end
 
@@ -53,7 +53,7 @@ module McpServer
         writes!
 
         def self.perform(user, name:, parent_id: nil, description: nil)
-          { location: Render.location(user.maker_locations.create!(name: name, parent_id: parent_id, description: description)) }
+          { location: Render.location(user.locations.create!(name: name, parent_id: parent_id, description: description)) }
         end
       end
     end

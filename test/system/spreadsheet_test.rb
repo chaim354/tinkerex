@@ -42,7 +42,7 @@ class SpreadsheetViewerTest < ApplicationSystemTestCase
   end
 
   def cell(x, y) = find(".spreadsheet-pane:not([hidden]) td[data-x='#{x}'][data-y='#{y}']")
-  def saved_rows(name) = Maker::Xlsx::Workbook.new(Maker::Xlsx::Package.open(@root.join(name).binread)).payload[:sheets][0][:rows]
+  def saved_rows(name) = Xlsx::Workbook.new(Xlsx::Package.open(@root.join(name).binread)).payload[:sheets][0][:rows]
 
   STATUS = ".spreadsheet-status".freeze
   LEAVE = "Leave without saving your changes to this workbook?".freeze
@@ -110,7 +110,7 @@ class SpreadsheetViewerTest < ApplicationSystemTestCase
 
   # The file moves on behind the open page: the same workbook with 21 nuts in place of 20, written
   # where a desktop edit would write it. The catalog has not scanned it, so it is the store's own
-  # answer that refuses the save (Maker::TextSave's second arm).
+  # answer that refuses the save (TextSave's second arm).
   def change_file_elsewhere(name)
     rows = parts_rows_xml.sub("<v>20</v>") { "<v>21</v>" }
     @root.join(name).binwrite(xlsx_bytes(parts_sheet: parts_sheet_xml(ext: false, rows:)))
@@ -363,7 +363,7 @@ class SpreadsheetViewerTest < ApplicationSystemTestCase
     change_file_elsewhere("plain.xlsx")
     click_on "Save"
 
-    assert_selector STATUS, text: Maker::TextSave::STALE
+    assert_selector STATUS, text: TextSave::STALE
     assert_button "Reload"
     assert_button "Save", disabled: true
     assert_button "Add row", disabled: true

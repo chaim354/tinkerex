@@ -13,7 +13,7 @@ module FileHistory
     [ node, Library::WorkingTree.new(current_user).root_for(node) ]
   end
 
-  # [Maker::Git::History, nil, nil] for a repository this deployment can read, or
+  # [Git::History, nil, nil] for a repository this deployment can read, or
   # [nil, code, sentence] saying why not. The code is what the panel branches on; the sentence is
   # what it shows.
   #
@@ -23,7 +23,7 @@ module FileHistory
   # sentence cannot say both. chunk_remote MIRRORS a repository's `.git` directory into the catalog
   # (§14b), so `root` is non-nil there and this is a live path rather than a hypothetical.
   #
-  # THE ORDER OF THE LAST TWO LINES IS THE ONE THAT MATTERS. `Maker::Git::History.new` dereferences
+  # THE ORDER OF THE LAST TWO LINES IS THE ONE THAT MATTERS. `Git::History.new` dereferences
   # `local.rugged` in its constructor, which resolves the port's `absolute_path` -- and
   # FileLayer::Share is the only adapter that has one, so constructing it before the refusal check
   # is a NoMethodError 500 rather than a refusal.
@@ -41,17 +41,17 @@ module FileHistory
       return [ nil, "no_worktree", "History needs a library on a local filesystem." ]
     end
 
-    local = Maker::Git::LocalRepo.open(current_user, root)
+    local = Git::LocalRepo.open(current_user, root)
     return [ nil, "unavailable", local.refusal ] if local.refusal
 
-    [ Maker::Git::History.new(local), nil, nil ]
+    [ Git::History.new(local), nil, nil ]
   end
 
   # The path git knows this file by. DERIVED FROM THE CATALOG, never rebuilt from names: it is the
   # same source RepoCommitsController#reconcile resolves against, so the history panel and the
   # commit box cannot disagree about what a file is called.
   #
-  # `Maker::LibraryTree` INDEXES DIRECTORIES ONLY, so the tree is asked about the PARENT and the
+  # `LibraryTree` INDEXES DIRECTORIES ONLY, so the tree is asked about the PARENT and the
   # file's own name is appended -- asking it about the file's own node_id answers nil for every
   # file in the library.
   #
@@ -60,7 +60,7 @@ module FileHistory
   # guard the interpolation below builds "/name", `delete_prefix("/")` turns it into a
   # plausible-looking path at the repository ROOT, and git answers about a different file.
   def repo_relative_path(node, root)
-    tree = Maker::LibraryTree.new(current_user)
+    tree = LibraryTree.new(current_user)
     parent = tree.path_for(node.parent_node_id)
     root_path = tree.path_for(root.node_id)
     return nil if parent.nil? || root_path.nil?

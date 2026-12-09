@@ -49,11 +49,11 @@ class SchemaMapTest < ActiveSupport::TestCase
     assert_equal({ "n" => "deleted", "t" => "boolean", "req" => true, "d" => "false" },
                  column("nodes", "deleted"))
     assert_equal({ "n" => "quantity", "t" => "decimal(12,3)", "req" => true, "d" => "1.0" },
-                 column("maker_bom_lines", "quantity"))
+                 column("bom_lines", "quantity"))
     assert_equal({ "n" => "key", "t" => "binary(1024)", "req" => true },
                  column("solid_cache_entries", "key"))
     assert_equal({ "n" => "data", "t" => "json", "req" => true, "d" => "{}" },
-                 column("maker_addon_states", "data"))
+                 column("addon_states", "data"))
   end
 
   test "the page carries an implicit primary key and the index badges the dump only implies" do
@@ -72,7 +72,7 @@ class SchemaMapTest < ActiveSupport::TestCase
 
     # `node_id` is not a primary key anywhere, and is what half the maker layer points at.
     assert rendered_column("nodes", "node_id")["key"]
-    assert rendered_column("maker_previews", "node_id")["ref"]
+    assert rendered_column("previews", "node_id")["ref"]
   end
 
   test "every user-scoped table gets an ownership edge, derived rather than listed" do
@@ -92,7 +92,7 @@ class SchemaMapTest < ActiveSupport::TestCase
   # column would pass the planted cases alone.
   test "a *_id column of the primary schema is drawn in EDGES or listed in NOT_EDGES, exactly one" do
     widgets = synthetic_table("maker_widgets", %w[user_id project_id name])
-    drawn   = [ [ "maker_widgets.project_id", "maker_projects.id", "app", "for" ] ]
+    drawn   = [ [ "maker_widgets.project_id", "projects.id", "app", "for" ] ]
     listed  = { "maker_widgets.project_id" => "a reason" }
 
     # Neither — the reference nobody drew, which passed every guard before this rule. `user_id`

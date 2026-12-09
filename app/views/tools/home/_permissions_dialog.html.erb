@@ -7,7 +7,7 @@
   reads them.
 
   "ASKS TO", NEVER "CAN": every name but `library:read` is declared and displayed, not enforced
-  (Maker::Addons::Permissions, docs/invariants/addons.md), so the dialog states what the author
+  (Addons::Permissions, docs/invariants/addons.md), so the dialog states what the author
   declared rather than describing a boundary. The author's `reasoning` rides along, as on the
   addon's page. An addon declaring nothing still gets a dialog, saying so: a menu entry that is
   there on some cards and missing on others reads as a fault, and "asks for nothing" is an answer.
@@ -31,7 +31,7 @@
       <ul class="tool-permissions-list">
         <% addon.permissions.each do |permission| %>
           <li>
-            <span class="tool-permission-name"><%= Maker::Addons::Permissions.label_for(permission["name"]) %></span>
+            <span class="tool-permission-name"><%= Addons::Permissions.label_for(permission["name"]) %></span>
             <% if permission["reasoning"].present? %>
               <span class="tool-permission-reason muted"><%= permission["reasoning"] %></span>
             <% end %>

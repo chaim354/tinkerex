@@ -67,10 +67,10 @@ module Public
     # that row must fail closed.
     def public_project!
       owner = owner!
-      project = owner.maker_projects.published.find_by!(slug: params[:slug])
+      project = owner.projects.published.find_by!(slug: params[:slug])
       raise ActiveRecord::RecordNotFound if project.unlisted? && !unlisted_token_ok?(project)
 
-      Maker::PublicProject.new(project)
+      PublicProject.new(project)
     end
 
     def unlisted_token_ok?(project)

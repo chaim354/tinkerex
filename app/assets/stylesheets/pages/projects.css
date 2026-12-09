@@ -108,7 +108,7 @@
      its own `overflow-x: auto` and is where a long line belongs. */
   .project-panels { display: grid; grid-template-columns: 1fr; gap: 16px; }
   /* THE GRID ITEM IS THE SLOT (2026-09-09, the page editor): projects/_panel_slot wraps every panel
-     in `div.panel-slot.panel--<width>`, and the width is the LAYOUT's answer (Maker::ProjectKind
+     in `div.panel-slot.panel--<width>`, and the width is the LAYOUT's answer (ProjectKind
      ::Layout#width_for) rather than this sheet naming three panel classes. `.panel` stays in the
      rule for the public page's repo cards, which render outside a slot. */
   .project-panels > .panel, .project-panels > .panel-slot { min-width: 0; }
@@ -132,7 +132,7 @@
   }
 
   /* --- Folder panels (2026-09-08): one per depth-one subfolder of the project's folder, each with
-     its own view. Full width by default — Maker::ProjectKind.default_width, since the page editor.
+     its own view. Full width by default — ProjectKind.default_width, since the page editor.
 
      THE VIEW TOGGLE IS THREE `button_to` FORMS, NOT LINKS, because choosing a view is a WRITE now.
      Two consequences the component sheet cannot know about: each button arrives wrapped in its own
@@ -166,7 +166,7 @@
   /* --- VERSION STACKS IN A PANEL (2026-11-19). A stack card is the `.stack` component on a button
      the size of a tile; its opened panel spans the grid and holds the members as tiles of their own,
      each with its role and Pull out. In a list a stack is one row whose name opens its members,
-     indented beneath it. Whether a panel stacks is the project's setting (Maker::Project#stacking?),
+     indented beneath it. Whether a panel stacks is the project's setting (Project#stacking?),
      not a switch on the panel. --- */
   .attachment-tile .stack-toggle { width: 100%; }
   .attachment-tile .stack-toggle .grid-sub { font-size: 11px; overflow-wrap: anywhere; }

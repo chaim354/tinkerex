@@ -4,8 +4,8 @@
   whichever shape their project has. (Before the panel it sat inside both cards' `.readme` region:
   the Files panel's README card and the root repository card, which the panel replaced.)
 
-  Locals: project, row (the README's Maker::ProjectFolderListing::Row, or nil when there is none),
-  listing (the Maker::ProjectFolderListing, for the Insert menu's folders and the chooser's root;
+  Locals: project, row (the README's ProjectFolderListing::Row, or nil when there is none),
+  listing (the ProjectFolderListing, for the Insert menu's folders and the chooser's root;
   optional — a refusal passes it too).
   Optional — A REFUSED SAVE (2026-11-02, the UX audit's B3; Projects::ReadmesController): draft (the
   text that was posted), base_token (the token it was posted with), error, open.
@@ -99,7 +99,7 @@
     <div class="readme-mount" data-readme-target="mount"></div>
     <% locked = row.present? && !drafting %>
     <label class="label-hidden" for="readme-source">README text</label>
-    <%= text_area_tag :content, (drafting ? draft : (row ? "" : Maker::Readme.template_for(project))),
+    <%= text_area_tag :content, (drafting ? draft : (row ? "" : Readme.template_for(project))),
                       id: "readme-source", rows: 16, disabled: locked, spellcheck: true,
                       class: "readme-source", data: { readme_target: "input" } %>
     <div class="readme-bar">

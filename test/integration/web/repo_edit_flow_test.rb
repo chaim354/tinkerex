@@ -43,7 +43,7 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
     patch file_path(node.node_id), params: { content: "b\n", base_token: token_for(node) }
     patch file_path(node.node_id), params: { content: "c\n", base_token: token_for(node.reload) }
 
-    assert_equal 1, Maker::RepoEdit.where(user: @user, node_id: node.node_id).count
+    assert_equal 1, RepoEdit.where(user: @user, node_id: node.node_id).count
   end
 
   test "a stale base_token is refused and nothing is written" do
@@ -57,7 +57,7 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
   end
 
   # THE SAME 409, FOR THE HALF THE CATALOG CANNOT SEE. The token above is nonsense, so the row arm
-  # of Maker::TextSave's check catches it; here the token is the REAL one the page rendered and the
+  # of TextSave's check catches it; here the token is the REAL one the page rendered and the
   # row still agrees with it, because the file changed on disk with no scan behind it. That is the
   # ordinary shape of the failure — a maker editing the same repository from their desktop — and it
   # reached the port and overwrote until `expect_token:` existed (§14a).
@@ -81,7 +81,7 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
 
   # THE SAVE INVALIDATES THE PICTURE OF THE FILE, AND UNTIL NOW NOTHING SAID SO (stage 4, S4-3;
   # story 2.13's "the thumbnail and page stay stale after Save"). Every text extension has a
-  # renderer — Maker::Previews::Registry DERIVES TextThumb for all 37 of them — so a saved .md
+  # renderer — Previews::Registry DERIVES TextThumb for all 37 of them — so a saved .md
   # kept serving a thumbnail of the bytes it no longer had, on the Files grid, on the project
   # panel and on its own page, until the next 15-minute scan happened to notice.
   #
@@ -92,14 +92,14 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
     node = seed_repo_file!("notes.md", "old\n")
     before_token = token_for(node)
     # find_or_initialize, NOT create!: seed_repo_file! runs a REAL Library::ScanJob, whose
-    # Reconciler already enqueued a thumbnail for this node, and maker_previews is unique on
+    # Reconciler already enqueued a thumbnail for this node, and previews is unique on
     # (user, node_id, kind). Putting that existing row into the state under test is what the
     # assertions below are about — a second row is not reachable through any door.
-    preview = @user.maker_previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
+    preview = @user.previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
     preview.update!(version_id: before_token, status: "ready",
-                    renderer_revision: Maker::Previews::Enqueue.revision_for_name("notes.md", "thumbnail"))
+                    renderer_revision: Previews::Enqueue.revision_for_name("notes.md", "thumbnail"))
 
-    assert_enqueued_with(job: Maker::GeneratePreviewJob) do
+    assert_enqueued_with(job: GeneratePreviewJob) do
       patch file_path(node.node_id), params: { content: "new\n", base_token: before_token }
     end
 
@@ -114,11 +114,11 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
   # blank a correct picture for a save that never happened.
   test "a stale base_token refuses without disturbing the preview" do
     node = seed_repo_file!("notes.md", "old\n")
-    preview = @user.maker_previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
+    preview = @user.previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
     preview.update!(version_id: token_for(node), status: "ready",
-                    renderer_revision: Maker::Previews::Enqueue.revision_for_name("notes.md", "thumbnail"))
+                    renderer_revision: Previews::Enqueue.revision_for_name("notes.md", "thumbnail"))
 
-    assert_no_enqueued_jobs only: Maker::GeneratePreviewJob do
+    assert_no_enqueued_jobs only: GeneratePreviewJob do
       patch file_path(node.node_id), params: { content: "new\n", base_token: "stale" }
     end
 
@@ -131,7 +131,7 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
   # current-state backend; the trade is now named on the editor instead (`shared/_no_history_note`)
   # and the save lands. What the case is FOR has not moved: `root` must still decide something, and
   # the something is the pending git edit. Assert only the 200 and it would pass just as happily
-  # over a door that recorded a Maker::RepoEdit against a repository that does not exist.
+  # over a door that recorded a RepoEdit against a repository that does not exist.
   test "a file outside a working tree saves, and records no pending edit" do
     node = seed_plain_file!("loose.md", "x\n")
 
@@ -139,7 +139,7 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal "y\n", read_back(node)
-    assert_empty Maker::RepoEdit.where(user: @user, node_id: node.node_id)
+    assert_empty RepoEdit.where(user: @user, node_id: node.node_id)
   end
 
   # THE SIZE CAP IS RE-CHECKED ON THE SERVER, and this case is the reason it is not merely a
@@ -158,7 +158,7 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
   # --- The review-and-commit surface -------------------------------------------------------
   #
   # THE TABLE IS A HINT, NOT AN AUTHORITY. Each of these drives the page rather than the model,
-  # because what is being asserted is that git is re-asked -- a test that read Maker::RepoEdit
+  # because what is being asserted is that git is re-asked -- a test that read RepoEdit
   # would pass over a controller that trusted the rows blindly, which is the defect these exist
   # to catch.
   # THE FEATURE IS UNREACHABLE WITHOUT THIS, and that is how it shipped on 2026-08-28: the commit
@@ -233,7 +233,7 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
     assert_match(/another commit landed/i, flash[:alert])
     repo = Rugged::Repository.new(File.join(library_root, "demo"))
     assert_equal "seed", repo.head.target.message
-    assert_equal 1, Maker::RepoEdit.where(user: @user).count, "the row survives a refusal"
+    assert_equal 1, RepoEdit.where(user: @user).count, "the row survives a refusal"
   end
 
   test "committing writes the commit and clears the rows" do
@@ -246,7 +246,7 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
     assert_redirected_to repo_commit_path(root.node_id)
     repo = Rugged::Repository.new(File.join(library_root, "demo"))
     assert_equal "from tinkerex", repo.head.target.message
-    assert_equal 0, Maker::RepoEdit.where(user: @user).count
+    assert_equal 0, RepoEdit.where(user: @user).count
   end
 
   test "a row that now matches HEAD is dropped rather than offered" do
@@ -260,7 +260,7 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
     get repo_commit_path(root.node_id)
 
     assert_select "[data-path='a.txt']", 0
-    assert_equal 0, Maker::RepoEdit.where(user: @user).count
+    assert_equal 0, RepoEdit.where(user: @user).count
   end
 
   # LISTED, NOT COMMITTABLE. Silently dropping an ignored path would answer "committed" over a
@@ -393,11 +393,11 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
   test "a truncated list says how many paths it did not show" do
     root = make_repo!(files: { "a.txt" => "one\n" })
     dir = File.join(library_root, "demo")
-    (Maker::Git::LocalRepo::DEFAULT_STATUS_LIMIT + 1).times { |i| File.write(File.join(dir, "f#{i}.txt"), "y\n") }
+    (Git::LocalRepo::DEFAULT_STATUS_LIMIT + 1).times { |i| File.write(File.join(dir, "f#{i}.txt"), "y\n") }
 
     get repo_commit_path(root.node_id)
 
-    assert_select "li[data-path]", Maker::Git::LocalRepo::DEFAULT_STATUS_LIMIT
+    assert_select "li[data-path]", Git::LocalRepo::DEFAULT_STATUS_LIMIT
     assert_match(/1 further changed path not listed/, response.body)
   end
 
@@ -405,7 +405,7 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
   #
   # `#create` INTERSECTS THE SUBMITTED PATHS WITH WHAT THE BOX COULD HAVE OFFERED, and the plan
   # said this method needed no change. It did: the intersection was against the reconciled
-  # `maker_repo_edits` rows alone, so every path in the two new groups fell out of it and the
+  # `repo_edits` rows alone, so every path in the two new groups fell out of it and the
   # commit answered "Nothing selected." — the new capability silently doing nothing, on a redirect
   # indistinguishable from the refusal path.
   test "a path from Other changes commits, and only it" do
@@ -466,7 +466,7 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
     root = make_repo_with_every_state!
     kept = @user.nodes.present.find_by!(name: "kept.txt")
     patch file_path(kept.node_id), params: { content: "via tinkerex\n", base_token: token_for(kept) }
-    workdir = Maker::Git::LocalRepo.open(@user, root).workdir
+    workdir = Git::LocalRepo.open(@user, root).workdir
 
     shown = reads_under(workdir) { get repo_commit_path(root.node_id) }
 
@@ -632,7 +632,7 @@ class RepoEditAmbientBackendTest < ActionDispatch::IntegrationTest
   # fixture. A `nodes.create!` dir has a NULL `storage_path`, which cannot exist on share or s3
   # (§14a) — `FileLayer::Share#write` into it raises `FileLayer::NotFound: parent … has no
   # storage_path`, so the plan's two bare rows made this case pass on chunk_remote alone, which is
-  # the one leg it was written to escape. `Maker::LibraryFolder` is the one cross-backend
+  # the one leg it was written to escape. `LibraryFolder` is the one cross-backend
   # folder-creation door and gives a real parent on all three.
   #
   # THE `.git` MARKER STAYS A BARE ROW BECAUSE NO DOOR MAY MINT ONE. `Library::ReservedNames`
@@ -640,7 +640,7 @@ class RepoEditAmbientBackendTest < ActionDispatch::IntegrationTest
   # (§14b), so `ensure_path!` cannot create it and must not learn how. Nothing reads the marker's
   # bytes anyway: `Library::WorkingTree` asks the catalog for a live `.git` DIR row and nothing else.
   test "saving works on the ambient backend, whichever it is" do
-    repo = Maker::LibraryFolder.ensure_path!(@user, [ "r-#{SecureRandom.hex(4)}" ])
+    repo = LibraryFolder.ensure_path!(@user, [ "r-#{SecureRandom.hex(4)}" ])
     @user.nodes.create!(node_id: SecureRandom.uuid, name: ".git", kind: "dir",
                         parent_node_id: repo.node_id)
     node = write_through_port!(parent: repo, name: "a.md", bytes: "old\n")
@@ -661,7 +661,7 @@ class RepoEditAmbientBackendTest < ActionDispatch::IntegrationTest
   # cannot exist on share or s3 — `Share#write` raises `parent has no storage_path`. A fixture built
   # that way can only pass on chunk_remote, which is the one leg this case exists to reach.
   test "a backend without local_worktree explains where the commit happens instead" do
-    repo = Maker::LibraryFolder.ensure_path!(@user, [ "rb-#{SecureRandom.hex(4)}" ])
+    repo = LibraryFolder.ensure_path!(@user, [ "rb-#{SecureRandom.hex(4)}" ])
     @user.nodes.create!(node_id: SecureRandom.uuid, name: ".git", kind: "dir",
                         parent_node_id: repo.node_id)
     node = write_through_port!(parent: repo, name: "a.md", bytes: "old\n")
@@ -678,7 +678,7 @@ class RepoEditAmbientBackendTest < ActionDispatch::IntegrationTest
 
   # Uses the SAME door the editor does, so this test cannot pass by a route the product lacks.
   def write_through_port!(parent:, name:, bytes:)
-    id = Maker::Addons::LibraryOutput.write_bytes!(@user, parent_node_id: parent.node_id, name:, bytes:)
+    id = Addons::LibraryOutput.write_bytes!(@user, parent_node_id: parent.node_id, name:, bytes:)
     @user.nodes.present.find_by!(node_id: id)
   end
 end

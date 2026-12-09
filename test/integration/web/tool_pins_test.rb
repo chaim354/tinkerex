@@ -3,7 +3,7 @@ require_relative "../../support/fake_addon_source"
 
 module Web
   # ANY TOOL PINS TO THE SIDEBAR, BY A RIGHT CLICK ON ITS CARD (2026-10-22; the card's visible
-  # toggle came 2026-11-02 and went 2026-11-23; Maker::ToolPins, Tools::PinsController,
+  # toggle came 2026-11-02 and went 2026-11-23; ToolPins, Tools::PinsController,
   # toolmenu_controller.js). The calculator's own
   # pin is calculator_shell_test.rb's; this is the addons: what the gallery offers, what the door refuses, what the rail draws and lights, and that
   # the rail still never reads the addon registry. The menu opening on a right click, which only a
@@ -32,15 +32,15 @@ module Web
     # be counting (the pin itself reads it, and must show up here).
     def counting_registry_reads
       calls = 0
-      real = Maker::Addons::Registry.method(:manifests)
-      replacing(Maker::Addons::Registry, :manifests, -> { calls += 1; real.call }) { yield -> { calls } }
+      real = Addons::Registry.method(:manifests)
+      replacing(Addons::Registry, :manifests, -> { calls += 1; real.call }) { yield -> { calls } }
     end
 
     setup do
       @prior_cache = Rails.cache
       Rails.cache = ActiveSupport::Cache::MemoryStore.new
       @source = FakeAddonSource.new(manifests: [ READY, GREYED ], assets: { "widgetkit/widgetkit.js" => "export default { mount() {} }" })
-      Maker::Addons::Source.stub = @source
+      Addons::Source.stub = @source
       # A per-test email: on the chunk_remote leg a first library touch provisions a remote library,
       # whose database does not roll back (addons_controller_test.rb says why).
       @user = User.create!(email: "pins-#{SecureRandom.hex(4)}@example.com", password: PASSWORD,
@@ -50,7 +50,7 @@ module Web
 
     teardown do
       Rails.cache = @prior_cache
-      Maker::Addons::Source.reset!
+      Addons::Source.reset!
     end
 
     test "every runnable card carries the right-click pin; a greyed one carries none" do
@@ -77,7 +77,7 @@ module Web
       assert_select ".tools-home form:not([method=dialog])", 0
       assert_select ".tools-home [aria-pressed]", 0
       assert_select "#calculator[data-tool-pin-url=?][data-tool-pinned=false]", tools_pin_path("calculator")
-      assert_select "#material[data-tool-pin-url=?][data-tool-pinned=false]", tools_pin_path(Maker::ToolPins::MATERIAL)
+      assert_select "#material[data-tool-pin-url=?][data-tool-pinned=false]", tools_pin_path(ToolPins::MATERIAL)
 
       post tools_pin_path("widgetkit"), headers: { "Referer" => tools_url }
       follow_redirect!
@@ -170,7 +170,7 @@ module Web
     # serving (or a source that is down) can still be taken out of the rail.
     test "an addon the source stopped serving stays pinned by its old title and can still be unpinned" do
       post tools_pin_path("widgetkit")
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [])
+      Addons::Source.stub = FakeAddonSource.new(manifests: [])
       Rails.cache.clear
 
       get root_path
@@ -234,7 +234,7 @@ module Web
 
       post tools_pin_path("material")
       assert_equal [ { "key" => "material" } ], @user.reload.pinned_tools,
-                   "a built-in's name lives in Maker::ToolPins, never in the row"
+                   "a built-in's name lives in ToolPins, never in the row"
 
       get tools_path
       assert_select "aside.rail a.rail-tool-pin[href=?]", tools_material_path, text: "Material estimate"

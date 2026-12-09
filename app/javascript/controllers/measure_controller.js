@@ -7,7 +7,7 @@ import { installPanZoom } from "lib/svg_pan_zoom"
 
 // Measure view: click a contour, read its size in mm or inches.
 //
-// Serves .lbrn/.lbrn2, .mage, .dxf and .svg — every format Maker::Previews::Geometry can build a
+// Serves .lbrn/.lbrn2, .mage, .dxf and .svg — every format Previews::Geometry can build a
 // payload for. The page shows a picture at rest (the app's own embedded render for LightBurn and
 // MillMage, a server thumbnail for DXF, the file itself for SVG); each of those is a raster or an
 // opaque document with no mapping back to millimetres, so measuring needs a vector surface. This
@@ -19,7 +19,7 @@ import { installPanZoom } from "lib/svg_pan_zoom"
 // server-side traversal and NOT a line of JavaScript. That is why the shared payload builder
 // exists; see the Geometry module.
 //
-// BUILT WITH createElementNS FROM NUMBERS, NEVER innerHTML. Maker::Previews::Svg rasterizes user
+// BUILT WITH createElementNS FROM NUMBERS, NEVER innerHTML. Previews::Svg rasterizes user
 // SVG precisely because the web layer refuses to inline it; constructing elements from parsed
 // coordinates sidesteps that rule instead of carving an exception into it. That reasoning binds
 // hardest on the .svg leg, where the bytes we are measuring ARE an SVG the layer refuses to
@@ -38,7 +38,7 @@ import { installPanZoom } from "lib/svg_pan_zoom"
 // The poster stays at rest while the payload loads, and for good when the
 // drawing would show less than it does (see `open`).
 
-// Must match Maker::Previews::Geometry::SCHEMA_VERSION — ONE number for all four formats, since
+// Must match Previews::Geometry::SCHEMA_VERSION — ONE number for all four formats, since
 // this parser is one parser.
 const SCHEMA_VERSION = 1
 
@@ -581,7 +581,7 @@ export default class extends Controller {
   // the door — the split print_sheet.js draws between renderSheet and buildPrintFrame, and
   // export_svg.js between the document and the anchor.
   //
-  // NOT Maker::Addons::LibraryOutput, WHICH WAS THE OTHER CANDIDATE. That is the ADDON save door:
+  // NOT Addons::LibraryOutput, WHICH WAS THE OTHER CANDIDATE. That is the ADDON save door:
   // it takes bytes SERVER-side and calls the port's own put_chunk, which is right for a generator
   // whose output is produced in Rails and has no client to presign for. Here the browser already
   // holds the bytes, so the upload doors keep them out of Rails entirely on chunk_remote (§15) and

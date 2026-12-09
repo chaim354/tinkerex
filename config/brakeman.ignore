@@ -3,17 +3,17 @@
     {
       "warning_type": "Mass Assignment",
       "warning_code": 70,
-      "fingerprint": "1f8d6e2d3b5b9ae9dc7f04d95bb38ba4d687148a7299d9671fb8e0d0155ab911",
+      "fingerprint": "8d6670e65e738595c34880947b70415cd4fec823aeee9f998a8b17dfc228d8e7",
       "check_name": "PermitAttributes",
       "message": "Potentially dangerous key allowed for mass assignment",
-      "file": "app/controllers/v1/maker/file_attachments_controller.rb",
-      "line": 33,
+      "file": "app/controllers/v1/file_attachments_controller.rb",
+      "line": 32,
       "link": "https://brakemanscanner.org/docs/warning_types/mass_assignment/",
       "code": "params.require(:file_attachment).permit(:node_id, :version_id, :role, :label, :position)",
       "render_path": null,
       "location": {
         "type": "method",
-        "class": "V1::Maker::FileAttachmentsController",
+        "class": "V1::FileAttachmentsController",
         "method": "attachment_params"
       },
       "user_input": null,
@@ -21,7 +21,7 @@
       "cwe_id": [
         915
       ],
-      "note": "False positive. `role` here is a domain label enum (Maker::FileAttachment::ROLES = model/instructions/image/source_archive/gcode/other), NOT a security/authorization role. It is validated by `inclusion: { in: ROLES }` on the model, so an attacker cannot inject an arbitrary value. The attachment is always scoped to current_user via the parent association, so mass-assigning it grants no privilege escalation."
+      "note": "False positive. `role` here is a domain label enum (FileAttachment::ROLES = model/instructions/image/source_archive/gcode/other), NOT a security/authorization role. It is validated by `inclusion: { in: ROLES }` on the model, so an attacker cannot inject an arbitrary value. The attachment is always scoped to current_user via the parent association, so mass-assigning it grants no privilege escalation."
     },
     {
       "warning_type": "Command Injection",

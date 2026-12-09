@@ -179,7 +179,7 @@ module FileLayer
 
       # ── #put_chunk (CLAUDE.md §14a; Arc B Task 2) ─────────────────────────────────────────
       #
-      # `Maker::Addons::LibraryOutput` used to write chunk bytes with a direct
+      # `Addons::LibraryOutput` used to write chunk bytes with a direct
       # `Sync::Storage::ChunkStore#put` call -- a `NameError` on this backend, which never loads
       # the engine. `#put_chunk` replaces it with an ordinary presigned PUT, driven against a REAL
       # socket for the same reason every other test in this file is: a stubbed Net::HTTP would only

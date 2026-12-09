@@ -42,7 +42,7 @@ class FilesLayoutTest < ApplicationSystemTestCase
   test "the Library list's row divider runs under the actions column to the table's right edge" do
     node = create_node!(@user, node_id: SecureRandom.uuid, name: "bracket.dxf", kind: "file",
                                size: 5, mtime: 1_000_000_000, content_hash: "h-bracket")
-    2.times { |i| @user.maker_notes.create!(node_id: node.node_id, body: "note #{i}") }
+    2.times { |i| @user.notes.create!(node_id: node.node_id, body: "note #{i}") }
     visit files_path(view: "list")
     assert_selector "table.files tbody tr td.row-actions", visible: :all
 
@@ -88,10 +88,10 @@ class FilesLayoutTest < ApplicationSystemTestCase
   # them (public_fixture.rb's `ready_preview!` argues it); that helper is not included because its
   # module defines a `sign_in_as` of its own.
   def ready_thumbnail!(node)
-    preview = @user.maker_previews.create!(
+    preview = @user.previews.create!(
       node_id: node.node_id, kind: "thumbnail", status: "ready",
       version_id: FileLayer.current.stat(@user, node_id: node.node_id).content_token,
-      renderer_revision: Maker::Previews::Enqueue.revision_for_name(node.name, "thumbnail")
+      renderer_revision: Previews::Enqueue.revision_for_name(node.name, "thumbnail")
     )
     preview.asset.attach(io: StringIO.new(png(160, 90)), filename: "#{node.name}.png", content_type: "image/png")
   end

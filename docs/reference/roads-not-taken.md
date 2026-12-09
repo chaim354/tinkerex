@@ -128,7 +128,7 @@ named below. Trimmed long-form notes used to live in `docs/plan-direct-client.md
   different repo from the code they prove, because an engine dummy app would have had to
   reimplement the server (users, auth, `nodes`, a configured `FileLayer`) to test a form.
 - **What was actually built, then abandoned:** `Tools::` namespacing of the three addon clients,
-  `Maker::Addons::SDK_VERSION` + `require_sdk!` (a boot-time gem/host skew gate),
+  `Addons::SDK_VERSION` + `require_sdk!` (a boot-time gem/host skew gate),
   `Registry.register` with per-addon `path:` procs, and the gallery rendering `addon.path_for`.
   **PR #115** — green on all gates, kept as reference rather than merged. It is **CLOSED**, not
   "left open" as this line claimed until 2026-09-01, and its branch

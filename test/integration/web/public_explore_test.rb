@@ -26,7 +26,7 @@ module Web
     end
 
     def publish!(user, name, visibility, tags:, at: Time.current)
-      project = user.maker_projects.create!(name:, visibility:, tag_list: tags,
+      project = user.projects.create!(name:, visibility:, tag_list: tags,
                                             description: "#{name} description")
       project.update_column(:updated_at, at)
       project.reload

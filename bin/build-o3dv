@@ -47,7 +47,7 @@
 #
 # WHAT IS DELIBERATELY NOT SHIPPED: web-ifc (MPL-2.0), the IFC importer. IFC is not a maker format,
 # MPL is file-level copyleft we have no reason to carry, and `.ifc` is absent from
-# Maker::FileAttachment::VIEWABLE_3D_EXTS so nothing can reach that importer. Its URL is rewritten
+# FileAttachment::VIEWABLE_3D_EXTS so nothing can reach that importer. Its URL is rewritten
 # with the others (so the no-jsdelivr check stays total) and the file simply is not there.
 #
 # LICENCES (§9): online-3d-viewer MIT, three MIT, fflate MIT, and three's prebuilt chevrotain
@@ -289,7 +289,7 @@ Dockerfile already takes for OCCT inside the F3D subprocess. Replacing it is a m
 different build in this directory. CLAUDE.md §9.
 
 **web-ifc is deliberately absent** (MPL-2.0, file-level copyleft). \`.ifc\` is not in
-\`Maker::FileAttachment::VIEWABLE_3D_EXTS\`, so no page can reach that importer.
+\`FileAttachment::VIEWABLE_3D_EXTS\`, so no page can reach that importer.
 EOF
 
 {

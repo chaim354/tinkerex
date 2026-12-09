@@ -31,7 +31,7 @@ class EmbeddedFilesTest < ApplicationSystemTestCase
   setup do
     @root = use_fresh_share_library!
     @user = sign_in_as("embedded-files@example.com")
-    @project = @user.maker_projects.create!(name: "PC Case")
+    @project = @user.projects.create!(name: "PC Case")
     folder = @root.join("Projects", @project.slug)
     folder.join("viewer").mkpath
     folder.join("viewer", "probe.html").write(PROBE)
@@ -50,7 +50,7 @@ class EmbeddedFilesTest < ApplicationSystemTestCase
     end
   end
 
-  # MUTATION-CHECKED (2026-11-19): with `allow-same-origin` added to Maker::HtmlSandbox::PERMISSIONS
+  # MUTATION-CHECKED (2026-11-19): with `allow-same-origin` added to HtmlSandbox::PERMISSIONS
   # (attribute and header alike) the probe reads the parent page's title instead of being refused,
   # and this test goes red.
   test "an HTML file runs in an opaque origin: its own scripts and siblings load, the page around it is out of reach" do

@@ -198,7 +198,7 @@
   .history-diff .cm-scroller { font-family: var(--font-mono); font-size: 13px; }
 
   /* --- Interactive 3D viewer (modelviewer_controller.js) — every format Online3DViewer reads,
-     Maker::FileAttachment::VIEWABLE_3D_EXTS --- */
+     FileAttachment::VIEWABLE_3D_EXTS --- */
   .model-viewer { position: relative; }
   /* THE STAGE IS THE VIEWER'S PARENT ELEMENT, AND ITS SIZE IS READ IN JS. Online3DViewer's
      EmbeddedViewer measures clientWidth/clientHeight in its constructor, so the controller adds

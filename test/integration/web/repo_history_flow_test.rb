@@ -150,7 +150,7 @@ class RepoHistoryFlowTest < ActionDispatch::IntegrationTest
     assert_equal "v0\n", read_back(node)
     assert_equal node.node_id, @user.nodes.present.find_by!(name: "tracked.txt").node_id,
                  "a replace must REUSE the node (§14a) or every attachment is orphaned"
-    row = Maker::RepoEdit.where(user: @user, node_id: node.node_id)
+    row = RepoEdit.where(user: @user, node_id: node.node_id)
     assert_equal 1, row.count
     assert_equal root.node_id, row.first.repo_root_node_id
   end
@@ -169,7 +169,7 @@ class RepoHistoryFlowTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_match(/already what is on disk/i, JSON.parse(response.body)["error"])
     assert_equal before, read_back(node)
-    assert_equal 0, Maker::RepoEdit.where(user: @user, node_id: node.node_id).count,
+    assert_equal 0, RepoEdit.where(user: @user, node_id: node.node_id).count,
                  "a pending edit the commit box will immediately drop is worse than no button"
   end
 
@@ -235,7 +235,7 @@ class RepoHistoryFlowTest < ActionDispatch::IntegrationTest
   # SAME REFUSAL STYLE AS THE COMMIT BOX, and deliberately the same METHOD: two pages over one
   # repository must not disagree about whether it can be opened.
   test "a folder that is not a repository redirects rather than 500ing" do
-    dir = Maker::LibraryFolder.ensure_path!(@user, [ "plain-#{SecureRandom.hex(4)}" ])
+    dir = LibraryFolder.ensure_path!(@user, [ "plain-#{SecureRandom.hex(4)}" ])
 
     get repo_history_path(dir.node_id)
 
@@ -345,14 +345,14 @@ class RepoHistoryAmbientBackendTest < ActionDispatch::IntegrationTest
   # exercises a repository git can genuinely open. Without that the share arm would be asserting a
   # Rugged error dressed as a refusal — a green branch about the wrong thing.
   def repo_file!
-    repo = Maker::LibraryFolder.ensure_path!(@user, [ "h-#{SecureRandom.hex(4)}" ])
+    repo = LibraryFolder.ensure_path!(@user, [ "h-#{SecureRandom.hex(4)}" ])
     if FileLayer.current.capabilities.local_worktree?
       require "rugged"
       Rugged::Repository.init_at(FileLayer.current.absolute_path(repo).to_s)
     end
     @user.nodes.create!(node_id: SecureRandom.uuid, name: ".git", kind: "dir",
                         parent_node_id: repo.node_id)
-    Maker::Addons::LibraryOutput.write_bytes!(@user, parent_node_id: repo.node_id,
+    Addons::LibraryOutput.write_bytes!(@user, parent_node_id: repo.node_id,
                                               name: "a.md", bytes: "old\n")
   end
 end

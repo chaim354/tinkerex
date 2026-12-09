@@ -156,7 +156,7 @@ module FileLayerWritableContract
   # that compared against `existing.content_hash` — the row — would find agreement and clobber, and
   # would pass a version of this test written with a made-up token. Only asking the store answers.
   #
-  # That gap is not hypothetical: it is what Maker::TextSave's own stale check does, correctly, and
+  # That gap is not hypothetical: it is what TextSave's own stale check does, correctly, and
   # cannot close from where it stands (§14b's bounded staleness — a Finder edit made between render
   # and Save with no scan in between was overwritten, measured). The port is where "current" is
   # knowable, so this is where the refusal is.
@@ -344,7 +344,7 @@ module FileLayerWritableContract
   # than an over-reach: nothing in this app has any business MINTING a `.git`. The real one arrives
   # on disk from git itself and is observed, never written by us, so refusing costs nothing real —
   # while allowing it lets a hand-made marker silently switch off the intake sweep for a whole
-  # folder (Maker::AttachToProject's :in_working_tree reads exactly this marker and asks nothing
+  # folder (AttachToProject's :in_working_tree reads exactly this marker and asks nothing
   # else). Refusing at-or-beneath needs no new predicate: RepoMetadata.marker_prefix is non-nil for
   # both, which is why `observable!` grows one term rather than a second raise.
   #
@@ -377,7 +377,7 @@ module FileLayerWritableContract
   # MINTING IS THE VERB THIS RULE IS ABOUT, so the directory-making one is pinned beside the two
   # above. `mkdir` is how a `.git` would actually be conjured through a web door — `write` puts a
   # FILE there, which a repo could at least survive, while a directory named `.git` is the thing
-  # Maker::AttachToProject reads as "this is a working tree" and stops filing under. Both adapters
+  # AttachToProject reads as "this is a working tree" and stops filing under. Both adapters
   # route mkdir through the same `observable!`, which is exactly the claim worth pinning rather
   # than assuming. (The clutter block above has this gap too; it is narrower there, because nobody
   # is trying to mint a `.DS_Store` DIRECTORY.)

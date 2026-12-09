@@ -14,7 +14,7 @@ module Projects
 
     # GET /projects/:project_id/models/new?q=
     def new
-      @project = current_user.maker_projects.find_by!(slug: params[:project_id].to_s)
+      @project = current_user.projects.find_by!(slug: params[:project_id].to_s)
       @archived = @project.status == "archived"
       @results = []
       return if @archived
@@ -25,21 +25,21 @@ module Projects
       # backslash sanitize_sql_like puts before `%` and `_` is matched literally and a search for
       # "50%" finds nothing on self-host. LOWER on both sides: Postgres LIKE is case-sensitive.
       @q = params[:q].to_s.strip.first(SearchController::QUERY_MAX).presence
-      scope = current_user.maker_models.catalogued
-      # THE FOURTH SITE OF Maker::Model#hollow? (an auto model with no file rows), and the one that
+      scope = current_user.models.catalogued
+      # THE FOURTH SITE OF Model#hollow? (an auto model with no file rows), and the one that
       # must spell it in SQL: #create refuses a hollow model (:empty_model), so listing one offers a
       # dead Attach — and filtered in Ruby after the LIMIT, hollow rows would still spend
       # RECENT_LIMIT and push real models off the page. Keep it equal to the predicate.
-      filed = current_user.maker_file_attachments.where(attachable_type: "Maker::Model").select(:attachable_id)
+      filed = current_user.file_attachments.where(attachable_type: "Model").select(:attachable_id)
       scope = scope.where.not(origin: "auto").or(scope.where(id: filed))
-      scope = scope.where("LOWER(title) LIKE ? ESCAPE '\\'", "%#{Maker::Model.sanitize_sql_like(@q.downcase)}%") if @q
+      scope = scope.where("LOWER(title) LIKE ? ESCAPE '\\'", "%#{Model.sanitize_sql_like(@q.downcase)}%") if @q
       # `includes(:file_attachments)`: the cover and the card facts below both read the loaded rows.
       @results = scope.includes(:file_attachments).order(updated_at: :desc, id: :desc).limit(RECENT_LIMIT).to_a
       # EACH ROW SAYS WHICH MODEL IT IS (2026-11-02, the UX audit's C9): three "tetra" rows could not
-      # be told apart. The formats and the folder come from Maker::Model.card_facts, the 3D models
+      # be told apart. The formats and the folder come from Model.card_facts, the 3D models
       # view's own answer to the same question, and the picture from the cover — constant queries.
-      @facts = Maker::Model.card_facts(current_user, @results)
-      @thumbs = Maker::Previews::ThumbnailMap.for(current_user, @results.filter_map(&:cover_node_id))
+      @facts = Model.card_facts(current_user, @results)
+      @thumbs = Previews::ThumbnailMap.for(current_user, @results.filter_map(&:cover_node_id))
     end
   end
 end

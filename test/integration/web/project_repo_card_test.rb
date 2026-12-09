@@ -54,7 +54,7 @@ module Web
 
     # THE PROJECT'S OWN FOLDER AS THE REPOSITORY (stage 4, S4-1): `git init` at Projects/<slug>
     # itself — the shape every real repository on the share deployment has, and the one
-    # Maker::ProjectFolderListing#collect_dirs could not see (it flags CHILDREN, so the root
+    # ProjectFolderListing#collect_dirs could not see (it flags CHILDREN, so the root
     # answered repo? nowhere). No FileUtils.mkdir_p: ensure_library_folder! already made the
     # directory, and init_at is happy to be handed an existing one.
     def make_root_repo!(user, project, files: { "README.md" => "# Lamp\n\nA lamp.\n" })
@@ -92,7 +92,7 @@ module Web
 
     test "the card shows the short oid linking to the commit page, the summary and the author" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       repo = make_project_repo!(user, project)
       head_oid = Rugged::Repository.new(File.join(library_root, "Projects", "lamp", "firmware")).head.target_id
 
@@ -108,7 +108,7 @@ module Web
 
     test "a lightweight tag and an annotated tag on HEAD both show as badges" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       make_project_repo!(user, project, tags: [ "v1.0.0" ], annotated_tags: [ "release-1" ])
 
       get project_path(project)
@@ -120,7 +120,7 @@ module Web
 
     test "a repo with no tag says 'no tag'" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       make_project_repo!(user, project)
 
       get project_path(project)
@@ -131,7 +131,7 @@ module Web
 
     test "the README renders headings and lists, strips raw HTML, and resolves a relative link to the file page" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       readme = <<~MD
         # Firmware
 
@@ -159,7 +159,7 @@ module Web
     # past README_READ_LIMIT is never read: the port's `read` is replaced with a raise for the test.
     test "a README the catalog says is huge is never read; the card says so" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       dir = make_project_repo!(user, project)
       user.nodes.find_by!(parent_node_id: dir.node_id, name: "README.md").update_column(:size, 2.megabytes)
 
@@ -174,7 +174,7 @@ module Web
 
     test "a README beyond the cap is truncated with a note, and what precedes the cut still renders" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       huge = "# Firmware\n\n" + ("word " * 20_000) # ~100 KB, comfortably past the 64 KB cap
       make_project_repo!(user, project, files: { "README.md" => huge })
 
@@ -193,7 +193,7 @@ module Web
     # other read (the README's bytes) keeps hitting the real, still-share, adapter underneath.
     test "when local_worktree? is false, the card names the reason and still renders the README" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       make_project_repo!(user, project, files: { "README.md" => "# Firmware\n" })
       fake_caps = FileLayer.current.capabilities.with(local_worktree: false)
 
@@ -208,7 +208,7 @@ module Web
 
     test "a project whose own folder is the repository gets the card, Commits and History, and an honest caption" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       # A SECOND ROOT FILE beside the README: the card's README is not listed under Loose
       # (2026-11-02, the UX audit's C3), so a root holding only a README has no Loose group and no
       # caption to be honest in.
@@ -228,12 +228,12 @@ module Web
       assert_select ".attachment-group .grid-name", text: "README.md", count: 0
     end
 
-    # A PLAIN FOLDER'S README RENDERS TOO, through the same Maker::Readme reader with no git facts
+    # A PLAIN FOLDER'S README RENDERS TOO, through the same Readme reader with no git facts
     # — until S4-1 a maker with an ordinary project folder could see their own README only by
     # publishing the project (the public page has rendered one since S3-4).
     test "a plain folder's README renders on the private page, with no git facts and no Commits link" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Tray")
+      project = user.projects.create!(name: "Tray")
       project.ensure_library_folder!(user)
       File.write(File.join(library_root, "Projects", project.slug, "README.md"), "# Tray\n\nWalnut.\n")
       Library::ScanJob.new.perform(user_id: user.id)

@@ -131,7 +131,7 @@
     not inside the card: a closed <dialog> costs nothing anywhere, but one inside the card would sit
     under the card's contextmenu action and stretched link, so a right click or a click in the open
     dialog would reach the card. Server-rendered, so the labels come from the one vocabulary
-    (Maker::Addons::Permissions) and no manifest string is ever assembled into markup in JS. %>
+    (Addons::Permissions) and no manifest string is ever assembled into markup in JS. %>
 <% @addons.each_with_index do |addon, index| %>
   <% next unless addon.available? %>
   <%= render "tools/home/permissions_dialog", addon:, dialog_id: "tool-permissions-#{index}" %>

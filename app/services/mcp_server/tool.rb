@@ -58,21 +58,21 @@ module McpServer
       end
 
       # --- Finders. EVERY ONE STARTS FROM THE USER (§8): a foreign slug or id is NotFound here, and
-      # a bare `Maker::Project.find` must never appear in a tool (isolation_test.rb).
+      # a bare `Project.find` must never appear in a tool (isolation_test.rb).
       def project!(user, slug)
-        user.maker_projects.find_by(slug: slug.to_s) || raise(NotFound, "No project #{slug.to_s.inspect}.")
+        user.projects.find_by(slug: slug.to_s) || raise(NotFound, "No project #{slug.to_s.inspect}.")
       end
 
       def task!(user, id)
-        user.maker_tasks.find_by(id: id) || raise(NotFound, "No task with id #{id}.")
+        user.tasks.find_by(id: id) || raise(NotFound, "No task with id #{id}.")
       end
 
       def item!(user, id)
-        user.maker_inventory_items.find_by(id: id) || raise(NotFound, "No inventory item with id #{id}.")
+        user.inventory_items.find_by(id: id) || raise(NotFound, "No inventory item with id #{id}.")
       end
 
       def bom_line!(user, id)
-        user.maker_bom_lines.find_by(id: id) || raise(NotFound, "No BOM line with id #{id}.")
+        user.bom_lines.find_by(id: id) || raise(NotFound, "No BOM line with id #{id}.")
       end
 
       # The Files page's case-insensitive LIKE pattern (SearchController): the caller's clause must

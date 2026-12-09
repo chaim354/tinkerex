@@ -10,7 +10,7 @@ class RepoCommitsController < ApplicationController
   include LoadsLocalRepo
 
   # WHAT THE BOX OFFERS, AS ONE VALUE, BUILT ONCE PER REQUEST BY #reconcile AND READ BY BOTH
-  # ACTIONS: the three groups of LocalRepo::Row, the pending rows' node ids, the maker_repo_edits
+  # ACTIONS: the three groups of LocalRepo::Row, the pending rows' node ids, the repo_edits
   # rows to drop, and how many changed paths the cap left out.
   #
   # `offered_paths` IS #create's AUTHORITY, AND IT COMES FROM THE ROWS THE PAGE RENDERS. The view
@@ -21,7 +21,7 @@ class RepoCommitsController < ApplicationController
     def offered_paths = (pending + other + clutter).select(&:committable?).map(&:path)
   end
 
-  # THREE GROUPS, AND ONLY THE FIRST IS CHECKED. The reconciled `maker_repo_edits` rows are what
+  # THREE GROUPS, AND ONLY THE FIRST IS CHECKED. The reconciled `repo_edits` rows are what
   # tinkerex itself wrote and stay pre-checked exactly as they were; everything else git sees is
   # offered UNCHECKED, which is the whole of the safety property this feature deliberately reduced
   # (spec part 1). The box used to be structurally incapable of touching the maker's other work
@@ -36,7 +36,7 @@ class RepoCommitsController < ApplicationController
   # sidecars entirely — the population a share library over SMB actually accumulates.
   def show
     @staging = reconcile
-    Maker::RepoEdit.where(user: current_user, node_id: @staging.dropped).delete_all if @staging.dropped.any?
+    RepoEdit.where(user: current_user, node_id: @staging.dropped).delete_all if @staging.dropped.any?
 
     wider = @staging.other + @staging.clutter
     @diff_node_ids = @staging.pending_node_ids.merge(catalog_node_ids(wider.map(&:path)))
@@ -50,7 +50,7 @@ class RepoCommitsController < ApplicationController
   # would be the client telling the server what it is allowed to commit).
   #
   # THE PLAN SAID THIS METHOD NEEDED NO CHANGE. It did: the intersection was against `reconcile`
-  # alone, which then knew only the `maker_repo_edits` rows, so every path in "Other changes" and
+  # alone, which then knew only the `repo_edits` rows, so every path in "Other changes" and
   # "OS clutter" fell out of it and the commit answered "Nothing selected." — the new capability
   # silently doing nothing, on a redirect that looks exactly like the refusal path. That is why
   # step 3 says to verify by test rather than assume; "a path from Other changes commits, and only
@@ -60,14 +60,14 @@ class RepoCommitsController < ApplicationController
     staging = reconcile
     paths = Array(params[:paths]) & staging.offered_paths
 
-    Maker::Git::CommitPaths.new(@local).call(paths:, message: params[:message].to_s,
+    Git::CommitPaths.new(@local).call(paths:, message: params[:message].to_s,
                                              expected_head: params[:expected_head].presence)
-    Maker::RepoEdit.where(user: current_user, node_id: staging.pending_node_ids.slice(*paths).values).delete_all
+    RepoEdit.where(user: current_user, node_id: staging.pending_node_ids.slice(*paths).values).delete_all
     redirect_to repo_commit_path(@root.node_id), notice: "Committed #{paths.size} file(s)."
-  rescue Maker::Git::CommitPaths::RefMoved
+  rescue Git::CommitPaths::RefMoved
     redirect_to repo_commit_path(@root.node_id),
                 alert: "Another commit landed while you were reviewing. Here is the current state."
-  rescue Maker::Git::CommitPaths::NothingToCommit
+  rescue Git::CommitPaths::NothingToCommit
     redirect_to repo_commit_path(@root.node_id), alert: "Nothing selected."
   end
 
@@ -107,7 +107,7 @@ class RepoCommitsController < ApplicationController
   # from the catalog every time — the table stores none, so it cannot disagree with the library
   # after a node moves.
   #
-  # `Maker::LibraryTree` INDEXES DIRECTORIES ONLY, so a pending row's own node id resolves to nil
+  # `LibraryTree` INDEXES DIRECTORIES ONLY, so a pending row's own node id resolves to nil
   # there and the plan's `tree.path_for(row.node_id)` would drop EVERY row — an always-empty
   # commit box, on a page whose emptiness reads as "nothing to commit". The tree answers about the
   # PARENT (FileHistory#repo_relative_path is the same call), and the file's own name is appended. A row
@@ -115,7 +115,7 @@ class RepoCommitsController < ApplicationController
   # answer by a shorter route.
   def pending_paths
     root_path = repo_root_path
-    pending = Maker::RepoEdit.pending_for(current_user, @root.node_id).to_a
+    pending = RepoEdit.pending_for(current_user, @root.node_id).to_a
     nodes = current_user.nodes.present.where(node_id: pending.map(&:node_id)).index_by(&:node_id)
 
     by_path, gone = {}, []
@@ -136,10 +136,10 @@ class RepoCommitsController < ApplicationController
     parent.blank? ? nil : "#{parent}/#{node.name}"
   end
 
-  # ONE tree and one root path per request. `Maker::LibraryTree` costs a pluck of every live dir,
+  # ONE tree and one root path per request. `LibraryTree` costs a pluck of every live dir,
   # and #show asks it twice now — once to place the pending rows, once to resolve the wider list's
   # nodes — so building it twice would double that pluck for one unchanged answer.
-  def tree = @tree ||= Maker::LibraryTree.new(current_user)
+  def tree = @tree ||= LibraryTree.new(current_user)
 
   def repo_root_path = @repo_root_path ||= tree.path_for(@root.node_id)
 

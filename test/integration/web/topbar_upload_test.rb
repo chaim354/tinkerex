@@ -64,7 +64,7 @@ module Web
     end
 
     test "the project hub saves to the project's folder and its Files panel has no second uploader" do
-      project = @user.maker_projects.create!(name: "Desk Lamp")
+      project = @user.projects.create!(name: "Desk Lamp")
       folder = project_folder_rows!(@user, project)
       get project_path(project)
       assert_destination folder.node_id

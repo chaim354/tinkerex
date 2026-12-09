@@ -186,7 +186,7 @@ SCAD
   # any Ruby test, and the warning is WARNING level, so `assert_no_console_errors` (SEVERE only)
   # would not catch it either.
   #
-  # `.scad` REACHES THIS PAGE ONLY BECAUSE OF Maker::FileAttachment::TEXT_EXTS — its ROLE is
+  # `.scad` REACHES THIS PAGE ONLY BECAUSE OF FileAttachment::TEXT_EXTS — its ROLE is
   # `cad_source`, which is not a text role. Before that constant existed the page said "No inline
   # preview for this file type" and this whole mode was documented dead code.
   #

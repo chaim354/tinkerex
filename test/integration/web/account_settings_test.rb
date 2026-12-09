@@ -57,9 +57,9 @@ module Web
     # --- destroy ---------------------------------------------------------------
 
     test "deleting the account REQUIRES the current password" do
-      @user.maker_projects.create!(name: "Precious", status: "active")
+      @user.projects.create!(name: "Precious", status: "active")
 
-      assert_no_difference [ "User.count", "Maker::Project.count" ] do
+      assert_no_difference [ "User.count", "Project.count" ] do
         delete user_registration_path
       end
       assert User.exists?(@user.id), "a request with no password must not delete the account"
@@ -74,7 +74,7 @@ module Web
 
     test "the correct password deletes the account and everything it owns" do
       # The over-correction guard: the fix must not make deletion impossible.
-      project = @user.maker_projects.create!(name: "Precious", status: "active")
+      project = @user.projects.create!(name: "Precious", status: "active")
       @user.nodes.create!(node_id: "gone", name: "gone.stl", kind: "file", size: 1,
                           mtime: 1_700_000_000_000_000_000)
       project.tasks.create!(user: @user, title: "t")
@@ -82,9 +82,9 @@ module Web
       delete user_registration_path, params: { user: { current_password: PASSWORD } }
 
       assert_not User.exists?(@user.id)
-      assert_equal 0, Maker::Project.where(user_id: @user.id).count
+      assert_equal 0, Project.where(user_id: @user.id).count
       assert_equal 0, Node.where(user_id: @user.id).count
-      assert_equal 0, Maker::Task.where(user_id: @user.id).count
+      assert_equal 0, Task.where(user_id: @user.id).count
     end
 
     test "the rendered delete form carries the field the controller requires" do
@@ -159,12 +159,12 @@ module Web
     test "deleting an account leaves other users untouched" do
       other = User.create!(email: "bystander@example.com", password: PASSWORD,
                            confirmed_at: Time.current)
-      other.maker_projects.create!(name: "Theirs", status: "active")
+      other.projects.create!(name: "Theirs", status: "active")
 
       delete user_registration_path, params: { user: { current_password: PASSWORD } }
 
       assert User.exists?(other.id)
-      assert_equal 1, Maker::Project.where(user_id: other.id).count
+      assert_equal 1, Project.where(user_id: other.id).count
     end
   end
 end

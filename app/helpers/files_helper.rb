@@ -123,10 +123,10 @@ module FilesHelper
 
   # WHERE EACH RESULT ROW SITS, for shared/_result_group (UX audit D11, 2026-11-02): `{ record_id =>
   # [folder_id, path] }` from the caller's `{ record_id => folder_id }` over the rows that will
-  # RENDER (a node's parent; a model's place, which is Maker::Model.placements' own shape). A nil
+  # RENDER (a node's parent; a model's place, which is Model.placements' own shape). A nil
   # folder id is the library root and its path is "". A row with NO ENTRY has no folder to name (a
   # model with nothing to place it by), and a row whose chain is broken gets none either:
-  # Maker::LibraryTree#path_for answers nil there, and the row then names nothing rather than claim
+  # LibraryTree#path_for answers nil there, and the row then names nothing rather than claim
   # the root. `tree` is the caller's, one per request, so every group on a page shares one pluck.
   def result_folders(folder_ids, tree:)
     folder_ids.each_with_object({}) do |(record_id, folder_id), out|
@@ -218,13 +218,13 @@ module FilesHelper
   # DERIVED, not hand-written, and that is the point. These chips and the project Files panel's
   # headings were two independent lists that disagreed: `.svg`/`.dxf`/`.lbrn2` read "2D / laser"
   # here and "Vector" there, and the five cad_source extensions had no chip at all. One source of
-  # truth now — Maker::FileAttachment's ROLE_BY_EXT for the grouping, ROLE_LABELS for the label and
+  # truth now — FileAttachment's ROLE_BY_EXT for the grouping, ROLE_LABELS for the label and
   # the order — so they cannot drift again. Pinned by test/helpers/files_helper_test.rb.
   #
   # `other` drops out on its own: it is the fallback for UNRECOGNISED extensions, so no extension
   # maps to it and filter_map skips the empty family rather than rendering an empty labelled row.
-  EXT_FAMILIES = Maker::FileAttachment::ROLE_LABELS.filter_map { |role, label|
-    exts = Maker::FileAttachment::ROLE_BY_EXT.select { |_ext, r| r == role }.keys.freeze
+  EXT_FAMILIES = FileAttachment::ROLE_LABELS.filter_map { |role, label|
+    exts = FileAttachment::ROLE_BY_EXT.select { |_ext, r| r == role }.keys.freeze
     [ label, exts ] if exts.any?
   }.to_h.freeze
 
@@ -298,7 +298,7 @@ module FilesHelper
 
   # THE ONE WIRE SHAPE gerber_controller.js READS FOR A ZIPPED EXPORT — one entry, the zip's own
   # name and URL, `archive: true`, and the member paths the browser extracts with JSZip after
-  # fetching the zip once through the same URL a download uses (Maker::GerberArchive's header).
+  # fetching the zip once through the same URL a download uses (GerberArchive's header).
   # Built here rather than as a literal in FilePreview#viewer_for (its one caller, for both file
   # pages) so that only a browser ever reads these keys and no second spelling of them exists for a
   # server-side assertion to miss drifting. Its loose-layer sibling is `FilePreview#gerber_layer_for`
@@ -346,7 +346,7 @@ module FilesHelper
     h = Float(height, exception: false)
     return nil if w.nil? || h.nil?
 
-    inches = [ w, h ].map { |mm| format("%.2f", mm / Maker::Previews::Dimensions::MM_PER_INCH) }
+    inches = [ w, h ].map { |mm| format("%.2f", mm / Previews::Dimensions::MM_PER_INCH) }
     "#{recipe_num(w)} × #{recipe_num(h)} mm · #{inches.join(' × ')} in"
   end
 
@@ -357,6 +357,6 @@ module FilesHelper
   def file_dimensions(thumbnail)
     return nil unless thumbnail&.showable?
 
-    Maker::Previews::Dimensions.from_metadata(thumbnail.metadata)
+    Previews::Dimensions.from_metadata(thumbnail.metadata)
   end
 end

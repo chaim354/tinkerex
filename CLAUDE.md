@@ -56,7 +56,7 @@ depend on or ship (see §9). Everything built so far is permissive.
 ## 2. Core architecture — the maker app and its library
 
 **This repo is a Rails 8 web app.** It owns projects, inventory, the model library, previews, the
-`/tools` addon gallery, and the `v1/maker/*` API. It does **not** own file sync.
+`/tools` addon gallery, and the `v1/*` API. It does **not** own file sync.
 
 Where the bytes live is chosen per deployment by **`LIBRARY_BACKEND`**, behind one port
 (`app/services/file_layer/` — §14a):
@@ -89,12 +89,12 @@ The sync engine's own design — chunking, versions, the changelog, conflict rec
 
 | Component | Path | Role |
 |---|---|---|
-| **server** | repo root (Rails 8) | The maker host: `Maker::*` models and web layer, the `v1/maker/*` API, `User`/`Node`/`Device`, and the `FileLayer` factory. |
+| **server** | repo root (Rails 8) | The maker host: the models and web layer, the `v1/*` API, `User`/`Node`/`Device`, and the `FileLayer` factory. |
 | **FileLayer port** | `app/services/file_layer/` | The seam between the maker layer and whatever holds the bytes, chosen by `LIBRARY_BACKEND`. All three adapters boot, index, write, deliver. Invariants: **§14a**. |
 | **Library scan** | `app/services/library/` | Share/S3 indexing: `Scanner` + `S3Observer` **observe**, one shared `Reconciler` **decides**. Invariants: **§14b**. |
-| **Addons (Tools)** | `app/services/maker/addons/`, `app/controllers/tools/`, `sidecar/` | The `/tools` gallery + per-addon UI; output lands via one path (`Maker::Addons::LibraryOutput`). Two GPL sidecars, HTTP-only. Invariants: **§14c**. |
-| **Project intake** | `app/services/maker/project_intake.rb` | A project's library folder files itself. Invariants: **§14f**. |
-| **stl-thumbnailer** | `tools/stl-thumbnailer` | Pure-CPU (no GPU/OpenGL/Mesa) STL→PNG renderer, Rust (`euc`, Apache-2.0). Compiled into the Rails image at build time and exec'd off `PATH` by `Maker::Previews::Stl` — a **server-side** tool despite being Rust, which is why it lives here and not with the client crates. |
+| **Addons (Tools)** | `app/services/addons/`, `app/controllers/tools/`, `sidecar/` | The `/tools` gallery + per-addon UI; output lands via one path (`Addons::LibraryOutput`). Two GPL sidecars, HTTP-only. Invariants: **§14c**. |
+| **Project intake** | `app/services/project_intake.rb` | A project's library folder files itself. Invariants: **§14f**. |
+| **stl-thumbnailer** | `tools/stl-thumbnailer` | Pure-CPU (no GPU/OpenGL/Mesa) STL→PNG renderer, Rust (`euc`, Apache-2.0). Compiled into the Rails image at build time and exec'd off `PATH` by `Previews::Stl` — a **server-side** tool despite being Rust, which is why it lives here and not with the client crates. |
 
 **Sibling repos — each has its own CLAUDE.md; do not re-document them here:**
 
@@ -125,12 +125,12 @@ app's.
 
 **This app's own tables** (Postgres managed / SQLite self-host, one adapter-agnostic codebase):
 
-- **Maker layer** — `maker_projects`, `maker_models`, `maker_items`, `maker_inventory_items`,
-  `maker_inventory_transactions`, `maker_boms`, `maker_bom_lines`, `maker_suppliers`,
-  `maker_locations`, `maker_collections`, `maker_collection_items`, `maker_tags`,
-  `maker_taggings`, `maker_tasks`, `maker_build_log_entries`, `maker_notes`, `maker_sheets`,
-  `maker_print_runs`, `maker_previews`, `maker_file_attachments`, `maker_addon_states`,
-  `maker_addon_state_revisions`, `maker_addon_files`.
+- **Maker layer** — `projects`, `models`, `items`, `inventory_items`,
+  `inventory_transactions`, `boms`, `bom_lines`, `suppliers`,
+  `locations`, `collections`, `collection_items`, `tags`,
+  `taggings`, `tasks`, `build_log_entries`, `notes`, `sheets`,
+  `print_runs`, `previews`, `file_attachments`, `addon_states`,
+  `addon_state_revisions`, `addon_files`.
 - **Identity** — `users`, `user_identities`, `devices`.
 - **The library catalog** — `nodes(node_id, parent, name, kind, current_version, deleted)`. On
   share/s3 the scan populates it; **on `chunk_remote` it is a MIRROR of the sync server's tree**
@@ -147,7 +147,7 @@ including the bare `has_many` spellings (`user.versions`, `user.chunks`, …), b
 `user.versions.find_by(...)` emits no constant token for a const-only check to catch.
 
 **Two columns are NOT edges into `versions`, and reading them as such is a recorded mistake:**
-`maker_previews.version_id` and `maker_file_attachments.version_id` hold a backend-polymorphic
+`previews.version_id` and `file_attachments.version_id` hold a backend-polymorphic
 **`content_token`** — a version UUID on chunk_remote, a **content hash** on share/s3.
 
 Versioning is native only on `chunk_remote`, where it is the sync server's. **Share and s3 are
@@ -258,8 +258,8 @@ Deploy OVH only on explicit request. `docs/guides/DEPLOY.md`.
 ```
 /                Rails 8 maker app (app/, config/, db/) + docs/ (incl. guides/DEPLOY.md)
 /tools           SERVER-side renderers exec'd as subprocesses, never client code — which is why
-                 they live here: stl-thumbnailer (Rust STL→PNG, Maker::Previews::Stl) and
-                 gerber-svg (the pinned tracespace bundle under node, Maker::Previews::Gerber).
+                 they live here: stl-thumbnailer (Rust STL→PNG, Previews::Stl) and
+                 gerber-svg (the pinned tracespace bundle under node, Previews::Gerber).
 /sidecar         GPL services invoked over HTTP only: boxes (GPL-3.0), openscad (GPL-2.0)
 /ops             Scripts that run ON the box, not in the app — backup-db.sh, installed by
                  bin/backup-cron-install. Only its destination table is gated; invariants in §14i.
@@ -306,7 +306,7 @@ migrated in full — 110 arcs, `tinkerex#6`–`#115` — then deleted. Its text 
 Where things stand: the full stack runs **on real hardware**. Rails is deployed via Kamal on an
 Unraid VM, and all **three `LIBRARY_BACKEND` values are deployed live**. The maker web layer
 (projects, model library, previews, `/tools` addons, 3D viewer, file
-organization) is server-rendered Hotwire on `Maker::*` models. The desktop client mounts and syncs
+organization) is server-rendered Hotwire on the app's models. The desktop client mounts and syncs
 on all three OSes against the sync server — that half's status lives in `tinkerex-client`.
 
 ---
@@ -475,7 +475,7 @@ area belongs there too, with a stub here.
 - **`begin_upload`/`put_chunk`/`finalize_upload` are port verbs, and NONE of the three is the
   byte-taking `write` above.** The port never holds a byte: `begin_upload` returns presigned PUT
   URLs for whichever chunks the store is missing, and the caller PUTs straight to object storage —
-  except `Maker::Addons::LibraryOutput`, which generates bytes server-side and has no client to
+  except `Addons::LibraryOutput`, which generates bytes server-side and has no client to
   presign for, so it calls the port's own `put_chunk` instead, and `finalize_upload` records the
   version. That is what keeps §15 true for a chunk_remote upload. **`put_chunk` is a PORT VERB
   rather than one shared call**: until Arc B it *was* one shared call (`Storage::ChunkStore#put`,
@@ -521,18 +521,18 @@ area belongs there too, with a stub here.
   AGAINST", NOT "IS THE ENGINE LOADED."** Share and s3 get a bare `yield` — no changelog at all,
   nothing to coalesce, so that is the SAME behaviour with the bookkeeping removed, not a degraded
   one. `chunk_remote` has no engine in-process yet DOES have a changelog, over HTTP: left alone, an
-  eager `Maker::ProjectIntake` sweep paid one changelog PULL per mutation — a batch of 3 moves cost
+  eager `ProjectIntake` sweep paid one changelog PULL per mutation — a batch of 3 moves cost
   3 pulls, measured, two WAN round trips per file. `FileLayer::ChunkRemote#batch` coalesces in a
   `Thread.current` frame, **DELIBERATELY never an ivar on `self`**: one adapter instance is shared
   across every Puma thread, so per-batch state on the object leaks one request's batch into
   another's unrelated mutation. Its `ensure` pulls exactly once on ANY exit, not only success,
   because every move that ran before an exception has already committed on the SERVER.
   **`mkdir` IS DELIBERATELY NOT DEFERRED and must not be made "uniform" with `move`** —
-  `Maker::LibraryFolder#ensure_segment` reads the mirror row back in the SAME call that creates it,
+  `LibraryFolder#ensure_segment` reads the mirror row back in the SAME call that creates it,
   so deferring turns an ordinary new category folder into `ActiveRecord::RecordNotFound`.
   `delete`/`undelete`/`finalize_upload` keep their unconditional `refresh!` for the identical
   reason: each hands a caller state read from the row the pull just wrote. **`move` alone has no
-  such reader** — `Maker::MoveNode#apply_move` treats the RELOAD as the return value, never
+  such reader** — `MoveNode#apply_move` treats the RELOAD as the return value, never
   trusting what `move` hands back — which is what makes deferring safe there and only there.
 - **`ChunkRemote#transport` IS PER-USER (Arc C) AND DELIBERATELY HOLDS NO CACHE AT ALL — NOT AN
   IVAR, AND NOT `Thread.current` EITHER**, which is the part easy to get wrong by analogy with
@@ -742,7 +742,7 @@ area belongs there too, with a stub here.
   `.DS_Store`/`.trash`/`.maker-tmp-x` output was **302 + a live node on chunk** and **422 on
   share/s3** — §14a's one-condition-two-answers, with the main deployment on the wrong side.
   **SIX web doors mint a leaf name and all six ask two questions in the same breath**:
-  `Maker::MoveNode.valid_leaf_name?` (syntax) then `ReservedNames.reserved?` (the library's own
+  `MoveNode.valid_leaf_name?` (syntax) then `ReservedNames.reserved?` (the library's own
   namespace) — `Tools::AddonsController#parse_files`, `LibraryFoldersController#create`,
   `Files::UploadsController#create`, `Files::TextFilesController#create` (2026-09-10), `Files::RenamesController#update` (F, 2026-10-13), `Files::UnpacksController#create` (a model zip's folder, 2026-10-21). `begin_upload` had **neither** and was the weakest door in the app
   (`begin=200, finalize=200`, a live node named `"../../escape.txt"` in the changelog); it is
@@ -750,7 +750,7 @@ area belongs there too, with a stub here.
   undo: the predicate is the **UNION** of the two adapters' guards, because a door cannot know
   which backend is deployed and the intersection is the same divergence sign-flipped; it is
   **composed from `Scanner::TRASH_PREFIX`/`TEMP_PREFIX`/`OsClutter`, never a fourth copy of the
-  strings**; and it is **NOT folded into `valid_leaf_name?`**, which `Maker::MoveNode#call` also
+  strings**; and it is **NOT folded into `valid_leaf_name?`**, which `MoveNode#call` also
   calls on names that already exist — a macOS mount pushes `.DS_Store` nodes through finalize by
   design, so folding would make a population the product creates permanently unmovable.
 - **A LISTING IS NOT A SNAPSHOT.** `list_objects_v2` paginates, and a failure on page 7 of
@@ -766,12 +766,12 @@ area belongs there too, with a stub here.
 - **`Share#absolute_path` must never resolve a NULL `storage_path` to the library root.**
   `#download` handed that **directory** to `send_file`; `read`/`delete`/`move` escaped only
   by *accident* (EISDIR, EINVAL). `allow_root:` is **gone**, not switched off.
-- **A `Maker::Preview` is ONE ROW PER `(user, node, kind)`, REPOINTED as content moves** (was
+- **A `Preview` is ONE ROW PER `(user, node, kind)`, REPOINTED as content moves** (was
   one per *version*, which leaked a row + blob on every save). Two consequences that are easy
   to undo by accident: **`GeneratePreviewJob` must compare-and-set** (`#commit_if_current`) —
   with one row, a slow render of v1 finishing after v2 would attach v1's bytes to a row
   claiming v2 and mark it ready, a wrong image shown as current, which the row-per-version
-  key made impossible *by construction*; and **`POST /v1/maker/previews` answers 422 for a
+  key made impossible *by construction*; and **`POST /v1/previews` answers 422 for a
   superseded version** rather than repointing the live row backwards.
 - **The scan must enqueue a thumbnail on BOTH the create/revive branch AND the in-place
   content change.** The second was missing: previews resolve by `[node_id, content_token]`,
@@ -779,7 +779,7 @@ area belongs there too, with a stub here.
   blank on every surface — the ordinary case on a mounted NAS (LightBurn, a slicer), which is
   why it read as a format bug. **A scan cannot repair that backlog and should not try** (those
   nodes are now `unchanged?` and correctly skipped); the sweep is
-  `Maker::Previews::MissingBackfill` (`rake previews:backfill_missing`).
+  `Previews::MissingBackfill` (`rake previews:backfill_missing`).
 - **Reconciler perf, and its own comment was the lesson.** The old comment argued *"dwarfed
   by the hashing, not worth an index"* — but hashing is LINEAR and that scan was QUADRATIC,
   so the crossover was built in. A no-op scan now `pluck`s the compared columns instead of
@@ -792,7 +792,7 @@ area belongs there too, with a stub here.
   `Scanner::TRASH_PREFIX`, `TEMP_PREFIX` and `Library::OsClutter` skip the ENTRY, so no node ever
   exists. A repo's `.git` **directory node is observed and indexed**; only its CONTENTS are
   dropped. The marker is the evidence a directory IS a working tree — it is what
-  `Maker::AttachToProject`'s `:in_working_tree` asks the database for — and it exists on all three
+  `AttachToProject`'s `:in_working_tree` asks the database for — and it exists on all three
   backends, since `chunk_remote` mirrors whatever the desktop client synced. Skip the marker too
   and the intake sweep goes back to filing a repo's root files away by category. Not a fifth
   skip-list wedge: a wedge needs a live node at a path no observation can pair, and the marker is
@@ -809,9 +809,9 @@ area belongs there too, with a stub here.
 
 ### 14c. Addons and GPL sidecars → **`docs/invariants/addons.md`**
 
-**Read that file before touching** `app/services/maker/addons/`, `app/controllers/tools/`,
+**Read that file before touching** `app/services/addons/`, `app/controllers/tools/`,
 `sidecar/`, the addon SDK, or the save door. It holds the GPL-sidecars-over-HTTP rules and the three
-shipped bugs behind them, the one output path (`Maker::Addons::LibraryOutput`), the manifest/registry
+shipped bugs behind them, the one output path (`Addons::LibraryOutput`), the manifest/registry
 refusals, the ctx + capability contract and `Host::LEVEL`, the save door's two wire shapes and its
 collision rules, the service proxy's content-type allowlist, and the SDK's reject-never-normalize
 rules. Moved out of this file on 2026-08-25 because it is *area* knowledge — 540 lines paid for on
@@ -819,16 +819,16 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
 
 ### 14d. The maker web layer
 
-- **Server-rendered Hotwire on `Maker::*` models, session-authed — NEVER the device-token v1
+- **Server-rendered Hotwire on the app's models, session-authed — NEVER the device-token v1
   API.** `/v1/*` is Bearer-token; the web app is cookies. Consequence: web controllers are not
   limited to what the JSON API exposes.
 - **`Public::` STANDS ON `ActionController::Base` AND NEVER READS THE SESSION** (guard:
   `architecture_invariants_test.rb`): a private project 404s even to its signed-in owner, unlisted
-  needs its token, and `Maker::PublicProject#permits?` is the ONE answer to "is this file public".
-- **The `port_writable?` two-door branch is now written out ONCE** (`Maker::Addons::LibraryOutput`)
+  needs its token, and `PublicProject#permits?` is the ONE answer to "is this file public".
+- **The `port_writable?` two-door branch is now written out ONCE** (`Addons::LibraryOutput`)
   — it was five until Stage 2 gave the chunk family its four metadata verbs and the other four
-  callers (`Maker::LibraryFolder#mkdir`, `FilesController#destroy`, `Trash::RestoresController#create`,
-  `Maker::MoveNode`) stopped branching, because the port started answering instead of refusing.
+  callers (`LibraryFolder#mkdir`, `FilesController#destroy`, `Trash::RestoresController#create`,
+  `MoveNode`) stopped branching, because the port started answering instead of refusing.
   **`LibraryOutput` keeps its branch, and it has the argument the other four lacked**: the
   two-phase presigned upload genuinely IS a different flow from POSTing bytes, not the same verb
   behind two doors. A NEW copy needs that same argument. (Excluded on purpose:
@@ -838,8 +838,8 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
   `scannable`/`port_writable` agreeing on three backends (`dir_deletable` was a third such
   example until it was retired for agreeing everywhere). This one is still ONE;
   the OTHER went to zero when `put_chunk` became a port verb, without touching this branch at all.
-- **A verb more than one controller performs gets a named service** — `Maker::MoveNode`,
-  `Maker::AttachToProject`, `Maker::LibraryFolder` — rather than being re-inlined per action.
+- **A verb more than one controller performs gets a named service** — `MoveNode`,
+  `AttachToProject`, `LibraryFolder` — rather than being re-inlined per action.
 - **NOTHING HERE REACHES `Sync::` AT ALL — the seam guard asserts ZERO, WITH NO ALLOWLIST.**
   `test/architecture_invariants_test.rb` is Ripper-token-checked rather than a `/Sync::/` regex,
   because a regex false-positives on `app/jobs/library/trash_purge_job.rb`'s own operator-facing
@@ -863,14 +863,14 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
   over that happily, because the registry does not move in two minutes.
 
 - **The file-type vocabulary and the preview surfaces → `docs/invariants/files-preview.md`.**
-  Read it before touching `Maker::FileAttachment`'s tables, `app/services/maker/previews/`,
+  Read it before touching `FileAttachment`'s tables, `app/services/previews/`,
   `FilesController#preview_kind`/`#index`, `Files::{Thumbnails,Embeds}Controller`, `app/views/files/`, `thumbs_controller.js`,
-  `modelviewer_controller.js`, `bin/build-o3dv`, `Node`'s display scopes or `SandboxController`/`Maker::HtmlSandbox`.
+  `modelviewer_controller.js`, `bin/build-o3dv`, `Node`'s display scopes or `SandboxController`/`HtmlSandbox`.
   **Add an extension in `ROLE_BY_EXT` only.** It holds `EXT_RE`, the `role` column, extensionless text, the poll,
   dot-files, the 3D engine (LGPL wasm §9, no CDN, the named route, `three`, the up-axis), the sandbox (no `allow-same-origin`).
 - **A `form_with` that is missing `scope:` emits param names the controller's `require`
   rejects — and a nested-hash test cannot see it.** Two shipped instances: `form_with model:`
-  on a **namespaced** model scopes to `maker_project[...]` while the controller required
+  on a **namespaced** model scopes to `project[...]` while the controller required
   `:project`; and `form_with url:` with **no `model:`/`scope:`** has a blank `object_name`, so
   `fields_for :task` emitted `name="[task][title]"`, which Rack parses to the **literal key
   `"[task]"`** → `ParameterMissing` → **a hard 400 on every Add since the panel shipped**.
@@ -910,14 +910,14 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
   WINDOW, AND THE ASYMMETRY IS THE POINT.** `Library::Reconciler` tombstones rather than destroys, so
   a tombstone is one undo away from returning with the **same `node_id`** — which is what every
   attachment, BOM link and tag is keyed on. Hiding is reversible, so `ProjectsController#show` does it
-  at once; destroying is not, so `Maker::AttachmentReaper` waits. Collapsing the two — destroying on
+  at once; destroying is not, so `AttachmentReaper` waits. Collapsing the two — destroying on
   sight — turns "restore from Trash" into "restore, then re-file it into every project by hand".
-  `Maker::DeadNodes` owns the one definition of `reapable?`, shared with the preview reaper; its index
+  `DeadNodes` owns the one definition of `reapable?`, shared with the preview reaper; its index
   reads `user.nodes`, **NOT `.present`**, because a tombstone is exactly what tells "revivable" from
   "gone for good" and filtering it out reaps every tombstone with no grace at all.
 - **A `*_belongs_to_user` VALIDATION GUARDED ON `if: <fk>.present?` MAKES A DANGLING ID LOCK THE
   WHOLE ROW, SO EVERY REFERENCED MODEL NEEDS A `dependent:` — AND `:nullify` IS THE WRONG ONE FOR
-  `Maker::BomLine#inventory_item_id`.** A dangling id *is* present, so the check runs on every save
+  `BomLine#inventory_item_id`.** A dangling id *is* present, so the check runs on every save
   and refuses edits to unrelated fields; `Supplier`→items/bom_lines and `Location`→items therefore
   nullify. A BOM line cannot: `exactly_one_target` then sees no target and refuses the row anyway —
   the identical permanent lock with a different message — so `InventoryItem#release_bom_lines`
@@ -1065,7 +1065,7 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
   same Puma pool already servicing the outer one — reentrancy, not just extra load. Measured, not
   theorized: one bundle's module graph against a stock 3-4-thread dev/Capybara pool stalled most
   requests **14-24 seconds** and several outright **404'd**, `Net::HTTP`'s read timeout firing
-  before a thread ever freed up. Fixed by `ADDON_SOURCE_PATH` (`Maker::Addons::Source::Local`),
+  before a thread ever freed up. Fixed by `ADDON_SOURCE_PATH` (`Addons::Source::Local`),
   reading `public/addons` off disk in dev/test; `ADDON_SOURCE_URL` stays for the genuinely separate
   static container, which has its own pool and is structurally immune. A smaller effect alongside:
   even `Source::Local` needs more than Puma's stock `threads 3, 3` in a real `bin/rails server`,
@@ -1086,10 +1086,10 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
 
 ### 14f. Project-folder intake → **`docs/invariants/project-intake.md`**
 
-**Read that file before touching** `app/services/maker/project_intake.rb`,
-`app/services/maker/project_discovery.rb`, `app/services/maker/attach_to_project.rb`,
-`app/services/maker/project_folders.rb`, `app/jobs/maker/project_intake_job.rb`,
-`app/jobs/maker/project_discovery_job.rb`, or `Library::ScanJob`'s post-reconcile sequence. It
+**Read that file before touching** `app/services/project_intake.rb`,
+`app/services/project_discovery.rb`, `app/services/attach_to_project.rb`,
+`app/services/project_folders.rb`, `app/jobs/project_intake_job.rb`,
+`app/jobs/project_discovery_job.rb`, or `Library::ScanJob`'s post-reconcile sequence. It
 holds both halves of the feature: **Discovery** — a folder dropped directly under `Projects/` with
 no claimant becomes its own project, the statelessness and dismissal rules, the two caps, the
 can't-fail slug, and why `#place` resolves under the folder's own node rather than a path rebuilt
@@ -1111,9 +1111,9 @@ companion. Nothing was dropped; this anchor stays.
 
 ### 14h. Shape measurement, the Measure view → **`docs/invariants/measure-view.md`**
 
-**Read that file before touching** `app/services/maker/previews/`, `Maker::Previews::Geometry` and
+**Read that file before touching** `app/services/previews/`, `Previews::Geometry` and
 the four formats that feed it, `measure_controller.js`, `lib/print_sheet.js`, `lib/shape_svg.js`,
-`lib/export_svg.js`, or anything that reads a `maker_previews` row. It holds the per-format
+`lib/export_svg.js`, or anything that reads a `previews` row. It holds the per-format
 `PAYLOAD_REVISION` arithmetic, the `available?`/`available_for?` split, the flatten/thin rules
 (measure before thinning), the circularity floor, the staleness axes, Z-up, the print sheet's
 mm-scale mechanism, and the `g` curve descriptor + SVG export. Moved out 2026-08-25 — 482 lines
@@ -1163,12 +1163,12 @@ Four rules survive on **this** side of the boundary:
   so the next script that does must clear them itself — or fail silently and plausibly, invisible
   until the lockfiles drift.
 - **`V1::BaseController` STANDS ON `ActionController::API`.** It briefly inherited the engine's
-  base controller so the fourteen `v1/maker/*` controllers rode the engine's v1 infrastructure — a
+  base controller so the fourteen maker-API controllers rode the engine's v1 infrastructure — a
   superclass resolves when the class body loads, so with no engine this app's own API had no base
   class and could not eager-load. It deliberately does **not** include a capability gate: checked,
   not assumed — no controller under `app/controllers/v1/` calls `require_capability!`.
 - **`Device` IS HOST-OWNED AND STAYS HERE.** Its token is the ONLY credential the whole v1 API
-  accepts, including all nineteen `v1/maker/*` controllers, so an app that did not own it could not
+  accepts, including all nineteen maker-API controllers, so an app that did not own it could not
   authenticate its own API without the sync server reachable. The sync server carries its own
   `devices` table; the two are separate populations joined only by the per-user
   `users.sync_device_token` (§8).
@@ -1181,15 +1181,15 @@ Four rules survive on **this** side of the boundary:
 
 ### 14k. The model catalog and shelves → **`docs/invariants/model-intake.md`**
 
-**Read that file before touching** `app/services/maker/{model_intake*,library_tree.rb,model_folder.rb}`,
-`app/models/maker/{model,item}.rb`, `app/views/files/_model_strip.html.erb`, `app/jobs/maker/model_intake_job.rb`, or `maker_models`'
+**Read that file before touching** `app/services/{model_intake*,library_tree.rb,model_folder.rb}`,
+`app/models/{model,item}.rb`, `app/views/files/_model_strip.html.erb`, `app/jobs/model_intake_job.rb`, or `models`'
 `origin`, `auto_node_id`, `folder_node_id`, `dismissed_at`. Nearest-shelf; a shelf is a PATH and a model
 a NODE ID; dismissing is not deleting; ScanJob ordering; `path_for`'s cycle guard and memo; Model and
 Item are TWO catalogs; which files a model claims and which model a folder shows; `rake models:prune`.
 
 ### 14l. Editing, committing and history in a repository → **`docs/invariants/git-editing.md`**
 
-**Read that file before touching** `app/services/maker/git/`, `app/services/library/working_tree.rb`,
+**Read that file before touching** `app/services/git/`, `app/services/library/working_tree.rb`,
 `app/controllers/repo_{commits,histories}_controller.rb`, `FilesController#update`, `Files::{Histories,Revisions,`
 `Restores}Controller`, the `editor`/`diffview`/`history` Stimulus controllers, or `test/support/git_repo_fixture.rb`.
 Eighteen rules there; the ones most often undone: bytes the catalog tracks go through the port and
@@ -1218,10 +1218,10 @@ bundles build markup with keep their names through any restyle. Guard: `test/css
   URL. `config/routes.rb` shadows it with a 404. **The shadow path derives from
   `ActiveStorage.routes_prefix` and must never be hard-coded** (the engine scopes its own
   routes to that prefix, so a literal silently stops shadowing if it is ever configured), and
-  `draw_routes = false` is NOT the fix — `Maker::Preview` uses `has_one_attached :asset`
+  `draw_routes = false` is NOT the fix — `Preview` uses `has_one_attached :asset`
   served via `url_for`, so the blob routes are load-bearing. Verify by driving a real request:
   `recognize_path` reports the engine's route for a proc endpoint and is the wrong instrument.
-  Rich text is text-only on the server too (`Maker::TextOnlyRichText`), not just in the editor.
+  Rich text is text-only on the server too (`TextOnlyRichText`), not just in the editor.
 - **Local-first**: metadata reads hit local tables, never the WAN (§2, §14a).
 - Adapter-agnostic server code (SQLite + Postgres) without perf compromise.
 - **Versioning and restore are the sync server's** on `chunk_remote`; share and s3 are

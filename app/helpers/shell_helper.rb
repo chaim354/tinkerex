@@ -162,15 +162,15 @@ module ShellHelper
   SIDEBAR_PROJECTS = 8
 
   def sidebar_projects
-    @sidebar_projects ||= current_user.maker_projects.where.not(status: "archived")
+    @sidebar_projects ||= current_user.projects.where.not(status: "archived")
                                       .order(updated_at: :desc).limit(SIDEBAR_PROJECTS).to_a
   end
 
   # [pin, folder name] for each pin whose folder is LIVE, in pinned order. A tombstoned folder's pin
-  # is skipped here and kept in the table, so restoring the folder restores the pin (Maker::Pin).
+  # is skipped here and kept in the table, so restoring the folder restores the pin (Pin).
   def sidebar_pins
     @sidebar_pins ||= begin
-      pins = current_user.maker_pins.ordered.to_a
+      pins = current_user.pins.ordered.to_a
       names = current_user.nodes.present.where(node_id: pins.map(&:node_id), kind: "dir")
                           .pluck(:node_id, :name).to_h
       pins.filter_map { |pin| [ pin, names[pin.node_id] ] if names.key?(pin.node_id) }
@@ -183,7 +183,7 @@ module ShellHelper
   def sidebar_inventory?
     return @sidebar_inventory if defined?(@sidebar_inventory)
 
-    @sidebar_inventory = rail_section == "inventory" || current_user.maker_inventory_items.exists?
+    @sidebar_inventory = rail_section == "inventory" || current_user.inventory_items.exists?
   end
 
   # THE ONE ANSWER TO "WHICH LINK IS LIT", so exactly one is. A key, compared by sidebar_aria:
@@ -222,8 +222,8 @@ module ShellHelper
         # calculator never lights: it is a modal over the page, not a page. The Material estimate is
         # a page and lights the same way.
         key = params[:key].to_s if controller_path == "tools/addons"
-        key = Maker::ToolPins::MATERIAL if %w[tools/materials tools/material_measurements].include?(controller_path)
-        key && key != Maker::ToolPins::CALCULATOR && current_user.tool_pins.pinned?(key) ? [ :tool, key ] : [ :tools ]
+        key = ToolPins::MATERIAL if %w[tools/materials tools/material_measurements].include?(controller_path)
+        key && key != ToolPins::CALCULATOR && current_user.tool_pins.pinned?(key) ? [ :tool, key ] : [ :tools ]
       when "trash" then [ :trash ]
       when "settings" then [ :settings ]
       when "help" then [ :help ]

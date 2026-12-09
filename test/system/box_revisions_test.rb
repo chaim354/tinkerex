@@ -14,7 +14,7 @@ require_relative "../support/fake_boxes_sidecar"
 # this arc; without this file its headline behaviour — a save that appends rather than duplicates —
 # would ship with no automated coverage anywhere, in either repo.
 #
-# EVERY "IT REVISED" ASSERTION IS MADE ON THE ROWS, NOT ON THE SCREEN: one Maker::AddonState where
+# EVERY "IT REVISED" ASSERTION IS MADE ON THE ROWS, NOT ON THE SCREEN: one AddonState where
 # there used to be two, `revision` 2, two snapshots, and the output file's node_id UNCHANGED — §14a,
 # where a replace written as delete-then-create passes any bytes-oriented check while orphaning every
 # attachment, BOM link and tag.
@@ -77,7 +77,7 @@ class BoxRevisionsTest < ApplicationSystemTestCase
     find('[data-role="save"]').click
     assert_selector '[data-role="save-status"]', text: "Saved."
 
-    assert_equal 1, Maker::AddonState.count
+    assert_equal 1, AddonState.count
     state.reload
     assert_equal 2, state.revision
     assert_equal [ 1, 2 ], state.revisions.map(&:revision)
@@ -107,7 +107,7 @@ class BoxRevisionsTest < ApplicationSystemTestCase
     find('[data-role="name"]').set("Shelf box")
     find('[data-role="save"]').click
     assert_selector '[data-role="save-status"]', text: "Saved."
-    node_id = Maker::AddonState.sole.files.sole.node_id
+    node_id = AddonState.sole.files.sole.node_id
 
     # The first save turned this editor into one editing the box it made, exactly as opening that
     # box from the saved rail would have.
@@ -118,7 +118,7 @@ class BoxRevisionsTest < ApplicationSystemTestCase
     find('[data-role="save"]').click
     state = wait_for_revision(2)
 
-    assert_equal 1, Maker::AddonState.count
+    assert_equal 1, AddonState.count
     assert_equal [ 1, 2 ], state.revisions.map(&:revision)
     assert_equal "222", state.data["params"]["x"]
     assert_equal node_id, state.files.sole.node_id
@@ -134,9 +134,9 @@ class BoxRevisionsTest < ApplicationSystemTestCase
     find('[data-role="save-as-new"]').click
     assert_selector '[data-role="save-status"]', text: "Saved."
 
-    assert_equal 2, Maker::AddonState.count
-    assert_equal [ 1, 1 ], Maker::AddonState.order(:id).map(&:revision)
-    assert_equal [ "Shelf box", "Shelf box mk2" ], Maker::AddonState.order(:id).map(&:name)
+    assert_equal 2, AddonState.count
+    assert_equal [ 1, 1 ], AddonState.order(:id).map(&:revision)
+    assert_equal [ "Shelf box", "Shelf box mk2" ], AddonState.order(:id).map(&:name)
 
     # AND THE EDITOR NOW EDITS THE FORK, not the box it was opened on. It used to go on naming the
     # ORIGINAL, so the next Save revised that box under the fork's name — and the fork's own
@@ -148,7 +148,7 @@ class BoxRevisionsTest < ApplicationSystemTestCase
 
     assert_equal "Shelf box mk2", fork.name
     assert_equal "222", fork.data["params"]["x"]
-    assert_equal [ "Shelf box", 1 ], Maker::AddonState.order(:id).first.then { |s| [ s.name, s.revision ] }
+    assert_equal [ "Shelf box", 1 ], AddonState.order(:id).first.then { |s| [ s.name, s.revision ] }
   end
 
   test "the history panel is lazy, refetches after a save, and loads a revision back" do
@@ -214,7 +214,7 @@ class BoxRevisionsTest < ApplicationSystemTestCase
     lamp = project_folder
 
     create_box("Shelf box", x: "111", folder: lamp)
-    original = Maker::AddonState.sole
+    original = AddonState.sole
     # The eager intake nudge has filed it under the category folder, which is what leaves the
     # project root vacant for the next save and opens the gap.
     assert_equal "design", @user.nodes.present.find_by!(node_id: original.files.sole.node_id)
@@ -231,7 +231,7 @@ class BoxRevisionsTest < ApplicationSystemTestCase
     accept_confirm(/Save as revision 2 of “Shelf box”/) { find('[data-role="save"]').click }
     assert_selector '[data-role="save-status"]', text: "Saved."
 
-    assert_equal 1, Maker::AddonState.count
+    assert_equal 1, AddonState.count
     original.reload
     assert_equal 2, original.revision
     assert_equal "222", original.data["params"]["x"]
@@ -244,7 +244,7 @@ class BoxRevisionsTest < ApplicationSystemTestCase
     find('[data-param="x"]').set("333")
     find('[data-role="save"]').click
     wait_for_revision(3)
-    assert_equal 1, Maker::AddonState.count
+    assert_equal 1, AddonState.count
     assert_selector '[data-role="editing"]', text: "Editing “Shelf box” · v3"
     assert_no_console_errors ignoring: [ SAMPLE_404, SAVE_409 ]
   end
@@ -268,7 +268,7 @@ class BoxRevisionsTest < ApplicationSystemTestCase
     find('[data-role="name"]').set("Shelf box")
     find('[data-role="save"]').click
     assert_selector '[data-role="editing"]', text: "Editing “Shelf box” · v1"
-    node_id = Maker::AddonState.sole.files.sole.node_id
+    node_id = AddonState.sole.files.sole.node_id
 
     find('[data-param="x"]').set("222")
     find('[data-role="save"]').click
@@ -277,7 +277,7 @@ class BoxRevisionsTest < ApplicationSystemTestCase
     find('[data-role="save"]').click
     state = wait_for_revision(3)
 
-    assert_equal 1, Maker::AddonState.count
+    assert_equal 1, AddonState.count
     assert_equal "333", state.data["params"]["x"]
     assert_equal node_id, state.files.sole.node_id
     assert_selector '[data-role="editing"]', text: "Editing “Shelf box” · v3"
@@ -318,14 +318,14 @@ class BoxRevisionsTest < ApplicationSystemTestCase
     find('[data-role="name"]').set(name)
     find('[data-role="save"]').click
     assert_selector '[data-role="save-status"]', text: "Saved."
-    Maker::AddonState.order(:id).last
+    AddonState.order(:id).last
   end
 
   # A project whose library folder a save starts in — which is what puts the save on the one path
   # that reaches a 409 rather than the terminal 422 (see the join test). Returns the folder's
   # node_id for `?in=`.
   def project_folder(name = "Lamp")
-    @user.maker_projects.create!(name:).ensure_library_folder!(@user).node_id
+    @user.projects.create!(name:).ensure_library_folder!(@user).node_id
   end
 
   # POLLS THE ROW, NOT THE STATUS LINE, and that is not fussiness: "Saved." is already on screen from
@@ -336,7 +336,7 @@ class BoxRevisionsTest < ApplicationSystemTestCase
     deadline = Time.now + 5
     state = nil
     while Time.now < deadline
-      state = Maker::AddonState.order(:id).last
+      state = AddonState.order(:id).last
       break if state&.revision == number
 
       sleep 0.05

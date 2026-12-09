@@ -16,7 +16,7 @@ module Web
       @user = User.create!(email: "scan-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Desk Lamp")
+      @project = @user.projects.create!(name: "Desk Lamp")
     end
 
     teardown { FileLayer.reset! }
@@ -87,7 +87,7 @@ module Web
     test "a scannable backend does NOT file synchronously — that would race the Scanner" do
       use_share!
       called = false
-      replacing(Maker::ProjectIntake, :for_project, ->(**) { called = true }) do
+      replacing(ProjectIntake, :for_project, ->(**) { called = true }) do
         post project_scan_path(@project)
       end
       assert_not called, "the scan door must not run the intake on a scannable backend"
@@ -99,7 +99,7 @@ module Web
       use_share!
       other = User.create!(email: "other-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_projects.create!(name: "Not Mine")
+      theirs = other.projects.create!(name: "Not Mine")
       assert_no_enqueued_jobs(only: Library::ScanJob) do
         post project_scan_path(theirs)
       end
@@ -119,7 +119,7 @@ module Web
       pull = ->(**) { order << :pull }
       discover = lambda do |**|
         order << :discover
-        Maker::ProjectDiscovery::RunResult.new(created: 1, candidates: 1, status: :ok, cap: 50,
+        ProjectDiscovery::RunResult.new(created: 1, candidates: 1, status: :ok, cap: 50,
                                                names: [ "Tray" ])
       end
       file = lambda do |**|
@@ -127,12 +127,12 @@ module Web
         # THE STUB CARRIES THE ROW #place WOULD HAVE BUILT (stage 4, S4-2; F-S06-1): the notice
         # reads what was FILED off the Result's Filings, so a stub asserting "filed 1" has to carry
         # one — `moved` is counted from them, never stated beside them.
-        filed = Maker::ProjectIntake::Filing.new(name: "panel.svg", folder: "design", skip: nil)
-        Maker::ProjectIntake::Result.new(attached: 2, status: :ok, filings: [ filed ])
+        filed = ProjectIntake::Filing.new(name: "panel.svg", folder: "design", skip: nil)
+        ProjectIntake::Result.new(attached: 2, status: :ok, filings: [ filed ])
       end
       replacing(FileLayer::RemoteChangelogPullJob, :perform_now, pull) do
-        replacing(Maker::ProjectDiscoveryJob, :perform_now, discover) do
-          replacing(Maker::ProjectIntake, :for_project, file) do
+        replacing(ProjectDiscoveryJob, :perform_now, discover) do
+          replacing(ProjectIntake, :for_project, file) do
             post project_scan_path(@project)
           end
         end
@@ -147,17 +147,17 @@ module Web
 
     # A STEADY-STATE SCAN SAYS NOTHING ABOUT DISCOVERY. Discovery's dominant outcome is "already
     # claimed", and a sentence printed on every click meaning nothing happened is the noise
-    # Maker::ProjectDiscovery::RunResult's own header refuses for its skips breakdown.
+    # ProjectDiscovery::RunResult's own header refuses for its skips breakdown.
     #
     # THE STUB PASSES NO `names:` ON PURPOSE — that is this suite's exercise of RunResult's default,
     # the arm that keeps a Result built by hand reading as "created nothing" rather than raising.
     test "on chunk_remote a scan that discovers nothing says nothing about discovery" do
       FileLayer.current = FileLayer::ChunkRemote.new
-      none = Maker::ProjectDiscovery::RunResult.new(created: 0, candidates: 0, status: :ok, cap: 50)
-      quiet = Maker::ProjectIntake::Result.new(attached: 0, status: :ok)
+      none = ProjectDiscovery::RunResult.new(created: 0, candidates: 0, status: :ok, cap: 50)
+      quiet = ProjectIntake::Result.new(attached: 0, status: :ok)
       replacing(FileLayer::RemoteChangelogPullJob, :perform_now, ->(**) { }) do
-        replacing(Maker::ProjectDiscoveryJob, :perform_now, ->(**) { none }) do
-          replacing(Maker::ProjectIntake, :for_project, ->(**) { quiet }) do
+        replacing(ProjectDiscoveryJob, :perform_now, ->(**) { none }) do
+          replacing(ProjectIntake, :for_project, ->(**) { quiet }) do
             post project_scan_path(@project)
           end
         end
@@ -170,14 +170,14 @@ module Web
     # believing the app had refused them rather than deferred them.
     test "on chunk_remote a capped discovery run names what it made and says the rest are coming" do
       FileLayer.current = FileLayer::ChunkRemote.new
-      capped = Maker::ProjectDiscovery::RunResult.new(
+      capped = ProjectDiscovery::RunResult.new(
         created: 4, candidates: 9, status: :capped, cap: 4,
         names: [ "Alpha", "Beta", "Gamma", "Delta" ]
       )
-      quiet = Maker::ProjectIntake::Result.new(attached: 0, status: :ok)
+      quiet = ProjectIntake::Result.new(attached: 0, status: :ok)
       replacing(FileLayer::RemoteChangelogPullJob, :perform_now, ->(**) { }) do
-        replacing(Maker::ProjectDiscoveryJob, :perform_now, ->(**) { capped }) do
-          replacing(Maker::ProjectIntake, :for_project, ->(**) { quiet }) do
+        replacing(ProjectDiscoveryJob, :perform_now, ->(**) { capped }) do
+          replacing(ProjectIntake, :for_project, ->(**) { quiet }) do
             post project_scan_path(@project)
           end
         end
@@ -191,28 +191,28 @@ module Web
     # SHARE/S3 ENQUEUES AND STOPS (§14f's race), so there is nothing in-request to report — and
     # this asserts that the door did not grow a synchronous discovery call to get a sentence.
     # THE SECOND CAP (found in review). A sweep inside a POST is the entry point
-    # Maker::ProjectDiscovery's cap comment said would owe one; the door shipped passing none, so
+    # ProjectDiscovery's cap comment said would owe one; the door shipped passing none, so
     # one click could create fifty projects and enqueue fifty intakes in the request.
     test "on chunk_remote the request-path sweep carries the eager cap, never the sweep's" do
       FileLayer.current = FileLayer::ChunkRemote.new
-      quiet = Maker::ProjectIntake::Result.new(attached: 0, status: :ok)
-      none = Maker::ProjectDiscovery::RunResult.new(created: 0, candidates: 0, status: :ok, cap: 10)
+      quiet = ProjectIntake::Result.new(attached: 0, status: :ok)
+      none = ProjectDiscovery::RunResult.new(created: 0, candidates: 0, status: :ok, cap: 10)
       seen = :unset
       replacing(FileLayer::RemoteChangelogPullJob, :perform_now, ->(**) { }) do
-        replacing(Maker::ProjectDiscoveryJob, :perform_now, ->(**kw) { seen = kw[:cap]; none }) do
-          replacing(Maker::ProjectIntake, :for_project, ->(**) { quiet }) do
+        replacing(ProjectDiscoveryJob, :perform_now, ->(**kw) { seen = kw[:cap]; none }) do
+          replacing(ProjectIntake, :for_project, ->(**) { quiet }) do
             post project_scan_path(@project)
           end
         end
       end
-      assert_equal Maker::ProjectDiscovery::EAGER_MAX_PROJECTS, seen
-      assert_operator Maker::ProjectDiscovery::EAGER_MAX_PROJECTS, :<, Maker::ProjectDiscovery::MAX_PROJECTS
+      assert_equal ProjectDiscovery::EAGER_MAX_PROJECTS, seen
+      assert_operator ProjectDiscovery::EAGER_MAX_PROJECTS, :<, ProjectDiscovery::MAX_PROJECTS
     end
 
     test "a scannable backend does NOT run discovery in the request either" do
       use_share!
       called = false
-      replacing(Maker::ProjectDiscoveryJob, :perform_now, ->(**) { called = true }) do
+      replacing(ProjectDiscoveryJob, :perform_now, ->(**) { called = true }) do
         post project_scan_path(@project)
       end
       assert_not called, "the scan door must not sweep on a scannable backend — the badge is the surface there"
@@ -222,14 +222,14 @@ module Web
 
     test "on chunk_remote a project with no folder is told so, and no folder is created" do
       FileLayer.current = FileLayer::ChunkRemote.new
-      none = Maker::ProjectIntake::Result.new(attached: 0, status: :no_folder)
+      none = ProjectIntake::Result.new(attached: 0, status: :no_folder)
       # DISCOVERY STILL SPEAKS ON THIS BRANCH (found in review: the early return dropped it, and a
       # project with no folder is exactly the maker most likely to have just had folders adopted).
-      found = Maker::ProjectDiscovery::RunResult.new(created: 1, candidates: 1, status: :ok, cap: 10,
+      found = ProjectDiscovery::RunResult.new(created: 1, candidates: 1, status: :ok, cap: 10,
                                                      names: [ "Alpha" ])
       replacing(FileLayer::RemoteChangelogPullJob, :perform_now, ->(**) { }) do
-        replacing(Maker::ProjectDiscoveryJob, :perform_now, ->(**) { found }) do
-          replacing(Maker::ProjectIntake, :for_project, ->(**) { none }) do
+        replacing(ProjectDiscoveryJob, :perform_now, ->(**) { found }) do
+          replacing(ProjectIntake, :for_project, ->(**) { none }) do
             post project_scan_path(@project)
           end
         end
@@ -245,10 +245,10 @@ module Web
     # its fourth caller and must not paraphrase it.
     test "a collision left at the project root is named in the same words every other door uses" do
       FileLayer.current = FileLayer::ChunkRemote.new
-      collided = Maker::ProjectIntake::Filing.new(name: "panel.stl", folder: "models", skip: :conflict)
-      clash = Maker::ProjectIntake::Result.new(attached: 1, status: :ok, filings: [ collided ])
+      collided = ProjectIntake::Filing.new(name: "panel.stl", folder: "models", skip: :conflict)
+      clash = ProjectIntake::Result.new(attached: 1, status: :ok, filings: [ collided ])
       replacing(FileLayer::RemoteChangelogPullJob, :perform_now, ->(**) { }) do
-        replacing(Maker::ProjectIntake, :for_project, ->(**) { clash }) do
+        replacing(ProjectIntake, :for_project, ->(**) { clash }) do
           post project_scan_path(@project)
         end
       end
@@ -266,12 +266,12 @@ module Web
     # second place for the folder to be missing from, and no fallback is left to guess it.
     test "a collision names the folder the sweep tried, never one re-derived from the file's name" do
       FileLayer.current = FileLayer::ChunkRemote.new
-      assert_equal "archives", Maker::ProjectFolders.folder_for(@user, "Gerber_lamp.zip"),
+      assert_equal "archives", ProjectFolders.folder_for(@user, "Gerber_lamp.zip"),
                    "the case bites only while the name's folder and the tried folder disagree"
-      board = Maker::ProjectIntake::Filing.new(name: "Gerber_lamp.zip", folder: "pcb", skip: :conflict)
-      clash = Maker::ProjectIntake::Result.new(attached: 1, status: :ok, filings: [ board ])
+      board = ProjectIntake::Filing.new(name: "Gerber_lamp.zip", folder: "pcb", skip: :conflict)
+      clash = ProjectIntake::Result.new(attached: 1, status: :ok, filings: [ board ])
       replacing(FileLayer::RemoteChangelogPullJob, :perform_now, ->(**) { }) do
-        replacing(Maker::ProjectIntake, :for_project, ->(**) { clash }) do
+        replacing(ProjectIntake, :for_project, ->(**) { clash }) do
           post project_scan_path(@project)
         end
       end
@@ -307,7 +307,7 @@ module Web
 
       other = User.create!(email: "other-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_projects.create!(name: "Their Lamp")
+      theirs = other.projects.create!(name: "Their Lamp")
       delete destroy_user_session_path
       sign_in_web!(other, password: PASSWORD)
 

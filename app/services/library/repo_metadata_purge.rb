@@ -162,12 +162,12 @@ module Library
 
     # A node something ELSE points at is REPORTED and SKIPPED, never destroyed — destroying it
     # silently orphans that reference, which is this repo's signature failure mode, and a scan
-    # tombstoning it later at least leaves Maker::AttachmentReaper's grace window for someone to
+    # tombstoning it later at least leaves AttachmentReaper's grace window for someone to
     # notice. Loud beats clever.
     #
-    # THREE POINTERS, NOT ONE. `maker_file_attachments.node_id` is the obvious one; the two
+    # THREE POINTERS, NOT ONE. `file_attachments.node_id` is the obvious one; the two
     # `cover_node_id` columns are not, and they are the WORSE case rather than a lesser one:
-    # Maker::DeadNodes.reapable? returns true for a nil node, so a destroyed cover is reapable
+    # DeadNodes.reapable? returns true for a nil node, so a destroyed cover is reapable
     # IMMEDIATELY, with none of the grace a tombstone would have bought — the chosen cover is
     # cleared and nothing anywhere says why. Practically unreachable, since covers are images and
     # these are a repo's internals, but it is the same silent-orphan class this method exists for
@@ -196,9 +196,9 @@ module Library
     # Every (user_id, node_id) the maker layer points at, deduplicated. `where.not(nil)` on the
     # cover columns because most rows have none.
     def self.referenced
-      (Maker::FileAttachment.distinct.pluck(:user_id, :node_id) +
-        Maker::Project.where.not(cover_node_id: nil).distinct.pluck(:user_id, :cover_node_id) +
-        Maker::Model.where.not(cover_node_id: nil).distinct.pluck(:user_id, :cover_node_id)).uniq
+      (FileAttachment.distinct.pluck(:user_id, :node_id) +
+        Project.where.not(cover_node_id: nil).distinct.pluck(:user_id, :cover_node_id) +
+        Model.where.not(cover_node_id: nil).distinct.pluck(:user_id, :cover_node_id)).uniq
     end
     private_class_method :referenced
 

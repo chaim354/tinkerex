@@ -77,7 +77,7 @@ module Web
     end
 
     test "a nested controller lights its family" do
-      project = @user.maker_projects.create!(name: "Desk Lamp")
+      project = @user.projects.create!(name: "Desk Lamp")
       get new_project_attachment_path(project)
       assert_select "aside.rail a.rail-link[aria-current='page']", count: 1, text: "Desk Lamp"
       get project_path(project)
@@ -151,7 +151,7 @@ module Web
     end
 
     test "a page with a breadcrumb renders it in the top bar, not in main" do
-      project = @user.maker_projects.create!(name: "Desk Lamp")
+      project = @user.projects.create!(name: "Desk Lamp")
       get project_path(project)
       assert_select "header.topbar nav.breadcrumb a", text: "Projects"
       assert_select "main nav.breadcrumb", count: 0
@@ -171,9 +171,9 @@ module Web
     end
 
     test "the sidebar lists the eight most recently updated active projects, then All projects" do
-      projects = 10.times.map { |i| @user.maker_projects.create!(name: "P#{i}") }
+      projects = 10.times.map { |i| @user.projects.create!(name: "P#{i}") }
       projects.each_with_index { |p, i| p.update_column(:updated_at, i.days.ago) }
-      @user.maker_projects.create!(name: "Shelved", status: "archived")
+      @user.projects.create!(name: "Shelved", status: "archived")
       get files_path
       names = css_select("aside.rail a.rail-project .rail-label").map { |e| e.text.strip }
       assert_equal %w[P0 P1 P2 P3 P4 P5 P6 P7], names
@@ -181,7 +181,7 @@ module Web
     end
 
     test "an older project's page lights All projects, so one link is always lit" do
-      projects = 9.times.map { |i| @user.maker_projects.create!(name: "P#{i}") }
+      projects = 9.times.map { |i| @user.projects.create!(name: "P#{i}") }
       projects.each_with_index { |p, i| p.update_column(:updated_at, i.days.ago) }
       oldest = projects.last
       get project_path(oldest)
@@ -191,7 +191,7 @@ module Web
     test "a pinned folder sits under Places and lights when you are in it or beneath it" do
       laser = @user.nodes.create!(node_id: "dir-laser", name: "laser", kind: "dir")
       jigs = @user.nodes.create!(node_id: "dir-jigs", name: "jigs", kind: "dir", parent_node_id: laser.node_id)
-      @user.maker_pins.create!(node_id: laser.node_id)
+      @user.pins.create!(node_id: laser.node_id)
 
       get files_path(folder: jigs.node_id)
       assert_select "aside.rail a.rail-pin[href=?] svg.folder-glyph", files_path(folder: laser.node_id)
@@ -206,8 +206,8 @@ module Web
     test "with a pinned folder inside a pinned folder, the deeper one lights" do
       laser = @user.nodes.create!(node_id: "dir-laser", name: "laser", kind: "dir")
       jigs = @user.nodes.create!(node_id: "dir-jigs", name: "jigs", kind: "dir", parent_node_id: laser.node_id)
-      @user.maker_pins.create!(node_id: laser.node_id)
-      @user.maker_pins.create!(node_id: jigs.node_id)
+      @user.pins.create!(node_id: laser.node_id)
+      @user.pins.create!(node_id: jigs.node_id)
 
       get files_path(folder: jigs.node_id)
       assert_select "aside.rail a.rail-link[aria-current='page']", count: 1, text: "jigs"
@@ -220,8 +220,8 @@ module Web
     # it any more. shell_chrome_test.rb covers the tiles; this pins that the old family mark is gone.
     test "a lit pin or project marks no family link" do
       laser = @user.nodes.create!(node_id: "dir-laser", name: "laser", kind: "dir")
-      @user.maker_pins.create!(node_id: laser.node_id)
-      project = @user.maker_projects.create!(name: "Desk Lamp")
+      @user.pins.create!(node_id: laser.node_id)
+      project = @user.projects.create!(name: "Desk Lamp")
 
       get files_path(folder: laser.node_id)
       assert_select "aside.rail a.rail-family-lit", count: 0
@@ -233,11 +233,11 @@ module Web
 
     test "a pin to a tombstoned folder is hidden and kept" do
       laser = @user.nodes.create!(node_id: "dir-laser", name: "laser", kind: "dir")
-      @user.maker_pins.create!(node_id: laser.node_id)
+      @user.pins.create!(node_id: laser.node_id)
       laser.update!(deleted: true)
       get files_path
       assert_select "aside.rail a.rail-pin", count: 0
-      assert_equal 1, @user.maker_pins.count
+      assert_equal 1, @user.pins.count
     end
 
     test "Inventory joins the sidebar once there are items, or while you are in it" do
@@ -245,7 +245,7 @@ module Web
       assert_select "aside.rail a.rail-link[href=?]", inventory_items_path, count: 0
       get inventory_items_path
       assert_select "aside.rail a.rail-link[aria-current='page']", count: 1, text: "Inventory"
-      @user.maker_inventory_items.create!(name: "M3 bolt")
+      @user.inventory_items.create!(name: "M3 bolt")
       get files_path
       assert_select "aside.rail a.rail-link[href=?]", inventory_items_path, count: 1
     end

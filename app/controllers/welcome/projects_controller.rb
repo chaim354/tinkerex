@@ -4,12 +4,12 @@ module Welcome
     include Wizard
 
     def new
-      @project = current_user.maker_projects.new(kind: track == "models" ? "print" : "mixed")
+      @project = current_user.projects.new(kind: track == "models" ? "print" : "mixed")
     end
 
     def create
-      @project = current_user.maker_projects.new(project_attributes)
-      result = Maker::CreateProject.call(current_user, @project)
+      @project = current_user.projects.new(project_attributes)
+      result = CreateProject.call(current_user, @project)
       return render(:new, status: :unprocessable_entity) unless result.created?
 
       # A PROJECT MADE HERE ENDS THE PENDING STATE, not Done, which is a page a closed tab never

@@ -6,7 +6,7 @@ module Web
   # TO A FRESH SHARE LIBRARY: these make real folders through the port, which on the s3 leg is a
   # Forbidden from the stub bucket and on chunk_remote a per-email library provisioning; what is
   # under test is where the folders go and what is refused, not which backend holds them
-  # (Maker::LibraryFolder is the one backend-neutral door and has its own tests).
+  # (LibraryFolder is the one backend-neutral door and has its own tests).
   class FilesUnpackTest < ActionDispatch::IntegrationTest
     include ActiveJob::TestHelper
 
@@ -45,7 +45,7 @@ module Web
     end
 
     test "at a project's own folder the zip unpacks into models/, the shelf the catalog reads" do
-      project = @user.maker_projects.create!(name: "Stargate")
+      project = @user.projects.create!(name: "Stargate")
       folder = mkdir("stargate", mkdir("Projects"))
       project.update_column(:folder_node_id, folder.node_id)
 
@@ -58,15 +58,15 @@ module Web
     end
 
     # THE SHELF, NOT THE FILING RULE: a maker who files `stl` into `prints/` still gets the unpacked
-    # folder in `models/`, because Maker::ModelIntake::SHELVES names `Projects/*/models` and nothing
+    # folder in `models/`, because ModelIntake::SHELVES names `Projects/*/models` and nothing
     # else under a project — a folder in `prints/` would never become a model. Mutation-checked:
-    # #destination through Maker::ProjectFolders.folder_for(current_user, "model.stl") goes RED here
+    # #destination through ProjectFolders.folder_for(current_user, "model.stl") goes RED here
     # with "prints".
     test "at a project's own folder the unpack lands in models/ whatever the filing rule for stl says" do
-      Maker::FilingRules.seed!(@user)
-      @user.maker_filing_rules.find_by!(ext: "stl").update!(folder: "prints")
-      assert_equal "prints", Maker::ProjectFolders.folder_for(@user, "gate.stl")
-      project = @user.maker_projects.create!(name: "Iris")
+      FilingRules.seed!(@user)
+      @user.filing_rules.find_by!(ext: "stl").update!(folder: "prints")
+      assert_equal "prints", ProjectFolders.folder_for(@user, "gate.stl")
+      project = @user.projects.create!(name: "Iris")
       folder = mkdir("iris", mkdir("Projects"))
       project.update_column(:folder_node_id, folder.node_id)
 
@@ -78,7 +78,7 @@ module Web
     end
 
     test "a project's subfolder is used as it is" do
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       folder = mkdir("lamp", mkdir("Projects"))
       project.update_column(:folder_node_id, folder.node_id)
       parts = mkdir("parts", folder)
@@ -161,7 +161,7 @@ module Web
     test "finish nudges the model catalog for this user" do
       cad = mkdir("cad")
 
-      assert_enqueued_with(job: Maker::ModelIntakeJob, args: [ { user_id: @user.id } ]) do
+      assert_enqueued_with(job: ModelIntakeJob, args: [ { user_id: @user.id } ]) do
         post files_unpacked_path(format: :json), params: { folder_node_id: cad.node_id }.to_json,
                                                  headers: { "CONTENT_TYPE" => "application/json" }
       end
@@ -173,7 +173,7 @@ module Web
                            password: WEB_PASSWORD, confirmed_at: Time.current)
       theirs = FileLayer.current.mkdir(other, parent_node_id: nil, name: "theirs")
 
-      assert_no_enqueued_jobs(only: Maker::ModelIntakeJob) do
+      assert_no_enqueued_jobs(only: ModelIntakeJob) do
         post files_unpacked_path(format: :json), params: { folder_node_id: theirs.node_id }.to_json,
                                                  headers: { "CONTENT_TYPE" => "application/json" }
       end

@@ -171,7 +171,7 @@ module FileLayer
 
         # The caller puts bytes at storage itself, through the port's own `#put_chunk` verb --
         # neither this app nor the sync server touches them, which is §15 in remote mode. This is
-        # the exact call `Maker::Addons::LibraryOutput#write_chunk` makes in production (Arc B Task
+        # the exact call `Addons::LibraryOutput#write_chunk` makes in production (Arc B Task
         # 2); driving it here rather than poking `Sync::Storage::ChunkStore` directly is what makes
         # this "full round trip" test actually exercise the real port verb, not a stand-in for it.
         adapter.put_chunk(@user, begun:, hash:, bytes:)

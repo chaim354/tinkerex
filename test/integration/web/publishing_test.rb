@@ -8,7 +8,7 @@ module Web
   # refusal, a handle claim, a new link — comes back to the tab.
   #
   # Field names are asserted as RENDERED (§14d): the panel's form is `scope: :project` over a
-  # NAMESPACED model, so without it the radios would be named `maker_project[...]` and every save
+  # NAMESPACED model, so without it the radios would be named `project[...]` and every save
   # would silently drop them; the inline claim is `scope: :user` for the same reason. The three
   # rendered-form tests that lived in project_publishing_form_test.rb moved here with the controls.
   class PublishingTest < ActionDispatch::IntegrationTest
@@ -18,7 +18,7 @@ module Web
       @user = User.create!(email: "publish-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Desk Lamp")
+      @project = @user.projects.create!(name: "Desk Lamp")
     end
 
     # --- the panel -----------------------------------------------------------------------------
@@ -218,9 +218,9 @@ module Web
     end
 
     test "the warning names the project's ACTUAL folder, not a path rebuilt from its slug" do
-      # A discovered project (Maker::ProjectDiscovery) keeps the folder's own name and gets a
+      # A discovered project (ProjectDiscovery) keeps the folder's own name and gets a
       # slugified slug: folder `Projects/Desk Lamp`, slug `desk-lamp`. Permission is granted from
-      # the folder NODE (Maker::PublicProject#permits?), so the sentence must name that folder.
+      # the folder NODE (PublicProject#permits?), so the sentence must name that folder.
       @user.update!(handle: "chaim")
       folder = project_folder_rows!(@user, @project)
       folder.update!(name: "Desk Lamp")
@@ -235,7 +235,7 @@ module Web
     test "another maker's slug in project_id falls back to the account page" do
       other = User.create!(email: "other-#{SecureRandom.hex(4)}@example.com", password: PASSWORD,
                            confirmed_at: Time.current)
-      theirs = other.maker_projects.create!(name: "Theirs")
+      theirs = other.projects.create!(name: "Theirs")
 
       patch settings_handle_path, params: { user: { handle: "chaim" }, project_id: theirs.slug }
 

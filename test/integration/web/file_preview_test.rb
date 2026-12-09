@@ -38,10 +38,10 @@ module Web
     test "a PNG becomes the file's thumbnail, marked as the viewer's, at the file's current content" do
       post_preview(PNG_1PX)
       assert_response :created
-      row = @user.maker_previews.find_by!(node_id: @node.node_id, kind: "thumbnail")
+      row = @user.previews.find_by!(node_id: @node.node_id, kind: "thumbnail")
       assert_equal [ "viewer", "ready", token, 1, 1 ], [ row.source, row.status, row.version_id, row.width, row.height ]
       assert row.asset.attached?
-      assert_equal row, Maker::Previews::Enqueue.current_preview(user: @user, node_id: @node.node_id,
+      assert_equal row, Previews::Enqueue.current_preview(user: @user, node_id: @node.node_id,
                                                                   name: @node.name, version_id: token, kind: "thumbnail")
     end
 
@@ -53,20 +53,20 @@ module Web
         post_preview(body, "image/gif")
         assert_response :unprocessable_entity
       end
-      assert_not @user.maker_previews.exists?(node_id: @node.node_id, source: "viewer")
+      assert_not @user.previews.exists?(node_id: @node.node_id, source: "viewer")
     end
 
     test "an oversized PNG is refused" do
       big = PNG_1PX.dup.tap { |b| b[16, 8] = [ 4096, 4096 ].pack("NN") }
       post_preview(big)
       assert_response :unprocessable_entity
-      assert_not @user.maker_previews.exists?(node_id: @node.node_id, source: "viewer")
+      assert_not @user.previews.exists?(node_id: @node.node_id, source: "viewer")
     end
 
     test "an upload over the byte ceiling is refused before it is read" do
       post_preview(PNG_1PX + ("\0".b * Files::PreviewsController::MAX_BYTES))
       assert_response :unprocessable_entity
-      assert_not @user.maker_previews.exists?(node_id: @node.node_id, source: "viewer")
+      assert_not @user.previews.exists?(node_id: @node.node_id, source: "viewer")
     end
 
     test "another user's file is not found" do
@@ -75,15 +75,15 @@ module Web
       post file_preview_path(theirs.node_id), params: { image: upload(PNG_1PX) },
            headers: { "Accept" => "application/json" }
       assert_response :not_found
-      assert_not other.maker_previews.exists?
+      assert_not other.previews.exists?
     end
 
     test "back to automatic hands the row to the renderer and queues a render" do
       post_preview(PNG_1PX)
-      assert_enqueued_jobs 1, only: Maker::GeneratePreviewJob do
+      assert_enqueued_jobs 1, only: GeneratePreviewJob do
         delete file_preview_path(@node.node_id)
       end
-      row = @user.maker_previews.find_by!(node_id: @node.node_id, kind: "thumbnail")
+      row = @user.previews.find_by!(node_id: @node.node_id, kind: "thumbnail")
       assert_equal [ "renderer", "rebuilding" ], [ row.source, row.status ]
       assert_redirected_to file_path(@node.node_id)
     end

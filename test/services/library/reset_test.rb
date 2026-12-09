@@ -28,44 +28,44 @@ module Library
       @trashed_dir.update_column(:trash_root_node_id, @trashed_dir.node_id)
       @other = User.create!(email: "reset-other-#{SecureRandom.hex(4)}@example.com")
       @other_dir = @other.nodes.create!(node_id: SecureRandom.uuid, name: "theirs", kind: "dir")
-      @other.maker_pins.create!(node_id: @other_dir.node_id)
+      @other.pins.create!(node_id: @other_dir.node_id)
 
-      @project = @user.maker_projects.create!(name: "Lamp", folder_node_id: @dir.node_id,
+      @project = @user.projects.create!(name: "Lamp", folder_node_id: @dir.node_id,
                                               cover_node_id: @file.node_id)
-      @user.maker_file_attachments.create!(attachable: @project, node_id: @file.node_id, role: "model")
-      @user.maker_file_links.create!(from_node_id: @svg.node_id, to_node_id: @file.node_id,
+      @user.file_attachments.create!(attachable: @project, node_id: @file.node_id, role: "model")
+      @user.file_links.create!(from_node_id: @svg.node_id, to_node_id: @file.node_id,
                                      kind: "derived_from")
-      @user.maker_pins.create!(node_id: @dir.node_id)
-      @user.maker_pins.create!(node_id: @scratch.node_id)
-      Maker::StackExclusion.pull_out!(@user, @file.node_id)
-      @note = @user.maker_notes.create!(node_id: @file.node_id, body: "print at 0.2 mm")
-      @folder_note = @user.maker_notes.create!(node_id: @dir.node_id, body: "the lamp lives here")
-      @trashed_project = @user.maker_projects.create!(name: "Shelf", folder_node_id: @trashed_dir.node_id)
-      @preview = @user.maker_previews.create!(node_id: @file.node_id, kind: "thumbnail", status: "ready")
+      @user.pins.create!(node_id: @dir.node_id)
+      @user.pins.create!(node_id: @scratch.node_id)
+      StackExclusion.pull_out!(@user, @file.node_id)
+      @note = @user.notes.create!(node_id: @file.node_id, body: "print at 0.2 mm")
+      @folder_note = @user.notes.create!(node_id: @dir.node_id, body: "the lamp lives here")
+      @trashed_project = @user.projects.create!(name: "Shelf", folder_node_id: @trashed_dir.node_id)
+      @preview = @user.previews.create!(node_id: @file.node_id, kind: "thumbnail", status: "ready")
       @preview.asset.attach(io: StringIO.new("png-bytes"), filename: "thumb.png", content_type: "image/png")
       @blob_id = @preview.asset.blob.id
-      @user.maker_repo_edits.create!(repo_root_node_id: @dir.node_id, node_id: @file.node_id)
-      @addon_state = @user.maker_addon_states.create!(addon_key: "boxes", name: "box-1", data: {})
+      @user.repo_edits.create!(repo_root_node_id: @dir.node_id, node_id: @file.node_id)
+      @addon_state = @user.addon_states.create!(addon_key: "boxes", name: "box-1", data: {})
       @addon_state.files.create!(node_id: @svg.node_id, role: "output")
 
       @release = @project.releases.create!(user: @user, version: "v1.0.0", published_at: Time.current,
                                            repo_node_id: @dir.node_id)
       @release_file = @release.files.create!(user: @user, node_id: @file.node_id, name: "bracket.stl")
-      @item = @user.maker_items.create!(title: "Bracket", primary_node_id: @file.node_id)
+      @item = @user.items.create!(title: "Bracket", primary_node_id: @file.node_id)
       bom = @project.boms.create!(user: @user)
       @file_line = bom.lines.create!(user: @user, node_id: @file.node_id, quantity: 2)
       @dangling_line = bom.lines.create!(user: @user, node_id: SecureRandom.uuid, quantity: 1)
-      @block = @user.maker_project_blocks.create!(project: @project, kind: "image", node_id: @file.node_id)
+      @block = @user.project_blocks.create!(project: @project, kind: "image", node_id: @file.node_id)
 
-      @auto = @user.maker_models.create!(title: "Bracket", origin: "auto", auto_node_id: @dir.node_id,
+      @auto = @user.models.create!(title: "Bracket", origin: "auto", auto_node_id: @dir.node_id,
                                          folder_node_id: @dir.node_id)
-      @user.maker_file_attachments.create!(attachable: @auto, node_id: @file.node_id, role: "model")
-      @dismissed = @user.maker_models.create!(title: "Old", origin: "auto", auto_node_id: @gone.node_id,
+      @user.file_attachments.create!(attachable: @auto, node_id: @file.node_id, role: "model")
+      @dismissed = @user.models.create!(title: "Old", origin: "auto", auto_node_id: @gone.node_id,
                                               dismissed_at: Time.current)
-      @import = @user.maker_models.create!(title: "Benchy", folder_node_id: @dir.node_id,
+      @import = @user.models.create!(title: "Benchy", folder_node_id: @dir.node_id,
                                            cover_node_id: @file.node_id)
-      @task = @user.maker_tasks.create!(title: "Sand it")
-      @stock = @user.maker_inventory_items.create!(name: "M3 bolt")
+      @task = @user.tasks.create!(title: "Sand it")
+      @stock = @user.inventory_items.create!(name: "M3 bolt")
 
       # Vacuity: a builder that persisted nothing would make every "zero rows" below prove nothing.
       assert_equal 6, @user.nodes.count
@@ -77,31 +77,31 @@ module Library
     test "every row whose identity is a forgotten node is destroyed, tombstones included" do
       assert_equal [ @dir.node_id ], Node.where(user_id: @user.id).pluck(:node_id),
                    "nodes: only the kept project folder is left, the tombstones went too"
-      assert_equal 0, @user.maker_file_attachments.count, "maker_file_attachments"
-      assert_equal 0, @user.maker_file_links.count, "maker_file_links"
-      assert_equal [ @dir.node_id ], @user.maker_pins.pluck(:node_id), "maker_pins: the scratch folder's went"
-      assert_equal 0, @user.maker_stack_exclusions.count, "maker_stack_exclusions"
-      assert_equal [ @folder_note.id ], @user.maker_notes.pluck(:id), "maker_notes: the file's went"
-      assert_not ActionText::RichText.exists?(record_type: "Maker::Note", record_id: @note.id),
+      assert_equal 0, @user.file_attachments.count, "file_attachments"
+      assert_equal 0, @user.file_links.count, "file_links"
+      assert_equal [ @dir.node_id ], @user.pins.pluck(:node_id), "pins: the scratch folder's went"
+      assert_equal 0, @user.stack_exclusions.count, "stack_exclusions"
+      assert_equal [ @folder_note.id ], @user.notes.pluck(:id), "notes: the file's went"
+      assert_not ActionText::RichText.exists?(record_type: "Note", record_id: @note.id),
                  "a note's rich text goes with it"
-      assert_equal 0, @user.maker_previews.count, "maker_previews"
-      assert_equal 0, @user.maker_repo_edits.count, "maker_repo_edits"
-      assert_equal 0, @addon_state.files.count, "maker_addon_files"
+      assert_equal 0, @user.previews.count, "previews"
+      assert_equal 0, @user.repo_edits.count, "repo_edits"
+      assert_equal 0, @addon_state.files.count, "addon_files"
 
       # attachments: 1 -- the project's; the auto model's went with the model, destroyed first.
       assert_equal({ nodes: 5, attachments: 1, previews: 1, models: 2, kept: 1 }, @result.to_h)
     end
 
-    # The blob is the one thing a bare DELETE of maker_previews would leave behind for good.
+    # The blob is the one thing a bare DELETE of previews would leave behind for good.
     test "a destroyed preview's blob is purged" do
       assert_not ActiveStorage::Blob.exists?(@blob_id)
     end
 
     test "every pointer into a forgotten node is nulled" do
-      assert_nil @project.reload[:cover_node_id], "maker_projects.cover_node_id"
+      assert_nil @project.reload[:cover_node_id], "projects.cover_node_id"
       assert_nil @trashed_project.reload[:folder_node_id],
-                 "maker_projects.folder_node_id, when the folder has no path to find again"
-      assert_nil @item.reload.primary_node_id, "maker_items.primary_node_id"
+                 "projects.folder_node_id, when the folder has no path to find again"
+      assert_nil @item.reload.primary_node_id, "items.primary_node_id"
       assert_nil @import.reload[:cover_node_id], "an import model's cover_node_id"
     end
 
@@ -116,10 +116,10 @@ module Library
       assert_nil kept.trash_root_node_id, "and is no trash entry"
       assert_nil kept.parent_node_id, "its parent row is gone; the revive recomputes it"
 
-      assert_equal @dir.node_id, @project.reload[:folder_node_id], "maker_projects.folder_node_id"
-      assert_equal @dir.node_id, @release.reload.repo_node_id, "maker_releases.repo_node_id"
+      assert_equal @dir.node_id, @project.reload[:folder_node_id], "projects.folder_node_id"
+      assert_equal @dir.node_id, @release.reload.repo_node_id, "releases.repo_node_id"
       assert_equal @dir.node_id, @import.reload.folder_node_id, "an import model's folder_node_id"
-      assert @user.maker_pins.exists?(node_id: @dir.node_id), "the folder's pin waits for the folder"
+      assert @user.pins.exists?(node_id: @dir.node_id), "the folder's pin waits for the folder"
     end
 
     # §14d: nulling alone leaves no target, and `exactly_one_target` then refuses every later save.
@@ -139,18 +139,18 @@ module Library
     end
 
     test "auto models go, dismissed ones too; the import model stays" do
-      assert_not Maker::Model.exists?(@auto.id), "an auto model"
-      assert_not Maker::Model.exists?(@dismissed.id), "a dismissed auto model has nothing left to keep dismissed"
-      assert Maker::Model.exists?(@import.id), "an import model is the maker's"
+      assert_not Model.exists?(@auto.id), "an auto model"
+      assert_not Model.exists?(@dismissed.id), "a dismissed auto model has nothing left to keep dismissed"
+      assert Model.exists?(@import.id), "an import model is the maker's"
     end
 
     test "the maker's own things survive, history keeps its dangling ids" do
-      assert Maker::Project.exists?(@project.id), "the project"
-      assert Maker::Task.exists?(@task.id), "the task"
-      assert Maker::InventoryItem.exists?(@stock.id), "the inventory item"
-      assert Maker::Release.exists?(@release.id), "the release"
-      assert Maker::Item.exists?(@item.id), "the item"
-      assert Maker::AddonState.exists?(@addon_state.id), "the addon state"
+      assert Project.exists?(@project.id), "the project"
+      assert Task.exists?(@task.id), "the task"
+      assert InventoryItem.exists?(@stock.id), "the inventory item"
+      assert Release.exists?(@release.id), "the release"
+      assert Item.exists?(@item.id), "the item"
+      assert AddonState.exists?(@addon_state.id), "the addon state"
       assert_equal @file.node_id, @release_file.reload.node_id, "a release file is history by design"
       assert_equal @file.node_id, @block.reload.node_id, "an image block requires its id"
     end
@@ -163,7 +163,7 @@ module Library
 
     test "another user's library is untouched" do
       assert @other.nodes.exists?(@other_dir.id), "their node"
-      assert_equal 1, @other.maker_pins.count, "their pin"
+      assert_equal 1, @other.pins.count, "their pin"
     end
 
     private

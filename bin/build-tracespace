@@ -2,7 +2,7 @@
 # Rebuild the Gerber/Excellon renderer — TWICE, from ONE pinned node_modules:
 #
 #   vendor/javascript/tracespace.js   the BROWSER bundle the viewer runs (gerber_controller.js)
-#   tools/gerber-svg/tracespace.mjs   the NODE bundle Maker::Previews::Gerber thumbnails with
+#   tools/gerber-svg/tracespace.mjs   the NODE bundle Previews::Gerber thumbnails with
 #
 # NO GPL RENDERER AND NO SIDECAR: tracespace is MIT (§9), so it is the ONE Gerber implementation
 # this app has, and it runs in two places from one build — which is the point of building both

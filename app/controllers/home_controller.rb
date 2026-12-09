@@ -22,14 +22,14 @@ class HomeController < ApplicationController
   # Stage 2, S2-3: how many low-stock inventory items land in "Needs attention" — the same
   # bounded-list shape as RECENT_PROJECTS/RECENT_FILES/ATTENTION_PRINTS above, not a second pattern.
   ATTENTION_STOCK = 5
-  # "THE MODEL'S LATEST RUN", Maker::PrintRun#sync_model_status's own ordering (printed_on, then id),
+  # "THE MODEL'S LATEST RUN", PrintRun#sync_model_status's own ordering (printed_on, then id),
   # as one correlated NOT EXISTS so the list stays a single query: a run with any later run of the
   # same model is history, not something to attend to.
   LATEST_RUN = <<~SQL.squish.freeze
-    NOT EXISTS (SELECT 1 FROM maker_print_runs later
-                WHERE later.model_id = maker_print_runs.model_id
-                  AND (later.printed_on > maker_print_runs.printed_on
-                       OR (later.printed_on = maker_print_runs.printed_on AND later.id > maker_print_runs.id)))
+    NOT EXISTS (SELECT 1 FROM print_runs later
+                WHERE later.model_id = print_runs.model_id
+                  AND (later.printed_on > print_runs.printed_on
+                       OR (later.printed_on = print_runs.printed_on AND later.id > print_runs.id)))
   SQL
 
   def index
@@ -47,22 +47,22 @@ class HomeController < ApplicationController
     # ProjectsController#index, which eager-loads the same association for the same reason.
     # ACTIVE MEANS NOT FINISHED (slice 6 review): the section is "Active projects", so a done project is
     # left out as an archived one is — it showed under that heading with a "Done" badge.
-    @recent_projects = current_user.maker_projects.where.not(status: %w[archived done])
+    @recent_projects = current_user.projects.where.not(status: %w[archived done])
                                    .includes(:file_attachments)
                                    .order(updated_at: :desc).limit(RECENT_PROJECTS).to_a
     @recent_files = current_user.nodes.present.where(kind: "file").visible_entries(false)
                                 .order(updated_at: :desc).limit(RECENT_FILES).to_a
-    @failed_prints = current_user.maker_print_runs.includes(:model)
+    @failed_prints = current_user.print_runs.includes(:model)
                                  .where(outcome: "failed")
                                  .where("printed_on >= ?", ATTENTION_WINDOW.ago.to_date)
-                                 .joins(:model).where(maker_models: { print_status: "failed" })
+                                 .joins(:model).where(models: { print_status: "failed" })
                                  .where(LATEST_RUN)
                                  .order(printed_on: :desc, id: :desc).limit(ATTENTION_PRINTS).to_a
-    # A SECOND attention source, alongside failed prints — low stock is Maker::InventoryItem's scope
+    # A SECOND attention source, alongside failed prints — low stock is InventoryItem's scope
     # (at or below a minimum the maker set; a minimum of 0 is none), bounded and ordered by name the
     # same way every other list on this page is bounded (this class's own header).
-    @low_stock = current_user.maker_inventory_items.low_stock.order(:name).limit(ATTENTION_STOCK).to_a
-    @covers = Maker::Previews::ThumbnailMap.for(
+    @low_stock = current_user.inventory_items.low_stock.order(:name).limit(ATTENTION_STOCK).to_a
+    @covers = Previews::ThumbnailMap.for(
       current_user, @recent_projects.filter_map(&:cover_node_id) + @recent_files.map(&:node_id)
     )
     @addon_origins = addon_origins_for(@recent_files.map(&:node_id))

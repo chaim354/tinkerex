@@ -4,7 +4,7 @@ module Projects
   # them. Extracted rather than copied because two controllers building the same document from two
   # different listings is exactly how a folder key would exist for one door and not the other.
   #
-  # NOT MEMOIZED PAST ONE REQUEST, for Maker::Project#panel_layout's own reason: the panels door
+  # NOT MEMOIZED PAST ONE REQUEST, for Project#panel_layout's own reason: the panels door
   # writes the column and could read the layout back in the same request.
   #
   # `current_layout`, NOT `layout`: `layout` is ActionController::Base's own class-level renderer
@@ -20,12 +20,12 @@ module Projects
     private
 
     def set_project
-      @project = current_user.maker_projects.find_by!(slug: params[:project_id])
+      @project = current_user.projects.find_by!(slug: params[:project_id])
       # WITH FILES SINCE CONTENT BLOCKS (2026-09-09): the document names an image by its PATH under
       # the project folder, so the file rows are what `folder_images` needs: without them an image
       # block would have no name to export and no picture to resolve. One capped files query; the
       # page itself pays it on every render.
-      @listing = Maker::ProjectFolderListing.new(current_user, @project)
+      @listing = ProjectFolderListing.new(current_user, @project)
     end
 
     # ONE READ, TWO USES (2026-09-09, content blocks): the layout's `blocks:` pairs and the
@@ -51,15 +51,15 @@ module Projects
     end
 
     def document
-      Maker::LayoutDocument.new(current_layout, @listing.tree.to_h { |dir| [ dir.node_id, dir.name ] },
+      LayoutDocument.new(current_layout, @listing.tree.to_h { |dir| [ dir.node_id, dir.name ] },
                                 blocks: blocks, images: folder_images, files: @listing.folder_file_paths,
-                                # THE STORED COLUMN, NOT THE READER: `Maker::Project#cover_node_id` derives a
+                                # THE STORED COLUMN, NOT THE READER: `Project#cover_node_id` derives a
                                 # cover from the attachments when none is chosen, and drafting that value
                                 # would write the guess back as an answer on every Save (found in review).
                                 page: { "description" => @project.description, "cover" => @project[:cover_node_id] })
     end
 
-    def kind_label = Maker::ProjectKind.label(@project.kind)
+    def kind_label = ProjectKind.label(@project.kind)
 
     # The draft the drawer's two conversions read (Projects::LayoutTextsController,
     # Projects::LayoutDraftsController).

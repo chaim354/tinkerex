@@ -67,8 +67,8 @@ class PreviewStageTest < ApplicationSystemTestCase
     Library::Scanner.call(@user, root: @root.to_s, max_delete_pct: 100)
     node_id = @user.nodes.find_by!(storage_path: SAMPLE).node_id
     token = FileLayer.current.stat(@user, node_id:).content_token
-    preview = Maker::Previews::Enqueue.call(user: @user, node_id:, name: SAMPLE, version_id: token, kind: "geometry")
-    Maker::GeneratePreviewJob.perform_now(preview.id, filename: SAMPLE)
+    preview = Previews::Enqueue.call(user: @user, node_id:, name: SAMPLE, version_id: token, kind: "geometry")
+    GeneratePreviewJob.perform_now(preview.id, filename: SAMPLE)
     assert_equal "ready", preview.reload.status, "the geometry payload must be ready to measure"
 
     %w[light dark].each do |theme|
@@ -112,10 +112,10 @@ class PreviewStageTest < ApplicationSystemTestCase
   # "current" come from the code that owns them, and public_fixture.rb's copy is not included
   # because its module defines a `sign_in_as` of its own).
   def ready_thumbnail!(node)
-    preview = @user.maker_previews.create!(
+    preview = @user.previews.create!(
       node_id: node.node_id, kind: "thumbnail", status: "ready",
       version_id: FileLayer.current.stat(@user, node_id: node.node_id).content_token,
-      renderer_revision: Maker::Previews::Enqueue.revision_for_name(node.name, "thumbnail")
+      renderer_revision: Previews::Enqueue.revision_for_name(node.name, "thumbnail")
     )
     preview.asset.attach(io: StringIO.new(png(160, 90)), filename: "#{node.name}.png", content_type: "image/png")
   end

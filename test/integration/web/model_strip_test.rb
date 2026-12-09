@@ -12,7 +12,7 @@ module Web
       @user.nodes.create!(node_id: "d-bracket", name: "bracket", kind: "dir", mtime: 1, size: 0)
       @user.nodes.create!(node_id: "n-bracket", name: "bracket.stl", kind: "file", parent_node_id: "d-bracket",
                           mtime: 1, size: 1, content_hash: "h", current_version_id: "v")
-      @model = @user.maker_models.create!(title: "Wall Bracket", folder_node_id: "d-bracket",
+      @model = @user.models.create!(title: "Wall Bracket", folder_node_id: "d-bracket",
                                           designer: "Ada", license: "CC-BY", source_url: "https://example.com/b",
                                           print_settings: { "layer_height" => "0.2mm", "nozzle" => "0.4" })
       @model.file_attachments.create!(user: @user, node_id: "n-bracket", role: "model")
@@ -41,7 +41,7 @@ module Web
     end
 
     # THE COVER CELL POLLS ONLY FOR A LIVE NODE. The derived cover is the first mesh attachment, and an
-    # attachment outlives its trashed node until Maker::AttachmentReaper's grace window — so a cell
+    # attachment outlives its trashed node until AttachmentReaper's grace window — so a cell
     # here would poll /files/thumbnails for a node it omits, a spinner that never resolves (the case
     # models/_hero_poster guards). The placeholder is the 3D models icon, never an emoji.
     test "the cover polls for a live node, and a trashed one shows the placeholder" do
@@ -67,7 +67,7 @@ module Web
       get files_path(folder: "d-plain")
       assert_select ".model-strip", count: 0
 
-      @user.maker_projects.create!(name: "Shelf Unit").update_column(:folder_node_id, "d-bracket")
+      @user.projects.create!(name: "Shelf Unit").update_column(:folder_node_id, "d-bracket")
       get files_path(folder: "d-bracket")
       assert_select ".model-strip", count: 0
     end

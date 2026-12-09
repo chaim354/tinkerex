@@ -2,7 +2,7 @@ require "test_helper"
 require "support/public_fixture"
 
 module Web
-  # THE SANDBOX DOOR (2026-11-19, embedded files; SandboxController, Maker::HtmlSandbox,
+  # THE SANDBOX DOOR (2026-11-19, embedded files; SandboxController, HtmlSandbox,
   # docs/invariants/files-preview.md "The sandbox door"). An HTML file from the library is served to
   # RUN, under an enforcing CSP `sandbox` policy that never grants `allow-same-origin`, with a signed
   # token as its only credential, and its relative URLs resolved inside its own folder.
@@ -42,7 +42,7 @@ module Web
       node
     end
 
-    def token(node = @html, project: nil) = Maker::HtmlSandbox.token_for(owner: @user, node:, project:)
+    def token(node = @html, project: nil) = HtmlSandbox.token_for(owner: @user, node:, project:)
 
     def sandbox_directive = response.headers["Content-Security-Policy"].to_s
 
@@ -105,7 +105,7 @@ module Web
       assert_response :not_found
 
       tok = token
-      travel Maker::HtmlSandbox::TTL + 1.minute do
+      travel HtmlSandbox::TTL + 1.minute do
         get sandbox_path(tok, @html.name)
         assert_response :not_found
       end
@@ -120,7 +120,7 @@ module Web
     end
 
     test "an over-cap file is refused before anything is read" do
-      @js.update!(size: Maker::HtmlSandbox::MAX_BYTES + 1)
+      @js.update!(size: HtmlSandbox::MAX_BYTES + 1)
 
       get sandbox_path(token, "app.js")
       assert_response :content_too_large
@@ -136,7 +136,7 @@ module Web
     end
 
     test "a public token re-asks the project: published, and permitted for every file" do
-      project = @user.maker_projects.create!(name: "PC Case", visibility: "public")
+      project = @user.projects.create!(name: "PC Case", visibility: "public")
       folder = make_project_folder!(@user, project)
       viewer = dir!("viewer", folder)
       html = file!("case.html", viewer, VIEWER)

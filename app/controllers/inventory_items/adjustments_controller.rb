@@ -6,11 +6,11 @@ module InventoryItems
 
     # POST /inventory/:id/adjust — the ledger's one door from the web. WHAT A POSTABLE ROW IS (a
     # finite, non-zero amount that fits the column, a known reason, a project of the item owner's own
-    # or none) is Maker::InventoryTransaction's to decide, for this door, InventoryItemsController's
+    # or none) is InventoryTransaction's to decide, for this door, InventoryItemsController's
     # initial quantity, v1's adjust and BOM consume alike.
     #
     # THE REASON GIVES THE DIRECTION (UX audit 2026-11-01, E4): the composer sends how many and why,
-    # and Maker::InventoryTransaction.delta_for signs it, so "Consumed 3" takes three away where it
+    # and InventoryTransaction.delta_for signs it, so "Consumed 3" takes three away where it
     # used to add them. Only ADJUST_REASONS come through here; "initial" belongs to creation.
     #
     # A REFUSAL RE-RENDERS THE PAGE (422) WITH THE COMPOSER'S ERRORS AND WHAT WAS TYPED, never a
@@ -20,13 +20,13 @@ module InventoryItems
       form = params.require(:transaction)
       @adjust = { amount: form[:amount].to_s, reason: form[:reason].to_s.presence || "adjusted",
                   project_id: form[:project_id].to_s, note: form[:note].to_s }
-      unless Maker::InventoryTransaction::ADJUST_REASONS.include?(@adjust[:reason])
+      unless InventoryTransaction::ADJUST_REASONS.include?(@adjust[:reason])
         @adjust_errors = [ "Choose a reason: Consumed, Restocked or Adjusted." ]
         return refuse_adjust
       end
 
-      delta = Maker::InventoryTransaction.delta_for(reason: @adjust[:reason], amount: @adjust[:amount])
-      txn = Maker::InventoryTransaction.apply!(item: @item, user: current_user, delta:, reason: @adjust[:reason],
+      delta = InventoryTransaction.delta_for(reason: @adjust[:reason], amount: @adjust[:amount])
+      txn = InventoryTransaction.apply!(item: @item, user: current_user, delta:, reason: @adjust[:reason],
                                                project_id: @adjust[:project_id], note: @adjust[:note])
       redirect_to inventory_item_path(@item), notice: adjust_notice(txn)
     rescue ActiveRecord::RecordInvalid => e

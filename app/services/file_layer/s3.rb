@@ -593,7 +593,7 @@ module FileLayer
       # The rows that were LIVE BEFORE PHASE 1, so a tombstone already in the folder keeps its own
       # kind, its own entry and its own date: a scan tombstone rewritten into the trash shape is
       # listed with a Restore that cannot work, and a re-stamped one moves its "Deleted" date and
-      # restarts Maker::DeadNodes' grace. NEVER RE-READ `present` HERE: nothing serializes a scan
+      # restarts DeadNodes' grace. NEVER RE-READ `present` HERE: nothing serializes a scan
       # against a port write, so a scan landing mid-phase-2 scan-tombstones members whose sources are
       # already gone, and a re-read skips them — bytes in the entry, rows never listed in the trash.
       user.nodes.where(node_id: live.map(&:node_id)).update_all(deleted: true, storage_path: nil,
@@ -1317,7 +1317,7 @@ module FileLayer
       # not looser: an object written under `.git/` would be a live node at a key that observer
       # deliberately never emits. The MARKER itself is refused too, though it is observed, because
       # nothing here mints a `.git` — the real one arrives from git itself, and a hand-made one
-      # silently switches off the intake sweep for that whole folder (Maker::AttachToProject's
+      # silently switches off the intake sweep for that whole folder (AttachToProject's
       # :in_working_tree reads exactly this marker). `marker_prefix` is non-nil AT or BENEATH the
       # marker, so one term covers both halves. Unlike TEMP_PREFIX above, this arm is NOT a Share
       # concept: both observers skip `.git` contents, so both adapters must refuse them.

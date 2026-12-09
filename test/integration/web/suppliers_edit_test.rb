@@ -6,13 +6,13 @@ module Web
   # redirected with an alert and dropped the input, and the head carried an "Inventory" ghost button
   # where the breadcrumb belongs (A4/F8). settings_reference_test.rb has the list and Remove.
   #
-  # No library involvement: these pages read and write Maker::* rows only.
+  # No library involvement: these pages read and write * rows only.
   class SuppliersEditTest < ActionDispatch::IntegrationTest
     setup do
       @user = User.create!(email: "sup-#{SecureRandom.hex(4)}@example.com",
                            password: WEB_PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user)
-      @supplier = @user.maker_suppliers.create!(name: "McMaster", url: "https://mcmaster.com")
+      @supplier = @user.suppliers.create!(name: "McMaster", url: "https://mcmaster.com")
     end
 
     test "the list's crumbs say Inventory › Suppliers, and there is no ghost button named for the parent" do
@@ -61,7 +61,7 @@ module Web
     end
 
     test "a refused add re-renders the list with the error and keeps the typed URL and notes" do
-      assert_no_difference -> { @user.maker_suppliers.count } do
+      assert_no_difference -> { @user.suppliers.count } do
         post suppliers_path, params: { supplier: { name: "", url: "https://digikey.com", notes: "Parts" } }
       end
       assert_response :unprocessable_entity
@@ -74,7 +74,7 @@ module Web
 
     test "another user's supplier cannot be opened or renamed" do
       theirs = User.create!(email: "sup-o-#{SecureRandom.hex(4)}@example.com", confirmed_at: Time.current,
-                            omniauth_signup: true).maker_suppliers.create!(name: "Not yours")
+                            omniauth_signup: true).suppliers.create!(name: "Not yours")
       get edit_supplier_path(theirs)
       assert_response :not_found
       patch supplier_path(theirs), params: { supplier: { name: "Mine now" } }

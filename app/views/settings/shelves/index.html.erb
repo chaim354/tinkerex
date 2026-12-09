@@ -45,7 +45,7 @@
       <h2 class="group-head" id="shelf-group-<%= group.id %>"><%= group.name %></h2>
       <%= form_with model: typed || group, url: settings_shelf_group_path(group), scope: :shelf_group,
                     method: :patch, class: "shelf-group-rename" do |f| %>
-        <%= f.text_field :name, id: nil, required: true, maxlength: Maker::ShelfGroup::NAME_MAX,
+        <%= f.text_field :name, id: nil, required: true, maxlength: ShelfGroup::NAME_MAX,
                          "aria-label": "Rename #{group.name}" %>
         <%= f.submit "Rename", class: "btn ghost small" %>
       <% end %>
@@ -90,7 +90,7 @@
     <label class="field">
       <span>New group</span>
       <%= f.text_field :name, value: @new_group&.name, required: true, placeholder: "Fabrication",
-                       maxlength: Maker::ShelfGroup::NAME_MAX, id: nil %>
+                       maxlength: ShelfGroup::NAME_MAX, id: nil %>
     </label>
     <%= f.submit "Add group", class: "btn ghost" %>
   <% end %>

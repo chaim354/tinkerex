@@ -15,7 +15,7 @@ class ShellUploadAttachTest < ApplicationSystemTestCase
   setup do
     @root = use_fresh_share_library!
     @user = sign_in_as("upload-attach@example.com")
-    @project = @user.maker_projects.create!(name: "Lamp")
+    @project = @user.projects.create!(name: "Lamp")
     @entry = @project.build_log_entries.create!(user: @user, body: "glued the base")
     @dir = Dir.mktmpdir("upload_attach")
     @photo = File.join(@dir, "base.png")

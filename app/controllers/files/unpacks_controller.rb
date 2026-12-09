@@ -2,7 +2,7 @@ module Files
   # THE FOLDERS A MODEL ZIP UNPACKS INTO, AND THE CATALOG NUDGE AFTER (2026-10-21; spec
   # docs/superpowers/specs/2026-10-20-zip-upload-unpacks-models-design.md).
   #
-  # THE SERVER MAKES FOLDERS AND THE BROWSER MOVES BYTES — Maker::GerberArchive's "the server lists,
+  # THE SERVER MAKES FOLDERS AND THE BROWSER MOVES BYTES — GerberArchive's "the server lists,
   # the browser extracts", applied to writing. The top bar's Upload reads a selected zip with JSZip
   # (lib/zip_bundle.js); when it holds a model-role file the page asks #create for a folder map,
   # uploads each entry through the ordinary per-file doors (FilesController#create on share/s3,
@@ -12,7 +12,7 @@ module Files
   # ModelsController#ensure_folders is the Import page's twin, and the two differ on purpose: that
   # one builds `Models/<slug>/` for a catalogue row it has just made; this one builds wherever the
   # Upload button said it saves to (a project's `models/` at its root, #destination) and makes no
-  # row — Maker::ModelIntake's shelves catalogue the folder like any other model folder.
+  # row — ModelIntake's shelves catalogue the folder like any other model folder.
   class UnpacksController < ApplicationController
     # A BOUND ON THE MKDIRS ONE REQUEST CAN ASK FOR; dirs past it are left out (files fall back to the root).
     MAX_DIRS = 1000
@@ -34,7 +34,7 @@ module Files
       final = free_name(dest, name)
       return invalid_name(final) unless leaf_ok?(final)
 
-      folder = Maker::LibraryFolder.create_child!(current_user, parent_node_id: dest&.node_id, name: final)
+      folder = LibraryFolder.create_child!(current_user, parent_node_id: dest&.node_id, name: final)
       render json: { folder_node_id: folder.node_id, folder_url: files_path(folder: folder.node_id),
                      folder_map: folder_map(folder) }, status: :created
     rescue FileLayer::FetchError
@@ -55,7 +55,7 @@ module Files
     end
 
     def leaf_ok?(name)
-      Maker::MoveNode.valid_leaf_name?(name) && !Library::ReservedNames.reserved?(name)
+      MoveNode.valid_leaf_name?(name) && !Library::ReservedNames.reserved?(name)
     end
 
     def invalid_name(name)
@@ -64,8 +64,8 @@ module Files
     end
 
     # AT A PROJECT'S OWN FOLDER THE ZIP GOES TO `models/` — THE SHELF THE CATALOG READS, NOT WHERE
-    # FILING WOULD SEND AN STL. Maker::ModelIntake::SHELVES names `Projects/*/models`, and only a
-    # folder under a shelf becomes a model; Maker::ProjectFolders.folder_for reads the maker's own
+    # FILING WOULD SEND AN STL. ModelIntake::SHELVES names `Projects/*/models`, and only a
+    # folder under a shelf becomes a model; ProjectFolders.folder_for reads the maker's own
     # filing rules, which can send `stl` to `prints/` or `other/`, and a folder unpacked there would
     # never be catalogued. ROLE_FOLDERS' "model" entry is the same `models` the shelf names. The
     # project root is the sweep's inbox (§14f), and intake moves FILES only, so a folder left there
@@ -76,10 +76,10 @@ module Files
     # a top-level `lamp/`, itself a shelf, all of `models/` is ONE model titled "models". The zip
     # spec's Limitations says so.
     def destination(parent)
-      return parent if parent.nil? || !current_user.maker_projects.exists?(folder_node_id: parent.node_id)
+      return parent if parent.nil? || !current_user.projects.exists?(folder_node_id: parent.node_id)
 
-      models = Maker::ProjectFolders::ROLE_FOLDERS.fetch("model")
-      Maker::LibraryFolder.create_child!(current_user, parent_node_id: parent.node_id, name: models)
+      models = ProjectFolders::ROLE_FOLDERS.fetch("model")
+      LibraryFolder.create_child!(current_user, parent_node_id: parent.node_id, name: models)
     end
 
     # A TAKEN NAME GETS A NUMBER, and "taken" is any live child — a FILE called `dragon` blocks a
@@ -109,7 +109,7 @@ module Files
         next if segs.empty? || !segs.all? { |s| leaf_ok?(s) && !s.start_with?(".") }
 
         leaf = segs.reduce(folder) do |dir, seg|
-          Maker::LibraryFolder.create_child!(current_user, parent_node_id: dir.node_id, name: seg)
+          LibraryFolder.create_child!(current_user, parent_node_id: dir.node_id, name: seg)
         end
         map[rel] = leaf.node_id
       end

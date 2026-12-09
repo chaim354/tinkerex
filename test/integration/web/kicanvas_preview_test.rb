@@ -87,7 +87,7 @@ module Web
     end
 
     test "the project page shows the Schematics panel with both files and one embed stage" do
-      project = @user.maker_projects.create!(name: "Radio")
+      project = @user.projects.create!(name: "Radio")
       folder = project_folder_rows!(@user, project)
       file("n-sch", "wiring.kicad_sch", parent_node_id: folder.node_id)
       file("n-pcb", "board.kicad_pcb", parent_node_id: folder.node_id)
@@ -106,7 +106,7 @@ module Web
     end
 
     test "the project page shows no Schematics panel when the folder holds no KiCad files" do
-      project = @user.maker_projects.create!(name: "Radio")
+      project = @user.projects.create!(name: "Radio")
       folder = project_folder_rows!(@user, project)
       file("n-stl", "bracket.stl", parent_node_id: folder.node_id)
 
@@ -125,7 +125,7 @@ module Web
       get files_path(view: "grid")
       assert_response :success
       # THE GENERIC-CARD BRANCH, NOT THE THUMB-POLL ONE: _grid.html.erb's `if
-      # Maker::Previews::Registry.for_filename(node.name).present?` is false for kicad_sch (no
+      # Previews::Registry.for_filename(node.name).present?` is false for kicad_sch (no
       # renderer registered — files-preview.md), so the card carries file_menu_data only, never
       # thumb_cell_data's data-thumbs-target.
       assert_select "a[href=?]", file_path("n-sch")

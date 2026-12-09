@@ -40,7 +40,7 @@
   <ul class="addon-permissions muted">
     <% @addon.permissions.each do |permission| %>
       <li>
-        <%= Maker::Addons::Permissions.label_for(permission["name"]) %>
+        <%= Addons::Permissions.label_for(permission["name"]) %>
         <% if permission["reasoning"].present? %>— <%= permission["reasoning"] %><% end %>
       </li>
     <% end %>

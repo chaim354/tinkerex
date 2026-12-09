@@ -315,7 +315,7 @@ class PlanExportTest < ApplicationSystemTestCase
   # Resolved through the PORT, not through a Node lookup: the suite runs on all three
   # LIBRARY_BACKEND legs and `stat` is the one question all three answer.
   def saved_files
-    Maker::AddonState.order(:id).last.files.map { |f| FileLayer.current.stat(@user, node_id: f.node_id) }
+    AddonState.order(:id).last.files.map { |f| FileLayer.current.stat(@user, node_id: f.node_id) }
   end
 
   def saved_names = saved_files.map(&:name).sort

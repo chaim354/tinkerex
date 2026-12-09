@@ -32,7 +32,7 @@ module Web
       @user.nodes.create!(node_id: "d-lamp", name: "lamp", kind: "dir", parent_node_id: "d-projects")
       @user.nodes.create!(node_id: "d-lamp-laser", name: "laser", kind: "dir", parent_node_id: "d-lamp")
       @user.nodes.create!(node_id: "d-loose", name: "loose", kind: "dir")
-      @lamp = @user.maker_projects.create!(name: "Lamp")
+      @lamp = @user.projects.create!(name: "Lamp")
       @lamp.update_column(:folder_node_id, "d-lamp")
 
       file("tray.mage", nil, mtime: 6)
@@ -106,7 +106,7 @@ module Web
     # newer than Arbor's file, and "Not in a project" still comes last under both.
     test "recent leads with the project holding the newest file, name puts projects A to Z, loose last" do
       @user.nodes.create!(node_id: "d-arbor", name: "arbor", kind: "dir", parent_node_id: "d-projects")
-      @user.maker_projects.create!(name: "Arbor").update_column(:folder_node_id, "d-arbor")
+      @user.projects.create!(name: "Arbor").update_column(:folder_node_id, "d-arbor")
       file("zebra.lbrn2", "d-arbor", mtime: 5)
 
       get files_place_path("laser")
@@ -176,8 +176,8 @@ module Web
     # about. Unreachable with today's vocabulary (g-code renders as text), so the registry is told to
     # forget .gcode for the request: the card hands the thumb partial the name, which is what decides.
     test "a file nothing renders draws its type, not a spinner" do
-      real = Maker::Previews::Registry.method(:for_filename)
-      replacing(Maker::Previews::Registry, :for_filename, ->(name) { name.to_s.end_with?(".gcode") ? nil : real.call(name) }) do
+      real = Previews::Registry.method(:for_filename)
+      replacing(Previews::Registry, :for_filename, ->(name) { name.to_s.end_with?(".gcode") ? nil : real.call(name) }) do
         get files_place_path("cnc")
       end
       assert_select "a.place-card[href=?] .thumb-spinner", file_path("n-base.gcode"), count: 0

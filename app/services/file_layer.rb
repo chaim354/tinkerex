@@ -65,7 +65,7 @@ module FileLayer
   # bug that should reach a developer, wrong for ordinary user input, which would otherwise
   # propagate uncaught and page on-call because someone deleted a folder.
   #
-  # NOT named `Unsupported`, on purpose: Maker::GeneratePreviewJob::Unsupported already exists
+  # NOT named `Unsupported`, on purpose: GeneratePreviewJob::Unsupported already exists
   # and means a genuinely different thing — "no preview renderer for .step", which is TERMINAL
   # and correct. This one is a live request a caller could have made differently. Phase 4 has to
   # map them to different answers (this → 409/422; the job's → its terminal status), and two
@@ -82,7 +82,7 @@ module FileLayer
   # branch, the answer is a subclass"). A caller that does not branch — every door that passes no
   # `expect_token`, plus any future one that forgets — still gets the port's ordinary
   # UnsupportedOperation mapping (422, "the request is wrong for this node"), so a missed rescue
-  # degrades to a refusal rather than to a 500. Maker::TextSave is the caller that MUST branch: it
+  # degrades to a refusal rather than to a 500. TextSave is the caller that MUST branch: it
   # has a stale answer of its own (409 + "reload to see the current version"), and rescuing the
   # PARENT there would swallow the create-path clobber refusal that means something else.
   #

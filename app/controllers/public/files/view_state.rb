@@ -7,7 +7,7 @@ module Public
     # runs on a visitor's request.
     #
     # THE PAGE AND THE BYTES ASK ONE OBJECT (stage 4, S4-5). The page permits through the same
-    # `Maker::PublicProject#deliverable!` Public::FilesController#show does — not a second check that
+    # `PublicProject#deliverable!` Public::FilesController#show does — not a second check that
     # agrees today — so a page that renders is a page whose viewer's fetch will succeed, and a node
     # with no page has no bytes either.
     #
@@ -36,20 +36,20 @@ module Public
         # just answered: one more query on a zip's page, constant, and the price of one builder.
         @kind, @gerber_layers, @gerber_single =
           viewer_for(user: owner, node: @node, url: ->(n) { @pub.layer_url_for(n) })
-        # ONE MAP FOR ONE NODE, not the project page's: `Maker::PublicProject#thumbs` covers everything
+        # ONE MAP FOR ONE NODE, not the project page's: `PublicProject#thumbs` covers everything
         # that page paints, entry photos and image blocks out of `page_nodes` included, and loading
         # `page_nodes` here would pull the build log, the BOM and every release onto a page that shows
         # one file. `.for` backfills, which is what makes a poster appear on a file nobody has opened
         # before — the same write-on-GET the public project page already does.
-        @thumbnail = Maker::Previews::ThumbnailMap.for(owner, [ @node.node_id ]).thumb(@node.node_id)
+        @thumbnail = Previews::ThumbnailMap.for(owner, [ @node.node_id ]).thumb(@node.node_id)
         # A ZIP'S LISTING (in `viewer_for`) AND A 3MF's MANIFEST ARE EACH ONE BOUNDED PORT READ in the
         # OWNER's name, judged on the catalog's `size` column BEFORE any read and cached by content
         # token, nil included. That bound is what makes them safe on a route a stranger can issue.
-        @viewer_manifest = Maker::ThreeMfManifest.for(user: owner, node: @node)
+        @viewer_manifest = ThreeMfManifest.for(user: owner, node: @node)
         enqueue_geometry(owner) if @kind == :measure
         # AN HTML FILE RUNS IN THE SANDBOXED FRAME, under a token naming this PROJECT, so the door
-        # re-asks `permits?` for the page and every file it loads (Maker::HtmlSandbox).
-        @html_frame_url = @pub.sandbox_url_for(@node) if @info&.content_token && Maker::FileAttachment.html?(@node.name)
+        # re-asks `permits?` for the page and every file it loads (HtmlSandbox).
+        @html_frame_url = @pub.sandbox_url_for(@node) if @info&.content_token && FileAttachment.html?(@node.name)
       end
 
       # ONE JOB PER (node, content token, renderer build), plus at most one per STALLED_AFTER window
@@ -65,7 +65,7 @@ module Public
         token = @info&.content_token
         return if token.blank?
 
-        Maker::Previews::Enqueue.call(user: owner, node_id: @node.node_id, name: @node.name,
+        Previews::Enqueue.call(user: owner, node_id: @node.node_id, name: @node.name,
                                       version_id: token, kind: "geometry", retry_failed: false)
       rescue FileLayer::NotFound, FileLayer::FetchError
         nil

@@ -10,22 +10,22 @@ module Projects
     # review).
     before_action :set_project_only
 
-    # THE TEXT BLOCK'S PREVIEW (2026-09-09, content blocks; spec §6): the SAME Maker::Markdown both
+    # THE TEXT BLOCK'S PREVIEW (2026-09-09, content blocks; spec §6): the SAME Markdown both
     # pages render a block with, so what the maker sees while typing is what the page will show —
     # a second renderer here would be a preview that lies. 422 over the body cap rather than a
     # truncated render, for the same reason: a truncated preview says the block is shorter than it
     # is. Read-only, owner-scoped by #set_project_only's `find_by!`, and it writes nothing.
     def create
       markdown = params[:markdown].to_s
-      return head :unprocessable_entity if markdown.bytesize > Maker::ProjectBlock::BODY_MAX
+      return head :unprocessable_entity if markdown.bytesize > ProjectBlock::BODY_MAX
 
-      render html: Maker::Markdown.render(markdown), content_type: "text/html"
+      render html: Markdown.render(markdown), content_type: "text/html"
     end
 
     private
 
     def set_project_only
-      @project = current_user.maker_projects.find_by!(slug: params[:project_id])
+      @project = current_user.projects.find_by!(slug: params[:project_id])
     end
   end
 end

@@ -84,7 +84,7 @@ class GerberTest < ApplicationSystemTestCase
   end
 
   # THE ZIP IS UNPACKED IN THE BROWSER, AND ONLY A BROWSER CAN SHOW THAT. The server never opens a
-  # member (Maker::GerberArchive lists the central directory and stops); everything below the fetch
+  # member (GerberArchive lists the central directory and stops); everything below the fetch
   # — JSZip loading the archive, pulling the four members the server named, and tracespace
   # identifying each one from its BASENAME three directories down — happens here and nowhere else in
   # the suite. A request test can only assert that the paths were written into the attribute.

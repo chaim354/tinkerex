@@ -140,8 +140,8 @@ module Library
 
       Tinkerex::LibraryRoot.choose!("A")
       Library::ScanJob.perform_now(user_id: @user.id, root: @mount.join("A").to_s)
-      @lamp = @user.maker_projects.find_by!(name: "Desk Lamp")
-      @shelf = @user.maker_projects.find_by!(name: "Old Shelf")
+      @lamp = @user.projects.find_by!(name: "Desk Lamp")
+      @shelf = @user.projects.find_by!(name: "Old Shelf")
       @shelf.update!(status: "archived")
     end
 
@@ -157,7 +157,7 @@ module Library
       Library::RootChangeJob.perform_now(user_id: @user.id, start_over: true)
 
       if FileLayer.current.is_a?(FileLayer::Share)
-        assert_equal [ "Desk Lamp", "New Thing", "Old Shelf" ], @user.maker_projects.order(:name).pluck(:name),
+        assert_equal [ "Desk Lamp", "New Thing", "Old Shelf" ], @user.projects.order(:name).pluck(:name),
                      "one project per folder: no desk-lamp-2 beside the old one"
         [ @lamp, @shelf ].each do |project|
           folder = @user.nodes.present.find_by(node_id: project.reload.folder_node_id, kind: "dir")
@@ -168,7 +168,7 @@ module Library
         assert @user.nodes.present.exists?(storage_path: "Projects/Desk Lamp/parts/shade-v2.txt"),
                "the new library's files are indexed inside the re-linked folder"
       else
-        assert_equal [ "Desk Lamp", "Old Shelf" ], @user.maker_projects.order(:name).pluck(:name),
+        assert_equal [ "Desk Lamp", "Old Shelf" ], @user.projects.order(:name).pluck(:name),
                      "off share there is no folder to start over for"
       end
       assert @mount.join("A/Projects/Desk Lamp/parts/shade.txt").file?, "nothing on disk is touched"

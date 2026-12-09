@@ -18,7 +18,7 @@
   @project/@tasks alone, so @panel_layout is nil in THAT render and this heading would lose the
   maker's own title on every add — the panel says "To do" until the first task, then flips back to
   "Tasks" with nothing going red. The layout is two columns off the row this partial already holds
-  (Maker::Project#panel_layout: no query, no listing, and `folders:` defaults to none, which is
+  (Project#panel_layout: no query, no listing, and `folders:` defaults to none, which is
   every folder key dropped and no fixed key touched), so asking for it here keeps the two
   renderings identical — the property render_tasks' own comment exists to protect.
 %>
@@ -69,7 +69,7 @@
         `DOING (0)` and `DONE (0)` under it, which is the same "(0) is not information" argument one
         level down. `next if group.empty?` rather than a filtered STATUSES list, so the ORDER stays
         the enum's — a group that fills later appears in its own place, not at the end. %>
-    <% Maker::Task::STATUSES.each do |status| %>
+    <% Task::STATUSES.each do |status| %>
       <% group = @tasks.select { |t| t.status == status } %>
       <% next if group.empty? %>
       <div class="tasks-group status-<%= status %>">

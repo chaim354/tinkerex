@@ -48,7 +48,7 @@ module Web
       post models_path(format: :json), params: { title: "Dragon", dirs: [] }.to_json,
            headers: { "CONTENT_TYPE" => "application/json" }
       body = JSON.parse(response.body)
-      model = user.maker_models.find_by!(slug: body["slug"])
+      model = user.models.find_by!(slug: body["slug"])
       root_id = body.dig("folder_map", "")
 
       # Simulate the browser having uploaded two files into the model folder.
@@ -94,21 +94,21 @@ module Web
       user = sign_in
       post models_path(format: :json), params: { title: "Doc", dirs: [] }.to_json,
            headers: { "CONTENT_TYPE" => "application/json" }
-      model = user.maker_models.find_by!(slug: JSON.parse(response.body)["slug"])
+      model = user.models.find_by!(slug: JSON.parse(response.body)["slug"])
       user.nodes.create!(node_id: "pdfx", name: "guide.pdf", kind: "file")
       user.nodes.create!(node_id: "stlx", name: "part.stl", kind: "file")
 
-      assert_enqueued_with(job: Maker::ExtractPdfMetadataJob) do
+      assert_enqueued_with(job: ExtractPdfMetadataJob) do
         post model_attachments_path(model, format: :json), params: { node_id: "pdfx" }.to_json,
              headers: { "CONTENT_TYPE" => "application/json" }
       end
-      assert_no_enqueued_jobs only: Maker::ExtractPdfMetadataJob do
+      assert_no_enqueued_jobs only: ExtractPdfMetadataJob do
         post model_attachments_path(model, format: :json), params: { node_id: "stlx" }.to_json,
              headers: { "CONTENT_TYPE" => "application/json" }
       end
     end
 
-    # THE RACE TASK 9a's FOLLOW-UP CLOSES HERE, GENUINELY (unlike Maker::AttachToProject#call —
+    # THE RACE TASK 9a's FOLLOW-UP CLOSES HERE, GENUINELY (unlike AttachToProject#call —
     # see that method's own comment for the correction). Models::AttachmentsController#create
     # calls a BARE create!, with no find-first step of any kind, so a concurrent request landing
     # the identical (user, attachable_type, attachable_id, node_id) tuple raised
@@ -123,10 +123,10 @@ module Web
       user = sign_in
       post models_path(format: :json), params: { title: "Raced", dirs: [] }.to_json,
            headers: { "CONTENT_TYPE" => "application/json" }
-      model = user.maker_models.find_by!(slug: JSON.parse(response.body)["slug"])
+      model = user.models.find_by!(slug: JSON.parse(response.body)["slug"])
       user.nodes.create!(node_id: "racedpdf", name: "guide.pdf", kind: "file")
 
-      assert_no_enqueued_jobs only: Maker::ExtractPdfMetadataJob do
+      assert_no_enqueued_jobs only: ExtractPdfMetadataJob do
         with_concurrent_file_attachment(role: "instructions") do
           post model_attachments_path(model, format: :json), params: { node_id: "racedpdf" }.to_json,
                headers: { "CONTENT_TYPE" => "application/json" }

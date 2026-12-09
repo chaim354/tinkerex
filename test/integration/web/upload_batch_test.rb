@@ -231,19 +231,19 @@ module Web
     #
     # The loop called an `enqueue_preview` it did not define, and each controller that includes it
     # carried its own near-identical private copy (FilesController, Projects::UploadsController)
-    # beside Maker::Addons::LibraryOutput.enqueue_preview, the one Maker::TextSave already uses. Every
+    # beside Addons::LibraryOutput.enqueue_preview, the one TextSave already uses. Every
     # upload door now goes through that one. Recording what it is handed is what tells "every door
     # enqueues THROUGH it" from "every door enqueues": a door back on a copy of its own still enqueues
     # a job, and hands the recorder nothing.
     def preview_enqueues(&)
       calls = []
       record = ->(user, node_id, name) { calls << [ user.id, node_id, name ]; nil }
-      replacing(Maker::Addons::LibraryOutput, :enqueue_preview, record, &)
+      replacing(Addons::LibraryOutput, :enqueue_preview, record, &)
       calls
     end
 
     test "both multipart doors enqueue each file's preview through LibraryOutput's one stat-then-enqueue" do
-      entry = @user.maker_projects.create!(name: "Lamp").build_log_entries.create!(user: @user, body: "x")
+      entry = @user.projects.create!(name: "Lamp").build_log_entries.create!(user: @user, body: "x")
 
       calls = preview_enqueues do
         upload("part.stl", "plate.stl")

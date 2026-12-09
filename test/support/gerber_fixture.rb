@@ -72,21 +72,21 @@ module GerberFixture
       File.write(resvg, "#!/bin/sh\nsleep 20\n")
       File.chmod(0o755, node, resvg)
       ENV.update("NODE_BIN" => node, "RESVG_BIN" => resvg, "GERBER_RENDER_TIMEOUT" => "1")
-      Maker::Previews::SvgRasterizer.reset_bin!
+      Previews::SvgRasterizer.reset_bin!
 
       yield lambda { |&render|
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        error = assert_raises(Maker::Previews::SvgRasterizer::RasterizeError, &render)
+        error = assert_raises(Previews::SvgRasterizer::RasterizeError, &render)
         [ error, Process.clock_gettime(Process::CLOCK_MONOTONIC) - started ]
       }
     end
   ensure
     saved.each { |key, value| value.nil? ? ENV.delete(key) : ENV[key] = value }
-    Maker::Previews::SvgRasterizer.reset_bin!
+    Previews::SvgRasterizer.reset_bin!
   end
 
   # A GERBER JOB FILE naming a subset of the layers beside it. `FilesAttributes[].Path` is the only
-  # key `Maker::GerberSets` reads; the rest is what a real KiCad export writes around it, kept so
+  # key `GerberSets` reads; the rest is what a real KiCad export writes around it, kept so
   # the fixture is a job file rather than a hash with one key in it.
   #
   # THE `./` PREFIX IS DELIBERATE AND IS PART OF WHAT THIS FIXTURE TESTS: real exporters write any

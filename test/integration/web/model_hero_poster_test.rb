@@ -18,7 +18,7 @@ module Web
       sign_in_web!(@user)
       Library::Scanner.call(@user, root: @root.to_s, max_delete_pct: 100)
       @node = @user.nodes.find_by!(storage_path: "bracket.stl")
-      @model = @user.maker_models.create!(title: "Bracket")
+      @model = @user.models.create!(title: "Bracket")
       @model.file_attachments.create!(user: @user, node_id: @node.node_id, role: "model")
     end
 
@@ -29,9 +29,9 @@ module Web
 
     # The thumbnail row the scan queued (one per node and kind), at the file's current content.
     def thumbnail!(status)
-      preview = @user.maker_previews.find_or_initialize_by(node_id: @node.node_id, kind: "thumbnail")
+      preview = @user.previews.find_or_initialize_by(node_id: @node.node_id, kind: "thumbnail")
       preview.update!(status:, version_id: FileLayer.current.stat(@user, node_id: @node.node_id).content_token,
-                      renderer_revision: Maker::Previews::Enqueue.revision_for_name(@node.name, "thumbnail"))
+                      renderer_revision: Previews::Enqueue.revision_for_name(@node.name, "thumbnail"))
     end
 
     test "a render that finished without a picture is a line beside View in 3D, not an empty card" do

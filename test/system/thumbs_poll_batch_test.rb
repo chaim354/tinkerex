@@ -4,7 +4,7 @@ require "application_system_test_case"
 # id into ONE GET, and Puma refuses a query string over 10 KB with a 400 before the app sees it: a
 # node id is 39 bytes once comma-joined and encoded, so a panel of 272 pending tiles (10,609 bytes,
 # measured on a dev server) failed on every poll and none of its thumbnails ever arrived. Sharing the
-# project page's 300-tile budget between folders (Maker::ProjectFolderListing) is what lets one
+# project page's 300-tile budget between folders (ProjectFolderListing) is what lets one
 # folder panel hold that many. Only a browser runs the poll, so only a browser can see it; the 400
 # reaches the console as a failed resource load, which `assert_no_console_errors` catches.
 #
@@ -19,10 +19,10 @@ class ThumbsPollBatchTest < ApplicationSystemTestCase
   end
 
   test "a panel of 280 pending thumbnails is polled in batches the server accepts" do
-    project = @user.maker_projects.create!(name: "Wall System")
+    project = @user.projects.create!(name: "Wall System")
     folder = project_folder_rows!(@user, project)
-    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Maker::ProjectFolders::ROOT)
-    folder.update!(storage_path: File.join(Maker::ProjectFolders::ROOT, project.slug))
+    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
+    folder.update!(storage_path: File.join(ProjectFolders::ROOT, project.slug))
     @root.join(folder.storage_path).mkpath
     plates = create_node!(@user, node_id: SecureRandom.uuid, name: "Centerpieces", kind: "dir",
                                  parent_node_id: folder.node_id, mtime: 1, size: 0)

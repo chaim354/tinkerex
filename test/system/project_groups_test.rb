@@ -25,8 +25,8 @@ class ProjectGroupsTest < ApplicationSystemTestCase
     { "d-lamp" => "lamp", "d-arbor" => "arbor" }.each do |id, name|
       @user.nodes.create!(node_id: id, name:, kind: "dir", mtime: 1, size: 0)
     end
-    @lamp = @user.maker_projects.create!(name: "Lamp").tap { |p| p.update_column(:folder_node_id, "d-lamp") }
-    @arbor = @user.maker_projects.create!(name: "Arbor").tap { |p| p.update_column(:folder_node_id, "d-arbor") }
+    @lamp = @user.projects.create!(name: "Lamp").tap { |p| p.update_column(:folder_node_id, "d-lamp") }
+    @arbor = @user.projects.create!(name: "Arbor").tap { |p| p.update_column(:folder_node_id, "d-arbor") }
     [ [ "shade.lbrn2", "d-lamp" ], [ "front.svg", "d-lamp" ], [ "arbor.lbrn2", "d-arbor" ], [ "loose.lbrn2", nil ] ]
       .each_with_index do |(name, parent), i|
         @user.nodes.create!(node_id: "n-#{i}", name:, kind: "file", parent_node_id: parent,

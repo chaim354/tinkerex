@@ -1,4 +1,4 @@
-# REAL .xlsx PACKAGES, BUILT IN RUBY, for the workbook viewer and its save door (Maker::Xlsx).
+# REAL .xlsx PACKAGES, BUILT IN RUBY, for the workbook viewer and its save door (Xlsx).
 #
 # BUILT, NOT COMMITTED, for three_mf_fixture.rb's reason: an .xlsx is a ZIP OF XML PARTS THAT
 # REFER TO EACH OTHER — a cell's `s` names a cellXfs entry, a `t="s"` value is an index into the
@@ -177,7 +177,7 @@ module XlsxFixture
   end
 
   # An extension list Excel would keep and this app has never heard of. It also switches row
-  # operations off for the sheet (Maker::Xlsx::Workbook::ROW_SAFE_ELEMENTS), so the row-operation
+  # operations off for the sheet (Xlsx::Workbook::ROW_SAFE_ELEMENTS), so the row-operation
   # tests build Parts with `ext: false`.
   EXT_LST = (%(<extLst><ext uri="{TINKEREX-FIXTURE}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">) +
              %(<x14:fixtureMarker keep="1"/></ext></extLst>)).freeze

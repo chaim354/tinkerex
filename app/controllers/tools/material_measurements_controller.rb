@@ -11,7 +11,7 @@ module Tools
                name: "material-uploads", with: -> { too_many_uploads }
 
     def create
-      added = Maker::Material::Sources.uploads(params[:uploads])
+      added = Material::Sources.uploads(params[:uploads])
       render_estimate(submitted_estimate.adding(added.parts, notes: added.notes), parts_changed: true)
     end
 

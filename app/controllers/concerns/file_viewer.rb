@@ -13,7 +13,7 @@ module FileViewer
 
   # Everything files/_viewer reads, one value per file. `info` is the port's stat; `kind`,
   # `gerber_layers` and `gerber_single` are viewer_for's three facts; `manifest` is
-  # Maker::ThreeMfManifest's answer (nil for anything that is not a 3MF).
+  # ThreeMfManifest's answer (nil for anything that is not a 3MF).
   Viewer = Data.define(:node, :info, :kind, :gerber_layers, :gerber_single, :thumbnail, :manifest)
 
   private
@@ -38,7 +38,7 @@ module FileViewer
                # the catalog's size column and cached by content token, so it is one query per view of
                # one file and nothing after the first. A read with no decision in it, so it stays a
                # line here (and one in Public::Files::ViewState) rather than joining `viewer_for`.
-               manifest: Maker::ThreeMfManifest.for(user: current_user, node:))
+               manifest: ThreeMfManifest.for(user: current_user, node:))
   end
 
   # The thumbnail for THIS content AND this build of its renderer, enqueueing when there is none.
@@ -58,14 +58,14 @@ module FileViewer
   # renderer bump, which keeps its picture of this same content up — or nil when nothing can render
   # this name.
   def current_thumbnail(node, token)
-    row = Maker::Previews::Enqueue.current_preview(user: current_user, node_id: node.node_id,
+    row = Previews::Enqueue.current_preview(user: current_user, node_id: node.node_id,
                                                    name: node.name, version_id: token,
                                                    kind: "thumbnail")
-    revision = row && Maker::Previews::Enqueue.revision_for_name(node.name, row.kind)
-    return row if row && !Maker::Previews::Enqueue.needs_job?(row, version_id: token, revision:,
+    revision = row && Previews::Enqueue.revision_for_name(node.name, row.kind)
+    return row if row && !Previews::Enqueue.needs_job?(row, version_id: token, revision:,
                                                               retry_failed: false)
 
-    Maker::Previews::Enqueue.call(user: current_user, node_id: node.node_id,
+    Previews::Enqueue.call(user: current_user, node_id: node.node_id,
                                   name: node.name, version_id: token, kind: "thumbnail")
   end
 end

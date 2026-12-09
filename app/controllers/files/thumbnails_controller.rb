@@ -17,7 +17,7 @@ module Files
       ids = params[:ids].to_s.split(",").first(200) # bound the batch
       nodes = current_user.nodes.present.where(node_id: ids).to_a
       info = FileLayer.current.stat_all(current_user, node_ids: nodes.map(&:node_id))
-      map = Maker::Previews::ThumbnailMap.from_info(current_user, nodes.map(&:node_id), info,
+      map = Previews::ThumbnailMap.from_info(current_user, nodes.map(&:node_id), info,
                                                    backfill: false)
 
       # A NODE WITH NO ROW MUST STILL GET AN ANSWER, AND THIS LINE IS WHY THE SPINNER USED TO RUN
@@ -38,7 +38,7 @@ module Files
       #     keeps polling. `backfill: false` above means this door never creates one, so saying
       #     "unsupported" here would freeze a thumbnail that is genuinely on its way.
       #
-      # A ROW WITH A PICTURE ANSWERS `ready`, A REBUILD INCLUDED — `Maker::Preview#wire_status`, the
+      # A ROW WITH A PICTURE ANSWERS `ready`, A REBUILD INCLUDED — `Preview#wire_status`, the
       # mapping the v1 API answers by too, so the two wires cannot drift apart. The poll asks "is there
       # something to show in this cell yet?", and an older build's picture of this same content is
       # that; a `rebuilding` status on this wire would match neither of thumbs_controller.js's arms and
@@ -49,7 +49,7 @@ module Files
         preview = node && map.thumb(id)
         if preview
           h[id] = { status: preview.wire_status, url: (url_for(preview.asset) if preview.servable?) }
-        elsif node.nil? || Maker::Previews::Registry.for_filename(node.name).nil?
+        elsif node.nil? || Previews::Registry.for_filename(node.name).nil?
           h[id] = { status: "unsupported", url: nil }
         end
       end

@@ -10,11 +10,11 @@ module McpServer
         tool_name "list_projects"
         description "List this user's projects, newest change first: slug, name, status, kind, " \
                     "library folder path, open task count. Filter by status " \
-                    "(#{Maker::Project::STATUSES.join(", ")}) and/or a name substring. " \
+                    "(#{Project::STATUSES.join(", ")}) and/or a name substring. " \
                     "At most #{LIST_CAP} rows; truncated is true when there were more."
         input_schema(
           properties: {
-            status: { type: "string", enum: Maker::Project::STATUSES },
+            status: { type: "string", enum: Project::STATUSES },
             q: { type: "string", maxLength: 80, description: "A substring of the name, case-insensitive." }
           },
           required: [], additionalProperties: false
@@ -22,11 +22,11 @@ module McpServer
         reads!
 
         def self.perform(user, status: nil, q: nil)
-          scope = user.maker_projects.by_status(status).order(updated_at: :desc, id: :desc)
-          scope = scope.where("LOWER(name) LIKE ? ESCAPE '\\'", like(Maker::Project, q)) if q.present?
+          scope = user.projects.by_status(status).order(updated_at: :desc, id: :desc)
+          scope = scope.where("LOWER(name) LIKE ? ESCAPE '\\'", like(Project, q)) if q.present?
           rows, truncated = capped(scope)
-          tree = Maker::LibraryTree.new(user)
-          open = user.maker_tasks.open.where(taskable_type: "Maker::Project", taskable_id: rows.map(&:id))
+          tree = LibraryTree.new(user)
+          open = user.tasks.open.where(taskable_type: "Project", taskable_id: rows.map(&:id))
                      .group(:taskable_id).count
           { projects: rows.map { |p| Render.project(p, tree:, open_tasks: open.fetch(p.id, 0)) }, truncated: }
         end
@@ -44,12 +44,12 @@ module McpServer
 
         def self.perform(user, slug:)
           p = project!(user, slug)
-          tree = Maker::LibraryTree.new(user)
+          tree = LibraryTree.new(user)
           tasks = p.tasks.reorder(Arel.sql("CASE status WHEN 'done' THEN 1 ELSE 0 END"), :position, :id).to_a
           entries = p.build_log_entries.reorder(logged_at: :desc, id: :desc).limit(ENTRIES)
                      .includes(:rich_text_body).to_a
           boms = p.boms.order(:id).to_a
-          counts = Maker::BomLine.where(bom_id: boms.map(&:id)).group(:bom_id).count
+          counts = BomLine.where(bom_id: boms.map(&:id)).group(:bom_id).count
           attachments = p.file_attachments.to_a
           nodes = user.nodes.present.where(node_id: attachments.map(&:node_id)).index_by(&:node_id)
           Render.project(p, tree:, open_tasks: tasks.count { |t| t.status != "done" }).merge(
@@ -75,21 +75,21 @@ module McpServer
           properties: {
             name: { type: "string", minLength: 1, maxLength: 200 },
             description: { type: "string" },
-            status: { type: "string", enum: Maker::Project::STATUSES },
-            kind: { type: "string", enum: Maker::Project::KINDS }
+            status: { type: "string", enum: Project::STATUSES },
+            kind: { type: "string", enum: Project::KINDS }
           },
           required: %w[name], additionalProperties: false
         )
         writes!
 
         def self.perform(user, name:, description: nil, status: nil, kind: nil)
-          p = user.maker_projects.create!({ name:, description:, status:, kind: }.compact)
+          p = user.projects.create!({ name:, description:, status:, kind: }.compact)
           note = ensure_folder(user, p)
-          Render.project(p, tree: Maker::LibraryTree.new(user), open_tasks: 0)
+          Render.project(p, tree: LibraryTree.new(user), open_tasks: 0)
                 .merge(description: p.description, note: note).compact
         end
 
-        # Maker::CreateProject's best effort, for its reason: the project exists
+        # CreateProject's best effort, for its reason: the project exists
         # whether or not the library answered, and the folder is tried again on the next project
         # view. Only the two port failures are swallowed; anything else propagates.
         def self.ensure_folder(user, p)
@@ -114,8 +114,8 @@ module McpServer
             slug: { type: "string" },
             name: { type: "string", minLength: 1, maxLength: 200 },
             description: { type: "string" },
-            status: { type: "string", enum: Maker::Project::STATUSES },
-            kind: { type: "string", enum: Maker::Project::KINDS }
+            status: { type: "string", enum: Project::STATUSES },
+            kind: { type: "string", enum: Project::KINDS }
           },
           required: %w[slug], additionalProperties: false
         )
@@ -123,9 +123,9 @@ module McpServer
 
         def self.perform(user, slug:, name: nil, description: nil, status: nil, kind: nil)
           p = project!(user, slug)
-          # The stamp follows the status inside the model (Maker::Project's before_save).
+          # The stamp follows the status inside the model (Project's before_save).
           p.update!({ name:, description:, kind:, status: }.compact)
-          Render.project(p, tree: Maker::LibraryTree.new(user))
+          Render.project(p, tree: LibraryTree.new(user))
                 .merge(description: p.description, archived_at: Render.time(p.archived_at))
         end
       end

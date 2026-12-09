@@ -4,7 +4,7 @@ module Projects
   #
   # THE ONE EXCEPTION TO "NO REPOSITORY, NO EDITING", AND IT IS CONFINED BY SHAPE RATHER THAN BY A
   # CHECK: this action takes no node id, no name and no parent — it asks the project's own listing
-  # which row is the README (Maker::Readme.row_in owns that preference order) and writes that, or
+  # which row is the README (Readme.row_in owns that preference order) and writes that, or
   # creates NAMES.first when there is none. There is no parameter that could point it at another
   # file, which is why docs/invariants/git-editing.md can describe the exception as one door rather
   # than as a predicate someone can loosen.
@@ -22,7 +22,7 @@ module Projects
   # version, and the editor says how to (open it, keep the draft, reload) instead of offering to
   # discard it.
   #
-  # SINCE 2026-11-05 THE SAVE EXPANDS THE README'S LIVE REGIONS (Maker::Readme::Live, `:file` mode)
+  # SINCE 2026-11-05 THE SAVE EXPANDS THE README'S LIVE REGIONS (Readme::Live, `:file` mode)
   # BEFORE WRITING — the snapshot in the file is as fresh as the Save, and the only writer of it.
   class ReadmesController < ApplicationController
     include Projects::ComposerRefusal
@@ -33,10 +33,10 @@ module Projects
               "below; copy what you need, then reload the page.".freeze
 
     def update
-      project = current_user.maker_projects.find_by!(slug: params[:project_id])
-      listing = Maker::ProjectFolderListing.new(current_user, project)
+      project = current_user.projects.find_by!(slug: params[:project_id])
+      listing = ProjectFolderListing.new(current_user, project)
       draft = params[:content].to_s
-      row = listing.available? ? Maker::Readme.row_in(listing.loose) : nil
+      row = listing.available? ? Readme.row_in(listing.loose) : nil
       return refuse(project, row, draft, "This project has no folder in the library yet, so the README has nowhere to go.", listing:) unless listing.available?
       # A BLANK BODY IS REFUSED RATHER THAN WRITTEN, and it is the SERVER half of the editor's
       # `disabled` textarea: without JavaScript, or with the bundle failing to load, the buffer is
@@ -51,21 +51,21 @@ module Projects
       # table or picture the page shows at the moment of this Save, and a hand-typed directive is
       # filled and closed. The cap is checked on the EXPANDED text, because that is what lands in the
       # file; the draft handed back on a refusal is what the maker TYPED, never the expansion.
-      context = Maker::Readme::Live::Context.new(user: current_user, project:, listing:)
-      body = Maker::Readme::Live.expand(draft, context:, mode: :file)
+      context = Readme::Live::Context.new(user: current_user, project:, listing:)
+      body = Readme::Live.expand(draft, context:, mode: :file)
       return refuse(project, row, draft, "This README is too large to edit here once its live tables are filled in.", listing:) if
         body.bytesize > FilesController::EDITABLE_MAX_BYTES
 
-      result = Maker::TextSave.call(
+      result = TextSave.call(
         user: current_user, node: row&.node, parent_node_id: listing.folder_id,
-        name: Maker::Readme::NAMES.first, body:, base_token: params[:base_token],
+        name: Readme::NAMES.first, body:, base_token: params[:base_token],
         # THE PENDING EDIT ONLY WHEN THE FOLDER ITSELF IS THE WORKING TREE. A repository NESTED in
         # the folder has its own README and its own commit box; this door never touches it.
         repo_root_node_id: (listing.folder_id if listing.root_repo?)
       )
       # TextSave answers :conflict for both of its refusals (stale and removed); the maker's
       # sentence says what to do with the draft they are still holding.
-      return refuse(project, row, draft, result.error == Maker::TextSave::REMOVED ? REMOVED : STALE, listing:) unless result.ok
+      return refuse(project, row, draft, result.error == TextSave::REMOVED ? REMOVED : STALE, listing:) unless result.ok
 
       redirect_to project_path(project), notice: "Saved the README."
     rescue FileLayer::UnsupportedOperation

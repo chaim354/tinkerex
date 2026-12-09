@@ -10,7 +10,7 @@ module Web
   # THE DEMO'S PASSWORD IS KNOWN HERE AND IS RANDOM IN PRODUCTION, deliberately: the account doors
   # are sent the RIGHT current password, so what refuses them is the guard and never Devise's own
   # "Current password is invalid". The demo also has its handle, as the reset gives it, so what
-  # refuses publishing is the guard and never Maker::Project's "needs a handle first".
+  # refuses publishing is the guard and never Project's "needs a handle first".
   #
   # Each refusal is a sentence on the page or in the body. Requests are the shapes the real forms
   # send, and the forms' rendered field names are asserted first (CLAUDE.md §14d): a test that posts
@@ -139,7 +139,7 @@ module Web
       assert_select "form[action=?] input[name=?]", projects_path, "project[name]"
 
       # The new form has no visibility field; this is the hand-posted value the controller permits.
-      assert_no_difference -> { Maker::Project.count } do
+      assert_no_difference -> { Project.count } do
         post projects_path, params: { project: { name: "Desk Lamp", visibility: "public" } }
       end
       assert_response :unprocessable_entity
@@ -147,20 +147,20 @@ module Web
 
       post projects_path, params: { project: { name: "Desk Lamp" } }
       assert_response :redirect
-      assert_equal %w[private], @demo.maker_projects.pluck(:visibility)
+      assert_equal %w[private], @demo.projects.pluck(:visibility)
     end
 
     test "control: an ordinary account's identical create publishes" do
       sign_in_as(@maker)
       post projects_path, params: { project: { name: "Desk Lamp", visibility: "public" } }
       assert_response :redirect
-      assert_equal %w[public], @maker.maker_projects.pluck(:visibility)
+      assert_equal %w[public], @maker.projects.pluck(:visibility)
     end
 
     # THE PUBLISHING TAB since 2026-10-26 (the Publish panel until then): its refusals return to it.
     test "the demo cannot publish from the Publishing tab or the edit form, and saving it private still works" do
       sign_in_demo!
-      project = @demo.maker_projects.create!(name: "Desk Lamp")
+      project = @demo.projects.create!(name: "Desk Lamp")
       get publishing_project_path(project)
       assert_select "form.publish-form" do
         assert_select "input[type=radio][name=?][value=?]", "project[visibility]", "public"
@@ -189,7 +189,7 @@ module Web
 
     test "control: an ordinary account's identical Publishing tab save publishes" do
       sign_in_as(@maker)
-      project = @maker.maker_projects.create!(name: "Desk Lamp")
+      project = @maker.projects.create!(name: "Desk Lamp")
       patch project_path(project), params: { project: { visibility: "public" }, return_to: "publishing" }
       assert_redirected_to publishing_project_path(project)
       assert_match(/Published at/, flash[:notice].to_s)
@@ -237,7 +237,7 @@ module Web
     # Live on s3 -- what the public box runs -- and so capped like the other two.
     test "the demo's build-log upload over the cap is refused naming the limit, and nothing is written" do
       sign_in_demo!
-      project = @demo.maker_projects.create!(name: "Desk Lamp")
+      project = @demo.projects.create!(name: "Desk Lamp")
       entry = project.build_log_entries.create!(user: @demo, body: "step one", logged_at: Time.current)
       get project_path(project)
       assert_select "form.uploader[action=?] input[type=file][name=?]", build_log_entry_uploads_path(entry), "file[]"
@@ -252,7 +252,7 @@ module Web
 
     test "control: an ordinary account's identical build-log upload lands" do
       sign_in_as(@maker)
-      project = @maker.maker_projects.create!(name: "Desk Lamp")
+      project = @maker.projects.create!(name: "Desk Lamp")
       entry = project.build_log_entries.create!(user: @maker, body: "step one", logged_at: Time.current)
       post build_log_entry_uploads_path(entry), params: { file: [ upload("big.stl", 1025) ] }
       assert_redirected_to project_path(project)

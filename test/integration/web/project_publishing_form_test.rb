@@ -15,7 +15,7 @@ module Web
       @user = User.create!(email: "pubform-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Desk Lamp")
+      @project = @user.projects.create!(name: "Desk Lamp")
     end
 
     # --- the save ------------------------------------------------------------------------------

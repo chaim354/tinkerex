@@ -34,8 +34,8 @@
     button here as well, one control in two places; New ▾ creates in this same folder
     (FolderDestination), so nothing is lost by its going. %>
 <% adoptable_folder = @folder && @folder_project.nil? &&
-                      Maker::ProjectDiscovery.adoptable_name?(@folder.name) &&
-                      !(@folder.parent_node_id.nil? && @folder.name == Maker::ProjectFolders::ROOT) %>
+                      ProjectDiscovery.adoptable_name?(@folder.name) &&
+                      !(@folder.parent_node_id.nil? && @folder.name == ProjectFolders::ROOT) %>
 <%# THE MENU RENDERS ONLY WHEN IT WILL HOLD AN ITEM, and the folder arm therefore asks what the
     folder arm actually offers. Until slice 2 of the 2026-10-08 redesign "is there a folder" was
     NOT that question: on a non-scannable backend, a dot-folder or the
@@ -55,7 +55,7 @@
           <%# PIN TO THE SIDEBAR (structural redesign, slice 2): the folder being viewed, never the
               library root (no @folder there), and never in flat/search mode (also no @folder). %>
           <% if @folder %>
-            <% if current_user.maker_pins.exists?(node_id: @folder.node_id) %>
+            <% if current_user.pins.exists?(node_id: @folder.node_id) %>
               <%= button_to "Unpin from sidebar", pin_path(@folder.node_id), method: :delete,
                             class: "menu-item", data: { turbo: false } %>
             <% else %>
@@ -218,7 +218,7 @@
     <%# A PROJECT'S FOLDER SAYS WHAT THE SWEEP WILL DO TO IT, BEFORE IT DOES IT (F onboarding,
         2026-10-13). Only the folder a project claims (`@folder_project` is an exact match on
         folder_node_id, so a subfolder carries no line), because only its top level is the sweep's
-        inbox. `autofile?` picks the sentence: off, Maker::ProjectIntake attaches and files
+        inbox. `autofile?` picks the sentence: off, ProjectIntake attaches and files
         nothing, and a line promising a move would be false. On, the exceptions are named because
         they are the files a maker would worry about: a README is never filed, and nothing inside a
         git working tree is. One line, not a panel: it sits above the files it is about. %>

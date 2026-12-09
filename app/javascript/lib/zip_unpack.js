@@ -16,7 +16,7 @@ export { isZip }
 
 // Sort a selection into MODEL ZIPS (unpacked) and everything else (uploaded as it is). Each .zip is
 // listed once, never inflated here. "Model" is the server's vocabulary — `modelExts` is
-// Maker::FileAttachment::MODEL_EXTS, rendered into the page — never a list kept here. A zip JSZip
+// FileAttachment::MODEL_EXTS, rendered into the page — never a list kept here. A zip JSZip
 // cannot open is "everything else": it uploads as a file, exactly as it did before this existed,
 // and its name is reported.
 export async function splitSelection(files, modelExts) {

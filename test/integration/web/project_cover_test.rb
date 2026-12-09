@@ -17,7 +17,7 @@ module Web
       @user = User.create!(email: "cover-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Desk Lamp")
+      @project = @user.projects.create!(name: "Desk Lamp")
       @user.nodes.create!(node_id: "n-photo", name: "hero.png", kind: "file")
       @user.nodes.create!(node_id: "n-part", name: "arm.stl", kind: "file")
     end
@@ -67,7 +67,7 @@ module Web
 
     test "choosing a cover on create stores it" do
       post projects_path, params: { project: { name: "Lamp Two", cover_node_id: "n-photo" } }
-      assert_equal "n-photo", @user.maker_projects.find_by!(slug: "lamp-two")[:cover_node_id]
+      assert_equal "n-photo", @user.projects.find_by!(slug: "lamp-two")[:cover_node_id]
     end
 
     test "choosing a cover on edit stores it and wins over the derived pick" do

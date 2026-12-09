@@ -83,7 +83,7 @@ Rails.application.configure do
   # is already servicing, reentering and starving that pool. Verified empirically: the `generators`
   # bundle's own module graph (2 sequential fetches, then 4 of makerjs's bare-specifier deps fetched
   # at once) against a stock 3-4-thread Puma pool made most requests stall 14-24 seconds and several
-  # outright 404 (see Maker::Addons::Source::Local's comment for the full account). Phase B's real,
+  # outright 404 (see Addons::Source::Local's comment for the full account). Phase B's real,
   # separate static container has its own pool and is reached over real HTTP via ADDON_SOURCE_URL in
   # production; this local mode is dev/test-only, and not something a developer needs to opt into —
   # it's the default, ASSUMING the addons repo is checked out beside this one. If it isn't,

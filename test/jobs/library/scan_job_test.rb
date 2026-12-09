@@ -413,11 +413,11 @@ module Library
   end
 
   # The project-folder intake runs at the END of #perform. ORDER IS A CORRECTNESS CONSTRAINT, not
-  # tidiness — see Maker::ProjectIntake and the spec's §5.
+  # tidiness — see ProjectIntake and the spec's §5.
   #
   # PROVED BY EFFECT, NOT BY CALL-ORDER RECORDING, and that is deliberate on two counts. `stub`
   # does not exist in this suite (minitest 6 dropped minitest/mock — see
-  # test/jobs/maker/generate_preview_job_test.rb's forcing_available), and more importantly a
+  # test/jobs/generate_preview_job_test.rb's forcing_available), and more importantly a
   # recorded order would assert the implementation rather than the guarantee. Here the file
   # exists ONLY on disk: the intake can only attach a node the reconcile has already created, so
   # an attachment at the end of one #perform IS the proof that the reconcile ran first.
@@ -437,12 +437,12 @@ module Library
       @user = User.create!(email: "job-#{SecureRandom.hex(6)}@example.com")
       # A Share adapter rooted at @root, so ensure_library_folder! below goes through the PORT's
       # mkdir (port_writable? true) and stamps a real storage_path under @root, AND so the intake's
-      # own file move (Maker::MoveNode -> FileLayer.current.move) lands on the same directory the
+      # own file move (MoveNode -> FileLayer.current.move) lands on the same directory the
       # scan just read. Chunk mode's mkdir never touches disk and leaves storage_path nil — the
       # file below needs a real on-disk parent to be written into.
       FileLayer.current = FileLayer::Share.new(root: @root)
 
-      @project = @user.maker_projects.create!(name: "Desk Lamp")
+      @project = @user.projects.create!(name: "Desk Lamp")
       @folder = @project.ensure_library_folder!(@user)
       # A file that exists on disk and in NO node row — "someone drops a file on the NAS in
       # Finder". Path must match the folder's storage_path. The mkdir_p is usually a no-op (the
@@ -468,13 +468,13 @@ module Library
                    "the intake ran after the reconcile — it filed a node the reconcile created"
     end
 
-    # THE FINDING THIS PINS: intake_project_folders used to call Maker::ProjectIntake.for_user
+    # THE FINDING THIS PINS: intake_project_folders used to call ProjectIntake.for_user
     # directly and throw its RunResult away, so a cap refusal reached via a scan-triggered intake
     # logged NOTHING — reproduced by forcing PROJECT_ORGANIZE_MAX_MOVES=1 against two loose files
     # and finding no match anywhere in the log for /cap/i, /refus/i or /attached/i. The identical
-    # trip on a chunk deployment (Maker::ProjectIntakeJob#report) already warns — see
+    # trip on a chunk deployment (ProjectIntakeJob#report) already warns — see
     # project_intake_job_test.rb's "the cap refusal is logged", same wording, same regex, driven
-    # through Library::ScanJob here instead of Maker::ProjectIntakeJob directly, because that is
+    # through Library::ScanJob here instead of ProjectIntakeJob directly, because that is
     # the path this finding was about. There is no shared capture_log helper reachable from this
     # sibling class (see the class comment above), so this inlines it exactly as
     # project_intake_job_test.rb's own version of this test does.
@@ -504,13 +504,13 @@ module Library
     # first. WHICH model it is proves the rest: loose at `Projects/desk-lamp/`, the built-in `*`
     # shelf makes the project's own folder its key; the intake then files it into
     # `Projects/desk-lamp/models/`, under the built-in `Projects/*/models` shelf, where it is its
-    # own model titled "bracket" (Maker::ModelIntake::SHELVES).
+    # own model titled "bracket" (ModelIntake::SHELVES).
     #
     # MUTATION-CHECKED: moving intake_models(user) above intake_project_folders(user) in
     # Library::ScanJob#perform turns this RED with [] — re-measured 2026-10-19 (F-S07-1).
     #
     # THAT VALUE HAS MOVED THREE TIMES, AND THIS COMMENT TRAILED EVERY MOVE. ["Projects"] until
-    # the shelves (now `Maker::ModelIntake::SHELVES`) gained `"*"` (re-measured 2026-08-26); then
+    # the shelves (now `ModelIntake::SHELVES`) gained `"*"` (re-measured 2026-08-26); then
     # ["desk-lamp"], the project's whole folder as one model nothing reaps, until the catalog began
     # dropping a folder a project claims (2026-09-02). Since then the key it would mint is CLAIMED,
     # so the swap catalogues nothing at the old path and the model arrives a scan late: under
@@ -523,11 +523,11 @@ module Library
 
       Library::ScanJob.perform_now(user_id: @user.id, root: @root)
 
-      assert_equal [ "bracket" ], @user.maker_models.pluck(:title),
+      assert_equal [ "bracket" ], @user.models.pluck(:title),
                    "no model, or one not titled after the file, means the catalog ran BEFORE the " \
                    "intake moved bracket.stl: still loose at the project root, it keyed to the " \
                    "project's claimed folder, so it was left for a later scan"
-      model = @user.maker_models.sole
+      model = @user.models.sole
       node = @user.nodes.find_by!(node_id: model.auto_node_id)
       assert_equal "models", @user.nodes.find_by(node_id: node.parent_node_id).name
       assert_equal [ node.node_id ], model.file_attachments.pluck(:node_id),
@@ -541,12 +541,12 @@ module Library
     # itself failed."
     #
     # ALSO PINS THAT THE RAISE REACHES THAT RESCUE THROUGH THE JOB WRAPPER. #discover_projects
-    # calls Maker::ProjectDiscoveryJob.perform_now, and ActiveJob is entitled to swallow or
+    # calls ProjectDiscoveryJob.perform_now, and ActiveJob is entitled to swallow or
     # re-raise on its own terms (its discard_on covers RecordNotFound); a RuntimeError must arrive
     # at the rescue that logs it.
     test "a project discovery failure does not fail a scan that already succeeded" do
-      original = Maker::ProjectDiscovery.method(:for_user)
-      Maker::ProjectDiscovery.define_singleton_method(:for_user) { |**| raise "discovery exploded" }
+      original = ProjectDiscovery.method(:for_user)
+      ProjectDiscovery.define_singleton_method(:for_user) { |**| raise "discovery exploded" }
       begin
         log = nil
         prior = Rails.logger
@@ -564,7 +564,7 @@ module Library
         assert_match(/project discovery failed for user #{@user.id}: RuntimeError: discovery exploded/,
                      log, "the swallowed failure must still be written down somewhere")
       ensure
-        Maker::ProjectDiscovery.define_singleton_method(:for_user, original)
+        ProjectDiscovery.define_singleton_method(:for_user, original)
       end
     end
 
@@ -576,14 +576,14 @@ module Library
     # generate_preview_job_test.rb. The ensure is load-bearing: a leaked override would make
     # every later test in this process see a broken intake.
     test "an intake failure does not fail a scan that already succeeded" do
-      original = Maker::ProjectIntake.method(:for_user)
-      Maker::ProjectIntake.define_singleton_method(:for_user) { |**| raise "intake exploded" }
+      original = ProjectIntake.method(:for_user)
+      ProjectIntake.define_singleton_method(:for_user) { |**| raise "intake exploded" }
       begin
         assert_nothing_raised { Library::ScanJob.perform_now(user_id: @user.id, root: @root) }
         assert @user.nodes.present.exists?(name: "panel.svg"),
                "the reconcile's work stands — it committed before the intake ran"
       ensure
-        Maker::ProjectIntake.define_singleton_method(:for_user, original)
+        ProjectIntake.define_singleton_method(:for_user, original)
       end
     end
 
@@ -593,12 +593,12 @@ module Library
     # the three to be mistaken for "the scan failed" by an operator reading the failed-jobs table.
     #
     # ALSO PINS THAT THE RAISE REACHES THAT RESCUE THROUGH THE JOB WRAPPER. #intake_models calls
-    # Maker::ModelIntakeJob.perform_now, and ActiveJob is entitled to swallow or re-raise on its
+    # ModelIntakeJob.perform_now, and ActiveJob is entitled to swallow or re-raise on its
     # own terms (its discard_on covers RecordNotFound); a RuntimeError must arrive at the rescue
     # that logs it.
     test "a model catalog failure does not fail a scan that already succeeded" do
-      original = Maker::ModelIntake.method(:for_user)
-      Maker::ModelIntake.define_singleton_method(:for_user) { |**| raise "catalog exploded" }
+      original = ModelIntake.method(:for_user)
+      ModelIntake.define_singleton_method(:for_user) { |**| raise "catalog exploded" }
       begin
         log = nil
         prior = Rails.logger
@@ -618,7 +618,7 @@ module Library
         assert_match(/model catalog failed for user #{@user.id}: RuntimeError: catalog exploded/,
                      log, "the swallowed failure must still be written down somewhere")
       ensure
-        Maker::ModelIntake.define_singleton_method(:for_user, original)
+        ModelIntake.define_singleton_method(:for_user, original)
       end
     end
   end
@@ -632,7 +632,7 @@ module Library
   #
   # WHAT MAKES IT WORTH A TEST RATHER THAN A COMMENT: the intake sweep's whole job is to move loose
   # files at a project root into category subfolders, and doing that to a tracked file is a delete
-  # plus an untracked add as far as git is concerned. Maker::AttachToProject's `:in_working_tree`
+  # plus an untracked add as far as git is concerned. AttachToProject's `:in_working_tree`
   # is the only thing standing between the sweep and someone's repository, it is detected purely by
   # the `.git` MARKER NODE surviving the scan (Library::RepoMetadata), and discovery now hands the
   # sweep project folders it never had before. Three independent mechanisms, one outcome.
@@ -662,7 +662,7 @@ module Library
     test "the repo is adopted as a project and its files are attached" do
       Library::ScanJob.perform_now(user_id: @user.id, root: @root)
 
-      project = @user.maker_projects.sole
+      project = @user.projects.sole
       assert_equal "my-firmware", project.name
       assert_equal firmware_dir.node_id, project.folder_node_id
       assert_equal %w[bracket.stl README.md].sort,
@@ -705,7 +705,7 @@ module Library
     test "a repo checked out at the Projects root is not adopted" do
       Library::ScanJob.perform_now(user_id: @user.id, root: @root)
 
-      assert_equal [ "my-firmware" ], @user.maker_projects.pluck(:name),
+      assert_equal [ "my-firmware" ], @user.projects.pluck(:name),
                    "a project named .git means the dot rule stopped covering the marker"
     end
   end
@@ -720,7 +720,7 @@ module Library
     setup do
       @root = Dir.mktmpdir
       @user = User.create!(email: "job-#{SecureRandom.hex(6)}@example.com")
-      # A Share adapter rooted at @root, so the intake's own move (Maker::MoveNode ->
+      # A Share adapter rooted at @root, so the intake's own move (MoveNode ->
       # FileLayer.current.move) lands on the same directory the scan just read.
       FileLayer.current = FileLayer::Share.new(root: @root)
 
@@ -737,7 +737,7 @@ module Library
     test "one perform discovers the project AND attaches and files its loose file" do
       Library::ScanJob.perform_now(user_id: @user.id, root: @root)
 
-      project = @user.maker_projects.sole
+      project = @user.projects.sole
       assert_equal "Desk Lamp", project.name
       assert_equal "desk-lamp", project.slug
 
@@ -766,7 +766,7 @@ module Library
     end
 
     # A DISCOVERED PROJECT'S MESH IS FILED AND CATALOGUED IN THE SAME PERFORM. `panel.svg` above is
-    # role "vector", so Maker::ModelIntake.classify never looks at it; `bracket.stl` it does.
+    # role "vector", so ModelIntake.classify never looks at it; `bracket.stl` it does.
     # `Projects/` is a shelf (the built-in `*`) and `Desk Lamp` is not, so while bracket.stl is
     # loose at the folder's root its key is the folder; one intake later it sits under the built-in
     # `Projects/*/models` shelf and is its own model, titled "bracket".
@@ -793,7 +793,7 @@ module Library
 
       assert_path_exists File.join(@root, "Projects", "Desk Lamp", "models", "bracket.stl"),
                           "discovery ran before the intake, so the intake had a project folder to file this into"
-      assert_equal [ "bracket" ], @user.maker_models.pluck(:title),
+      assert_equal [ "bracket" ], @user.models.pluck(:title),
                    "the catalog ran before the intake filed bracket.stl, so it is catalogued a scan late"
     end
 
@@ -803,8 +803,8 @@ module Library
     # loose at its root — when #intake_models runs: the state the old assertion guarded, reached the
     # one way that is left. Which folder depends on the node_ids the reconcile mints, so the test
     # finds it rather than naming it, and asserts that precondition before the claim: without a
-    # folder left waiting, "nothing was swallowed" proves nothing (§14e). RED when Maker::ModelIntake
-    # stops asking Maker::ProjectDiscovery.positional_claims, or when that reader is capped.
+    # folder left waiting, "nothing was swallowed" proves nothing (§14e). RED when ModelIntake
+    # stops asking ProjectDiscovery.positional_claims, or when that reader is capped.
     test "a folder past discovery's cap is never swallowed as one model" do
       File.binwrite(File.join(@root, "Projects", "Desk Lamp", "bracket.stl"), "solid")
       FileUtils.mkdir_p(File.join(@root, "Projects", "Rack"))
@@ -820,17 +820,17 @@ module Library
       folders = @user.nodes.present.where(parent_node_id: @user.nodes.present
                                             .find_by!(name: "Projects", parent_node_id: nil).node_id,
                                           kind: "dir").to_a
-      adopted = @user.maker_projects.pluck(:folder_node_id)
+      adopted = @user.projects.pluck(:folder_node_id)
       waiting = folders.reject { |f| adopted.include?(f.node_id) }
       assert_equal [ 2, 1, 1 ], [ folders.size, adopted.size, waiting.size ],
                    "precondition: the cap must leave exactly one of the two folders unadopted"
       assert(@user.nodes.present.where(parent_node_id: waiting.sole.node_id, kind: "file")
-                  .pluck(:name).any? { |name| Maker::FileAttachment.role_for(name) == "model" },
+                  .pluck(:name).any? { |name| FileAttachment.role_for(name) == "model" },
              "precondition: the unadopted folder still holds a mesh at its root")
 
       ids = folders.map(&:node_id)
-      swallowed = @user.maker_models.where(auto_node_id: ids)
-                       .or(@user.maker_models.where(folder_node_id: ids)).pluck(:title)
+      swallowed = @user.models.where(auto_node_id: ids)
+                       .or(@user.models.where(folder_node_id: ids)).pluck(:title)
       assert_empty swallowed,
                    "#{waiting.sole.name.inspect}, past discovery's cap, became one model: the catalog " \
                    "no longer counts a folder discovery owns by position as claimed"

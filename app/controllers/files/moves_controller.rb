@@ -5,7 +5,7 @@ module Files
     include FileLayerRescues
     include FileRenaming
 
-    # FILES ONLY, like Files::RenamesController (FOLDERS_NOT_YET, whose header covers this door too). That is also what keeps Maker::MoveNode's missing
+    # FILES ONLY, like Files::RenamesController (FOLDERS_NOT_YET, whose header covers this door too). That is also what keeps MoveNode's missing
     # cycle guard out of reach: a file has no descendants to land under. The slice that lets a folder
     # through owes MoveNode that guard (its header), measured here once already — without it share's
     # rename() answers EINVAL, Share#move raises that as FetchError, and this controller maps it to the
@@ -31,9 +31,9 @@ module Files
         return redirect_to(rename_move_landing(node), alert: "That folder isn't in your library any more.")
       end
 
-      Maker::MoveNode.call(current_user, node:, new_parent_node_id: parent_id)
+      MoveNode.call(current_user, node:, new_parent_node_id: parent_id)
       redirect_to rename_move_landing(node), notice: "Moved #{node.name} to #{dest&.name || 'the library root'}."
-    rescue Maker::MoveNode::Collision
+    rescue MoveNode::Collision
       redirect_to rename_move_landing(node),
                   alert: "Something named #{node.name} is already in #{dest&.name || 'the library root'}."
     rescue FileLayer::UnsupportedOperation
@@ -41,7 +41,7 @@ module Files
       # cap, the sync server's 409. The file stays where it was, and the sentence says so.
       redirect_to rename_move_landing(node),
                   alert: "#{node.name} can't be moved to #{dest&.name || 'the library root'}; it is still where it was."
-    rescue Maker::MoveNode::InvalidName
+    rescue MoveNode::InvalidName
       # The name is the node's OWN, so there is nothing to correct in the form; it is reachable on
       # chunk_remote, where a device can sync a name (a backslash) no web door would mint. The way out
       # is the rename beside this control, which does take a new name — so the sentence says that, and

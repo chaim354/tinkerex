@@ -16,7 +16,7 @@ import { extOf, isZip, readZipBundle } from "lib/zip_bundle"
 // offers the model as a link. A failure is never printed as `e.message`.
 //
 // WHAT A FILE IS COMES FROM THE SERVER'S TABLE, NEVER A LIST KEPT HERE. `roles` is
-// Maker::FileAttachment::ROLE_BY_EXT, put in the page by models/new, and `extOf` reads an
+// FileAttachment::ROLE_BY_EXT, put in the page by models/new, and `extOf` reads an
 // extension the way the server does. This file kept its own list once; it fell thirteen model
 // formats behind, counted a .glb as "other" and posted the wrong file as the cover.
 export default class extends Controller {

@@ -2,7 +2,7 @@ module Tools
   # Shared base for every addon's web UI. Session-authed like the rest of the web app.
   class BaseController < ApplicationController
     # HERE RATHER THAN IN THE TWO SAVE DOORS, because every addon door writes through
-    # Maker::Addons::LibraryOutput into a folder the save dialog can default to a PROJECT's
+    # Addons::LibraryOutput into a folder the save dialog can default to a PROJECT's
     # (Tools::AddonsController#tool_destination_node_id starts a tool where it last saved, mapped up
     # to the owning project's folder) — so needing the eager nudge is a property of being an addon
     # door, not of these two in particular. The concern is private methods only (no before_action,

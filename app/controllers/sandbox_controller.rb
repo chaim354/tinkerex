@@ -17,13 +17,13 @@
 # the session (sandbox_test.rb pins both).
 #
 # NO SESSION. It stands on ActionController::Base like Public:: (§14d) and the token is the credential
-# (Maker::HtmlSandbox says why a cookie cannot be). Nothing here reads the session, so the cookie store
+# (HtmlSandbox says why a cookie cannot be). Nothing here reads the session, so the cookie store
 # writes none, and no response from this door carries a Set-Cookie (pinned).
 #
 # THE BYTES COME THROUGH THE PORT'S `read` ON EVERY BACKEND — a deliberate departure from §15 for this
 # one door, scoped by the size gate. The s3 delivery is a redirect to the bucket, and a redirect cannot
 # carry the headers below; a relative `app.js` would also resolve against the bucket's key rather than
-# the library folder. The catalog's size is checked BEFORE the read (Maker::HtmlSandbox::MAX_BYTES).
+# the library folder. The catalog's size is checked BEFORE the read (HtmlSandbox::MAX_BYTES).
 class SandboxController < ActionController::Base
   content_security_policy false
 
@@ -47,13 +47,13 @@ class SandboxController < ActionController::Base
   end
 
   def show
-    grant = Maker::HtmlSandbox.grant(params[:token])
-    node = grant && Maker::HtmlSandbox.resolve(grant, params[:path])
+    grant = HtmlSandbox.grant(params[:token])
+    node = grant && HtmlSandbox.resolve(grant, params[:path])
     return head(:not_found) unless node
 
     info = FileLayer.current.stat(grant.owner, node_id: node.node_id)
     return head(:not_found) unless info&.content_token
-    return head(:content_too_large) if info.size.to_i > Maker::HtmlSandbox::MAX_BYTES
+    return head(:content_too_large) if info.size.to_i > HtmlSandbox::MAX_BYTES
 
     sandbox_headers!
     # THE CONTENT TOKEN IS THE ETAG: a reload of a 4 MB viewer whose file has not changed is a 304,
@@ -69,7 +69,7 @@ class SandboxController < ActionController::Base
   private
 
   def sandbox_headers!
-    response.headers["Content-Security-Policy"] = "sandbox #{Maker::HtmlSandbox::PERMISSIONS}"
+    response.headers["Content-Security-Policy"] = "sandbox #{HtmlSandbox::PERMISSIONS}"
     # THE TOKEN IS IN THE URL, so no request the page makes may carry it off-site in a Referer. The
     # browser's own default already strips a cross-origin Referer to the origin; this is the belt.
     response.headers["Referrer-Policy"] = "no-referrer"

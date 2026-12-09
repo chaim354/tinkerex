@@ -147,11 +147,11 @@ class ChunkRemoteJourneyTest < ActionDispatch::IntegrationTest
     assert_response :success, "create_folder failed: #{response.body}"
     folder_node = user.nodes.present.find_by!(name: folder, kind: "dir")
 
-    # THROUGH Maker::MoveNode, NOT a controller: verified against `bin/rails routes` -- FilesController
+    # THROUGH MoveNode, NOT a controller: verified against `bin/rails routes` -- FilesController
     # exposes GET/DELETE on /files/:id and no update action at all, so there is no PATCH door to
     # drive. MoveNode is the named service §14d says every web move goes through, which makes it the
     # real door here rather than a shortcut past one.
-    Maker::MoveNode.call(user, node: user.nodes.present.find_by!(node_id:),
+    MoveNode.call(user, node: user.nodes.present.find_by!(node_id:),
                          new_parent_node_id: folder_node.node_id)
 
     assert_equal folder_node.node_id, user.nodes.present.find_by!(node_id:).parent_node_id,
@@ -456,19 +456,19 @@ class ChunkRemoteJourneyTest < ActionDispatch::IntegrationTest
                  "the resynced file is not readable -- its manifest did not come off the tree reply"
   end
 
-  # GAP (b). port_writable is false on chunk_remote, so Maker::Addons::LibraryOutput#write takes
+  # GAP (b). port_writable is false on chunk_remote, so Addons::LibraryOutput#write takes
   # #write_chunk, which calls Sync::Storage::ChunkStore.current.put (library_output.rb:143) -- a
   # constant that does not exist in this process. Arc B's fix is a `put_chunk` port verb.
   test "an addon save writes its output into the library" do
     skip_unless_remote_server
     user = sign_in
-    state = Maker::AddonState.create!(user:, addon_key: "journey", name: "j", data: {})
+    state = AddonState.create!(user:, addon_key: "journey", name: "j", data: {})
 
     files = [ { name: "#{journey_prefix}-out.svg", bytes: "<svg/>".b,
                 content_type: "image/svg+xml", role: "output" } ]
 
     assert_nothing_raised do
-      Maker::Addons::LibraryOutput.write(user:, state:, parent_node_id: nil, files:)
+      Addons::LibraryOutput.write(user:, state:, parent_node_id: nil, files:)
     end
     assert user.nodes.present.exists?(name: "#{journey_prefix}-out.svg"),
            "the addon's output never reached the library"
@@ -490,12 +490,12 @@ class ChunkRemoteJourneyTest < ActionDispatch::IntegrationTest
   test "an addon save mints no devices row" do
     skip_unless_remote_server
     user = sign_in
-    state = Maker::AddonState.create!(user:, addon_key: "journey", name: "j", data: {})
+    state = AddonState.create!(user:, addon_key: "journey", name: "j", data: {})
     files = [ { name: "#{journey_prefix}-nodevice.svg", bytes: "<svg>#{journey_prefix}</svg>".b,
                 content_type: "image/svg+xml", role: "output" } ]
 
     assert_no_difference -> { Device.count }, "an addon save minted a Device row" do
-      Maker::Addons::LibraryOutput.write(user:, state:, parent_node_id: nil, files:)
+      Addons::LibraryOutput.write(user:, state:, parent_node_id: nil, files:)
     end
     assert user.nodes.present.exists?(name: "#{journey_prefix}-nodevice.svg"),
            "the save must have landed, or the count above proves nothing"

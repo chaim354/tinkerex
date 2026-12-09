@@ -1,11 +1,11 @@
 module Files
   # "USE THIS VIEW AS PREVIEW" (2026-10-20). The 3D viewer renders the angle the maker chose as a
-  # 512px PNG and posts it here; it becomes the file's thumbnail (Maker::Preview, source
-  # "viewer") until the file's content changes, because Maker::Previews::Enqueue treats a viewer
+  # 512px PNG and posts it here; it becomes the file's thumbnail (Preview, source
+  # "viewer") until the file's content changes, because Previews::Enqueue treats a viewer
   # row whose content token still matches as current. Session auth (§14d).
   #
   # THE PNG PASSES THROUGH RAILS, AND §15 PERMITS IT: §15 keeps LIBRARY bytes out of Rails; a
-  # preview is app-owned derived data in Active Storage, the same thing POST /v1/maker/previews
+  # preview is app-owned derived data in Active Storage, the same thing POST /v1/previews
   # already accepts from a device.
   #
   # THE ROW IS WRITTEN `ready`, NEVER IN FLIGHT. `Enqueue.needs_job?` answers false for a viewer
@@ -38,10 +38,10 @@ module Files
       return refuse("The preview image is too large.") if width > MAX_SIDE || height > MAX_SIDE
 
       token = FileLayer.current.stat(current_user, node_id: node.node_id).content_token
-      preview = current_user.maker_previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
+      preview = current_user.previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
       preview.assign_attributes(
         source: "viewer", status: "ready", version_id: token, width:, height:, error: nil,
-        renderer_revision: Maker::Previews::Enqueue.revision_for_name(node.name, "thumbnail")
+        renderer_revision: Previews::Enqueue.revision_for_name(node.name, "thumbnail")
       )
       preview.asset.attach(io: StringIO.new(bytes), filename: "thumbnail-viewer-#{preview.node_id}.png",
                            content_type: "image/png")
@@ -56,16 +56,16 @@ module Files
     end
 
     # DELETE /files/:node_id/preview -- BACK TO THE RENDERER. `rebuilding`, not `pending`: the
-    # maker's picture stays up until the render lands (Maker::Preview's `rebuilding` contract), then
+    # maker's picture stays up until the render lands (Preview's `rebuilding` contract), then
     # the job replaces it. The revision is restamped to this build's, so the render that lands is
     # current at once rather than one renderer bump behind the picture it replaces.
     def destroy
       node = live_file!
-      preview = current_user.maker_previews.find_by(node_id: node.node_id, kind: "thumbnail")
+      preview = current_user.previews.find_by(node_id: node.node_id, kind: "thumbnail")
       if preview&.viewer?
         preview.update!(source: "renderer", status: "rebuilding",
-                        renderer_revision: Maker::Previews::Enqueue.revision_for_name(node.name, "thumbnail"))
-        Maker::GeneratePreviewJob.perform_later(preview.id, filename: node.name)
+                        renderer_revision: Previews::Enqueue.revision_for_name(node.name, "thumbnail"))
+        GeneratePreviewJob.perform_later(preview.id, filename: node.name)
       end
       redirect_to file_path(node.node_id), notice: "Switched #{node.name} back to the automatic preview."
     end

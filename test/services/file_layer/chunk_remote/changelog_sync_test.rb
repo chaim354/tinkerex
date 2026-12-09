@@ -340,7 +340,7 @@ module FileLayer
       # A STALE PULL IS NOT AN ARRIVAL. The nudge files what a pull LEARNED of, and a pull whose
       # entries the mirror already reflects learned nothing: the pull that applied them nudged.
       test "entries the mirror already reflects nudge nothing" do
-        @user.maker_projects.create!(name: "Lamp", folder_node_id: "proj-folder")
+        @user.projects.create!(name: "Lamp", folder_node_id: "proj-folder")
         late = User.find(@user.id)
         arrived = entry(1, "n1", "a.stl", parent: "proj-folder", size: 1)
         sync(FakeTransport.new(pages: { 0 => [ arrived ] }, head_seq: 1))
@@ -348,7 +348,7 @@ module FileLayer
 
         ChangelogSync.new(late, transport: FakeTransport.new(pages: { 0 => [ arrived ] }, head_seq: 1)).call
 
-        assert_no_enqueued_jobs only: Maker::ProjectIntakeJob
+        assert_no_enqueued_jobs only: ProjectIntakeJob
       end
 
       # A RESYNC THAT THE MIRROR HAS OVERTAKEN STOPS. It re-applies a whole tree read at `head_seq`
@@ -412,18 +412,18 @@ module FileLayer
       end
 
       # ---- the device-push project-intake nudge (CLAUDE.md §12.10) -------------------------------
-      # `Maker::ProjectIntakeJob.nudge` was CALLERLESS from the engine extraction until 2026-08-25:
+      # `ProjectIntakeJob.nudge` was CALLERLESS from the engine extraction until 2026-08-25:
       # a file pushed by a device waited up to 15 minutes for the periodic sweep. The pull is where
       # this app learns about such a file, so the nudge is fired here. These pin the three things
       # that make that cheap and correct: it fires for a project folder, it does NOT fire for a
       # folder no project owns, and it asks the database ONCE per pull however many files landed.
 
       test "a device-pushed file under a project folder nudges the intake sweep" do
-        project = @user.maker_projects.create!(name: "Harbor", folder_node_id: "proj-folder")
+        project = @user.projects.create!(name: "Harbor", folder_node_id: "proj-folder")
         transport = FakeTransport.new(pages: { 0 => [ entry(1, "n1", "a.stl", parent: "proj-folder") ] },
                                       head_seq: 1)
 
-        assert_enqueued_with(job: Maker::ProjectIntakeJob) do
+        assert_enqueued_with(job: ProjectIntakeJob) do
           ChangelogSync.new(@user, transport:).call
         end
         assert project.persisted?
@@ -433,39 +433,39 @@ module FileLayer
         transport = FakeTransport.new(pages: { 0 => [ entry(1, "n1", "a.stl", parent: "some-folder") ] },
                                       head_seq: 1)
 
-        assert_no_enqueued_jobs(only: Maker::ProjectIntakeJob) do
+        assert_no_enqueued_jobs(only: ProjectIntakeJob) do
           ChangelogSync.new(@user, transport:).call
         end
       end
 
       test "a directory and a tombstone are not arrivals, so neither nudges" do
-        @user.maker_projects.create!(name: "Harbor", folder_node_id: "proj-folder")
+        @user.projects.create!(name: "Harbor", folder_node_id: "proj-folder")
         transport = FakeTransport.new(
           pages: { 0 => [ entry(1, "d1", "sub", kind: "dir", parent: "proj-folder"),
                           entry(2, "n2", "gone.stl", parent: "proj-folder", deleted: true) ] },
           head_seq: 2
         )
 
-        assert_no_enqueued_jobs(only: Maker::ProjectIntakeJob) do
+        assert_no_enqueued_jobs(only: ProjectIntakeJob) do
           ChangelogSync.new(@user, transport:).call
         end
       end
 
       test "many files in one pull ask the projects table ONCE, not once per file" do
-        @user.maker_projects.create!(name: "Harbor", folder_node_id: "proj-folder")
+        @user.projects.create!(name: "Harbor", folder_node_id: "proj-folder")
         entries = (1..25).map { |i| entry(i, "n#{i}", "f#{i}.stl", parent: "proj-folder") }
         transport = FakeTransport.new(pages: { 0 => entries }, head_seq: 25)
 
         queries = 0
         counter = ->(_n, _s, _f, _i, payload) do
-          queries += 1 if payload[:sql]&.include?("maker_projects")
+          queries += 1 if payload[:sql]&.include?("projects")
         end
         ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
           ChangelogSync.new(@user, transport:).call
         end
 
         assert_equal 1, queries,
-                     "expected ONE maker_projects lookup for the whole pull, got #{queries} -- " \
+                     "expected ONE projects lookup for the whole pull, got #{queries} -- " \
                      "the per-node form would pay one per entry to enqueue a job " \
                      "limits_concurrency discards anyway"
       end

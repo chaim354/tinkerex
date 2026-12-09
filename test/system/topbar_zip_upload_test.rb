@@ -79,7 +79,7 @@ class TopbarZipUploadTest < ApplicationSystemTestCase
   test "at a project's folder the zip unpacks into its models folder" do
     folder = FileLayer.current.mkdir(@user, parent_node_id: FileLayer.current.mkdir(@user, parent_node_id: nil, name: "Projects").node_id,
                                             name: "stargate")
-    project = @user.maker_projects.create!(name: "Stargate")
+    project = @user.projects.create!(name: "Stargate")
     project.update_column(:folder_node_id, folder.node_id)
     zip = build_zip("iris.zip", "gate.stl" => "solid gate\nendsolid\n")
 

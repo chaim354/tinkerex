@@ -1,13 +1,13 @@
 # The model catalog and shelves
 
-> CLAUDE.md §14k's area file. Read before touching `app/services/maker/model_intake.rb`,
-> `app/services/maker/library_tree.rb`, `app/jobs/maker/model_intake_job.rb`,
-> `app/services/maker/model_intake/prune.rb`, `app/services/maker/model_folder.rb`,
-> `app/services/maker/model_projects.rb`,
+> CLAUDE.md §14k's area file. Read before touching `app/services/model_intake.rb`,
+> `app/services/library_tree.rb`, `app/jobs/model_intake_job.rb`,
+> `app/services/model_intake/prune.rb`, `app/services/model_folder.rb`,
+> `app/services/model_projects.rb`,
 > `app/views/files/_model_strip.html.erb`, `Files::ModelsController` (the 3D models view),
 > the model page's file-tree helpers (`Models::Page`, which `ModelsController#show` and the print log's
 > refusal share) and `ModelsController`'s `/models` redirect, or the `origin` / `auto_node_id` /
-> `folder_node_id` / `dismissed_at` columns on `maker_models`. The arc that produced it —
+> `folder_node_id` / `dismissed_at` columns on `models`. The arc that produced it —
 > measurements, what each guard caught, what was deliberately left out — is in `docs/STATUS.md`.
 
 - **A FOLDER IS EITHER A SHELF OR A MODEL, AND THE NEAREST SHELF ANCESTOR DECIDES.** A model-role
@@ -17,7 +17,7 @@
   `Projects/*/models`), so the furthest match makes the root everyone's shelf and each top-level
   folder one model — the collapse `*` exists to prevent. Mutation-checked.
 - **A SHELF IS A PATH PATTERN AND A MODEL IS A NODE ID. The two identities differ on purpose and
-  neither may be "unified".** The patterns are `Maker::ModelIntake::SHELVES` — `""`, `*`, `Models`,
+  neither may be "unified".** The patterns are `ModelIntake::SHELVES` — `""`, `*`, `Models`,
   `Projects/*/models` — FIXED IN CODE since 2026-10-20; until then they were per-user rows edited
   at `/settings/shelves`, and every live user held exactly these four when that page went.
   `classify` takes them as `patterns:` so a test can build a fixture with no shelf above a file;
@@ -35,7 +35,7 @@
   `Shelf`'s path validation, `seed_once!`'s `find_or_create_by!`, and seeding once behind
   `users.shelves_seeded_at` guarded code that no longer exists; their story is in git history.
 - **DELETING AN AUTO MODEL DISMISSES IT; DESTROYING IT MAKES THE SWEEP RECREATE IT.** The row is
-  the memory. `Maker::ModelIntake` must look up existing rows **without** the `catalogued` scope —
+  the memory. `ModelIntake` must look up existing rows **without** the `catalogued` scope —
   filtering dismissed rows out of its own lookup is exactly how they come back, and the partial
   unique index on `(user_id, auto_node_id)` turns that into a `RecordNotUnique` rather than a
   duplicate. An IMPORT-origin model still destroys: nothing recreates it. **The button branches
@@ -48,9 +48,9 @@
   (`model_strip_test.rb` pins the strip's auto branch).
 - **AN EMPTIED AUTO MODEL IS HIDDEN, NOT DISMISSED.** Hiding is reversible and dismissal is not, so
   reusing dismissal for "its files went away" means a folder that refills stays gone forever. The
-  3D models view (`Files::ModelsController#index`, the old index) and `Maker::ModelFolder.model_in`
+  3D models view (`Files::ModelsController#index`, the old index) and `ModelFolder.model_in`
   both drop auto models with no attachments off the **already-loaded** association; the rows age
-  out through `Maker::AttachmentReaper` on the ordinary grace window. Do not add a second reaper,
+  out through `AttachmentReaper` on the ordinary grace window. Do not add a second reaper,
   and do not reach for `where.missing` — it is a second query that can disagree with what the cards
   render.
 - **A MODEL CLAIMS ITS FOLDER, NOT EVERY FILE UNDER IT — THREE FILTERS, AND ALL THREE ARE
@@ -71,7 +71,7 @@
   model's key is the FILE, so `parent == key` is never true there and the `model_dirs` arm is the
   one that covers it. Both arms are mutation-checked; each alone goes red.
 - **`EXCLUDED_ROLES` IS A DENYLIST, AND THE DIRECTION IS THE SAFE ONE.** A role added to
-  `Maker::FileAttachment::ROLE_LABELS` later joins models by default; an allowlist would drop it
+  `FileAttachment::ROLE_LABELS` later joins models by default; an allowlist would drop it
   with nothing going red. The line it draws is *is this the model, or its own artefact* —
   `vector` (dxf/svg, ai), `laser` (lbrn2, lbrn) and `cnc_design` (mage) are 2D cut jobs that merely
   share a folder, `code` is a firmware tree, `gcode` is sliced OUTPUT, `document` is READMEs and
@@ -85,7 +85,7 @@
   without this a folder directly under it became one model holding its whole tree. It asks **who
   claims the folder**, never "does this path start with `Projects/`", and `claimed_folders` has
   **THREE CLAIMANTS since F-S07-1 (2026-10-19)**: an import, a project row, and **discovery BY
-  POSITION** — `Maker::ProjectDiscovery.positional_claims`, every folder discovery owns whether or
+  POSITION** — `ProjectDiscovery.positional_claims`, every folder discovery owns whether or
   not it has adopted it yet, public and UNCAPPED, with discovery's own `adoptable` defined through
   it. The third replaced an ordering invariant that never held: this rule used to lean on
   `Library::ScanJob` running discovery first, but discovery is capped (`MAX_PROJECTS`) even inside
@@ -98,16 +98,16 @@
   its folder, the same reading `adoptable`'s own `claimed` set and the `catalogued` scope run on. A
   user who DELETES a project releases a folder nothing else claims (one adopted outside
   `Projects/`), which is the row-is-the-memory rule again; a folder directly under `Projects/`
-  stays discovery's, which adopts it again. `Maker::ModelIntake::Prune` asks this same method, so
+  stays discovery's, which adopts it again. `ModelIntake::Prune` asks this same method, so
   it also destroys an auto row over a folder discovery has not adopted yet — one it would destroy
   after the adoption anyway. **The claim is applied BEFORE `existing` is looked up**, so a row the
   old rule already wrote stops accreting too rather than only new folders being spared.
   **THERE ARE TWO WAYS A PROJECT COMES TO CLAIM A FOLDER SINCE STAGE 4, S4-6 — the sweep and
   `Projects::AdoptionsController`, which adopts one folder ANYWHERE — AND THE RULE ABOVE IS
   UNCHANGED BY THAT**, precisely because it asks WHO CLAIMS and never where the folder sits. What
-  the door adds is the repair the sweep cannot do: in the SAME TRANSACTION as the `maker_projects`
+  the door adds is the repair the sweep cannot do: in the SAME TRANSACTION as the `projects`
   row it **destroys** the `origin: "auto"` model whose `auto_node_id` is that folder — the same
-  call `Maker::ModelIntake::Prune` makes for an auto model over a project-claimed folder, so one
+  call `ModelIntake::Prune` makes for an auto model over a project-claimed folder, so one
   state has one answer. `for_user` drops a claimed key before `existing` is looked up, so accretion
   stops the instant that row exists — but the ROW SURVIVES (that method's own comment says
   clearing it is `Prune`'s job), so without this `designs/tray` is a project AND a model at once,
@@ -120,7 +120,7 @@
   the adopted project and sweeps. **Keyed on `auto_node_id`** — the sweep's own identity for the
   row — and the test's fixture gives the model a DIFFERENT `folder_node_id`, so a lookup keyed on
   the wrong column goes red (the first fixture set both to the same node and could not tell them
-  apart). The `origin: "auto"` clause beside it is belt-and-braces, since `Maker::ModelIntake` is
+  apart). The `origin: "auto"` clause beside it is belt-and-braces, since `ModelIntake` is
   the only writer of `auto_node_id` and always writes `origin: "auto"` with it. **AUTO ONLY**:
   nothing recreates an IMPORT-origin model, so there is nothing for the sweep to be told, and that
   folder's row is left alone on the same look-do-not-take terms.
@@ -156,7 +156,7 @@
   (`files-preview.md`, "The inspector"). `/models` 301s to the Library's 3D models view,
   `/files/models`, keeping `q`/`status`/`tag`/`sort`; import stays at `/models/new`, and its
   `model_url` lands on the new model's page.
-- **`Maker::ModelFolder` IS THE ONE ANSWER TO "WHICH MODEL DOES THIS FOLDER SHOW?", AND IT KEYS ON
+- **`ModelFolder` IS THE ONE ANSWER TO "WHICH MODEL DOES THIS FOLDER SHOW?", AND IT KEYS ON
   `folder_node_id`, NEVER `auto_node_id`.** `model_in` feeds `FilesController#index`'s strip; the
   module's second answer, where `/models/:id` sent you, went with the redirect on 2026-10-21.
   `folder_node_id` is the column every folder model sets: an IMPORT's `Models/<slug>` sets only it,
@@ -168,11 +168,11 @@
   stale emptied auto row must not hide a live import beside it. It does not check a project's
   claim, because `FilesController` asks only when `@folder_project` is nil. **It calls neither the
   port nor `ensure_library_folder!`** — rendering a folder must not mint one, the sweep's own rule
-  below. Pinned by `test/services/maker/model_folder_test.rb`.
-- **THE 3D MODELS VIEW IS GROUPED BY PROJECT (`Maker::ModelProjects`, 2026-10-20), AND A MODEL'S
+  below. Pinned by `test/services/model_folder_test.rb`.
+- **THE 3D MODELS VIEW IS GROUPED BY PROJECT (`ModelProjects`, 2026-10-20), AND A MODEL'S
   PROJECT IS THE NEAREST PROJECT-CLAIMED FOLDER AT-OR-ABOVE ITS KEY — WALKED FROM THE KEY'S PARENT
   WHEN THE KEY IS A FILE.** A one-file auto model's `auto_node_id` is the file (the bullet above),
-  and `Maker::LibraryTree` indexes dirs only, so walking from the key itself finds no chain and
+  and `LibraryTree` indexes dirs only, so walking from the key itself finds no chain and
   files every one-file model under "Not in a project" — the first live probe made exactly that
   mistake and reported 0 of 42 models in a project where 9 were. Groups come AFTER the filters and
   the sort (a filtered-out group never renders, the sort holds inside each), projects by name, loose
@@ -180,7 +180,7 @@
   projects keep their group, on the claim rule above. Constant in queries, pinned with models nested
   in project folders by `page_query_budget_test.rb`; `model_projects_test.rb` and
   `models_by_project_test.rb` carry the rest, each mutation-checked.
-- **WHERE A MODEL SITS IS `Maker::Model.placements`, AND IT IS THE ONE ANSWER (2026-11-16).** The
+- **WHERE A MODEL SITS IS `Model.placements`, AND IT IS THE ONE ANSWER (2026-11-16).** The
   project groups above, a card's folder line (`card_facts`), the Add-model picker, search's model
   rows and a tag's page all read it. It was three rules until then: the groups' key walk, the
   card's `folder_node_id` and then its first LIVE mesh, and search's `folder_node_id` alone. One
@@ -189,7 +189,7 @@
   live folder is the place, and any other key is placed in the folder that holds it. **A nil VALUE
   is the library root and a model with no place has NO ENTRY**, which is how a card tells "Library"
   from nothing. **The holder is read from `nodes` UNSCOPED, on purpose**: a key in the trash keeps
-  the folder that held it until `Maker::AttachmentReaper` clears the model's rows, so the heading
+  the folder that held it until `AttachmentReaper` clears the model's rows, so the heading
   and the card agree for that window, and `.present` there would move such a model to "Not in a
   project". The 3D models view builds one tree and one set of placements and hands both to the
   groups and the cards; `page_query_budget_test.rb` counts each pluck. The function reads the files
@@ -197,7 +197,7 @@
   by `model_placements_test.rb`.
 - **THE CATALOG'S SHELVES ARE NOT A SETTING ANY MORE, AND NOTHING ON THE 3D MODELS VIEW POINTS AT
   ONE (2026-10-20).** They were a Settings rule at `/settings/shelves` from slice 5 (and at
-  `/models/shelves` from 2026-09-10 until then) until they became `Maker::ModelIntake::SHELVES`.
+  `/models/shelves` from 2026-09-10 until then) until they became `ModelIntake::SHELVES`.
   That path now belongs to the project-folder Shelves page (`Settings::ShelvesController`, the
   filing folders; CLAUDE.md §14f's area, not this file's), so a "which folders count as models"
   link there would land a maker on a page about something else — `models_redirects_test.rb` pins
@@ -205,17 +205,17 @@
   301s to `/settings/shelves`, declared above `resources :models` or it matches
   `models#show id=shelves`, and a `settings/shelves → /models/shelves` line is a redirect loop
   (`moved_reference_pages_test.rb` follows every old path to a page that renders).
-- **`Maker::ModelIntake::Prune` IS THE REPAIR HALF, AND IT IS NOT IN THE SWEEP ON PURPOSE.**
+- **`ModelIntake::Prune` IS THE REPAIR HALF, AND IT IS NOT IN THE SWEEP ON PURPOSE.**
   `attach_all` only ever ADDS the pairs it is missing, so tightening the rule fixes what is written
   NEXT and leaves every row the loose rule wrote in place — a rule change here is not self-applying.
   A sweep that deleted what its plan no longer claims would also delete what a user attached BY
   HAND through `Models::AttachmentsController#create`, unattended, every fifteen minutes:
-  `maker_file_attachments` has **no column saying which door wrote a row**. So the repair is
+  `file_attachments` has **no column saying which door wrote a row**. So the repair is
   `rake models:prune`, **dry by default** (`APPLY=1` writes). Four guards, each mutation-checked
   independently: it touches **folder models only** (a one-file model's key is its file, so the
   sweep never gave it a second row — and `folder_node_id` nil would make `inside?` compare against
   the library root, which every node's ancestry reaches, making every hand-attached row prunable at
-  once); it leaves **a tombstoned node** to `Maker::AttachmentReaper`'s grace window, since
+  once); it leaves **a tombstoned node** to `AttachmentReaper`'s grace window, since
   `classify` reads `.present` and a tombstone otherwise looks exactly like a file the rule no
   longer claims; it leaves **a node outside the model's own folder that the current rule places in
   NO model** alone, because it may be a hand attach and nothing in the row says otherwise — NOT
@@ -247,10 +247,10 @@
   §14f records for `Projects::AttachmentRelocationsController#create`, at library-sweep scale.
 - **ONE CAP, NOT TWO, AND THE SECOND IS OWED BY WHOEVER ADDS A NUDGE.** `MAX_MODELS` bounds an
   unattended run's churn and is absolute rather than a percentage, because the intended first run
-  catalogues 100% of what is there. `Maker::ProjectIntake` carries a second, smaller cap only
+  catalogues 100% of what is there. `ProjectIntake` carries a second, smaller cap only
   because it has an entry point inside a browser request; nothing here does. **The top bar's unpack
   nudge (`Files::UnpackedFoldersController#create`, 2026-10-21) owes no second cap:** it only ENQUEUES
-  `Maker::ModelIntakeJob` and never sweeps in the request, so the run is the ordinary job — bounded
+  `ModelIntakeJob` and never sweeps in the request, so the run is the ordinary job — bounded
   by `MAX_MODELS`, and a nudge while another run holds the job's `limits_concurrency` slot is
   discarded. It CAN overlap a share/s3 scan: `Library::ScanJob` runs its catalog step as
   `ModelIntakeJob.perform_now`, which that limit (applied at enqueue) never sees, so two runs for
@@ -274,7 +274,7 @@
   stopped being true in two steps (the `*` seed, then the claim rule) while the sentence stayed.
   `IntakeOrderTest` is RED on the swap with `[]`; the top-level case has no test yet. Discovery's
   own place before the catalog is timing only since F-S07-1 (`project-intake.md` says why).
-- **`Maker::LibraryTree`'s ancestor walk MUST keep its cycle guard, and BOTH callers must check the
+- **`LibraryTree`'s ancestor walk MUST keep its cycle guard, and BOTH callers must check the
   `:broken` sentinel.** A parent cycle is unrepresentable on a mount and perfectly representable in
   a row set; an unguarded walk HANGS the sweep rather than failing it. Forgetting the sentinel check
   fails differently in each caller and quietly in one: `:broken` answers `.name` (Ruby 3+), so in
@@ -299,7 +299,7 @@
   in one named place (`Tools::LibraryFolders#folder_label`); the primitive stays strict, because a
   lenient mode on it invites each caller to pick a fallback without arguing for it — which is how
   the three answers happened.
-- **THE TRIGGER SET IS `Maker::FileAttachment.role_for(name) == "model"`, never a fresh extension
+- **THE TRIGGER SET IS `FileAttachment.role_for(name) == "model"`, never a fresh extension
   list** (§14d, one file-type vocabulary). Consequence, stated rather than discovered: `.obj`,
   `.step` and `.stp` are catalogued alongside `.stl` and `.3mf`.
 - **`plan.titles.fetch(key)` HAS NO DEFAULT ON PURPOSE.** `classify` writes `titles[key]` on the
@@ -308,7 +308,7 @@
   wearing a successful sweep.
 - **THE STEADY-STATE PASS WRITES NOTHING AND IS CONSTANT IN QUERY COUNT — both asserted — AND
   LINEAR IN PAYLOAD, which is not.** `attach_all` plucks the (model, node) pairs that exist and
-  inserts only the missing ones, `Maker::ProjectIntake#attach`'s pluck-and-reject (F-S07-2,
+  inserts only the missing ones, `ProjectIntake#attach`'s pluck-and-reject (F-S07-2,
   2026-10-19). It used to re-send one `INSERT … ON CONFLICT DO NOTHING` carrying every owned file,
   every tick: a write statement, so on SQLite it took the single write lock in order to write
   nothing. Measured on `model_intake_test.rb`'s library, a no-op sweep is 9 statements, all reads
@@ -321,34 +321,34 @@
   model's — look, do not take. Both halves are pinned: no auto row is created for it, *and* its
   files are left unattached, which is the more damaging half and the one nothing was checking.
 
-## `Maker::Model` and `Maker::Item` are two catalogs, not one catalog twice
+## `Model` and `Item` are two catalogs, not one catalog twice
 
 - **BOTH SURVIVE, AND `tinkerex#153` IS WHERE THAT WAS DECIDED — do not re-open it as a merge.**
   The two tables overlap on title/description/origin/source_url and both hang `file_attachments`,
   `taggings` and `tags` off a polymorphic pointer, which reads exactly like duplication. It is not.
-  **`Maker::Model` is the WEB app's catalog** — a 3D-print model specifically, swept in by
-  `Maker::ModelIntake`, shelf-scoped, dismissible, 8 views and full CRUD. **`Maker::Item` is the
+  **`Model` is the WEB app's catalog** — a 3D-print model specifically, swept in by
+  `ModelIntake`, shelf-scoped, dismissible, 8 views and full CRUD. **`Item` is the
   DESKTOP client's catalog** — any maker artefact (`ITEM_TYPES` is
   `model_3d/cad/lightburn/electronics/other`), zero web routes, created only by a POST to
-  `/v1/maker/items`. Neither vocabulary fits inside the other: an Item has no `print_status` and a
+  `/v1/items`. Neither vocabulary fits inside the other: an Item has no `print_status` and a
   Model has no way to say "this is a LightBurn job".
 - **THE DELETION IS BLOCKED BY A SHIPPED CONSUMER, WHICH IS THE FACT THE ISSUE ASKED FOR AND THE
-  ONE A FUTURE READER WILL NOT HAVE.** `chaim354/tinkerex-client` drives both `/v1/maker/items`
-  and `/v1/maker/collections` end to end: `client/maker-app/src/index.html` has a **Library tab**
+  ONE A FUTURE READER WILL NOT HAVE.** `chaim354/tinkerex-client` drives both `/v1/items`
+  and `/v1/collections` end to end: `client/maker-app/src/index.html` has a **Library tab**
   in its nav (`data-view="library"`), `src/library.js` invokes twelve `maker_*` Tauri commands,
   `src-tauri/src/lib.rs` registers them, and `sync-client/src/maker.rs` calls the endpoints.
   Removing either table breaks that tab. **Any future removal is a wire deprecation with a client
   release behind it, never a deletion in this repo** — and the check is a grep of that repo, not a
   grep of this one, which is why nothing in `bin/ci` can tell you. Measured 2026-08-26.
 - **THE TWO `origin` COLUMNS ANSWER DIFFERENT QUESTIONS AND THEIR CONSTANTS ARE NAMED FOR THE
-  QUESTIONS, NOT THE COLUMN.** `Maker::Item::ACQUISITION_ORIGINS` (`self_made`/`downloaded`/
-  `modified`) is how the physical thing was obtained; `Maker::Model::ROW_ORIGINS`
+  QUESTIONS, NOT THE COLUMN.** `Item::ACQUISITION_ORIGINS` (`self_made`/`downloaded`/
+  `modified`) is how the physical thing was obtained; `Model::ROW_ORIGINS`
   (`import`/`auto`) is which door wrote the database row. Both were spelled `ORIGINS` until
   2026-08-26, one file apart, which cost a standing comment telling readers not to map between
   them. **Do not "tidy" either back to `ORIGINS`**; the collision is what made the comment
   necessary. The COLUMNS stay named `origin` on both — the client sends that key.
-- **Known asymmetries, recorded so they read as gaps rather than as bugs.** `Maker::Task`'s
-  `TASKABLE_OWNERS` names `Maker::Item` and `Maker::Project` but **not** `Maker::Model`, and
-  `maker_collection_items.item_id` points at `maker_items.id`, so a collection cannot hold a
+- **Known asymmetries, recorded so they read as gaps rather than as bugs.** `Task`'s
+  `TASKABLE_OWNERS` names `Item` and `Project` but **not** `Model`, and
+  `collection_items.item_id` points at `items.id`, so a collection cannot hold a
   Model. Both are absences, not breakage; closing either is a feature with a wire change, and
   collections have no web UI at all (§12.9).

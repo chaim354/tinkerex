@@ -146,7 +146,7 @@ class FilesPagesTest < ApplicationSystemTestCase
     assert_no_selector "img.preview-image"
 
     token = FileLayer.current.stat(@user, node_id: node.node_id).content_token
-    preview = @user.maker_previews.find_by!(node_id: node.node_id, version_id: token,
+    preview = @user.previews.find_by!(node_id: node.node_id, version_id: token,
                                             kind: "thumbnail")
     preview.asset.attach(io: StringIO.new("\x89PNG\r\n\x1A\n".b), filename: "t.png",
                          content_type: "image/png")

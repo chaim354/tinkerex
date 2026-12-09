@@ -437,7 +437,7 @@ class Host {
     // feature-detecting a capability. There is none, on purpose: revising is this same
     // `library:write` door growing an optional parameter, so a capability would be true for exactly
     // the hosts that answer `library:write` true and would carry no information
-    // (Maker::Addons::Host::LEVEL says so at length).
+    // (Addons::Host::LEVEL says so at length).
     save: async ({ name, data = {}, folderNodeId, files: outputFiles = [], onReplace = null,
                    stateId = null }) => {
       this._require("library:write")
@@ -743,7 +743,7 @@ class Host {
     //      is not an edge case; JSON preserves it by construction.
     //
     // THE SERVER SIDE ALREADY WANTED JSON, which is what makes this a one-sided change. Rails parses
-    // whatever arrives into `request.request_parameters`, and Maker::Addons::ServiceProxy re-emits
+    // whatever arrives into `request.request_parameters`, and Addons::ServiceProxy re-emits
     // that hash as a JSON body — because boxes.py reads `request.get_json(force=True)` and cannot
     // read a form body at all. So the whole corruption was introduced in the browser, between
     // `append` and the wire, and undone by not going through multipart in the first place.

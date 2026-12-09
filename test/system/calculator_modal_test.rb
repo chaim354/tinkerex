@@ -43,7 +43,7 @@ class CalculatorModalTest < ApplicationSystemTestCase
   setup do
     use_fresh_share_library!
     @user = sign_in_as("calculator-modal@example.com")
-    @project = @user.maker_projects.create!(name: "Desk Lamp")
+    @project = @user.projects.create!(name: "Desk Lamp")
   end
 
   def dialog_open? = page.evaluate_script("document.querySelector('dialog.calculator').open")
@@ -150,7 +150,7 @@ class CalculatorModalTest < ApplicationSystemTestCase
   # elsewhere would have deselected it), so without the stop the grid took Enter, opened its own
   # editor on a digit, and Backspace CLEARED THE CELL.
   test "keys typed into a calculator opened over a sheet never reach the grid" do
-    data = Maker::Sheet.blank_data
+    data = Sheet.blank_data
     data["cells"][0][0] = "keep me"
     sheet = @project.sheets.create!(user: @user, name: "Cut list", position: 0, data: data)
     visit sheet_path(sheet)
@@ -312,7 +312,7 @@ class CalculatorModalTest < ApplicationSystemTestCase
       click_on "Save"
     end
     assert_selector ".calculator-save-hint", text: "Press Enter to calculate first"
-    assert_equal 0, Maker::Calculation.count
+    assert_equal 0, Calculation.count
   end
 
   # A SESSION THAT ENDED SINCE THE PAGE LOADED answers the frame with the sign-in page, and Turbo's

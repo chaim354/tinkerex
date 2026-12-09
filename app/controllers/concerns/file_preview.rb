@@ -31,7 +31,7 @@ module FilePreview
 
   # KiCad schematics and boards, rendered client-side by KiCanvas (stage 3, S3-2; the vendored
   # module in vendor/javascript/kicanvas.js, kicanvas_controller.js). WRITTEN OUT, exactly like
-  # MEASURABLE_EXTS above, rather than added to `Maker::FileAttachment::ROLE_BY_EXT` — and that is
+  # MEASURABLE_EXTS above, rather than added to `FileAttachment::ROLE_BY_EXT` — and that is
   # not an oversight, it is the one option that was never available: both extensions carry an
   # underscore and "kicad_sch" is 9 characters, so either one FAILS `EXT_RE`
   # (/\A[a-z0-9]{1,8}\z/) and an entry there would render a filter chip that links and silently
@@ -55,16 +55,16 @@ module FilePreview
   # `.freeze` ON THE RESULT, NOT ON `ROLE_BY_EXT.select` ALONE: `select` on a frozen Hash returns a
   # NEW, unfrozen Hash, and `keys` a new Array — nothing here is frozen unless it is said.
   #
-  # `Maker::GerberArchive` READS THIS TOO, to decide which MEMBERS of a zip are layers — so an
+  # `GerberArchive` READS THIS TOO, to decide which MEMBERS of a zip are layers — so an
   # extension added to the `pcb` role starts counting inside an archive at the same moment it starts
   # counting loose in a folder, which is the point of there being one list.
-  GERBER_EXTS = Maker::FileAttachment::ROLE_BY_EXT.select { |_ext, role| role == "pcb" }.keys.freeze
+  GERBER_EXTS = FileAttachment::ROLE_BY_EXT.select { |_ext, role| role == "pcb" }.keys.freeze
 
   # Excel workbooks, shown as a grid with one tab per worksheet and saved back with basic edits
-  # (spreadsheet_controller.js, Files::SpreadsheetsController, Maker::Xlsx; 2026-10-21). DERIVED
+  # (spreadsheet_controller.js, Files::SpreadsheetsController, Xlsx; 2026-10-21). DERIVED
   # FROM THE ROLE, for GERBER_EXTS' reason: every extension of the role passes `EXT_RE`, so the one
   # vocabulary carries it and a second literal here could only drift.
-  SPREADSHEET_EXTS = Maker::FileAttachment::ROLE_BY_EXT.select { |_ext, role| role == "spreadsheet" }.keys.freeze
+  SPREADSHEET_EXTS = FileAttachment::ROLE_BY_EXT.select { |_ext, role| role == "spreadsheet" }.keys.freeze
 
   private
 
@@ -77,7 +77,7 @@ module FilePreview
   #
   # A ZIP IS A BOARD WHEN ITS CONTENTS SAY SO — the one kind decided by a READ rather than by the
   # name. `preview_kind` stays NAME-ONLY for the whole vocabulary (files-preview.md);
-  # `Maker::GerberArchive.for` is one bounded port read, cached by content token, and answers nil
+  # `GerberArchive.for` is one bounded port read, cached by content token, and answers nil
   # by NAME for anything that is not a zip. The kind is final when this returns, so nothing on
   # either page can read a provisional one.
   #
@@ -100,7 +100,7 @@ module FilePreview
   # NOT HERE, DELIBERATELY: the 3MF manifest (a read with no decision in it, one line on each page)
   # and the `colors`/`unit_factor` defaults, which stay in the two templates.
   def viewer_for(user:, node:, url:)
-    archive = Maker::GerberArchive.for(user:, node:)
+    archive = GerberArchive.for(user:, node:)
     kind = archive ? :gerber : preview_kind(node.name)
     layers =
       if archive
@@ -122,7 +122,7 @@ module FilePreview
   #
   # A `.gbrjob` IS THE ONE EXCEPTION, because it is not a layer at all: it is JSON naming the set,
   # so the only honest render of it IS the board. Its layers are the siblings it names — resolved
-  # through `Maker::GerberSets.job_layer_names`, its one caller — falling back to every pcb-role
+  # through `GerberSets.job_layer_names`, its one caller — falling back to every pcb-role
   # sibling when the job names nothing this folder holds (see that method for why every failure
   # collapses to nil).
   # The manifest itself is never in the list: tracespace's Gerber parser would turn JSON into a junk
@@ -147,7 +147,7 @@ module FilePreview
     # the board chrome around a null layer instead of saying there are none (found in review).
     return [ gerber_layer_for(node, url) ].compact unless gerber_job?(node.name)
 
-    listed = Maker::GerberSets.job_layer_names(user:, node:)
+    listed = GerberSets.job_layer_names(user:, node:)
     # BOUNDED, like every directory read on the file controller (FLAT_LIMIT): a job file sitting
     # loose in a very large folder must not load the whole folder into memory to find its layers.
     #
@@ -190,7 +190,7 @@ module FilePreview
 
     # THE BROWSER'S LIST, NOT THE ROLE (tinkerex#285): a `.heic` is an image by role and falls
     # through to :thumbnail here, because Chrome cannot show its bytes and libvips can thumbnail them.
-    return :image if Maker::FileAttachment.inline_image?(name)
+    return :image if FileAttachment.inline_image?(name)
     # PDF before the :thumbnail branch: the detail view EMBEDS the whole PDF for the browser's own
     # viewer (a full, scrollable preview), while pdf is ALSO in Registry for a page-1 grid thumbnail.
     return :pdf   if ext == "pdf"
@@ -198,10 +198,10 @@ module FilePreview
     # like :image, THE BROWSER'S LIST rather than a role. No renderer is registered for these, so
     # without this line they fell through to :other and a Download button. Order is not
     # load-bearing: no other branch claims these three extensions.
-    return :video if Maker::FileAttachment.inline_video?(name)
+    return :video if FileAttachment.inline_video?(name)
     # BEFORE the :text branch, matching the comment on :measure/:image/:pdf above — though for a
     # different reason: these two can never reach that branch anyway (they are outside ROLE_BY_EXT,
-    # so Maker::FileAttachment.text? has never heard of them). The early return is here so the
+    # so FileAttachment.text? has never heard of them). The early return is here so the
     # branch order reads the same way every other special-cased format's does, not because order
     # is load-bearing for THIS pair.
     return :kicanvas if KICANVAS_EXTS.include?(ext)
@@ -209,7 +209,7 @@ module FilePreview
     # A Gerber layer is plain ASCII and `.gbrjob` is JSON, so both would read as source in a code
     # viewer — correct about the bytes and useless about the board. The RENDER is the page. (What
     # keeps them out of the text branch is only this early return: the `pcb` role is deliberately
-    # not in TEXT_ROLES, so `Maker::FileAttachment.text?` answers false for them anyway — belt and
+    # not in TEXT_ROLES, so `FileAttachment.text?` answers false for them anyway — belt and
     # braces, with the role table as the real guard and this line as the one that reads.)
     return :gerber if GERBER_EXTS.include?(ext)
     # A workbook is a zip of XML, so no branch below could claim it honestly; its role is not a text
@@ -217,7 +217,7 @@ module FilePreview
     # it, so without this line it would fall through to :other and a Download button.
     return :spreadsheet if SPREADSHEET_EXTS.include?(ext)
     # DERIVED FROM THE ONE VOCABULARY (§14d), not a second list beside it. This was an inline set
-    # of 26 extensions sitting next to Maker::FileAttachment::ROLE_BY_EXT, and it had already
+    # of 26 extensions sitting next to FileAttachment::ROLE_BY_EXT, and it had already
     # drifted: five of its entries (xml log ini cfg conf) were in no ROLE_BY_EXT entry at all, so
     # the two tables disagreed about what those files even were. Adding an extension is now a
     # one-line edit to ROLE_BY_EXT and nothing here has to hear about it.
@@ -226,10 +226,10 @@ module FilePreview
     # text file too, and the measure/image/pdf branches own those pages on purpose.
     # ONE CALL, NOT AN OR OF TWO CONSTANTS. This spelled out `TEXT_ROLES.include?(role_for(name))
     # || TEXT_EXTS.include?(ext)` until 2026-08-26 — correct, but it made THIS the only place the
-    # predicate existed, so `Maker::Previews::Registry` could not reuse it and hand-listed four
-    # extensions instead (§14d drift, one layer down). `Maker::FileAttachment.text?` is now the
+    # predicate existed, so `Previews::Registry` could not reuse it and hand-listed four
+    # extensions instead (§14d drift, one layer down). `FileAttachment.text?` is now the
     # one definition and the Registry derives from the same constant behind it.
-    return :text  if Maker::FileAttachment.text?(name)
+    return :text  if FileAttachment.text?(name)
     # Formats the browser can parse itself -> the interactive client-side 3D viewer
     # (modelviewer_controller.js), which supersedes the static thumbnail on the detail page. The
     # thumbnail is still generated (Registry has most of these) and serves as the viewer's fallback
@@ -242,11 +242,11 @@ module FilePreview
     #
     # THIS BRANCH NOW TAKES step/stp/iges/igs FROM `:thumbnail` BELOW, which is the visible change:
     # a CAD file's page was a static PNG and is now that PNG with a "View in 3D" button over it.
-    return :model3d if Maker::FileAttachment::VIEWABLE_3D_EXTS.include?(ext)
+    return :model3d if FileAttachment::VIEWABLE_3D_EXTS.include?(ext)
     # A file we can render a server-side thumbnail for (step, stp, iges, igs, ...) but
     # that the browser can't display raw. The :thumbnail branch in files/viewers/_static.html.erb
     # reads the strict local `thumbnail`.
-    return :thumbnail if Maker::Previews::Registry.for(ext)
+    return :thumbnail if Previews::Registry.for(ext)
     :other
   end
 end

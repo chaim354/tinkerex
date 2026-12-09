@@ -30,10 +30,10 @@ module Web
     def file_with_preview!(name, status)
       node = create_node!(@user, node_id: SecureRandom.uuid, name:, kind: "file",
                                  parent_node_id: @dir.node_id, mtime: 1, size: 1, content_hash: "h-#{name}")
-      @user.maker_previews.create!(
+      @user.previews.create!(
         node_id: node.node_id, kind: "thumbnail", status:, error: ("render crashed" if status == "failed"),
         version_id: FileLayer.current.stat(@user, node_id: node.node_id).content_token,
-        renderer_revision: Maker::Previews::Enqueue.revision_for_name(name, "thumbnail")
+        renderer_revision: Previews::Enqueue.revision_for_name(name, "thumbnail")
       )
       node
     end

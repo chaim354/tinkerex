@@ -4,13 +4,13 @@ module Projects
   # #create answers JSON too, for the chunk inline-upload flow (uploader_controller.js).
   class EntryPhotosController < ApplicationController
     def create
-      entry = current_user.maker_build_log_entries.find(params[:build_log_entry_id])
+      entry = current_user.build_log_entries.find(params[:build_log_entry_id])
       node = current_user.nodes.present.find_by(node_id: params.require(:node_id))
       if node
         # create_or_find_by!, NOT create! (Task 9a's follow-up) — see
         # Models::AttachmentsController#create's comment for the full argument: a bare create!
         # raised ActiveRecord::RecordNotUnique, uncaught, the instant a double-click (or the chunk
-        # inline-uploader retrying) raced itself against maker_file_attachments' unique index, and
+        # inline-uploader retrying) raced itself against file_attachments' unique index, and
         # "already attached" is this request's intent already satisfied, not an error to surface.
         att = entry.file_attachments.create_or_find_by!(user: current_user, node_id: node.node_id) do |a|
           a.role = "image"
@@ -31,7 +31,7 @@ module Projects
     end
 
     def destroy
-      att = current_user.maker_file_attachments.find(params[:id])
+      att = current_user.file_attachments.find(params[:id])
       entry = att.attachable
       att.destroy!
       redirect_to project_path(entry.project), notice: "Removed the photo."

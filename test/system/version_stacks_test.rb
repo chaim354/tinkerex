@@ -19,7 +19,7 @@ class VersionStacksTest < ApplicationSystemTestCase
   setup do
     @root = use_fresh_share_library!
     @user = sign_in_as("stacks@example.com")
-    @project = @user.maker_projects.create!(name: "Stacked", status: "active", autofile: false)
+    @project = @user.projects.create!(name: "Stacked", status: "active", autofile: false)
     folder = project_folder_rows!(@user, @project)
     @laser = @user.nodes.create!(node_id: "d-laser", name: "laser", kind: "dir", parent_node_id: folder.node_id, mtime: 1, size: 0)
     @v1 = file!("#{LONG} v1.zzz", 1)
@@ -93,7 +93,7 @@ class VersionStacksTest < ApplicationSystemTestCase
     assert_no_sideways_scroll "the Library's tiles with a stack open"
 
     visit project_path(@project)
-    find("section[id='#{Maker::ProjectKind.folder_key(@laser.node_id)}'] button.stack").click
+    find("section[id='#{ProjectKind.folder_key(@laser.node_id)}'] button.stack").click
     assert_selector ".attachments-grid > .stack-open", visible: true
     assert_fits ".attachments-grid > .stack-open h3", "the opened stack's name in a panel"
     assert_no_sideways_scroll "a project panel with a stack open"

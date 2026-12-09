@@ -10,12 +10,12 @@ class FilesHelperTest < ActiveSupport::TestCase
   # differently (.svg was "2D / laser" on one page and "Vector" on the other) and left the five
   # cad_source extensions with no chip at all. A hand-written family re-added later fails here.
   test "every chip extension comes from the role vocabulary" do
-    assert_equal Maker::FileAttachment::ROLE_BY_EXT.keys.sort,
+    assert_equal FileAttachment::ROLE_BY_EXT.keys.sort,
                  FilesHelper::EXT_FAMILIES.values.flatten.sort
   end
 
   test "every chip family is a role label" do
-    assert_empty FilesHelper::EXT_FAMILIES.keys - Maker::FileAttachment::ROLE_LABELS.values
+    assert_empty FilesHelper::EXT_FAMILIES.keys - FileAttachment::ROLE_LABELS.values
   end
 
   # `other` is a FALLBACK for unrecognised extensions, not an extension set — it has nothing to
@@ -26,7 +26,7 @@ class FilesHelperTest < ActiveSupport::TestCase
   end
 
   test "the families follow ROLE_LABELS order" do
-    expected = Maker::FileAttachment::ROLE_LABELS.values & FilesHelper::EXT_FAMILIES.keys
+    expected = FileAttachment::ROLE_LABELS.values & FilesHelper::EXT_FAMILIES.keys
     assert_equal expected, FilesHelper::EXT_FAMILIES.keys
   end
 

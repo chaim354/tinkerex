@@ -69,7 +69,7 @@ module FileLayer
     # refusal that ArgumentError'd on one keyword would answer a wrong-door call with a stack trace
     # instead of WRITE_MSG. Nothing is lost by ignoring it — this backend's staleness answer is the
     # `base_version_id` its two-phase upload already carries, which the sync server turns into a
-    # recorded CONFLICT rather than an overwrite (§6; Maker::Addons::LibraryOutput#write_bytes!).
+    # recorded CONFLICT rather than an overwrite (§6; Addons::LibraryOutput#write_bytes!).
     def write(_user, parent_node_id: nil, name: nil, io: nil, replace: false, expect_token: nil)
       raise NotImplementedError, WRITE_MSG
     end
@@ -231,7 +231,7 @@ module FileLayer
     # ivar on `self`. FileLayer.current memoizes ONE adapter instance for the whole process
     # (`FileLayer.current ||= build`), shared across every Puma thread, so per-batch state living on
     # this object would let one request's batch leak into a concurrent request's unrelated
-    # mutation. A batch re-entered by the SAME user JOINS the open one -- Maker::ProjectIntake.for_user
+    # mutation. A batch re-entered by the SAME user JOINS the open one -- ProjectIntake.for_user
     # wraps a loop over projects, and each project's own #call wraps its own file_all, both for the
     # SAME user, and the inner one must contribute to the outer's single deferred pull rather than
     # triggering one of its own. A DIFFERENT user's batch is not a shape this app produces, but is
@@ -275,7 +275,7 @@ module FileLayer
     # `finalize_upload` TOO, which would be the more "uniform" reading of #batch's job. Those four
     # all hand a caller state read back IMMEDIATELY, in the same call, from the very mirror row
     # `#refresh!` is what creates or updates: `mkdir`'s only production caller,
-    # Maker::LibraryFolder#ensure_segment, does `info = mkdir(...); user.nodes.find_by!(node_id:
+    # LibraryFolder#ensure_segment, does `info = mkdir(...); user.nodes.find_by!(node_id:
     # info.node_id)` right after -- a query against a row that, for a freshly-created folder, exists
     # NOWHERE ELSE until a pull applies it (RefreshAfterWriteTest's "mkdir returns state the server
     # reported, which only a pull could have supplied" pins exactly this, with the local database
@@ -284,7 +284,7 @@ module FileLayer
     # ActiveRecord::RecordNotFound.
     #
     # `move` has no equivalent reader. Its return value is discarded by every caller today,
-    # including Maker::MoveNode#apply_move -- whose own comment says outright that the RELOAD is
+    # including MoveNode#apply_move -- whose own comment says outright that the RELOAD is
     # the return value: `node.reload` reads the local mirror directly rather than trusting what
     # this method hands back, so a `stat` answering pre-move state while a batch is still open is a
     # value nothing consumes, not a silent wrong answer something acts on. That is what makes
@@ -342,7 +342,7 @@ module FileLayer
 
     # WRITES ONE CHUNK'S BYTES -- `FileLayer::Chunk#put_chunk`'s remote sibling, and the reason
     # `#put_chunk` is a PORT VERB rather than a helper either caller could share. Arc B Task 2:
-    # before this existed, `Maker::Addons::LibraryOutput` called
+    # before this existed, `Addons::LibraryOutput` called
     # `Sync::Storage::ChunkStore.current.put` directly -- CLAUDE.md §14c's one sanctioned
     # chunk-internals reference, and a `NameError` on any deployment (this one included) that does
     # not load the sync engine. Every addon save on chunk_remote raised, measured against a live
@@ -358,7 +358,7 @@ module FileLayer
     # URL always points at the STANDALONE sync server's object storage, never at this app -- so an
     # ordinary outbound HTTP PUT is not merely safe here, it is the only way these bytes can move
     # without this app becoming a relay for them (§15). Only the ADAPTER knows which situation it
-    # is in; the caller (`Maker::Addons::LibraryOutput`) must not have to.
+    # is in; the caller (`Addons::LibraryOutput`) must not have to.
     #
     # `begun:` is the SAME `UploadBegun` `#begin_upload` already returned to the caller -- this
     # reads `put_urls`, the field `Chunk#put_chunk` has no use for (it reads `hash` straight
@@ -368,7 +368,7 @@ module FileLayer
     # `.fetch(hash)` is bare and UNRESCUED on purpose: `begin_upload`'s own contract
     # (`FileLayer::UploadBegun`'s header) guarantees `put_urls` is keyed by exactly the entries in
     # `missing`, and every production caller iterates `missing` to get `hash` in the first place
-    # (see `Maker::Addons::LibraryOutput#write_chunk`) -- so a miss here is a caller passing a hash
+    # (see `Addons::LibraryOutput#write_chunk`) -- so a miss here is a caller passing a hash
     # that was never in `missing`, a LOCAL contract violation, not a wire condition to translate
     # into the port's vocabulary the way `#fetch_chunk` (the download side) does for a hash the
     # SERVER legitimately declined to presign.
@@ -500,7 +500,7 @@ module FileLayer
     end
 
     # `content_token` IS THE VERSION ID, matching Chunk exactly. It has to: the token is what a
-    # caller hands back to `read`, and what maker_previews stores to decide whether an artifact is
+    # caller hands back to `read`, and what previews stores to decide whether an artifact is
     # stale. A different spelling here would silently invalidate every preview on a deployment that
     # switched to chunk_remote.
     def file_info(node)

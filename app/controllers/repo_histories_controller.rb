@@ -3,7 +3,7 @@
 #
 # SESSION-AUTHED, NEVER THE v1 API (§14d): /v1/* is device-token; the web app is cookies.
 #
-# ONE CAPPED WALK, THE SAME ONE. `Maker::Git::History` answers both questions, so this page and the
+# ONE CAPPED WALK, THE SAME ONE. `Git::History` answers both questions, so this page and the
 # panel cannot drift on ordering, on where the walk stops, or on what stopping early means. There
 # is no "all history" call and there must never be one: measured on the live share deployment
 # against a 333-commit repository over its real CIFS mount, a full walk is 4,917 ms against 104 ms
@@ -16,7 +16,7 @@ class RepoHistoriesController < ApplicationController
   before_action :load_repo
 
   def show
-    @result = Maker::Git::History.new(@local).for_repo
+    @result = Git::History.new(@local).for_repo
   end
 
   private
@@ -32,7 +32,7 @@ class RepoHistoriesController < ApplicationController
   # from a history page is restore something.
   def load_repo
     @root = current_user.nodes.present.find_by!(node_id: params[:root_id], kind: "dir")
-    @local = Maker::Git::LocalRepo.open(current_user, @root)
+    @local = Git::LocalRepo.open(current_user, @root)
     return if @local.committable?
 
     redirect_to files_path, alert: @local.refusal

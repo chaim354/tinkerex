@@ -37,8 +37,9 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   #
   # It is a PLAUSIBILITY FLOOR, never today's count: pinning the exact number turns an ordinary
   # file being added or deleted red for a reason that has nothing to do with the rule.
-  def offending(globs, pattern, minimum:)
+  def offending(globs, pattern, minimum:, except: [])
     files = Array(globs).flat_map { |rel| Dir.glob(ROOT.join(rel, "**", "*.rb")) }.sort
+    files = files.reject { |file| except.any? { |skip| file.start_with?(ROOT.join(skip).to_s) } }
 
     assert_operator files.size, :>=, minimum,
                     "#{Array(globs).join(', ')} matched #{files.size} file(s), below the " \
@@ -183,7 +184,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
     # client to presign for, so in chunk mode the server itself drove a single-chunk Sync::Commit
     # plus a direct `Sync::Storage::ChunkStore#put`, mirroring what the web uploader does from the
     # browser. Arc B Task 2 closed it: `#put_chunk` is now a port verb both `FileLayer::Chunk` and
-    # `FileLayer::ChunkRemote` implement, so `Maker::Addons::LibraryOutput` no longer reaches past
+    # `FileLayer::ChunkRemote` implement, so `Addons::LibraryOutput` no longer reaches past
     # the port at all — the direct call was a `NameError` on any deployment that does not load the
     # sync engine, and `chunk_remote` is exactly that deployment.
     #
@@ -191,19 +192,18 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
     # library_output.rb" — asserting the bare count alone would have let the coupling migrate to
     # some other file while the test stayed green, which is why this still asserts the SET is
     # empty rather than merely that its size is 0 (a size-only assertion cannot name an offender).
-    # The directory set is DERIVED FROM THE TREE — `app/**/maker` is every maker directory there
-    # is — so a NEW `app/<x>/maker/` is covered the day it is created. It was a remembered list
-    # of three and silently missed `app/controllers/v1/maker` + `app/models/concerns/maker` (15
-    # files), where a ChunkStore call left this test GREEN over a live §14a breach — in the very
-    # file §14a introduced to replace a remembered grep. Derive, don't enumerate: the same rule as
-    # stimulus_hygiene_test.rb's registered_identifiers.
+    # The scope is everything under app/ EXCEPT the file layer itself, named below. It used to be
+    # `app/**/maker`, every directory of the Maker namespace; the namespace is gone, so the scope
+    # is now stated by what it leaves out. Derive, don't enumerate: a new directory under app/ is
+    # covered the day it is created.
     #
-    # THE FLOOR IS 50 AGAINST 91 FILES IN 7 DIRECTORIES TODAY. It exists because this glob is
-    # DERIVED FROM A NAMING CONVENTION and CLAUDE.md:4 invites the rename that would empty it —
-    # "Working name: **Maker Server** (rename freely)". Rename `maker` and `app/**/maker` matches
-    # nothing, `hits` is `[]`, and this test goes on passing over a maker layer it can no longer
-    # see. That is the one realistic way this guard dies, and it dies green.
-    hits = offending(%w[app/**/maker], /manifest_chunks|ChunkStore/, minimum: 50)
+    # `User` is left out for one line: it owns `has_many :remote_manifest_chunks`, the association
+    # that deletes a user's mirror rows with the user.
+    #
+    # The floor is a plausibility check on the scan, never today's count (CLAUDE.md §14e).
+    hits = offending(%w[app], /manifest_chunks|ChunkStore/, minimum: 300,
+                     except: %w[app/services/file_layer app/services/file_layer.rb app/jobs/file_layer
+                                app/models/remote_manifest_chunk.rb app/models/user.rb])
 
     assert_empty hits,
                  "expected ZERO chunk-internals references in the maker layer, got #{hits.size}:\n" \
@@ -278,16 +278,16 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   #
   # NON-VACUITY IS ASSERTED PER ARM, NOT ON THE TOTAL (§14e), and the arms are 2 / 53 / 1 files
   # today. A single `refute_empty` over the union cannot fail: `app/controllers` alone keeps it
-  # green, so moving or renaming `app/services/maker/git/` — the realistic way this guard dies,
+  # green, so moving or renaming `app/services/git/` — the realistic way this guard dies,
   # since that directory is the youngest thing it watches — would retire the invariant with
   # nothing going red. That is the exact degradation the Sync:: guard below spells out for its own
   # three arms.
   def test_the_git_surface_never_branches_on_an_adapter_class
-    git_files  = Dir.glob(ROOT.join("app", "services", "maker", "git", "**", "*.rb"))
+    git_files  = Dir.glob(ROOT.join("app", "services", "git", "**", "*.rb"))
     ctrl_files = Dir.glob(ROOT.join("app", "controllers", "**", "*.rb"))
     tree_files = Dir.glob(ROOT.join("app", "services", "library", "working_tree.rb"))
 
-    refute_empty git_files,  "app/services/maker/git/**/*.rb matched nothing — this scan is vacuous (CLAUDE.md §14e)"
+    refute_empty git_files,  "app/services/git/**/*.rb matched nothing — this scan is vacuous (CLAUDE.md §14e)"
     refute_empty ctrl_files, "app/controllers/**/*.rb matched nothing — this scan is vacuous (CLAUDE.md §14e)"
     refute_empty tree_files, "app/services/library/working_tree.rb matched nothing — this scan is vacuous (CLAUDE.md §14e)"
 
@@ -321,7 +321,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # NAMING coincidence rather than the real property ("reclaims sync-engine state"), which is the
   # `is_a?(FileLayer::Share)` mistake §14b records -- and a review demonstrated the hole: a new
   # top-level `app/jobs/bom_link_reaper_job.rb` full of maker-layer code would have been waved
-  # through, silently, on the strength of its NAME. It excluded `app/jobs/maker/*_reaper_job.rb`
+  # through, silently, on the strength of its NAME. It excluded `app/jobs/*_reaper_job.rb`
   # only by the accident that Dir.glob does not cross `/` without `**`. Two literal paths cost one
   # line each and cannot be widened by someone choosing a filename.
   # `app/models/sync/**/*.rb` COVERS ALL EIGHT MOVING MODELS' OWN DEFINITION FILES WITH ONE GLOB,
@@ -398,8 +398,8 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # `Storage::ChunkStore` AND ITS THREE CONCRETE STORES, ENGINE BY EVERY FUNCTIONAL MEASURE AND
   # UNTIL NOW IN NEITHER BUCKET -- worse than a missing inventory entry, because
   # `engine_side_files` (below) is what BOTH directions consult: the reverse test (further down)
-  # scans it directly for `Maker::` references, and the forward test SUBTRACTS it to get
-  # `maker_layer_files`. A file in neither bucket is invisible to both AT ONCE -- a `Maker::`
+  # scans it directly for maker-layer references, and the forward test SUBTRACTS it to get
+  # `maker_layer_files`. A file in neither bucket is invisible to both AT ONCE -- a ``
   # reference planted inside `Storage::S3ChunkStore` would have passed EITHER test, not merely
   # gone unwatched by one of them (mutation-checked below: GREEN before this entry existed).
   #
@@ -408,7 +408,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # `app/services/sync/**`, `app/services/sharing/**`, `app/services/file_layer/chunk.rb`, and the
   # fourteen-controller-wide `app/controllers/v1/**` all reach it from files already sync-side.
   # Three callers sit outside that coverage and this task leaves them there, because none is a new
-  # problem: `Maker::Addons::LibraryOutput#write` is CLAUDE.md §14c's ONE sanctioned direct call in
+  # problem: `Addons::LibraryOutput#write` is CLAUDE.md §14c's ONE sanctioned direct call in
   # the maker layer (pinned by the chunk-internals test at the top of this file, not by this
   # list); `DevBlobsController` is a DEV/TEST-ONLY stand-in for object storage itself (its own
   # header says so -- it presigns to itself because there is no off-box store to presign to
@@ -456,8 +456,8 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   #
   # The rest of `lib/` sweeps into the widened maker-layer scan clean, checked the same way, not
   # left to assumption. `lib/tasks/previews.rake`, `projects.rake` and `lbrn.rake` are real
-  # maker-layer code (`Maker::Previews::MissingBackfill`, `Maker::ProjectIntake`,
-  # `Maker::Previews::LbrnGeometry`) and belong in `maker_layer_files` exactly like any other maker
+  # maker-layer code (`Previews::MissingBackfill`, `ProjectIntake`,
+  # `Previews::LbrnGeometry`) and belong in `maker_layer_files` exactly like any other maker
   # service -- catchable the moment one of them reaches for `Sync::` or a bare engine model, which
   # is the whole point of widening the scan to see them at all. `lib/tasks/schema_map.rake` and
   # `lib/library_backend_check.rb` contain no real hits either. The latter in particular READS
@@ -483,7 +483,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # `app/channels/application_cable/{channel,connection}.rb` alongside the one file that actually
   # belongs on this list -- host boilerplate misclassified as engine-side (CLAUDE.md §14j:
   # `ApplicationCable::Connection#connect` calls `Device.authenticate`, and `Device` stays host). It
-  # never produced a wrong test RESULT (`ApplicationCable::*` references no `Maker::` and no
+  # never produced a wrong test RESULT (`ApplicationCable::*` references no maker-layer constant and no
   # `Sync::`/engine association, so both directions of the guard stayed silent about it either way),
   # but it was still the wrong classification sitting unnoticed in a glob nobody had reason to
   # revisit until the file it was really for got its own directory. `app/channels/sync/` holds
@@ -491,7 +491,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # `app/models/sync/**/*.rb` and `app/services/sharing/**/*.rb` above) -- so the narrower glob
   # exempts nothing it shouldn't, and `app/channels/application_cable/**` now correctly falls into
   # `maker_layer_files` (in the "reaches the sync engine" test below) and out of `engine_side_files`
-  # (in the "reaches into Maker::" test above), where a host file belongs on both counts. Confirmed
+  # (in the "reaches into " test above), where a host file belongs on both counts. Confirmed
   # empirically, not merely argued: re-running with the narrower glob adds exactly the two
   # `application_cable/*.rb` files to `maker_layer_files` and produces zero new hits from either --
   # neither references `Sync::` or a bare engine association, so the narrowing is free.
@@ -518,7 +518,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # Task 4 made for `Storage`:
   #
   #   - The three job files move into their own `app/jobs/sync/` subdirectory (mirroring
-  #     `app/jobs/library/` and `app/jobs/maker/`, the host's own per-namespace job directories),
+  #     `app/jobs/library/` and `app/jobs/`, the host's own per-namespace job directories),
   #     so the three individual `app/jobs/*_job.rb` entries below collapse into one
   #     `app/jobs/sync/**/*.rb` glob -- the directory holds only these three files and is never
   #     going to hold a fourth thing that isn't engine-side, the same argument `app/models/sync/`
@@ -614,14 +614,14 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   #   - `app/controllers/dev_blobs_controller.rb` -- a DEV/TEST-ONLY stand-in for object storage
   #     itself, not under `app/controllers/v1/` at all, so no v1 glob was ever going to reach it
   #     either. It presigns to itself because there is no off-box store to presign to locally.
-  #   - `app/services/maker/addons/library_output.rb` NO LONGER APPEARS HERE, as of Arc B Task 2 --
+  #   - `app/services/addons/library_output.rb` NO LONGER APPEARS HERE, as of Arc B Task 2 --
   #     it used to be listed for CLAUDE.md §14c's ONE sanctioned maker-layer chunk-internals
   #     reference (a direct `Sync::Storage::ChunkStore#put` call), named by the chunk-internals
   #     test at the top of this file. `#put_chunk` is now a port verb both `FileLayer::Chunk` and
   #     `FileLayer::ChunkRemote` implement, so that file names no bare `Sync` token at all any
   #     more -- keeping it on this list once it stopped violating anything would itself fail the
   #     "stale entry" assertion two tests below, immediately.
-  #   - `app/services/maker/project_intake.rb` -- the deliberate host-calls-engine public API,
+  #   - `app/services/project_intake.rb` -- the deliberate host-calls-engine public API,
   #     `Sync::LibraryChannel.batch` (Stage 3a Task 4 Step 5; the class comment on
   #     app/channels/sync/library_channel.rb spells out why it must stay callable and public).
   #     THIS ONE IS NEW WITH TASK 4 SPECIFICALLY, not merely newly visible: before the rename the
@@ -634,7 +634,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # as "the maker layer" changes shape entirely).
   # base_controller.rb IS THE NEWEST ENTRY AND THE MOST DELIBERATE ONE. Phase B made the host's
   # V1::BaseController a one-line subclass of the engine's Sync::V1::BaseController, so that all
-  # fourteen v1/maker/* controllers keep inheriting the same shared v1 infrastructure they always
+  # fourteen v1/* controllers keep inheriting the same shared v1 infrastructure they always
   # did while the engine's own twelve controllers get a base they can carry into a standalone
   # mount. The direction is deliberate: the ENGINE ships the base and the HOST inherits it, never
   # the reverse -- an engine inheriting from a host class cannot load without that specific app,
@@ -651,14 +651,14 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # engine to run. An engine requiring a preview pipeline cannot be run standalone, which is goal
   # one of the whole separation.
   #
-  # It was real, not hypothetical: V1::CommitsController#finalize called Maker::Previews::Enqueue
-  # and Maker::ProjectIntakeJob directly, defended by a comment arguing it was the least-bad layer
+  # It was real, not hypothetical: V1::CommitsController#finalize called Previews::Enqueue
+  # and ProjectIntakeJob directly, defended by a comment arguing it was the least-bad layer
   # to put them in. Task 4 dissolved that dilemma with Sync::Hooks -- the engine publishes, the
   # host subscribes -- and the count is now ZERO, which is why this asserts zero with no exception
   # list. It could not have been written before, and it is cheapest to add at the exact moment the
   # number reaches zero rather than after the next one is added back.
   #
-  # v1/maker/** IS EXCLUDED and that is not a loophole: those fourteen controllers ARE the maker
+  # v1/** IS EXCLUDED and that is not a loophole: those fourteen controllers ARE the maker
   # API. They live under app/controllers/v1/ for routing reasons only, which is the same thing that
   # makes the "twelve controllers move" figure meaningless (boundary design §7).
   # ONE DEFINITION OF "ENGINE-SIDE", CONSULTED BY BOTH DIRECTIONS -- and it is a fix, not a tidy-up.
@@ -668,26 +668,26 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   #
   #   - the reverse list was STALE. Task 6 moved app/services/sharing/** to the engine side by adding
   #     it to SYNC_SIDE_GLOBS, and the reverse list -- three commits later, in the same file -- never
-  #     learned about it. A `Maker::Previews::Enqueue` call planted in sharing/links.rb passed.
-  #   - the forward scan EXEMPTED THE 14 v1/maker/* CONTROLLERS, because SYNC_SIDE_GLOBS carries a
+  #     learned about it. A `Previews::Enqueue` call planted in sharing/links.rb passed.
+  #   - the forward scan EXEMPTED THE 14 v1/* CONTROLLERS, because SYNC_SIDE_GLOBS carries a
   #     blanket `app/controllers/v1/**/*.rb`. `Version.count` planted in a maker controller passed.
   #     Those fourteen files ARE the maker API -- they live under v1/ for routing reasons only -- and
   #     the reverse guard already said exactly that, in a comment, while the forward one disagreed.
   #     Two tests in one file, disagreeing about which side of the boundary the same files sit on.
   #
-  # So: one method, and the v1/maker/** carve-out stated ONCE. Everything Stage 3a claims -- that the
+  # So: one method, and the v1/** carve-out stated ONCE. Everything Stage 3a claims -- that the
   # dependency count is zero and 3b's extraction is therefore mechanical -- rests on these two scans
   # covering what they say they cover.
   #
   # STAGE 3b PHASE A TASK 1 ADDS A SECOND CARVE-OUT, SAME SHAPE, FOR THE SAME REASON: the blanket
   # `app/controllers/v1/**/*.rb` glob in SYNC_SIDE_GLOBS sweeps in two files that are HOST, not
-  # engine, exactly the way it swept in the fourteen v1/maker/* controllers before the rejection
+  # engine, exactly the way it swept in the fourteen v1/* controllers before the rejection
   # above existed. Living under `v1/` is a routing fact, not a boundary one (boundary design §7),
   # and both of these already say so in their own comments -- quoted, not paraphrased, so a reader
   # does not have to trust this test's characterization of them:
   #
   #   - `devices_controller.rb`: "A Device is not only a sync participant: its token is the ONLY
-  #     credential the whole v1 API accepts (see Authentication), including /v1/maker/*." An
+  #     credential the whole v1 API accepts (see Authentication), including /v1/*." An
   #     engine that owned this file would leave the maker API unable to authenticate a single
   #     request without the engine mounted -- the identical argument CLAUDE.md §14j already makes
   #     for why the `Device` MODEL stays host, never namespaced under `Sync::` and so never a
@@ -714,7 +714,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # WHAT WENT WRONG, because it is the most instructive thing in this file: SYNC_SIDE_GLOBS listed
   # paths under app/ and lib/. Phase B moved all 51 of those files into engines/tinkerex-sync/, so
   # the globs matched **three** files afterwards -- two of which are the HOST controllers the list
-  # exists to exclude. Measured, not feared: a `Maker::` reference planted in the engine's own
+  # exists to exclude. Measured, not feared: a maker-layer reference planted in the engine's own
   # sync/gc.rb left the suite GREEN. The guard that proves the engine can run without the maker
   # layer had gone blind to the engine.
   #
@@ -758,7 +758,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
     # changelog, conflicts, locks, or the mounts, the boundary is wrong -- stop." Tasks 3-6 gave
     # FileLayer::Chunk all four metadata verbs specifically so the maker layer never has to reach
     # past the port for them again; Task 8 closed the last two call sites (FilesController's
-    # begin_upload/finalize_upload and Maker::Addons::LibraryOutput's own upload, both now behind
+    # begin_upload/finalize_upload and Addons::LibraryOutput's own upload, both now behind
     # FileLayer#begin_upload/#finalize_upload) -- so this was a flat assertion of the whole rule
     # rather than a count-and-name check against a shrinking allowlist, from Task 8 until Stage 3a.
     # (It was that allowlist until Task 8: SYNC_SEAM_EXCEPTIONS named exactly those two files while
@@ -844,7 +844,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   end
 
   # STAGE 3a TASK 5 (boundary design §3; docs/superpowers/plans/2026-08-20-stage-3a-decouple-the-engine.md).
-  # V1::BaseController is inherited by all FOURTEEN v1/maker/* controllers, so a Sync:: or
+  # V1::BaseController is inherited by all FOURTEEN v1/* controllers, so a Sync:: or
   # Storage:: reference here -- even one sitting inside a method body, never mind one that
   # resolves at class-definition time the way `rescue_from` does -- makes the maker API's own
   # base class name the sync engine. That used to be literally true: `rescue_from
@@ -860,7 +860,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # since V1::CommitsController and V1::ChunksController live in the very same directory and DO
   # need to name Sync::/Storage::. So "the maker layer reaches into the engine" never scans this
   # file at all; it is not maker-layer code by that test's own (correct) definition. What makes
-  # base_controller.rb different from its siblings in that same directory is that EVERY v1/maker/*
+  # base_controller.rb different from its siblings in that same directory is that EVERY v1/*
   # controller inherits from it specifically -- a fact no glob-based scan can express, since it is
   # about the constant graph (who subclasses whom), not about which directory a file sits in. A
   # dedicated, narrow guard on this one file is cheaper than teaching the shared scan to carve an
@@ -877,7 +877,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # runs.
   #
   # THE ORIGINAL REASON THE TWO CHECKS WERE KEPT SEPARATE -- folding a bare-Storage check into
-  # `sync_references` itself would have made Maker::Addons::LibraryOutput's OWN legitimate
+  # `sync_references` itself would have made Addons::LibraryOutput's OWN legitimate
   # `Storage::ChunkStore` reference a second, unrelated thing to exempt in the maker-layer scan
   # above -- is now moot, for a DIFFERENT reason than the one this paragraph used to give:
   # library_output.rb had to join SYNC_SEAM_EXCEPTIONS regardless of what THIS test does, because
@@ -907,7 +907,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # include -- see Sync::V1::BaseController's header).
   #
   # THE DIRECTION REVERSED ON 2026-08-21, AND THE ASSERTION REVERSED WITH IT. Phase B had
-  # `class BaseController < Sync::V1::BaseController`, so the fourteen v1/maker/* controllers rode
+  # `class BaseController < Sync::V1::BaseController`, so the fourteen v1/* controllers rode
   # the engine's v1 infrastructure. That is unsurvivable once share/s3 stop loading the engine: a
   # superclass is resolved when the class body loads, so the maker app's own API had no base class
   # and could not eager-load. The host now stands on ActionController::API with its own copy of the
@@ -939,7 +939,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
     assert_equal 0, hits.size,
                  "V1::BaseController must reference NO Sync:: or Storage:: constant at all -- " \
                  "found #{hits.size}:\n  #{hits.join("\n  ")}\n" \
-                 "All fourteen v1/maker/* controllers inherit this class, and the sync engine is " \
+                 "All fourteen v1/* controllers inherit this class, and the sync engine is " \
                  "not a dependency of this app (Arc D Part 2), so such a reference does not " \
                  "resolve here -- it is a NameError waiting for the code path to run. Work that " \
                  "genuinely needs those constants belongs in chaim354/tinkerex-sync."
@@ -975,13 +975,13 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # V1::BaseController's `rescue_from ArgumentError` turned arity drift and misconfiguration into a
   # 422 carrying the interpreter's message. READ OFF EACH CLASS'S rescue_handlers, NOT ITS FILE, so a
   # multi-line, quoted or inherited declaration cannot hide. The probes pin BOTH directions: the bare
-  # class is seen, and a NAMED SUBCLASS (Maker::MoveNode::InvalidName, the shape a client-input case
+  # class is seen, and a NAMED SUBCLASS (MoveNode::InvalidName, the shape a client-input case
   # takes) is not -- a check widened to subclasses would pass today only because none is rescued yet.
   test "no controller rescue_froms a bare ArgumentError" do
     bare = ->(klass) { klass.rescue_handlers.map(&:first).select { |name| name.safe_constantize == ArgumentError } }
     probe = ->(error) { Class.new { include ActiveSupport::Rescuable; rescue_from(error) { } } }
     assert_equal [ "ArgumentError" ], bare.(probe.(ArgumentError)), "the check must see the bare class"
-    assert_empty bare.(probe.(Maker::MoveNode::InvalidName)), "a named subclass is the sanctioned shape"
+    assert_empty bare.(probe.(MoveNode::InvalidName)), "a named subclass is the sanctioned shape"
 
     # AN ANONYMOUS CONTROLLER HAS NO NAME, and const_source_location raises on one (NameError for "",
     # TypeError for nil) in whichever test order first builds it. Skipped before the lookup; probed here.
@@ -998,7 +998,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
     offenders = controllers.flat_map { |klass| bare.(klass).map { |name| "#{klass.name}: rescue_from #{name}" } }
     assert_empty offenders, "a bare ArgumentError must 500 with its backtrace (F-S18-1), but these answer " \
                             "it:\n  #{offenders.join("\n  ")}\nRescue a NAMED subclass instead " \
-                            "(Maker::MoveNode::InvalidName is the precedent)"
+                            "(MoveNode::InvalidName is the precedent)"
   end
 
   test "every ApplicationController descendant requires a signed-in session" do
@@ -1184,7 +1184,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
     # it NEVER EXPIRES (`ActiveStorage.urls_expire_in` is nil), so a cover thumbnail kept answering
     # after its project went private, and forever. The fix is the same design the arm above
     # enforces — the URL arrives as a strict local (`thumbnail_url:`, `url:`), built by the maker's
-    # page with `preview_src` and by a visitor's with `Maker::PublicProject#preview_url_for` — so
+    # page with `preview_src` and by a visitor's with `PublicProject#preview_url_for` — so
     # the check is simply that neither kind of partial builds one at all.
     #
     # `files/_thumb.html.erb` JOINS THE EIGHT even though it is not a viewer: it is rendered by
@@ -1224,7 +1224,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
     assert_empty url_for_offenders,
                  "a shared partial or a public template builds an Active Storage URL (`url_for`) or " \
                  "names the private spelling of one (`preview_src`) instead of taking the URL as a " \
-                 "strict local or asking Maker::PublicProject#preview_url_for — a blob URL is " \
+                 "strict local or asking PublicProject#preview_url_for — a blob URL is " \
                  "unauthenticated and never expires, so a public page's picture outlives the " \
                  "project's publication:\n  #{url_for_offenders.join("\n  ")}"
   end
@@ -1280,13 +1280,13 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # exemption still stands, because no-stats IS the production configuration — nothing in this repo
   # runs `ANALYZE` or `PRAGMA optimize`, and neither `storage/development.sqlite3` nor
   # `storage/test.sqlite3` contains `sqlite_stat1`. Said explicitly because
-  # `app/services/maker/addon_origin.rb:64-69` already records the stance that "then just run
+  # `app/services/addon_origin.rb:64-69` already records the stance that "then just run
   # ANALYZE" is a misleading half-answer, and a measurement that depends on which side of that
   # line it sits on should say which side it sits on.
   #
-  #   maker_addon_states — `app/services/maker/addon_origin.rb:114-119` records the probe: at 5,000
-  #     states, from 4 ids up the plan is `SEARCH maker_addon_states USING INDEX
-  #     index_maker_addon_states_on_user_id (user_id=? AND rowid=?)`.
+  #   addon_states — `app/services/addon_origin.rb:114-119` records the probe: at 5,000
+  #     states, from 4 ids up the plan is `SEARCH addon_states USING INDEX
+  #     index_addon_states_on_user_id (user_id=? AND rowid=?)`.
   #
   #   nodes — `Sync::Tree.call` (`app/services/sync/tree.rb:12`) pages the DEVICE INITIAL SYNC with
   #     `where("id > ?", after).order(:id).limit(1000)`. Dropping this index turns each page from
@@ -1295,9 +1295,9 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   #     0.0163 s with the index against 2.9766 s without — 183x. (This line first said 30x, from a
   #     smaller run; a reviewer rebuilt it at scale and the gap was WIDER, not narrower. The index
   #     costs 249,856 bytes, 0.21% of the database.) `#find_each`/`#in_batches` page identically,
-  #     so `Maker::Previews::MissingBackfill` rides the same seek — verified, not assumed.
+  #     so `Previews::MissingBackfill` rides the same seek — verified, not assumed.
   PREFIX_INDEX_EXEMPTIONS = {
-    "maker_addon_states" => "index_maker_addon_states_on_user_id",
+    "addon_states" => "index_addon_states_on_user_id",
     "nodes" => "index_nodes_on_user_id"
   }.freeze
 
@@ -1352,7 +1352,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # THE THREE EXTENSION LISTS ARE ONE OBJECT, NOT TWO EQUAL ONES (stage 4, S4-5). FilePreview owns
   # them because constant lookup inside a module method is lexical; FilesController re-exposes them
   # because places outside that file cite `FilesController::KICANVAS_EXTS` and friends —
-  # FilesHelper#kicad?, Maker::GerberArchive, Maker::PublicProject and three test suites. An
+  # FilesHelper#kicad?, GerberArchive, PublicProject and three test suites. An
   # `assert_equal` here would pass over a re-literal, which is exactly the drift the alias exists to
   # prevent — so this asserts IDENTITY. `SAFE_INLINE_TYPES` gets the same treatment for the same
   # reason (files_controller.rb argues it in prose; this is the guard behind the prose).
@@ -1367,7 +1367,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
     assert_same FileDelivery::SAFE_INLINE_TYPES, FilesController::SAFE_INLINE_TYPES
   end
 
-  # A PREVIEW'S `ready` AND `rebuilding` ARE ASKED OF Maker::Preview, NEVER COMPARED AT THE CONSUMER,
+  # A PREVIEW'S `ready` AND `rebuilding` ARE ASKED OF Preview, NEVER COMPARED AT THE CONSUMER,
   # AND NOTHING RE-SPELLS THE IN-FLIGHT SET (F-S08-2, 2026-10-20). `rebuilding` split `ready` in two —
   # "a picture of this content" and "the build these coordinates name" — and a reader still
   # comparing `status == "ready"` picks one meaning by accident: a picture surface blanks a correct
@@ -1410,7 +1410,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
       assert_no_match PREVIEW_STATUS_COMPARISON, fine, "the pattern now refuses #{fine}"
     end
 
-    model = ROOT.join("app/models/maker/preview.rb").to_s
+    model = ROOT.join("app/models/preview.rb").to_s
     files = Dir.glob(ROOT.join("app", "**", "*.{rb,erb}").to_s).sort - [ model ]
     # NON-EMPTY ON BOTH HALVES (§14e): the readers are mostly templates, so an ERB glob that stopped
     # matching would retire most of this guard while the Ruby half kept it looking alive.
@@ -1430,7 +1430,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
 
     assert_empty offenders,
                  "A preview's status compared to ready or rebuilding, or the in-flight set re-spelled, " \
-                 "outside Maker::Preview:\n  " \
+                 "outside Preview:\n  " \
                  "#{offenders.join("\n  ")}\nAsk the row: `showable?` to SHOW its asset (ready, or an " \
                  "older build while it rebuilds), `current_build?` to MEASURE from it, `in_flight?` " \
                  "for a job believed coming, `failed?` for the retryable terminal state."

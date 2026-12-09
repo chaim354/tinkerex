@@ -8,13 +8,13 @@ module Mcp
     setup do
       @token = bootstrap_token(email: "mcp-bom@example.com", device_name: "assistant")
       @user = User.find_by!(email: "mcp-bom@example.com")
-      @lamp = @user.maker_projects.create!(name: "Lamp")
-      @bolts = @user.maker_inventory_items.create!(name: "M3 bolt", unit_cost: 0.5)
-      Maker::InventoryTransaction.apply!(item: @bolts, user: @user, delta: 2, reason: "initial")
+      @lamp = @user.projects.create!(name: "Lamp")
+      @bolts = @user.inventory_items.create!(name: "M3 bolt", unit_cost: 0.5)
+      InventoryTransaction.apply!(item: @bolts, user: @user, delta: 2, reason: "initial")
       @bolts.reload
     end
 
-    # "THE BOM" IS Maker::Project#current_bom, THE LATEST REVISION, FOR AN ASSISTANT AS FOR EVERY
+    # "THE BOM" IS Project#current_bom, THE LATEST REVISION, FOR AN ASSISTANT AS FOR EVERY
     # PAGE. These tools used to take the oldest by id instead, so on a project with two BOMs an
     # assistant read the shortages and the cost of a BOM no page treats as current. The older one
     # is created first here so that "first by id" and "latest revision" are different rows.

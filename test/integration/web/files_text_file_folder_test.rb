@@ -65,7 +65,7 @@ module Web
 
     test "a name already in the folder is refused in a sentence, with no port internals" do
       create_node!(@user, node_id: "n-taken", name: "notes.txt", kind: "file", parent_node_id: @catan.node_id)
-      replacing(Maker::TextSave, :call, ->(**) { raise FileLayer::UnsupportedOperation, "\"Projects/catan/notes.txt\" already exists" }) do
+      replacing(TextSave, :call, ->(**) { raise FileLayer::UnsupportedOperation, "\"Projects/catan/notes.txt\" already exists" }) do
         post files_text_files_path, params: { name: "notes.txt", parent_node_id: @catan.node_id }
       end
       assert_response :unprocessable_entity
@@ -74,7 +74,7 @@ module Web
     end
 
     test "an unreachable library is refused in the app's one sentence for it" do
-      replacing(Maker::TextSave, :call, ->(**) { raise FileLayer::FetchError, "\"d-catan\": ENOENT and the library root looks unmounted" }) do
+      replacing(TextSave, :call, ->(**) { raise FileLayer::FetchError, "\"d-catan\": ENOENT and the library root looks unmounted" }) do
         post files_text_files_path, params: { name: "notes.txt", parent_node_id: @catan.node_id }
       end
       assert_response :service_unavailable

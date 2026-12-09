@@ -48,7 +48,7 @@ export function languageFor(ext, cm) {
     case "toml": case "ini": case "cfg": case "conf": return cm.StreamLanguage.define(cm.toml)
     case "gcode": case "gco": case "nc": case "tap": case "ngc":
       return cm.StreamLanguage.define(cm.simpleMode(GCODE))
-    // REACHED VIA `Maker::FileAttachment::TEXT_EXTS`, NOT VIA A ROLE. `role_for("x.scad")` is
+    // REACHED VIA `FileAttachment::TEXT_EXTS`, NOT VIA A ROLE. `role_for("x.scad")` is
     // `cad_source` — a role whose other four members (f3d fcstd sldprt sldasm) are BINARY — so
     // `.scad` gets here through the one-entry extension set beside ROLE_BY_EXT instead. Its role
     // and its folder are deliberately unchanged: OpenSCAD source files into `cad/` with the model

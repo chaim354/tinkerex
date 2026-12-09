@@ -14,7 +14,7 @@ module Web
 
     test "the show page renders the log form and history" do
       user = sign_in
-      m = user.maker_models.create!(title: "Dragon")
+      m = user.models.create!(title: "Dragon")
       m.print_runs.create!(printed_on: Date.new(2026, 7, 22), outcome: "success", printer: "MK4")
       get model_path(m)
       assert_select "form.print-form"
@@ -23,8 +23,8 @@ module Web
 
     test "logging a success print creates a run and flips status to printed" do
       user = sign_in
-      m = user.maker_models.create!(title: "Dragon")
-      assert_difference "Maker::PrintRun.count", 1 do
+      m = user.models.create!(title: "Dragon")
+      assert_difference "PrintRun.count", 1 do
         post model_print_runs_path(m), params: { print_run: {
           printed_on: "2026-07-22", outcome: "success", printer: "MK4", material: "PLA",
           duration_hours: "6.5", filament_grams: "82", notes: "0.2mm"
@@ -36,10 +36,10 @@ module Web
 
     test "deleting a run recomputes status and is scoped to the owner" do
       user = sign_in
-      m = user.maker_models.create!(title: "Dragon")
+      m = user.models.create!(title: "Dragon")
       run = m.print_runs.create!(printed_on: Date.today, outcome: "failed")
       assert_equal "failed", m.reload.print_status
-      assert_difference "Maker::PrintRun.count", -1 do
+      assert_difference "PrintRun.count", -1 do
         delete print_run_path(run)
       end
       assert_redirected_to model_path(m)
@@ -51,8 +51,8 @@ module Web
     # emptied the form. Field NAMES asserted on the rendered page, never the posted hash (§14d).
     test "an invalid print (blank date) re-renders the page with the error and keeps the input" do
       user = sign_in
-      m = user.maker_models.create!(title: "Dragon")
-      assert_no_difference "Maker::PrintRun.count" do
+      m = user.models.create!(title: "Dragon")
+      assert_no_difference "PrintRun.count" do
         post model_print_runs_path(m), params: { print_run: {
           printed_on: "", outcome: "failed", printer: "MK4", material: "PETG", duration_hours: "2.5",
           filament_grams: "40", notes: "warped corner"
@@ -82,7 +82,7 @@ module Web
     # page, the one page that can show the form with its error (the test above).
     test "deleting a run returns to the page that asked, and says what it did" do
       user = sign_in
-      m = user.maker_models.create!(title: "Dragon")
+      m = user.models.create!(title: "Dragon")
       back = files_url(folder: "d-dragon")
       run = m.print_runs.create!(printed_on: Date.today, outcome: "failed")
       delete print_run_path(run), headers: { "HTTP_REFERER" => back }
@@ -98,7 +98,7 @@ module Web
     # A RUN'S OUTCOME CARRIES ITS WORD (design-system rule 13), and its Delete confirm names the print.
     test "a logged run shows its outcome as a word and confirms its delete by date" do
       user = sign_in
-      m = user.maker_models.create!(title: "Dragon")
+      m = user.models.create!(title: "Dragon")
       m.print_runs.create!(printed_on: Date.new(2026, 7, 22), outcome: "success")
       m.print_runs.create!(printed_on: Date.new(2026, 7, 23), outcome: "failed")
       get model_path(m, file: "details")
@@ -110,10 +110,10 @@ module Web
     test "cannot log a print on another user's model" do
       sign_in("a@example.com")
       other = User.create!(email: "b@example.com", password: PASSWORD, confirmed_at: Time.current)
-      m = other.maker_models.create!(title: "Theirs")
+      m = other.models.create!(title: "Theirs")
       # find_by!(slug:) on the current user's scope misses -> RecordNotFound, which this app
       # rescues to a 404 (same as the projects flow test), NOT a raised exception in the test.
-      assert_no_difference "Maker::PrintRun.count" do
+      assert_no_difference "PrintRun.count" do
         post model_print_runs_path(m), params: { print_run: { printed_on: "2026-07-22", outcome: "success" } }
       end
       assert_response :not_found

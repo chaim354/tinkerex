@@ -5,8 +5,8 @@ module Library
   # FileLayer::Share#observable! and FileLayer::S3#observable! already answer this question about a
   # REL PATH inside a store they own, and every write verb calls them. CHUNK HAS NO SUCH GUARD AND
   # CANNOT HAVE ONE: it is not port_writable, so its writes never touch an adapter at all
-  # (Maker::Addons::LibraryOutput#write_chunk drives Sync::Commit directly; FilesController's
-  # two-phase upload drives it from the browser; Maker::LibraryFolder#chunk_mkdir writes the dir
+  # (Addons::LibraryOutput#write_chunk drives Sync::Commit directly; FilesController's
+  # two-phase upload drives it from the browser; LibraryFolder#chunk_mkdir writes the dir
   # row itself). Sync::Commit validates the manifest exhaustively and the name not at all, and Node
   # validates `name` for presence only — so on the product's MAIN deployment a reserved name was a
   # live node bound for the changelog and every device's real mount, while the same request was a
@@ -18,7 +18,7 @@ module Library
   #   .maker-tmp-x                                302     422    302
   #
   # §14a: one condition must not have two answers across backends. §14c already records this exact
-  # shape for Maker::MoveNode.valid_leaf_name? ("a guard that exists on two backends and silently
+  # shape for MoveNode.valid_leaf_name? ("a guard that exists on two backends and silently
   # does not on the third"), and its conclusion is the one followed here: THE FIX IS THE DOOR,
   # never a third copy of the guard inside the chunk write path.
   #
@@ -50,7 +50,7 @@ module Library
   # a directory is a working tree (Library::RepoMetadata's header carries that argument). What has
   # no legitimate use is MINTING one: you cannot create a repository by creating the folder, so a
   # `.git` made through a web door is never a repo — it is a folder that silently switches off the
-  # intake sweep for everything under it, since Maker::AttachToProject's :in_working_tree reads
+  # intake sweep for everything under it, since AttachToProject's :in_working_tree reads
   # exactly this marker and asks nothing else. Observed-but-not-mintable is not a new shape, but
   # the parallel is NOT with this list's other arms: on share and s3 the observers SKIP `.DS_Store`
   # — never observing it is precisely why it is in this union. The shape `.git` has is the one
@@ -59,10 +59,10 @@ module Library
   #
   # WHAT THIS IS NOT:
   #
-  #   NOT Maker::MoveNode.valid_leaf_name?, and deliberately not folded into it. That answers a
+  #   NOT MoveNode.valid_leaf_name?, and deliberately not folded into it. That answers a
   #   SYNTAX question (no separator, not `.`/`..`, bounded length) and every door pairs the two.
   #   Folding would have been one call instead of two — but valid_leaf_name? is also called by
-  #   Maker::MoveNode#call, which validates a name that usually ALREADY EXISTS (`new_name.presence
+  #   MoveNode#call, which validates a name that usually ALREADY EXISTS (`new_name.presence
   #   || node.name`). On chunk, `.DS_Store` nodes are a legitimate and common artifact: a real
   #   macOS device syncing its mount pushes them through Sync::Commit#finalize, which is the sync
   #   PROTOCOL (§6, the client is authoritative) and not a web door. Folding would therefore make
@@ -72,7 +72,7 @@ module Library
   #   NOT a claim about the mount. This governs the web doors that mint a name (§14f names the
   #   doors); a device push is the sync protocol and answers to Sync::Commit, not to this.
   module ReservedNames
-    # `name` is a LEAF — callers run Maker::MoveNode.valid_leaf_name? first, which is what makes
+    # `name` is a LEAF — callers run MoveNode.valid_leaf_name? first, which is what makes
     # "contains no separator" true here. Non-strings answer false rather than raising: a door's
     # input is JSON a browser bundle sent, and a nil name must reach that door's own routine
     # refusal instead of a NoMethodError 500.

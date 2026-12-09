@@ -25,7 +25,7 @@ module Web
   class FilesFlowTest < ActionDispatch::IntegrationTest
     include ActiveJob::TestHelper
     # Real 3MF packages for the two manifest tests below — a slicer project and a plain CAD export.
-    # `upload` puts real bytes through the port, and `Maker::ThreeMfManifest` really opens them.
+    # `upload` puts real bytes through the port, and `ThreeMfManifest` really opens them.
     include ThreeMfFixture
 
     setup do
@@ -58,7 +58,7 @@ module Web
 
     test "finalizing a chunk upload of a renderable file eagerly enqueues a thumbnail" do
       sign_in
-      assert_enqueued_with(job: Maker::GeneratePreviewJob) do
+      assert_enqueued_with(job: GeneratePreviewJob) do
         upload("bracket.stl", "solid bracket\nendsolid\n".b)
       end
     end
@@ -78,7 +78,7 @@ module Web
       without    = upload("notes.sldprt", "yyy".b)
 
       token = FileLayer.current.stat(user, node_id: with_thumb).content_token
-      preview = user.maker_previews.find_by!(node_id: with_thumb, version_id: token, kind: "thumbnail")
+      preview = user.previews.find_by!(node_id: with_thumb, version_id: token, kind: "thumbnail")
       preview.update!(status: "ready")
       preview.asset.attach(io: StringIO.new("\x89PNG\r\n\x1A\n".b), filename: "t.png", content_type: "image/png")
 
@@ -103,7 +103,7 @@ module Web
     test "a renderable node with no row yet is still omitted, so the client keeps polling" do
       user = sign_in
       stl = upload("pending.stl", "solid p\nendsolid\n".b)
-      user.maker_previews.where(node_id: stl).delete_all
+      user.previews.where(node_id: stl).delete_all
 
       get thumbnails_files_path, params: { ids: stl },
                                  headers: { "Accept" => "application/json" }
@@ -114,7 +114,7 @@ module Web
     end
 
     # THE POLL IS THE ONE READ THAT MUST NOT WRITE, and it shares its implementation with the page
-    # render that must. `Maker::Previews::ThumbnailMap.from_info` takes `backfill:` as a REQUIRED
+    # render that must. `Previews::ThumbnailMap.from_info` takes `backfill:` as a REQUIRED
     # argument precisely because these two callers disagree; this drives the real endpoint, because
     # a unit test of the map can only prove the flag works, never that this action passes it. The
     # cost of getting it wrong is a per-node write every 2 seconds, for up to 40 ticks, per open
@@ -122,7 +122,7 @@ module Web
     test "the thumbnails poll never enqueues, however long it is polled" do
       user = sign_in
       stl = upload("poller.stl", "solid p\nendsolid\n".b)
-      user.maker_previews.where(node_id: stl).delete_all
+      user.previews.where(node_id: stl).delete_all
       clear_enqueued_jobs
 
       assert_no_enqueued_jobs do
@@ -132,7 +132,7 @@ module Web
           assert_response :success
         end
       end
-      assert_not user.maker_previews.exists?(node_id: stl),
+      assert_not user.previews.exists?(node_id: stl),
                  "the poll created a preview row — it is a read, and #index is what heals"
     end
 
@@ -142,17 +142,17 @@ module Web
       other = upload("design.sldprt", "xyz".b)               # not renderable -> no row
 
       # Simulate a library indexed BEFORE this feature: the renderable file has no preview row.
-      user.maker_previews.where(node_id: stl).delete_all
+      user.previews.where(node_id: stl).delete_all
       clear_enqueued_jobs
 
-      assert_enqueued_with(job: Maker::GeneratePreviewJob) do
+      assert_enqueued_with(job: GeneratePreviewJob) do
         get files_path
         assert_response :success
       end
 
-      assert user.maker_previews.exists?(node_id: stl, kind: "thumbnail"),
+      assert user.previews.exists?(node_id: stl, kind: "thumbnail"),
              "the renderable file gets a backfilled thumbnail row on view"
-      assert_not user.maker_previews.exists?(node_id: other),
+      assert_not user.previews.exists?(node_id: other),
                  "a non-renderable file is never enqueued and stays row-less (static icon, no spinner)"
     end
 
@@ -160,7 +160,7 @@ module Web
       user = sign_in
       node_id = upload("widget.3mf", "zzz".b)
       token = FileLayer.current.stat(user, node_id:).content_token
-      preview = user.maker_previews.find_by!(node_id:, version_id: token, kind: "thumbnail")
+      preview = user.previews.find_by!(node_id:, version_id: token, kind: "thumbnail")
       preview.update!(status: "ready")
       preview.asset.attach(io: StringIO.new("\x89PNG\r\n\x1A\n".b), filename: "t.png", content_type: "image/png")
 
@@ -187,7 +187,7 @@ module Web
       txt = upload("notes.txt", "hello\nworld".b)
       [ png, pdf, txt ].each do |node_id|
         token = FileLayer.current.stat(user, node_id:).content_token
-        p = user.maker_previews.find_by!(node_id:, version_id: token, kind: "thumbnail")
+        p = user.previews.find_by!(node_id:, version_id: token, kind: "thumbnail")
         p.update!(status: "ready")
         p.asset.attach(io: StringIO.new("\x89PNG\r\n\x1A\n".b), filename: "t.png", content_type: "image/png")
       end
@@ -203,7 +203,7 @@ module Web
       user = sign_in
       node_id = upload("widget.3mf", "zzz".b)
       token = FileLayer.current.stat(user, node_id:).content_token
-      preview = user.maker_previews.find_by!(node_id:, version_id: token, kind: "thumbnail")
+      preview = user.previews.find_by!(node_id:, version_id: token, kind: "thumbnail")
       preview.update!(status: "ready")
       preview.asset.attach(io: StringIO.new("\x89PNG\r\n\x1A\n".b), filename: "t.png", content_type: "image/png")
 
@@ -306,7 +306,7 @@ module Web
 
     # THE SLICER'S COLOURS AND THE DECLARED UNIT REACH THE PAGE AS DATA, which is the whole server
     # half of the feature: three's 3MFLoader can read neither (the colours are Bambu metadata, the
-    # `unit` attribute it simply ignores), so `Maker::ThreeMfManifest` reads them here and the
+    # `unit` attribute it simply ignores), so `ThreeMfManifest` reads them here and the
     # browser applies them by mesh index. The unit test owns what the manifest SAYS; this owns that
     # the page carries it.
     test "a Bambu 3MF page carries its filament colours and unit factor as data" do
@@ -335,7 +335,7 @@ module Web
     # ONE PER IMPORTER FAMILY, not one per extension: Online3DViewer's own mesh readers (3mf, obj,
     # ply, off), its glTF reader (gltf, glb), the three.js-backed ones (dae, wrl, 3ds, fbx, amf),
     # rhino3dm (3dm) and the OpenCascade wasm (step, iges, brep, fcstd). A format missing from
-    # Maker::FileAttachment::VIEWABLE_3D_EXTS renders "No inline preview for this file type."
+    # FileAttachment::VIEWABLE_3D_EXTS renders "No inline preview for this file type."
     test "every viewable 3D format reaches the viewer with its own format value" do
       sign_in
       { "part.3mf" => "3mf", "widget.obj" => "obj", "scan.ply" => "ply", "mesh.off" => "off",
@@ -360,7 +360,7 @@ module Web
       user = sign_in
       node_id = upload("cad.step", "ISO-10303-21;".b)
       token = FileLayer.current.stat(user, node_id:).content_token
-      preview = user.maker_previews.find_by!(node_id:, version_id: token, kind: "thumbnail")
+      preview = user.previews.find_by!(node_id:, version_id: token, kind: "thumbnail")
       preview.update!(status: "ready")
       preview.asset.attach(io: StringIO.new("\x89PNG\r\n\x1A\n".b), filename: "t.png", content_type: "image/png")
 
@@ -392,8 +392,8 @@ module Web
       # preview row (Previews::Enqueue), so a bare create! would hit the (user,node,version,kind)
       # uniqueness index.
       token = FileLayer.current.stat(user, node_id:).content_token
-      preview = Maker::Preview.find_or_create_by!(user:, node_id:, version_id: token, kind: "thumbnail")
-      preview.update!(status: "ready", metadata: Maker::Previews::LbrnMetadata.parse(bytes))
+      preview = Preview.find_or_create_by!(user:, node_id:, version_id: token, kind: "thumbnail")
+      preview.update!(status: "ready", metadata: Previews::LbrnMetadata.parse(bytes))
 
       get file_path(node_id)
       assert_response :success
@@ -408,7 +408,7 @@ module Web
       user = sign_in
       node_id = upload("cad.step", "ISO-10303-21;".b)
       token = FileLayer.current.stat(user, node_id:).content_token
-      Maker::Preview.find_or_create_by!(user:, node_id:, version_id: token, kind: "thumbnail")
+      Preview.find_or_create_by!(user:, node_id:, version_id: token, kind: "thumbnail")
                     .update!(status: "ready")   # no metadata -> no panel
 
       get file_path(node_id)
@@ -424,7 +424,7 @@ module Web
       evil = { "layers" => [ { "index" => "0", "name" => "C00",
                                "color" => "#fff; background-image:url(https://evil.example/x.png)" } ],
                "shape_count" => 1 }
-      Maker::Preview.find_or_create_by!(user:, node_id:, version_id: token, kind: "thumbnail")
+      Preview.find_or_create_by!(user:, node_id:, version_id: token, kind: "thumbnail")
                     .update!(status: "ready", metadata: evil)
 
       get file_path(node_id)
@@ -549,7 +549,7 @@ module Web
       # a body actually contains rather than interpreting markdown -- a Lexxy-authored note gets
       # its <strong> from the user clicking Bold, not from typing asterisks. (Verified: assigning
       # "**important** note" directly renders as the literal six-character string, no <strong>.)
-      user.maker_notes.create!(node_id:, body: "<p><strong>important</strong> note</p>")
+      user.notes.create!(node_id:, body: "<p><strong>important</strong> note</p>")
       get file_path(node_id)
       assert_response :success
       assert_select ".notes-panel .note .note-body strong", text: "important"
@@ -561,8 +561,8 @@ module Web
     test "a file with notes shows a note-count badge in grid and list" do
       user = sign_in
       node_id = upload("part.stl", "solid".b)
-      user.maker_notes.create!(node_id:, body: "one")
-      user.maker_notes.create!(node_id:, body: "two")
+      user.notes.create!(node_id:, body: "one")
+      user.notes.create!(node_id:, body: "two")
 
       get files_path(view: "grid")
       assert_select ".note-badge", text: /2/
@@ -682,7 +682,7 @@ module Web
     # be a second, quieter wording of one fact — §14a's one-condition-two-answers.
     test "a port upload's JSON answer carries the same notice its HTML answer would" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       folder = project.ensure_library_folder!(user)
 
       # StringIO, not fixture_file_upload: this suite's sibling (project_folder_intake_test.rb)
@@ -724,7 +724,7 @@ module Web
       user = sign_in
       node_id = upload("widget.3mf", "zzz".b)
       token = FileLayer.current.stat(user, node_id:).content_token
-      preview = user.maker_previews.find_by!(node_id:, version_id: token, kind: "thumbnail")
+      preview = user.previews.find_by!(node_id:, version_id: token, kind: "thumbnail")
       preview.update!(status: "ready")
       preview.asset.attach(io: StringIO.new("\x89PNG\r\n\x1A\n".b), filename: "t.png",
                            content_type: "image/png")
@@ -735,7 +735,7 @@ module Web
       assert_select "[data-thumbs-target='cell']", count: 0
     end
 
-    # A NAME NOTHING CAN RENDER HAS NOTHING COMING. Maker::Previews::Enqueue creates no row for it
+    # A NAME NOTHING CAN RENDER HAS NOTHING COMING. Previews::Enqueue creates no row for it
     # (skip_unrenderable), so @thumbnail is nil and a cell here would poll forever for an answer
     # the endpoint would only ever call `unsupported`.
     test "a file no renderer claims declares nothing pending" do

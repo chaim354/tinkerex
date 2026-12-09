@@ -43,25 +43,25 @@ module Web
     # Enqueue and every terminal-status test below sees "pending" instead of what it set.
     def preview_for(node_id, revision: current_revision)
       token = FileLayer.current.stat(@user, node_id:).content_token
-      row = Maker::Preview.find_or_create_by!(user: @user, node_id:, version_id: token, kind: "geometry")
+      row = Preview.find_or_create_by!(user: @user, node_id:, version_id: token, kind: "geometry")
       row.update!(renderer_revision: revision)
       row
     end
 
-    def current_revision = Maker::Previews::Enqueue.revision_for_name("measure.lbrn2", "geometry")
+    def current_revision = Previews::Enqueue.revision_for_name("measure.lbrn2", "geometry")
 
     # The same shape for the THUMBNAIL kind. find_or_create_by!, not create!: uploading in setup
     # already minted one through the real door, and (user, node, kind) is unique.
     def thumbnail_at(revision, status: "ready")
       token = FileLayer.current.stat(@user, node_id: @node_id).content_token
-      row = Maker::Preview.find_or_create_by!(user: @user, node_id: @node_id, version_id: token,
+      row = Preview.find_or_create_by!(user: @user, node_id: @node_id, version_id: token,
                                               kind: "thumbnail")
       row.update!(renderer_revision: revision, status:, version_id: token)
       row
     end
 
     def current_thumbnail_revision
-      Maker::Previews::Enqueue.revision_for_name("measure.lbrn2", "thumbnail")
+      Previews::Enqueue.revision_for_name("measure.lbrn2", "thumbnail")
     end
 
     test "requires authentication" do
@@ -89,7 +89,7 @@ module Web
 
     test "the ready payload is the geometry, not an image" do
       perform_enqueued_jobs { get geometry_file_path(@node_id) }
-      preview = @user.maker_previews.find_by!(node_id: @node_id, kind: "geometry")
+      preview = @user.previews.find_by!(node_id: @node_id, kind: "geometry")
 
       assert_equal "application/json", preview.asset.content_type
       assert_equal 4, JSON.parse(preview.asset.download)["shapes"].length
@@ -98,11 +98,11 @@ module Web
     test "generating geometry does not disturb the thumbnail preview" do
       perform_enqueued_jobs { get geometry_file_path(@node_id) }
 
-      assert @user.maker_previews.find_by(node_id: @node_id, kind: "geometry"),
+      assert @user.previews.find_by(node_id: @node_id, kind: "geometry"),
              "the geometry row exists"
       # Two rows for one node, one per kind — Preview.rb: "ONE ROW PER (user, node, kind)".
       # If this ever finds the thumbnail row REPOINTED at JSON, the kind seam is broken.
-      thumb = @user.maker_previews.find_by(node_id: @node_id, kind: "thumbnail")
+      thumb = @user.previews.find_by(node_id: @node_id, kind: "thumbnail")
       assert thumb.nil? || thumb.asset.content_type != "application/json"
     end
 
@@ -161,7 +161,7 @@ module Web
                    "the poll served an older build's payload as this file's geometry"
       assert_nil response.parsed_body["url"]
 
-      perform_enqueued_jobs(only: Maker::GeneratePreviewJob)
+      perform_enqueued_jobs(only: GeneratePreviewJob)
       get geometry_file_path(@node_id)
       assert_equal "ready", response.parsed_body["status"], "the rebuild never landed"
       assert_equal 4, JSON.parse(stale.reload.asset.download)["shapes"].length,
@@ -203,17 +203,17 @@ module Web
       row = preview_for(@node_id)
       row.update!(status: "processing")
       clear_enqueued_jobs
-      assert_no_enqueued_jobs(only: Maker::GeneratePreviewJob) { get geometry_file_path(@node_id) }
+      assert_no_enqueued_jobs(only: GeneratePreviewJob) { get geometry_file_path(@node_id) }
       assert_equal "pending", response.parsed_body["status"]
 
       row.update_columns(updated_at: 3.days.ago)
       get geometry_file_path(@node_id)
       assert_equal "pending", response.parsed_body["status"]
-      assert_equal [ row.id ], enqueued_jobs.select { |j| j[:job] == Maker::GeneratePreviewJob }.map { |j| j[:args].first },
+      assert_equal [ row.id ], enqueued_jobs.select { |j| j[:job] == GeneratePreviewJob }.map { |j| j[:args].first },
                    "the poll left a wedged geometry row wedged"
 
       clear_enqueued_jobs
-      assert_no_enqueued_jobs(only: Maker::GeneratePreviewJob) { get geometry_file_path(@node_id) }
+      assert_no_enqueued_jobs(only: GeneratePreviewJob) { get geometry_file_path(@node_id) }
     end
 
     # THE PANEL LABELS A LAYER BY COLOUR, BUT ONLY WHEN LIGHTBURN NAMED IT AFTER ITS INDEX.
@@ -229,9 +229,9 @@ module Web
       # artifact has to be built explicitly. Through the real pipeline, not a hand-written hash:
       # the labels asserted below have to come from LbrnMetadata actually parsing the fixture.
       token = FileLayer.current.stat(@user, node_id: node).content_token
-      thumb = Maker::Previews::Enqueue.call(user: @user, node_id: node, name: "plate.lbrn2",
+      thumb = Previews::Enqueue.call(user: @user, node_id: node, name: "plate.lbrn2",
                                             version_id: token, kind: "thumbnail")
-      Maker::GeneratePreviewJob.perform_now(thumb.id, filename: "plate.lbrn2")
+      GeneratePreviewJob.perform_now(thumb.id, filename: "plate.lbrn2")
       assert_equal "ready", thumb.reload.status
 
       get file_path(node)
@@ -254,7 +254,7 @@ module Web
       stale = thumbnail_at(current - 1)
       stale.asset.attach(io: StringIO.new("\x89PNG\r\n\x1A\n".b), filename: "t.png", content_type: "image/png")
 
-      assert_enqueued_with(job: Maker::GeneratePreviewJob) { get file_path(@node_id) }
+      assert_enqueued_with(job: GeneratePreviewJob) { get file_path(@node_id) }
 
       assert_response :success
       stale.reload
@@ -273,10 +273,10 @@ module Web
 
     test "a CONTENT change still blanks the artifact rather than showing the wrong picture" do
       thumbnail_at(current_thumbnail_revision)
-      row = Maker::Preview.find_by!(user: @user, node_id: @node_id, kind: "thumbnail")
+      row = Preview.find_by!(user: @user, node_id: @node_id, kind: "thumbnail")
       row.update!(version_id: "some-older-content")
 
-      Maker::Previews::Enqueue.call(user: @user, node_id: @node_id, name: "measure.lbrn2",
+      Previews::Enqueue.call(user: @user, node_id: @node_id, name: "measure.lbrn2",
                                     version_id: FileLayer.current.stat(@user, node_id: @node_id).content_token,
                                     kind: "thumbnail")
 
@@ -297,7 +297,7 @@ module Web
       stale = thumbnail_at(current_thumbnail_revision)
       stale.update!(version_id: "some-older-content")
 
-      assert_enqueued_with(job: Maker::GeneratePreviewJob) { get file_path(@node_id) }
+      assert_enqueued_with(job: GeneratePreviewJob) { get file_path(@node_id) }
 
       assert_response :success
       stale.reload
@@ -321,7 +321,7 @@ module Web
     test "the file list does not count an older build's thumbnail as present" do
       thumbnail_at(current_thumbnail_revision - 1)
 
-      assert_enqueued_with(job: Maker::GeneratePreviewJob) { get files_path }
+      assert_enqueued_with(job: GeneratePreviewJob) { get files_path }
       assert_response :success
     end
 
@@ -399,7 +399,7 @@ module Web
     # same idiom as files_flow_test.rb's "the detail page shows a ready thumbnail for a CAD file".
     test "the lbrn page still shows its thumbnail poster when one is ready" do
       token = FileLayer.current.stat(@user, node_id: @node_id).content_token
-      preview = @user.maker_previews.find_by!(node_id: @node_id, version_id: token, kind: "thumbnail")
+      preview = @user.previews.find_by!(node_id: @node_id, version_id: token, kind: "thumbnail")
       preview.update!(status: "ready")
       preview.asset.attach(io: StringIO.new("\x89PNG\r\n\x1A\n".b), filename: "t.png", content_type: "image/png")
 

@@ -108,10 +108,10 @@ class O3dvTest < ApplicationSystemTestCase
   test "the model page's source select swaps the live model" do
     stl = write_model!(name: "body.stl", body: binary_stl)
     ply = write_model!(name: "shell.ply", body: MeshFixture::PLY)
-    model = @user.maker_models.create!(title: "Switcher")
+    model = @user.models.create!(title: "Switcher")
     [ stl, ply ].each_with_index do |node, i|
       model.file_attachments.create!(user: @user, node_id: node.node_id,
-                                     role: Maker::FileAttachment.role_for(node.name), position: i)
+                                     role: FileAttachment.role_for(node.name), position: i)
     end
 
     visit model_path(model)
@@ -137,7 +137,7 @@ class O3dvTest < ApplicationSystemTestCase
     assert_rendered(MeshFixture::STL_DIMS)
     click_on "Use this view as preview"
     assert_selector ".mv-status", text: "Saved as the preview."
-    row = @user.maker_previews.find_by!(node_id: node.node_id, kind: "thumbnail")
+    row = @user.previews.find_by!(node_id: node.node_id, kind: "thumbnail")
     assert_equal "viewer", row.source
     assert_equal [ 512, 512 ], [ row.width, row.height ]
     assert_no_console_errors
@@ -183,7 +183,7 @@ class O3dvTest < ApplicationSystemTestCase
     click_on "Use this view as preview"
     assert_selector ".mv-status", text: "Saved as the preview."
     # THE STORED BYTES, decoded by the browser: the row's own blob, same-origin, drawn into a canvas.
-    row = @user.maker_previews.find_by!(node_id: node.node_id, kind: "thumbnail")
+    row = @user.previews.find_by!(node_id: node.node_id, kind: "thumbnail")
     saved = Rails.application.routes.url_helpers.rails_blob_path(row.asset, only_path: true)
     corner = page.evaluate_async_script(<<~JS, saved)
       const done = arguments[arguments.length - 1];
@@ -453,10 +453,10 @@ class O3dvTest < ApplicationSystemTestCase
   # A MODEL PAGE WITH ONE SWITCHER OPTION PER NODE, the first one selected (the page's default is
   # the cover, else the first attachment).
   def switcher_model!(*nodes)
-    model = @user.maker_models.create!(title: "Switcher")
+    model = @user.models.create!(title: "Switcher")
     nodes.each_with_index do |node, i|
       model.file_attachments.create!(user: @user, node_id: node.node_id,
-                                     role: Maker::FileAttachment.role_for(node.name), position: i)
+                                     role: FileAttachment.role_for(node.name), position: i)
     end
     model
   end
@@ -574,7 +574,7 @@ class O3dvTest < ApplicationSystemTestCase
     assert_selector ".model-viewer-dims", text: MeshFixture::PLY_DIMS
     click_on "Use this view as preview"
     assert_selector ".mv-status", text: "Saved as the preview."
-    assert_equal [ ply.node_id ], @user.maker_previews.where(source: "viewer").pluck(:node_id)
+    assert_equal [ ply.node_id ], @user.previews.where(source: "viewer").pluck(:node_id)
     assert_no_console_errors
   end
 

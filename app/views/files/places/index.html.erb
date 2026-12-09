@@ -64,7 +64,7 @@
     <p class="muted place-truncated">Showing the first <%= number_with_delimiter(@files.size) %> of
       <%= number_with_delimiter(@match_count) %>. Search or pick a type to narrow it.</p>
   <% end %>
-  <%# SORTED INTO PROJECTS (Maker::ProjectGroups), in the order the Sort picks, "Not in a project"
+  <%# SORTED INTO PROJECTS (ProjectGroups), in the order the Sort picks, "Not in a project"
       last; one folding panel per project, drawn by the four places' shared partial. %>
   <%= render layout: "files/project_groups", locals: { groups: @groups, scope: @place.key, extra_class: "place-groups" } do |files| %>
     <% files.each do |node| %>

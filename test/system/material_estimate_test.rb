@@ -165,12 +165,12 @@ class MaterialEstimateTest < ApplicationSystemTestCase
     upload! "plate.svg", rows: 1
 
     measured = 0
-    measure = Maker::Material::Sources.method(:uploads)
+    measure = Material::Sources.method(:uploads)
     counting = lambda do |files|
       measured += 1
       measure.call(files)
     end
-    replacing(Maker::Material::Sources, :uploads, counting) do
+    replacing(Material::Sources, :uploads, counting) do
       qty = quantity(0)
       qty.execute_script("this.value = '5'")
       qty.send_keys(:enter)
@@ -200,7 +200,7 @@ class MaterialEstimateTest < ApplicationSystemTestCase
     small_sheet!
     upload! "plate.svg", rows: 1
 
-    holding_first_call(Maker::Material::Sources, :uploads) do |gate|
+    holding_first_call(Material::Sources, :uploads) do |gate|
       attach_file "material-uploads", fixture("plate.dxf")
       assert_busy
       quantity(0).set("8")
@@ -229,7 +229,7 @@ class MaterialEstimateTest < ApplicationSystemTestCase
     visit tools_material_path
     upload! "plate.svg", rows: 1
 
-    holding_first_call(Maker::Material::Sources, :uploads) do |gate|
+    holding_first_call(Material::Sources, :uploads) do |gate|
       attach_file "material-uploads", fixture("plate.dxf")
       assert_busy
       attach_file "material-uploads", fixture("plate.svg")
@@ -291,7 +291,7 @@ class MaterialEstimateTest < ApplicationSystemTestCase
     small_sheet!
     upload! "plate.svg", rows: 1
 
-    holding_first_call(Maker::Material::Sources, :uploads) do |gate|
+    holding_first_call(Material::Sources, :uploads) do |gate|
       attach_file "material-uploads", fixture("plate.dxf")
       assert_busy
       qty = quantity(0)
@@ -319,7 +319,7 @@ class MaterialEstimateTest < ApplicationSystemTestCase
     visit tools_material_path
     upload! "plate.svg", "plate.dxf", rows: 2
 
-    holding_first_call(Maker::Material::Sources, :uploads) do |gate|
+    holding_first_call(Material::Sources, :uploads) do |gate|
       attach_file "material-uploads", fixture("plate.svg")
       assert_busy
       row(1).find("button", text: "Remove").click
@@ -351,7 +351,7 @@ class MaterialEstimateTest < ApplicationSystemTestCase
     upload! "plate.svg", "plate.dxf", rows: 2
     upload! "plate.svg", rows: 3
 
-    holding_first_call(Maker::Material::Estimate, :from_params) do |gate|
+    holding_first_call(Material::Estimate, :from_params) do |gate|
       row(0).find("button", text: "Remove").click
       assert_busy
       quantity(2).execute_script("this.value = '3'")
@@ -377,7 +377,7 @@ class MaterialEstimateTest < ApplicationSystemTestCase
     visit tools_material_path
     upload! "plate.svg", "plate.dxf", rows: 2
 
-    holding_first_call(Maker::Material::Estimate, :from_params) do
+    holding_first_call(Material::Estimate, :from_params) do
       quantity(0).set("2")
       assert_busy
       quantity(0).set("3")
@@ -434,11 +434,11 @@ class MaterialEstimateTest < ApplicationSystemTestCase
       @root.join(node.storage_path).binwrite(File.binread(fixture("plate.svg")))
       node
     end
-    lamp = @user.maker_projects.create!(name: "Desk Lamp")
+    lamp = @user.projects.create!(name: "Desk Lamp")
     folder = dir.("desk-lamp", dir.("Projects"))
     lamp.update_column(:folder_node_id, folder.node_id)
     [ svg.("cut.svg", dir.("laser", folder)), svg.("sketch.svg", dir.("paper", folder)) ]
-      .each { |node| @user.maker_file_attachments.create!(attachable: lamp, node_id: node.node_id) }
+      .each { |node| @user.file_attachments.create!(attachable: lamp, node_id: node.node_id) }
 
     visit tools_material_path
     select "Desk Lamp", from: "add_project_id"

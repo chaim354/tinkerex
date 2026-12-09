@@ -11,7 +11,7 @@ import Sortable from "sortablejs"
 //
 // THE BROWSER NEVER PARSES OR EMITS YAML (spec decision 2): the drawer refreshes by posting the
 // draft to `yamlUrl` and Apply posts the text to `parseUrl`; both answer from the one grammar,
-// Maker::LayoutDocument. A view change fetches that panel's body from `panelUrl` so the preview is
+// LayoutDocument. A view change fetches that panel's body from `panelUrl` so the preview is
 // the real tiles, list or browser.
 //
 // SORTABLE RUNS IN FALLBACK MODE (`forceFallback: true`): native HTML5 drag events cannot be driven
@@ -24,7 +24,7 @@ import Sortable from "sortablejs"
 // exactly as a panel's width and title are, so `draft()` is still one read over the slots and Save
 // still posts one thing. Two consequences worth stating because they are easy to undo:
 //
-//   * `entry()` EMITS EVERY FIELD OF A BLOCK'S KIND, empty ones included. Maker::LayoutDocument
+//   * `entry()` EMITS EVERY FIELD OF A BLOCK'S KIND, empty ones included. LayoutDocument
 //     merges the posted entry into what the ROW holds, so an omitted attribute means "keep what is
 //     stored" — which is right for a paste and wrong for a maker who has just emptied the heading
 //     box. Stating the whole set is what makes clearing a field clear it. The empties cost nothing
@@ -72,7 +72,7 @@ import Sortable from "sortablejs"
 const YAML_DEBOUNCE_MS = 200
 const LEAVE_QUESTION = "Leave the page layout without saving?"
 const AUTOMATIC_COVER = "Chosen automatically: after Save, the page picks a cover from the project's files."
-// BOTH PREFIXES, ONE COUNTER. Maker::LayoutDocument mints `block:new-N` and `tab:new-N` from ONE
+// BOTH PREFIXES, ONE COUNTER. LayoutDocument mints `block:new-N` and `tab:new-N` from ONE
 // shared index (its own `next_new_index` reads both), so a browser regex that saw only blocks would
 // hand an Add-tab the number an Apply had just given a block — two slots with one key, which Save
 // refuses as a repeat.
@@ -89,8 +89,8 @@ export default class extends Controller {
   }
 
   // A SLOT'S `kind` IS NOT "THIS IS A BLOCK": a tab's slot carries one too (`tab`), exactly as
-  // Maker::LayoutDocument's header says of the document. Ask by name. The names are
-  // Maker::ProjectBlock::KINDS, handed over by projects/show beside the two caps, so the list is not
+  // LayoutDocument's header says of the document. Ask by name. The names are
+  // ProjectBlock::KINDS, handed over by projects/show beside the two caps, so the list is not
   // written a second time here.
   isBlock(slot) {
     return this.blockKindsValue.includes(slot.dataset.kind)
@@ -155,7 +155,7 @@ export default class extends Controller {
   draft() {
     const d = { layout: 1, panels: this.slotTargets.map((slot) => this.entry(slot)) }
     // The page intro is rendered in edit mode only, and a draft with no `page` mapping leaves the
-    // description and the cover exactly as they are (Maker::LayoutDocument#page_from answers nil).
+    // description and the cover exactly as they are (LayoutDocument#page_from answers nil).
     if (this.hasPageTarget) {
       d.page = { description: this.pageTarget.dataset.description || null, cover: this.pageTarget.dataset.cover || null }
     }
@@ -165,7 +165,7 @@ export default class extends Controller {
   entry(slot) {
     const d = slot.dataset
     // A TAB'S ENTRY IS THREE FIELDS AND IS BUILT BEFORE `hidden`/`width` ARE EVEN NAMED (2026-09-09,
-    // tabs; spec decision 5). Not tidiness: Maker::LayoutDocument refuses a tab entry carrying any
+    // tabs; spec decision 5). Not tidiness: LayoutDocument refuses a tab entry carrying any
     // other attribute, so a draft that emitted `hidden: false` on a separator made Save answer "a
     // tab takes only a name (“hidden” is not allowed)" for every tabbed project.
     if (d.kind === "tab") return { key: d.key, kind: "tab", name: (d.name || "").trim() }
@@ -317,7 +317,7 @@ export default class extends Controller {
   addBlock(event) {
     const kind = event.currentTarget.dataset.kind
     // THE CAP IS NEVER THIS NUMBER'S ALONE TO KEEP: projects/_layout_bar renders these buttons
-    // `disabled` at Maker::ProjectBlock::CAP, the document refuses a draft over it and Save refuses
+    // `disabled` at ProjectBlock::CAP, the document refuses a draft over it and Save refuses
     // again. This is the third lock, so a drift between the two spellings costs nothing.
     // BLOCKS ARE WHAT IT COUNTS. It counted every slot with a kind, so each tab took a block's
     // place and the editor refused a block the server would have accepted.
@@ -330,7 +330,7 @@ export default class extends Controller {
     }
 
     // THE COUNTER TAKES THE HIGHEST KEY ON THE PAGE INTO ACCOUNT EVERY TIME, not only on the first
-    // add: an Apply mints its own `block:new-N` keys from the server (Maker::LayoutDocument's
+    // add: an Apply mints its own `block:new-N` keys from the server (LayoutDocument's
     // `next_new_index`), so a counter that only ever counted its own adds would hand the next one a
     // key already on the page — two slots with one key, which Save refuses as a repeat.
     this.newCounter = Math.max(this.newCounter || 0, this.highestNew()) + 1
@@ -516,7 +516,7 @@ export default class extends Controller {
 
   // STRIPPED, NEVER COLLAPSED, and not even stripped here: the description's line breaks are
   // content (the page renders it as the column holds it), so the raw value goes to the draft and
-  // Maker::LayoutDocument does the one strip.
+  // LayoutDocument does the one strip.
   description(event) {
     this.pageTarget.dataset.description = event.currentTarget.value
     this.changed()
@@ -528,7 +528,7 @@ export default class extends Controller {
   }
 
   // REMOVE COVER CLEARS THE CHOICE, NOT THE PICTURE (the UX audit's C6): with no cover chosen the
-  // page picks one from the project's files (Maker::Project#cover_node_id), so after Save the hero
+  // page picks one from the project's files (Project#cover_node_id), so after Save the hero
   // is the automatic pick, not empty. The card says that rather than "No cover", which was false
   // the moment the maker saved.
   removeCover() {
@@ -597,7 +597,7 @@ export default class extends Controller {
     const byKey = new Map(this.slotTargets.map((s) => [s.dataset.key, s]))
     for (const e of draft.panels) {
       let slot = byKey.get(e.key)
-      // A BLOCK ENTRY WITH NO SLOT IS ONE THE PASTED TEXT CREATED: Maker::LayoutDocument mints
+      // A BLOCK ENTRY WITH NO SLOT IS ONE THE PASTED TEXT CREATED: LayoutDocument mints
       // `block:new-N` for a `block:` entry whose `id:` names no row of this project, so Apply has to
       // be able to put a block on the page that was not there a moment ago — the same slot Add mints.
       if (!slot && e.kind) {
@@ -687,7 +687,7 @@ export default class extends Controller {
   // byte-counted like the server, not in the UTF-16 units `maxlength` counts.
   //
   // A TAB IS THE FOURTH KIND THIS GATE ANSWERS FOR (2026-09-09, tabs; spec §7) — hence `slotProblem`
-  // rather than `blockProblem`: a blank or duplicate tab name is refused by Maker::LayoutDocument on
+  // rather than `blockProblem`: a blank or duplicate tab name is refused by LayoutDocument on
   // exactly the same terms, so it costs the session exactly the same thing. The duplicate check is
   // case-insensitive because the document's is, and the name is quoted AS TYPED, like the server's
   // own message.

@@ -18,7 +18,7 @@
       <span class="thumb folder-thumb" aria-hidden="true"><%= folder_glyph %></span>
       <span class="grid-name"><%= node.name %></span>
     <% end %>
-  <% elsif Maker::Previews::Registry.for_filename(node.name).present? %>
+  <% elsif Previews::Registry.for_filename(node.name).present? %>
     <% thumb = @thumb_by_node.thumb(node.node_id) %>
     <%# FilesHelper#file_menu_data carries data-download-url, the right-click menu's route to the
         bytes. The folder branch above calls #folder_menu_data instead, whose one url is the delete
@@ -28,11 +28,11 @@
         A FILE CARD STAYS A LINK TO ITS PAGE: a click opens the file and a double-click opens it in
         a new tab (FilesHelper#file_open_data), and right-click › Details opens the side panel,
         which is what makes the card a selection item (FilesHelper#with_selection). `photo:` crops
-        a camera format to fill the stage (Maker::FileAttachment.photo?). %>
+        a camera format to fill the stage (FileAttachment.photo?). %>
     <%= link_to file_path(node.node_id), class: [ "grid-card file-cell", ("is-selected" if node.node_id == @selected) ],
                 data: file_open_data(with_selection(thumb_cell_data(node.node_id, ext_label)
                         .merge(file_menu_data(node, @addon_origins[node.node_id])), node.node_id)) do %>
-      <%= render "thumb", thumb:, ext_label:, url: preview_src(thumb), photo: Maker::FileAttachment.photo?(node.name) %>
+      <%= render "thumb", thumb:, ext_label:, url: preview_src(thumb), photo: FileAttachment.photo?(node.name) %>
       <span class="grid-name"><%= node.name %></span>
       <span class="grid-sub"><%= [ (info.content_token ? number_to_human_size(info.size) : nil), File.extname(node.name).delete(".").upcase.presence ].compact.join(" · ") %></span>
       <%= render "note_badge", count: @note_counts[node.node_id] %>

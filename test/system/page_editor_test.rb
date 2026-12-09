@@ -13,7 +13,7 @@ class PageEditorTest < ApplicationSystemTestCase
 
   setup do
     @user = sign_in_as("page-editor@example.com")
-    @project = @user.maker_projects.create!(name: "Lamp")
+    @project = @user.projects.create!(name: "Lamp")
     @folder = project_folder_rows!(@user, @project)
     @models = dir!("models", @folder.node_id)
     file!("base.stl", @models.node_id)
@@ -25,7 +25,7 @@ class PageEditorTest < ApplicationSystemTestCase
 
   def dir!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "dir", parent_node_id: parent, mtime: 1, size: 0)
   def file!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "file", parent_node_id: parent, mtime: 1, size: 3)
-  def key(dir) = Maker::ProjectKind.folder_key(dir.node_id)
+  def key(dir) = ProjectKind.folder_key(dir.node_id)
   def slot(k) = "div.panel-slot[data-key='#{k}']"
   def order_on_page = all("div.panel-slot").map { |s| s["data-key"] }
 

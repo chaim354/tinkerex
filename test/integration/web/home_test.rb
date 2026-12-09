@@ -45,7 +45,7 @@ module Web
     # Seventeen files so the cap is reached with one to spare, and the spare is the OLDEST, so a
     # wrong order would show as well as a wrong limit.
     test "the recent lists are bounded and newest first" do
-      7.times { |i| @user.maker_projects.create!(name: "Project #{i}", updated_at: i.hours.ago) }
+      7.times { |i| @user.projects.create!(name: "Project #{i}", updated_at: i.hours.ago) }
       17.times { |i| file("part-#{i}.stl", at: i.hours.ago) }
       get root_path
       assert_select ".home-projects .recent-grid .project-tile", count: HomeController::RECENT_PROJECTS
@@ -76,7 +76,7 @@ module Web
     # The same partial, so Recent gets discovery's feedback for free — and this is what it gets from
     # S4-6 instead of an adopt door (there is no folder on this page to adopt).
     test "Recent badges an auto-created project the owner has not opened" do
-      project = @user.maker_projects.create!(name: "Tray")
+      project = @user.projects.create!(name: "Tray")
       project.update_columns(discovered_at: 1.hour.ago)
 
       get root_path
@@ -89,7 +89,7 @@ module Web
     # than merely filtered: it would have been a row there.
     test "a failed print lands in attention with its model, and no prints section renders" do
       node = file("benchy.stl", at: 1.day.ago)
-      model = @user.maker_models.create!(title: "Benchy", print_status: "failed")
+      model = @user.models.create!(title: "Benchy", print_status: "failed")
       model.file_attachments.create!(user: @user, node_id: node.node_id, role: "model")
       model.print_runs.create!(user: @user, printed_on: 2.days.ago.to_date, outcome: "failed", printer: "MK4")
       model.print_runs.create!(user: @user, printed_on: 3.days.ago.to_date, outcome: "success")
@@ -107,8 +107,8 @@ module Web
     # The live project is what makes this assertion able to fail: with the archived one alone, the
     # section is absent and "Old Rig is not in it" would hold over nothing.
     test "an archived project is not recent" do
-      @user.maker_projects.create!(name: "Live Rig")
-      project = @user.maker_projects.create!(name: "Old Rig")
+      @user.projects.create!(name: "Live Rig")
+      project = @user.projects.create!(name: "Old Rig")
       project.archive!
       get root_path
       assert_select ".home-projects .project-name", text: "Live Rig"
@@ -117,8 +117,8 @@ module Web
 
     # "Active projects" leaves a finished one out, as it does an archived one (slice 6 review).
     test "a done project is not an active project" do
-      @user.maker_projects.create!(name: "Live Rig")
-      @user.maker_projects.create!(name: "Built Rig", status: "done")
+      @user.projects.create!(name: "Live Rig")
+      @user.projects.create!(name: "Built Rig", status: "done")
       get root_path
       assert_select ".home-projects .project-name", text: "Live Rig"
       assert_select ".home-projects .project-name", text: "Built Rig", count: 0
@@ -126,12 +126,12 @@ module Web
 
     # Stage 2, S2-3: a second attention source alongside failed prints.
     test "low-stock items land in attention, and a well-stocked item does not" do
-      low = @user.maker_inventory_items.create!(name: "M3×8 screw", unit: "each", min_quantity: 50)
-      Maker::InventoryTransaction.apply!(item: low, user: @user, delta: 12, reason: "initial")
+      low = @user.inventory_items.create!(name: "M3×8 screw", unit: "each", min_quantity: 50)
+      InventoryTransaction.apply!(item: low, user: @user, delta: 12, reason: "initial")
       # THE NEGATIVE CASE IS WHAT PINS THE `low_stock` SCOPE — without it, `@low_stock` is just
       # "the first ATTENTION_STOCK items by name", so a plain read never notices the filter is gone.
-      ok = @user.maker_inventory_items.create!(name: "Aardvark bracket", unit: "each", min_quantity: 5)
-      Maker::InventoryTransaction.apply!(item: ok, user: @user, delta: 100, reason: "initial")
+      ok = @user.inventory_items.create!(name: "Aardvark bracket", unit: "each", min_quantity: 5)
+      InventoryTransaction.apply!(item: ok, user: @user, delta: 100, reason: "initial")
       get root_path
       assert_select ".home-attention .attention-row.attention-row--warn",
                     text: /M3×8 screw: 12 each left, minimum 50/
@@ -142,16 +142,16 @@ module Web
 
     # THE SCOPE IS `<=`, so an item exactly at its own minimum counts as low — not only one below it.
     test "an item at exactly its minimum counts as low stock" do
-      item = @user.maker_inventory_items.create!(name: "At minimum", unit: "each", min_quantity: 50)
-      Maker::InventoryTransaction.apply!(item:, user: @user, delta: 50, reason: "initial")
+      item = @user.inventory_items.create!(name: "At minimum", unit: "each", min_quantity: 50)
+      InventoryTransaction.apply!(item:, user: @user, delta: 50, reason: "initial")
       get root_path
       assert_select ".home-attention .attention-row.attention-row--warn", text: /At minimum/
     end
 
     test "low stock in attention is bounded at HomeController::ATTENTION_STOCK" do
       (HomeController::ATTENTION_STOCK + 2).times do |i|
-        item = @user.maker_inventory_items.create!(name: "Low #{i}", unit: "each", min_quantity: 10)
-        Maker::InventoryTransaction.apply!(item:, user: @user, delta: 1, reason: "initial")
+        item = @user.inventory_items.create!(name: "Low #{i}", unit: "each", min_quantity: 10)
+        InventoryTransaction.apply!(item:, user: @user, delta: 1, reason: "initial")
       end
       get root_path
       assert_select ".home-attention .attention-row.attention-row--warn", count: HomeController::ATTENTION_STOCK

@@ -46,7 +46,7 @@ module Settings
       # project named", the same fallback as an unknown slug.
       slug = params[:project_id]
       slug = nil unless slug.is_a?(String) && slug.present?
-      project = slug && current_user.maker_projects.find_by(slug:)
+      project = slug && current_user.projects.find_by(slug:)
       project ? publishing_project_path(project) : edit_user_registration_path
     end
     private :refuse_demo!, :return_path

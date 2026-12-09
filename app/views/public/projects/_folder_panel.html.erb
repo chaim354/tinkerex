@@ -20,8 +20,8 @@
   invites the reader to add the first file, which is the one thing a visitor cannot do (S3-4's
   rule, stated in public/projects/_page.html.erb's header).
 
-  Locals: pub (Maker::PublicProject), key (the layout key, "folder:<node_id>"), dir
-  (Maker::ProjectFolderListing::Dir), view (one of Maker::Project::VIEWS).
+  Locals: pub (PublicProject), key (the layout key, "folder:<node_id>"), dir
+  (ProjectFolderListing::Dir), view (one of Project::VIEWS).
 %>
 <% sections = pub.folder_sections(dir) %>
 <% if sections.any? %>

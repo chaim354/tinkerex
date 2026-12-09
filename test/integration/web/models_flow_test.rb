@@ -33,7 +33,7 @@ module Web
     # switcher and gallery tests use a folderless model (a one-file model, an import whose folder was
     # never made).
     def claim_for_a_project!(user, folder)
-      user.maker_projects.create!(name: "Claims #{folder.name}").update_column(:folder_node_id, folder.node_id)
+      user.projects.create!(name: "Claims #{folder.name}").update_column(:folder_node_id, folder.node_id)
     end
 
     def sign_in(email = "maker@example.com")
@@ -54,15 +54,15 @@ module Web
       assert_select "h1", "3D models"
       assert_select ".empty"
 
-      user.maker_models.create!(title: "Dragon", print_status: "printed")
+      user.models.create!(title: "Dragon", print_status: "printed")
       get files_models_path
       assert_select ".model-card .model-name", text: "Dragon"
     end
 
     test "index shows only the current user's models" do
-      sign_in("a@example.com").maker_models.create!(title: "Mine")
+      sign_in("a@example.com").models.create!(title: "Mine")
       User.create!(email: "b@example.com", password: PASSWORD, confirmed_at: Time.current)
-          .maker_models.create!(title: "Theirs")
+          .models.create!(title: "Theirs")
       get files_models_path
       assert_select ".model-name", text: "Mine"
       assert_select ".model-name", text: "Theirs", count: 0
@@ -70,8 +70,8 @@ module Web
 
     test "index filters by status and searches by title" do
       user = sign_in
-      user.maker_models.create!(title: "Printed Dragon", print_status: "printed")
-      user.maker_models.create!(title: "Wanted Gear", print_status: "want_to_print")
+      user.models.create!(title: "Printed Dragon", print_status: "printed")
+      user.models.create!(title: "Wanted Gear", print_status: "want_to_print")
       get files_models_path(status: "printed")
       assert_select ".model-name", text: "Printed Dragon"
       assert_select ".model-name", text: "Wanted Gear", count: 0
@@ -82,7 +82,7 @@ module Web
 
     test "show renders title, status pill, metadata, and the file tree (folders preserved)" do
       user = sign_in
-      m = user.maker_models.create!(title: "Dragon", designer: "cults", license: "CC BY",
+      m = user.models.create!(title: "Dragon", designer: "cults", license: "CC BY",
                                     source_url: "https://printables.com/model/1", print_status: "printed")
       # A realistic imported structure: Models/dragon/parts/body.stl.
       folder = m.ensure_library_folder!(user)
@@ -102,12 +102,12 @@ module Web
 
     # THE PANEL SHOWS THE MODEL'S FILES, NOT THE FOLDER'S CONTENTS (2026-09-02). It walked
     # folder_node_id's subtree, which was the same set back when a folder model claimed everything
-    # under it -- so when Maker::ModelIntake stopped claiming the whole subtree, this panel went on
+    # under it -- so when ModelIntake stopped claiming the whole subtree, this panel went on
     # listing the .dxf drawings the catalog had just let go, under a heading counting them. An empty
     # folder is dropped with its files, or the page grows a `docs/` that opens onto nothing.
     test "the file tree omits folder files the model does not claim" do
       user = sign_in
-      m = user.maker_models.create!(title: "Dragon")
+      m = user.models.create!(title: "Dragon")
       folder = m.ensure_library_folder!(user)
       claim_for_a_project!(user, folder)
       user.nodes.create!(node_id: "mdl1", name: "body.stl", kind: "file", parent_node_id: folder.node_id)
@@ -134,11 +134,11 @@ module Web
     # replacement because no engine we ship reads it.
     test "show renders a 3D switcher over every viewable file, excluding the ones nothing can read" do
       user = sign_in
-      m = user.maker_models.create!(title: "Multi")
+      m = user.models.create!(title: "Multi")
       { "body.stl" => "b1", "lid.3mf" => "l1", "clip.obj" => "c1", "cad.step" => "s1",
         "scene.glb" => "g1", "part.f3d" => "f1" }.each_with_index do |(name, nid), i|
         user.nodes.create!(node_id: nid, name:, kind: "file")
-        m.file_attachments.create!(user:, node_id: nid, role: Maker::FileAttachment.role_for(name), position: i)
+        m.file_attachments.create!(user:, node_id: nid, role: FileAttachment.role_for(name), position: i)
       end
 
       get model_path(m)
@@ -169,7 +169,7 @@ module Web
     # model with the first one's colours.
     test "each 3D option carries its own file's slicer colours and unit factor" do
       @user = sign_in
-      m = @user.maker_models.create!(title: "Painted")
+      m = @user.models.create!(title: "Painted")
       bambu = write_model!(name: "plate.3mf",
                            body: bambu_3mf(objects: [ { extruder: 1 }, { extruder: 2 } ],
                                            filaments: %w[#161616 #F98C36 #FFFFFF]))
@@ -190,7 +190,7 @@ module Web
     # them — the two branches of the same template, and only one of them was ever exercised above.
     test "a lone 3MF hero carries its manifest on the element" do
       @user = sign_in
-      m = @user.maker_models.create!(title: "Solo 3MF")
+      m = @user.models.create!(title: "Solo 3MF")
       node = write_model!(name: "part.3mf", body: plain_3mf(unit: "inch"))
       m.file_attachments.create!(user: @user, node_id: node.node_id, role: "model")
 
@@ -202,7 +202,7 @@ module Web
 
     test "show marks the cover file as the default selected option in the switcher" do
       user = sign_in
-      m = user.maker_models.create!(title: "Cover")
+      m = user.models.create!(title: "Cover")
       { "body.stl" => "cv1", "lid.3mf" => "cv2", "clip.obj" => "cv3" }.each_with_index do |(name, nid), i|
         user.nodes.create!(node_id: nid, name:, kind: "file")
         m.file_attachments.create!(user:, node_id: nid, role: "model", position: i)
@@ -218,7 +218,7 @@ module Web
 
     test "show renders the 3D button without a switcher for a single 3D file" do
       user = sign_in
-      m = user.maker_models.create!(title: "Solo")
+      m = user.models.create!(title: "Solo")
       user.nodes.create!(node_id: "solo1", name: "body.stl", kind: "file")
       m.file_attachments.create!(user:, node_id: "solo1", role: "model")
 
@@ -233,7 +233,7 @@ module Web
 
     test "show renders the plain hero with no 3D controls when no viewable 3D files" do
       user = sign_in
-      m = user.maker_models.create!(title: "Flat")
+      m = user.models.create!(title: "Flat")
       user.nodes.create!(node_id: "img1", name: "cover.png", kind: "file")
       m.file_attachments.create!(user:, node_id: "img1", role: "image")
 
@@ -250,7 +250,7 @@ module Web
     # and the gallery had not been changed at all. Red when either asks the role again.
     test "a HEIC cover and a HEIC gallery photo are thumbnails, never inline bytes" do
       user = sign_in
-      m = user.maker_models.create!(title: "Phone shots")
+      m = user.models.create!(title: "Phone shots")
       user.nodes.create!(node_id: "img-png", name: "cover.png", kind: "file")
       user.nodes.create!(node_id: "img-heic", name: "IMG_0001.heic", kind: "file")
       m.file_attachments.create!(user:, node_id: "img-png", role: "image")
@@ -270,26 +270,26 @@ module Web
 
     test "show renders a print-settings panel when present, hides it otherwise" do
       user = sign_in
-      m = user.maker_models.create!(title: "P", print_settings: { "material" => "PET", "layer_height" => "0.2 mm" })
+      m = user.models.create!(title: "P", print_settings: { "material" => "PET", "layer_height" => "0.2 mm" })
       get model_path(m)
       assert_select ".model-print-settings dt", text: "Material"
       assert_select ".model-print-settings dd", text: "PET"
       assert_select ".model-print-settings dt", text: "Layer height"
-      get model_path(user.maker_models.create!(title: "NoSettings"))
+      get model_path(user.models.create!(title: "NoSettings"))
       assert_select ".model-print-settings", count: 0
     end
 
     test "show 404s for another user's model" do
       sign_in("a@example.com")
       other = User.create!(email: "b@example.com", password: PASSWORD, confirmed_at: Time.current)
-      m = other.maker_models.create!(title: "Theirs")
+      m = other.models.create!(title: "Theirs")
       get model_path(m)
       assert_response :not_found
     end
 
     test "edit + update changes metadata, status, and tags" do
       user = sign_in
-      m = user.maker_models.create!(title: "Old")
+      m = user.models.create!(title: "Old")
       get edit_model_path(m)
       assert_response :success
       patch model_path(m), params: { model: { title: "New", designer: "me",
@@ -303,10 +303,10 @@ module Web
 
     test "destroy removes the model record but leaves library files" do
       user = sign_in
-      m = user.maker_models.create!(title: "Doomed")
+      m = user.models.create!(title: "Doomed")
       user.nodes.create!(node_id: "keep1", name: "keep.stl", kind: "file")
       m.file_attachments.create!(user:, node_id: "keep1", role: "model")
-      assert_difference "Maker::Model.count", -1 do
+      assert_difference "Model.count", -1 do
         delete model_path(m)
       end
       assert_redirected_to files_models_path
@@ -315,11 +315,11 @@ module Web
 
     test "cannot detach an attachment via a different model's URL" do
       user = sign_in
-      a = user.maker_models.create!(title: "A")
-      b = user.maker_models.create!(title: "B")
+      a = user.models.create!(title: "A")
+      b = user.models.create!(title: "B")
       user.nodes.create!(node_id: "bnode", name: "b.stl", kind: "file")
       att = b.file_attachments.create!(user:, node_id: "bnode", role: "model")
-      assert_no_difference "Maker::FileAttachment.count" do
+      assert_no_difference "FileAttachment.count" do
         delete model_attachment_path(a, att)
       end
       assert b.file_attachments.exists?(att.id), "B's attachment survives"

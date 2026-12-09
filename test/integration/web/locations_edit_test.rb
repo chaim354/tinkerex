@@ -4,18 +4,18 @@ module Web
   # LOCATIONS CAN BE RENAMED, RE-PLACED AND ANNOTATED, AND A REFUSAL KEEPS WHAT WAS TYPED (UX audit
   # 2026-11-01, E5 and B3), as Suppliers can (suppliers_edit_test.rb). The notes column is
   # `description`; the forms call it Notes. Re-placing is what makes a cycle reachable, so the edit
-  # page offers no parent inside the location and Maker::Location refuses a crafted one.
+  # page offers no parent inside the location and Location refuses a crafted one.
   #
-  # No library involvement: these pages read and write Maker::* rows only.
+  # No library involvement: these pages read and write * rows only.
   class LocationsEditTest < ActionDispatch::IntegrationTest
     setup do
       @user = User.create!(email: "loc-#{SecureRandom.hex(4)}@example.com",
                            password: WEB_PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user)
-      @cabinet = @user.maker_locations.create!(name: "Cabinet B")
-      @drawer = @user.maker_locations.create!(name: "Drawer B1", parent: @cabinet)
-      @tray = @user.maker_locations.create!(name: "Tray", parent: @drawer)
-      @shelf = @user.maker_locations.create!(name: "Shelf")
+      @cabinet = @user.locations.create!(name: "Cabinet B")
+      @drawer = @user.locations.create!(name: "Drawer B1", parent: @cabinet)
+      @tray = @user.locations.create!(name: "Tray", parent: @drawer)
+      @shelf = @user.locations.create!(name: "Shelf")
     end
 
     test "the list's crumbs say Inventory › Locations, with no ghost button named for the parent" do
@@ -60,8 +60,8 @@ module Web
 
     test "a refused add re-renders the list with the error and keeps the typed parent and notes" do
       theirs = User.create!(email: "loc-o-#{SecureRandom.hex(4)}@example.com", confirmed_at: Time.current,
-                            omniauth_signup: true).maker_locations.create!(name: "Not yours")
-      assert_no_difference -> { @user.maker_locations.count } do
+                            omniauth_signup: true).locations.create!(name: "Not yours")
+      assert_no_difference -> { @user.locations.count } do
         post locations_path, params: { location: { name: "", parent_id: @shelf.id, description: "Top" } }
       end
       assert_response :unprocessable_entity
@@ -77,7 +77,7 @@ module Web
 
     test "another user's location cannot be opened or renamed" do
       theirs = User.create!(email: "loc-p-#{SecureRandom.hex(4)}@example.com", confirmed_at: Time.current,
-                            omniauth_signup: true).maker_locations.create!(name: "Not yours")
+                            omniauth_signup: true).locations.create!(name: "Not yours")
       get edit_location_path(theirs)
       assert_response :not_found
       patch location_path(theirs), params: { location: { name: "Mine now" } }

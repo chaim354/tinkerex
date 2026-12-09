@@ -4,7 +4,7 @@ module FileLayer
   # `node_id` IS ALWAYS PRESENT, WHETHER THE CALLER SUPPLIED ONE OR NOT — `Chunk#begin_upload`
   # mints one when the caller has no reason to choose (a browser upload always creates a new
   # file), and echoes the caller's own choice back when it reused an existing node for a replace
-  # (Maker::Addons::LibraryOutput's revision flow). Either way this is the one place to read
+  # (Addons::LibraryOutput's revision flow). Either way this is the one place to read
   # "which node is this upload becoming" — a caller building a response, or deciding what to do
   # with `missing`, never has to remember which of the two cases it is in.
   #

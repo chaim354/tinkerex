@@ -79,7 +79,7 @@ module Web
     # THE ORIGINAL COMPLAINT IN ONE LINE: a file opened from a project's Files panel used to walk the
     # user out of the project entirely.
     test "Back returns to a project, not to the library" do
-      project = @user.maker_projects.create!(name: "Desk Lamp")
+      project = @user.projects.create!(name: "Desk Lamp")
       get file_path("n-part"), headers: { "HTTP_REFERER" => project_url(project) }
       assert_equal project_path(project), back_href
     end

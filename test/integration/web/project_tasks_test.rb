@@ -17,7 +17,7 @@ module Web
 
     test "add a task to a project" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       assert_difference "project.tasks.count", 1 do
         post project_tasks_path(project), params: { task: { title: "Print base" } }
       end
@@ -30,7 +30,7 @@ module Web
     # project has no tasks, so the plain page would carry no Tasks panel to show the refusal beside.
     test "a refused task without JavaScript returns to the opened Tasks panel" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       assert_no_difference "project.tasks.count" do
         post project_tasks_path(project), params: { task: { title: "" } }
       end
@@ -45,7 +45,7 @@ module Web
     # `scope:` gotcha, one view over.
     test "the add-task field is named for the key the controller requires" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       # ?add=tasks: an empty Tasks panel is absent until "+ Add panel" opens it (slice 6).
       get project_path(project, add: "tasks")
       assert_select "form.task-form input[type=text][name=?]", "task[title]"
@@ -53,7 +53,7 @@ module Web
 
     test "submitting the add-task form as a browser does creates the task" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       get project_path(project, add: "tasks")
 
       # Scrape the form's OWN field name and submit that, urlencoded, so this test follows the
@@ -72,7 +72,7 @@ module Web
 
     test "tasks render grouped by status" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       project.tasks.create!(user:, title: "A", status: "todo")
       project.tasks.create!(user:, title: "B", status: "done")
       get project_path(project)
@@ -82,7 +82,7 @@ module Web
 
     test "change a task's status" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       task = project.tasks.create!(user:, title: "A", status: "todo")
       patch task_path(task), params: { task: { status: "done" } }
       assert_equal "done", task.reload.status
@@ -91,7 +91,7 @@ module Web
 
     test "delete a task" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       task = project.tasks.create!(user:, title: "A")
       assert_difference "project.tasks.count", -1 do
         delete task_path(task)
@@ -100,14 +100,14 @@ module Web
 
     test "a task not scoped to a project is 404 here, never a 500" do
       user = sign_in
-      task = user.maker_tasks.create!(title: "loose")   # taskable nil (optional) — not a project task
+      task = user.tasks.create!(title: "loose")   # taskable nil (optional) — not a project task
       patch task_path(task), params: { task: { status: "done" } }
       assert_response :not_found
     end
 
     test "moving a task out of done clears completed_at" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       task = project.tasks.create!(user:, title: "A", status: "done", completed_at: Time.current)
       patch task_path(task), params: { task: { status: "todo" } }
       assert_nil task.reload.completed_at
@@ -122,7 +122,7 @@ module Web
     # sanctioned path can produce.
     test "a refused status change leaves status and completed_at consistent" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       task = project.tasks.create!(user:, title: "A", status: "done", completed_at: Time.current)
 
       patch task_path(task), params: { task: { status: "bogus" } }
@@ -140,7 +140,7 @@ module Web
     # was already fixed for (the invalid-add test further down).
     test "a refused update reports itself inside the replaced panel" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       task = project.tasks.create!(user:, title: "A", status: "done", completed_at: Time.current)
 
       patch task_path(task), params: { task: { status: "bogus" } }, as: :turbo_stream
@@ -154,7 +154,7 @@ module Web
     # validated write makes the refusal total.
     test "a done transition the model refuses leaves the task not done" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       task = project.tasks.create!(user:, title: "A", status: "todo")
 
       patch task_path(task), params: { task: { status: "done", title: "" } }
@@ -171,7 +171,7 @@ module Web
     # position. Now the response is one element.
     test "a turbo_stream add replaces only the tasks panel, and does not redirect" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
 
       post project_tasks_path(project), params: { task: { title: "Print base" } }, as: :turbo_stream
 
@@ -190,7 +190,7 @@ module Web
     # literal, so the two halves cannot be "fixed" apart.
     test "the stream target is the id the tasks partial actually renders" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
 
       post project_tasks_path(project), params: { task: { title: "Print base" } }, as: :turbo_stream
 
@@ -203,7 +203,7 @@ module Web
 
     test "status changes and deletes stream too, rather than reloading" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       task = project.tasks.create!(user:, title: "Print base", status: "todo", position: 0)
 
       patch task_path(task), params: { task: { status: "done" } }, as: :turbo_stream
@@ -220,7 +220,7 @@ module Web
     # unchanged, and is told nothing. The error renders inside the replaced element.
     test "an invalid task reports itself inside the replaced panel, not into a flash nobody draws" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
 
       assert_no_difference "project.tasks.count" do
         post project_tasks_path(project), params: { task: { title: "" } }, as: :turbo_stream
@@ -233,7 +233,7 @@ module Web
     # feature works with Turbo absent. An ordinary HTML post still redirects, exactly as before.
     test "without turbo_stream the redirect is unchanged" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
 
       post project_tasks_path(project), params: { task: { title: "Print base" } }
       assert_redirected_to project_path(project)
@@ -247,7 +247,7 @@ module Web
     # notice is a toast like any page's — and a status move or a delete says what it did too.
     test "a turbo_stream add, move or delete draws its notice as a toast" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
 
       post project_tasks_path(project), params: { task: { title: "Print base" } }, as: :turbo_stream
       assert_select "turbo-stream[action=replace][targets=?]", ".flash-stack", 1
@@ -267,7 +267,7 @@ module Web
     # blank, so what "keeps the input" pins is the composer open on the field, and the field's name.
     test "a refused add comes back inside the open composer, and an add leaves it open for the next" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
 
       post project_tasks_path(project), params: { task: { title: "" } }, as: :turbo_stream
       panel = Nokogiri::HTML5.fragment(css_select("turbo-stream[target=project-tasks] template").first.inner_html)
@@ -285,7 +285,7 @@ module Web
     # and the control is the page's one destructive shape.
     test "a task's delete is a named, confirmed linkbtn danger" do
       user = sign_in
-      project = user.maker_projects.create!(name: "Lamp")
+      project = user.projects.create!(name: "Lamp")
       task = project.tasks.create!(user:, title: "Wire the LED", status: "todo", position: 0)
 
       get project_path(project)

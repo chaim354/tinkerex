@@ -23,20 +23,20 @@ module Web
     end
 
     test "a folder model renders its own page, never a redirect to its folder" do
-      model = @user.maker_models.create!(title: "Wall Bracket", folder_node_id: "d-bracket")
+      model = @user.models.create!(title: "Wall Bracket", folder_node_id: "d-bracket")
       get model_path(model)
       assert_response :success
       assert_select ".page-head h1", text: "Wall Bracket"
     end
 
     test "a one-file model and a folderless import keep the model page" do
-      one_file = @user.maker_models.create!(title: "Loose Clip", origin: "auto", auto_node_id: "n-bracket")
+      one_file = @user.models.create!(title: "Loose Clip", origin: "auto", auto_node_id: "n-bracket")
       one_file.file_attachments.create!(user: @user, node_id: "n-bracket", role: "model")
       get model_path(one_file)
       assert_response :success
       assert_select "h1", text: "Loose Clip"
 
-      folderless = @user.maker_models.create!(title: "Orphan")
+      folderless = @user.models.create!(title: "Orphan")
       get model_path(folderless)
       assert_response :success
     end
@@ -48,15 +48,15 @@ module Web
       other = User.create!(email: "mr-other-#{SecureRandom.hex(4)}@example.com", password: PASSWORD,
                            confirmed_at: Time.current)
       other.nodes.create!(node_id: "d-theirs", name: "theirs", kind: "dir", mtime: 1, size: 0)
-      theirs = other.maker_models.create!(title: "Their Bracket", folder_node_id: "d-theirs")
+      theirs = other.models.create!(title: "Their Bracket", folder_node_id: "d-theirs")
 
       get model_path(theirs)
       assert_response :not_found
     end
 
     test "the 3D models view lists catalogued models as cover tiles that open the model" do
-      shown = @user.maker_models.create!(title: "Wall Bracket", folder_node_id: "d-bracket")
-      @user.maker_models.create!(title: "Gone", dismissed_at: Time.current)
+      shown = @user.models.create!(title: "Wall Bracket", folder_node_id: "d-bracket")
+      @user.models.create!(title: "Gone", dismissed_at: Time.current)
       get files_models_path
       assert_response :success
       assert_select "h1", text: "3D models"
@@ -69,7 +69,7 @@ module Web
       assert_select ".page-head details.menu a.menu-item[href=?]", new_model_path, text: "Import a Printables zip"
       assert_select ".page-head details.menu a.menu-item[href=?]", help_path(anchor: "models"), text: "From a file in your library"
       # NO POINTER AT SETTINGS (2026-10-20): which folders are models is a built-in rule now
-      # (Maker::ModelIntake::SHELVES), and /settings/shelves is the project-folder Shelves page,
+      # (ModelIntake::SHELVES), and /settings/shelves is the project-folder Shelves page,
       # which says nothing about this view. The "Settings -> Shelves" hint that sat here went.
       assert_select "main a[href=?]", settings_shelves_path, count: 0
       # Model tiles are links, never selection items (a model is not a file in a listing).
@@ -77,8 +77,8 @@ module Web
     end
 
     test "the 3D models view filters by status, title and tag, and its controls stay on its own path" do
-      @user.maker_models.create!(title: "Wall Bracket", print_status: "printed", tag_list: "shop")
-      @user.maker_models.create!(title: "Desk Clip")
+      @user.models.create!(title: "Wall Bracket", print_status: "printed", tag_list: "shop")
+      @user.models.create!(title: "Desk Clip")
       get files_models_path(status: "printed")
       assert_response :success
       assert_select ".model-card", count: 1
@@ -97,7 +97,7 @@ module Web
     # files_models_path it raised "unable to convert unpermitted parameters to hash" (found in slice 5's
     # review, older than it). The /models redirect drops it too.
     test "a filter that is not a string is ignored, on the view and through the redirect" do
-      @user.maker_models.create!(title: "Wall Bracket")
+      @user.models.create!(title: "Wall Bracket")
       get "#{files_models_path}?q[a]=b&status[]=printed&tag[x]=y&sort[]=title"
       assert_response :success
       assert_select ".model-card", count: 1
@@ -112,7 +112,7 @@ module Web
       assert_select "nav.tabbar a.tabbar-link[aria-current='page']", count: 1, text: /Library/
 
       # The same key on a model page: ModelsController's pages are the 3D models place.
-      get model_path(@user.maker_models.create!(title: "Orphan"))
+      get model_path(@user.models.create!(title: "Orphan"))
       assert_select "aside.rail [aria-current='page']", count: 1, text: /3D models/
       assert_select "nav.tabbar a.tabbar-link[aria-current='page']", count: 1, text: /Library/
     end

@@ -39,7 +39,7 @@ class ProjectsModelsPagesTest < ApplicationSystemTestCase
   setup do
     @root = use_fresh_share_library!
     @user = sign_in_as("pmp@example.com")
-    @project = @user.maker_projects.create!(name: "Desk Lamp")
+    @project = @user.projects.create!(name: "Desk Lamp")
   end
 
   teardown do
@@ -85,7 +85,7 @@ class ProjectsModelsPagesTest < ApplicationSystemTestCase
   # card alone `aspect-ratio: 1 / 1` (2026-10-20).
   test "a model card's preview box is square" do
     node = create_node!(@user, node_id: SecureRandom.uuid, name: "benchy.stl", kind: "file")
-    model = @user.maker_models.create!(title: "Benchy", print_status: "printed")
+    model = @user.models.create!(title: "Benchy", print_status: "printed")
     model.file_attachments.create!(user: @user, node_id: node.node_id, role: "model")
     visit files_models_path
     assert_selector ".model-card .thumb"
@@ -100,7 +100,7 @@ class ProjectsModelsPagesTest < ApplicationSystemTestCase
 
   test "a print is logged through the closed composer" do
     node = create_node!(@user, node_id: SecureRandom.uuid, name: "benchy.stl", kind: "file")
-    model = @user.maker_models.create!(title: "Benchy", print_status: "want_to_print")
+    model = @user.models.create!(title: "Benchy", print_status: "want_to_print")
     model.file_attachments.create!(user: @user, node_id: node.node_id, role: "model")
     visit model_path(model)
     find(".print-log details.composer > summary", text: "Log a print").click

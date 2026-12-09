@@ -6,7 +6,7 @@ module Web
   # and the composer BELOW the list, a build-log composer that opens on demand, and a timeline with
   # the date in its own column. Nothing here adds a query: page_query_budget_test.rb still holds.
   class ProjectPageTest < ActionDispatch::IntegrationTest
-    # A PAGE RENDER ENQUEUES (Maker::Previews::ThumbnailMap backfills), and the cases under "What this
+    # A PAGE RENDER ENQUEUES (Previews::ThumbnailMap backfills), and the cases under "What this
     # render paints" read those jobs. Recorded, never run: the :test adapter is what `enqueued_jobs` reads.
     include ActiveJob::TestHelper
 
@@ -22,9 +22,9 @@ module Web
       @user = User.create!(email: "pp-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Desk Lamp", description: "An articulated lamp.")
+      @project = @user.projects.create!(name: "Desk Lamp", description: "An articulated lamp.")
       # BOTH FILES LIVE IN THE PROJECT'S FOLDER, not at the library root: the stats line's file
-      # count is now Maker::ProjectFolderListing#total (the folder), not maker_file_attachments —
+      # count is now ProjectFolderListing#total (the folder), not file_attachments —
       # an attachment to a node outside the folder is the Linked case, set up separately below so
       # it does not inflate this count.
       folder = project_folder_rows!(@user, @project)
@@ -89,7 +89,7 @@ module Web
     # guard for what the first slot holds. (The ⋯ menu that sat in the second went behind Edit on
     # 2026-10-26; the test above pins its absence.)
     test "the head carries the cover and the PROJECT eyebrow outside the h1" do
-      folder = Maker::ProjectFolderListing.new(@user, @project).folder_id
+      folder = ProjectFolderListing.new(@user, @project).folder_id
       @user.nodes.create!(node_id: "n-cover", name: "lamp.png", kind: "file", parent_node_id: folder,
                           size: 1, mtime: 1_000_000_000)
       @project.update!(cover_node_id: "n-cover")
@@ -114,7 +114,7 @@ module Web
     # name, by id or oldest-first cannot read the same sequence. A file outside the folder is the
     # newest of all and must not appear: "under the project folder" is the scope.
     test "the Files panel shows the 8 newest files under the folder, newest first, each opening the Library" do
-      project = @user.maker_projects.create!(name: "Recent Rig")
+      project = @user.projects.create!(name: "Recent Rig")
       folder = project_folder_rows!(@user, project)
       models = @user.nodes.create!(node_id: "d-r-models", name: "models", kind: "dir", parent_node_id: folder.node_id)
       old = @user.nodes.create!(node_id: "d-r-old", name: "old", kind: "dir", parent_node_id: models.node_id)
@@ -137,7 +137,7 @@ module Web
       assert_select "section.attachments-panel .recent-files .attachment-tile a[href=?]", file_path("r1")
       assert_select ".recent-files .grid-name", { text: "r0.stl", count: 0 }, "a file outside the folder is not recent here"
       assert_select "section.attachments-panel .panel-head a.panel-path[href=?][title=?]",
-                    files_path(folder: folder.node_id), "#{Maker::ProjectFolders::ROOT}/#{project.slug}", text: "Open folder →"
+                    files_path(folder: folder.node_id), "#{ProjectFolders::ROOT}/#{project.slug}", text: "Open folder →"
     end
 
     # WHAT THE PAGE KEEPS CLOSED, THE ROW DOES NOT OPEN. A LightBurn rescue copy is folded into the
@@ -147,11 +147,11 @@ module Web
     test "the recent row leaves out backups, a hidden panel's files and a browsed repository's" do
       project = folder_panel_project!
       @user.nodes.find_by!(node_id: "f-loose").update_columns(updated_at: 1.day.ago)
-      folder = Maker::ProjectFolderListing.new(@user, project).folder_id
+      folder = ProjectFolderListing.new(@user, project).folder_id
       @user.nodes.create!(node_id: "f-bak", name: "sign_backup.lbrn2", kind: "file", parent_node_id: folder,
                           size: 1, mtime: 1_000_000_000)
       project.update!(panels: { "hidden" => [ folder_key("d-models") ] })
-      (Maker::ProjectFolderListing.new(@user, project).node_ids - %w[f-loose]).each do |id|
+      (ProjectFolderListing.new(@user, project).node_ids - %w[f-loose]).each do |id|
         @user.nodes.find_by!(node_id: id).update_columns(updated_at: 1.minute.ago)
       end
       @user.nodes.find_by!(node_id: "f-main").update_columns(updated_at: 1.minute.ago)
@@ -244,7 +244,7 @@ module Web
     end
 
     test "tag chips render on the project page and link to the tag page" do
-      tagged = @user.maker_projects.create!(name: "Tagged Lamp", tag_list: "laser, firmware")
+      tagged = @user.projects.create!(name: "Tagged Lamp", tag_list: "laser, firmware")
       get project_path(tagged)
       assert_select ".tag-chips a.tag-chip[href=?]", tag_path("firmware"), text: "firmware"
       assert_select ".tag-chips a.tag-chip[href=?]", tag_path("laser"), text: "laser"
@@ -267,8 +267,8 @@ module Web
     # THE NEGATIVE WEARS A DIFFERENT TAG, not none: an untagged row is excluded by the inner join
     # alone, so only a differently-tagged sibling proves the scope matches the NAME (review, S2-5).
     test "the index shows tag filter chips and ?tag= narrows, excluding a project wearing another tag" do
-      tagged = @user.maker_projects.create!(name: "Laser Sign", tag_list: "laser")
-      untagged = @user.maker_projects.create!(name: "Firmware Board", tag_list: "firmware")
+      tagged = @user.projects.create!(name: "Laser Sign", tag_list: "laser")
+      untagged = @user.projects.create!(name: "Firmware Board", tag_list: "firmware")
 
       get projects_path
       assert_select ".projects-toolbar a.filter.chip", text: "laser"
@@ -293,21 +293,21 @@ module Web
     # projects_path(q:) narrows -- Task B's own search_test.rb exercises that link end to end;
     # this is the controller-level check that the filter itself works in isolation.
     test "?q= narrows the index by name" do
-      matched = @user.maker_projects.create!(name: "Desk Lamp Mk2")
-      other = @user.maker_projects.create!(name: "Bare Shelf")
+      matched = @user.projects.create!(name: "Desk Lamp Mk2")
+      other = @user.projects.create!(name: "Bare Shelf")
 
       get projects_path(q: "lamp")
       assert_select "a.project-card[href=?]", project_path(matched)
       assert_select "a.project-card[href=?]", project_path(other), false
     end
 
-    # A SEARCH INSIDE A TAG WAS A 500. `tagged_with` joins maker_tags, which has a `name` column of
+    # A SEARCH INSIDE A TAG WAS A 500. `tagged_with` joins tags, which has a `name` column of
     # its own, and the search clause named the project's column bare: "ambiguous column name: name".
     # Each filter was tested alone, so nothing asked for both.
     test "?q= and ?tag= together narrow by both, instead of raising" do
-      both = @user.maker_projects.create!(name: "Reading Lamp", tag_list: "laser")
-      name_only = @user.maker_projects.create!(name: "Floor Lamp", tag_list: "firmware")
-      tag_only = @user.maker_projects.create!(name: "Sign", tag_list: "laser")
+      both = @user.projects.create!(name: "Reading Lamp", tag_list: "laser")
+      name_only = @user.projects.create!(name: "Floor Lamp", tag_list: "firmware")
+      tag_only = @user.projects.create!(name: "Sign", tag_list: "laser")
 
       get projects_path(q: "lamp", tag: "laser")
 
@@ -333,7 +333,7 @@ module Web
     end
 
     test "a fresh project shows Files, and offers the empty panels to add" do
-      fresh = @user.maker_projects.create!(name: "Blank")
+      fresh = @user.projects.create!(name: "Blank")
 
       get project_path(fresh)
 
@@ -356,7 +356,7 @@ module Web
     end
 
     test "?add= opens one empty panel, quiet, with its composer, and nothing else" do
-      fresh = @user.maker_projects.create!(name: "Blank")
+      fresh = @user.projects.create!(name: "Blank")
 
       get project_path(fresh, add: "tasks")
 
@@ -374,7 +374,7 @@ module Web
     # opened panel is S4-1's quiet panel: its heading and one add control, no zero-count group, no
     # empty sentence. One request per key, because ?add= opens exactly one.
     test "every add link lands on the quiet panel it opens" do
-      fresh = @user.maker_projects.create!(name: "Blank")
+      fresh = @user.projects.create!(name: "Blank")
 
       ADD_MENU.each do |key, (_label, anchor)|
         get project_path(fresh, add: key)
@@ -386,7 +386,7 @@ module Web
     end
 
     test "a panel with a row stays without ?add=, and drops out of the add menu" do
-      fresh = @user.maker_projects.create!(name: "Blank")
+      fresh = @user.projects.create!(name: "Blank")
       fresh.tasks.create!(user: @user, title: "Cut the base")
 
       get project_path(fresh)
@@ -397,7 +397,7 @@ module Web
     end
 
     test "a panel the maker hid stays hidden even with ?add=, and is not offered" do
-      fresh = @user.maker_projects.create!(name: "Blank")
+      fresh = @user.projects.create!(name: "Blank")
       fresh.update!(panels: { "hidden" => %w[tasks] })
 
       get project_path(fresh, add: "tasks")
@@ -408,7 +408,7 @@ module Web
     end
 
     test "?add= with an unknown key is ignored" do
-      fresh = @user.maker_projects.create!(name: "Blank")
+      fresh = @user.projects.create!(name: "Blank")
 
       get project_path(fresh, add: "photos")
       assert_response :success
@@ -421,10 +421,10 @@ module Web
       assert_select "section.tasks-panel", count: 0
     end
 
-    # NOTHING PERSISTS: the column ?add= might have written is the one Maker::LayoutDocument's Save
+    # NOTHING PERSISTS: the column ?add= might have written is the one LayoutDocument's Save
     # owns, and a panel opened and left empty is gone on the next visit.
     test "?add= writes nothing, and the panel is gone again on the next visit" do
-      fresh = @user.maker_projects.create!(name: "Blank")
+      fresh = @user.projects.create!(name: "Blank")
 
       get project_path(fresh, add: "wiring")
       assert_select "section.wiring-panel", 1
@@ -437,7 +437,7 @@ module Web
     # THE EDITOR SHOWS EVERY PANEL (@editing skips all of this), so an empty panel can still be
     # arranged, and the editor offers no "+ Add panel": there is nothing absent to add there.
     test "the editor still shows every empty panel and offers no add menu" do
-      fresh = @user.maker_projects.create!(name: "Blank")
+      fresh = @user.projects.create!(name: "Blank")
 
       get edit_layout_project_path(fresh)
 
@@ -448,7 +448,7 @@ module Web
     end
 
     test "a quiet BOM panel keeps its revision badge: the hidden span is a count, and rev is not one" do
-      project = @user.maker_projects.create!(name: "Rev")
+      project = @user.projects.create!(name: "Rev")
       project.boms.create!(user: @user)
 
       get project_path(project, add: "bom")
@@ -457,7 +457,7 @@ module Web
     end
 
     test "a populated panel is not quiet" do
-      project = @user.maker_projects.create!(name: "Busy")
+      project = @user.projects.create!(name: "Busy")
       project.tasks.create!(user: @user, title: "cut")
       project.build_log_entries.create!(user: @user, body: "glued", logged_at: Time.current)
 
@@ -474,11 +474,11 @@ module Web
     end
 
     # THE HERO (stage 4, S4-1): the cover on the project's OWN page. `cover_node_id` is a raw
-    # column nothing validates (Maker::Project's own comment), so the third case is the one that
+    # column nothing validates (Project's own comment), so the third case is the one that
     # matters — a tombstoned or never-live cover must render NOTHING rather than a poll cell that
     # spins for ever, the model page's `_hero_poster` rule restated here.
     test "the hero shows an image cover inline, a model cover as a thumbnail cell, and nothing for a dead or absent cover" do
-      project = @user.maker_projects.create!(name: "Hero")
+      project = @user.projects.create!(name: "Hero")
       folder = project_folder_rows!(@user, project)
       @user.nodes.create!(node_id: "cover-png", name: "lid.png", kind: "file", parent_node_id: folder.node_id,
                           size: 1, mtime: 1_700_000_000_000_000_000)
@@ -504,7 +504,7 @@ module Web
     # THUMBNAIL branch, never the raw bytes — the role-keyed check it replaces rendered a broken
     # picture. Red when the hero asks the role again.
     test "a HEIC cover is a thumbnail cell, never inline bytes" do
-      project = @user.maker_projects.create!(name: "Phone")
+      project = @user.projects.create!(name: "Phone")
       folder = project_folder_rows!(@user, project)
       @user.nodes.create!(node_id: "cover-heic", name: "IMG_0001.heic", kind: "file",
                           parent_node_id: folder.node_id, size: 1, mtime: 1_700_000_000_000_000_000)
@@ -518,11 +518,11 @@ module Web
     end
 
     # PHOTOS (stage 4, S4-1): the public page's gallery, on the maker's own page, over the ONE
-    # definition (Maker::ProjectPhotos) both pages read. `p-a` is BOTH a folder image and an entry
+    # definition (ProjectPhotos) both pages read. `p-a` is BOTH a folder image and an entry
     # photo and must be counted once; `p-z` lives outside the folder, which is where the upload
     # door normally puts an entry photo.
     test "the photos panel shows folder images and entry photos once each, and is absent with none" do
-      project = @user.maker_projects.create!(name: "Shots")
+      project = @user.projects.create!(name: "Shots")
       get project_path(project)
       assert_select "section.photos-panel", count: 0
 
@@ -551,7 +551,7 @@ module Web
       get project_path(@project)
 
       assert_response :success
-      expected = Maker::Project::PANELS.map { |k| "#{k.tr("_", "-")}-panel" }
+      expected = Project::PANELS.map { |k| "#{k.tr("_", "-")}-panel" }
       rendered = css_select(PANEL_SECTIONS)
                  .map { |s| s["class"].split.find { |c| c.end_with?("-panel") } }
 
@@ -587,7 +587,7 @@ module Web
     # ?add= opens it quiet — S4-1's state. A hidden one is neither offered nor opened, empty or
     # full. Both halves in one test, because it is the pair that must not collapse.
     test "hidden and empty are different states" do
-      empty = @user.maker_projects.create!(name: "Blank")
+      empty = @user.projects.create!(name: "Blank")
 
       get project_path(empty)
       assert_select ".add-panel a.menu-item", text: "Wiring", count: 1
@@ -618,11 +618,11 @@ module Web
                       "electronics lifts Wiring above the build log (story 6.2)"
     end
 
-    # THE THREE PANELS NOBODY MAY HIDE (Maker::ProjectKind::ALWAYS). Driven through a real request
+    # THE THREE PANELS NOBODY MAY HIDE (ProjectKind::ALWAYS). Driven through a real request
     # rather than asserted on the constant, because the thing that must hold is what the PAGE does
     # with a column someone wrote by hand.
     test "Files stays on the page however hard the column tries to hide it" do
-      @project.update!(panels: { "hidden" => Maker::Project::PANELS })
+      @project.update!(panels: { "hidden" => Project::PANELS })
 
       get project_path(@project)
 
@@ -636,7 +636,7 @@ module Web
     # `project_folder_rows!` — no `ensure_library_folder!`, no port write — so this reads the same
     # on share, s3 and chunk_remote.
     def folder_panel_project!
-      project = @user.maker_projects.create!(name: "Rig")
+      project = @user.projects.create!(name: "Rig")
       folder = project_folder_rows!(@user, project)
       dir = lambda { |id, name, parent| @user.nodes.create!(node_id: id, name:, kind: "dir", parent_node_id: parent) }
       models = dir.call("d-models", "models", folder.node_id)
@@ -659,14 +659,14 @@ module Web
       project
     end
 
-    def folder_key(node_id) = Maker::ProjectKind.folder_key(node_id)
+    def folder_key(node_id) = ProjectKind.folder_key(node_id)
 
     def panel_ids = css_select(PANEL_SECTIONS).map { |s| s["id"].to_s }
 
     def panel_classes = css_select(PANEL_SECTIONS).map { |s| s["class"].to_s }
 
     # THE HEADLINE: a panel per DEPTH-ONE subfolder, immediately after Files, in disk order — the
-    # placement Maker::ProjectKind's after-Files rule exists for, driven through a real request.
+    # placement ProjectKind's after-Files rule exists for, driven through a real request.
     test "each depth-one subfolder is its own panel, after Files, in disk order, named and counted" do
       get project_path(folder_panel_project!)
 
@@ -686,7 +686,7 @@ module Web
       assert_select "section.folder-panel[id=?] .panel-head .mono.muted", folder_key("d-firmware"), text: "1 file"
     end
 
-    # THE DEFAULT VIEW IS WHAT THE PANEL IS (Maker::ProjectKind.default_view): a working tree opens
+    # THE DEFAULT VIEW IS WHAT THE PANEL IS (ProjectKind.default_view): a working tree opens
     # in the Finder browser, everything else in tiles. Both halves in one test, because the pair is
     # what "defaults reproduce today's page" means.
     # A REPOSITORY PANEL OFF THE BROWSER RENDERS TILES, SO ITS FILES MUST REACH THE THUMBNAIL MAP
@@ -703,7 +703,7 @@ module Web
                           size: 10, mtime: 1_000_000_000, content_hash: "h-case", current_version_id: "v-case")
 
       get project_path(project)
-      assert_not Maker::Preview.exists?(user: @user, node_id: "f-case"),
+      assert_not Preview.exists?(user: @user, node_id: "f-case"),
                  "the browser view shows no tile for it, so nothing is enqueued"
 
       # THE RECENT ROW ASKS THE SAME QUESTION (slice 6): case.stl is the newest file in the folder,
@@ -714,7 +714,7 @@ module Web
       get project_path(project)
       assert_select "section.folder-panel[id='folder:d-firmware'] .attachment-tile", { minimum: 1 }
       assert_select ".recent-files .grid-name", { text: "case.stl", count: 1 }, "a repository in tiles is a folder like any other"
-      assert Maker::Preview.exists?(user: @user, node_id: "f-case"),
+      assert Preview.exists?(user: @user, node_id: "f-case"),
              "a tile on the page must have a row the poll can resolve"
     end
 
@@ -741,17 +741,17 @@ module Web
       node_id
     end
 
-    def preview_row(node_id) = @user.maker_previews.find_by(node_id:, kind: "thumbnail")
+    def preview_row(node_id) = @user.previews.find_by(node_id:, kind: "thumbnail")
 
     # THE ROW AND ITS JOB. A backfill is `Enqueue.call`, which saves the pending row and enqueues its
     # render together; asking for the job as well makes "it gets a thumbnail job" the assertion
     # rather than an inference from the row.
     def enqueued_for?(row)
-      !row.nil? && enqueued_jobs.any? { |j| j[:job] == Maker::GeneratePreviewJob && j[:args].first == row.id }
+      !row.nil? && enqueued_jobs.any? { |j| j[:job] == GeneratePreviewJob && j[:args].first == row.id }
     end
 
     # CASES (a) AND (b). The images are the second control and the reason the folder is not simply
-    # dropped from the union whole: the Photos panel (always shown, Maker::ProjectKind::ALWAYS)
+    # dropped from the union whole: the Photos panel (always shown, ProjectKind::ALWAYS)
     # paints every image in the folder at any depth, a hidden panel's and a browsed one's included.
     test "a hidden or browsed folder panel backfills no tile it does not draw, and still backfills its photos" do
       project = folder_panel_project!
@@ -975,8 +975,8 @@ module Web
       get project_path(folder_panel_project!)
 
       assert_select "section.folder-panel[id=?]", folder_key("d-models") do
-        assert_select ".view-toggle form[action=?]", project_panels_path(@user.maker_projects.find_by(name: "Rig")), 3
-        Maker::Project::VIEWS.each do |value|
+        assert_select ".view-toggle form[action=?]", project_panels_path(@user.projects.find_by(name: "Rig")), 3
+        Project::VIEWS.each do |value|
           assert_select "input[type=hidden][name=?][value=?]", "view[folder:d-models]", value
         end
         assert_select ".view-toggle button.toggle.active", text: "Tiles"
@@ -987,7 +987,7 @@ module Web
     end
 
     # THE LAYOUT IS TOTAL ABOUT VIEWS TOO. `views` is a JSON sub-hash nothing validates on the way
-    # in, and a value outside Maker::Project::VIEWS would reach the partial's branch.
+    # in, and a value outside Project::VIEWS would reach the partial's branch.
     test "junk in the views map renders the page in the defaults" do
       project = folder_panel_project!
       project.update_column(:panels, { "views" => { "folder:gone" => "list", folder_key("d-models") => "nonsense",

@@ -8,7 +8,7 @@ module Projects
   # only surface (the project page's Publish panel until 2026-10-26) — so both answers go back there.
   class UnlistedTokensController < ApplicationController
     def create
-      project = current_user.maker_projects.find_by!(slug: params[:project_id])
+      project = current_user.projects.find_by!(slug: params[:project_id])
       unless project.unlisted?
         return redirect_to publishing_project_path(project),
                            alert: "Only an unlisted project has a link to replace."

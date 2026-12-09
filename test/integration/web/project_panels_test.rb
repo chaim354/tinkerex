@@ -12,7 +12,7 @@ module Web
       @user = User.create!(email: "panels-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Desk Lamp")
+      @project = @user.projects.create!(name: "Desk Lamp")
     end
 
     # Two depth-one subfolders, one of them a working tree. Bare `nodes.create!` rows under
@@ -31,7 +31,7 @@ module Web
       # browser — the browser is what the repo assertions below are about.
       @user.nodes.create!(node_id: "f-main", name: "main.c", kind: "file",
                           parent_node_id: firmware.node_id, size: 10, mtime: 1_000_000_000)
-      [ Maker::ProjectKind.folder_key("d-models"), Maker::ProjectKind.folder_key("d-firmware") ]
+      [ ProjectKind.folder_key("d-models"), ProjectKind.folder_key("d-firmware") ]
     end
 
     # --- the view toggle ------------------------------------------------------------------------
@@ -39,7 +39,7 @@ module Web
     test "a view toggle writes that panel's view, keeps the others, and lands on the panel" do
       models, firmware = seed_folders!
       # THE RETIRED PER-PANEL STACK SWITCH (2026-11-24): a row still holding its key loses it on this
-      # write, so Maker::ProjectKind's "dropped on the next layout write" holds for a toggle as well.
+      # write, so ProjectKind's "dropped on the next layout write" holds for a toggle as well.
       @project.update!(panels: { "unstacked" => [ models ] })
 
       patch project_panels_path(@project), params: { view: { models => "list" } }
@@ -58,7 +58,7 @@ module Web
     end
 
     # AN UNKNOWN KEY OR VALUE WRITES NOTHING, for the reason every other write on this door is
-    # checked against the layout: `view` is hand-writable, and a value outside Maker::Project::VIEWS
+    # checked against the layout: `view` is hand-writable, and a value outside Project::VIEWS
     # would reach the partial's own branch. Neither may echo into the redirect's anchor either.
     test "a view outside the vocabulary writes nothing" do
       models, = seed_folders!
@@ -187,7 +187,7 @@ module Web
       assert_redirected_to project_path(@project, panel: models, anchor: models)
 
       # THE VIEW IT HAD IS THE LAYOUT'S ANSWER, NOT THE STORED ONE: a repository with nothing stored
-      # opens in the browser (Maker::ProjectKind.default_view), so its first switch leaves it.
+      # opens in the browser (ProjectKind.default_view), so its first switch leaves it.
       assert_nil @project.reload.panels.dig("views", firmware)
       patch project_panels_path(@project), params: { view: { firmware => "tiles" }, in_place: "1" }
       assert_redirected_to project_path(@project, panel: firmware, files: "1", anchor: firmware)
@@ -305,7 +305,7 @@ module Web
     test "the door is another user's 404 and a signed-out visitor's redirect" do
       other = User.create!(email: "other-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_projects.create!(name: "Theirs")
+      theirs = other.projects.create!(name: "Theirs")
 
       # NOT `assert_raises`: config.action_dispatch.show_exceptions is `:rescuable` in the test
       # env, so `find_by!`'s RecordNotFound is RENDERED as 404 rather than raised out of the

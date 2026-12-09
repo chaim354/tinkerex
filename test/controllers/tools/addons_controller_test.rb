@@ -12,7 +12,7 @@ module Tools
     # `resources :generators` route and Tools::GeneratorsController are gone — the real bundle is
     # served by the `addons` Kamal accessory from the chaim354/tinkerex-addons repo in production,
     # and by test/system/addon_bundle_test.rb's own hermetic fixture in CI, not by anything here). A
-    # synthetic key keeps THIS suite — which stubs Maker::Addons::Source with fakes — decoupled from
+    # synthetic key keeps THIS suite — which stubs Addons::Source with fakes — decoupled from
     # either of those, so a change to one cannot silently paper over a break in the other.
     MANIFEST = {
       "key" => "widgetkit", "title" => "Generators", "icon" => "✏️",
@@ -36,7 +36,7 @@ module Tools
     setup do
       @prior_cache = Rails.cache
       Rails.cache = ActiveSupport::Cache::MemoryStore.new
-      Maker::Addons::Source.stub = FakeAddonSource.new(
+      Addons::Source.stub = FakeAddonSource.new(
         manifests: [ MANIFEST, READER_MANIFEST ],
         assets: {
           "widgetkit/generators.js" => "export default { mount() {} }",
@@ -76,8 +76,8 @@ module Tools
     end
 
     teardown do
-      Maker::Addons::Source.reset!
-      Maker::Addons::ServiceProxy.reset!
+      Addons::Source.reset!
+      Addons::ServiceProxy.reset!
       Rails.cache = @prior_cache
       FileLayer.reset!
       # Centralised rather than per-test `ensure`s: setup sets this, and the sibling test that
@@ -91,7 +91,7 @@ module Tools
     # file for why). Reused across the service tests below.
     def stub_http_ok(full_url, body:, content_type:)
       @fake_service_proxy ||= FakeServiceProxy.new
-      Maker::Addons::ServiceProxy.stub = @fake_service_proxy
+      Addons::ServiceProxy.stub = @fake_service_proxy
       @fake_service_proxy.ok(full_url, body: body, content_type: content_type)
     end
 
@@ -144,7 +144,7 @@ module Tools
     # a test asserting a Ruby value has twice gone green over broken markup, so this has to look at
     # what the layout actually emitted.
     test "an addon declaring layout: wide renders inside the wide container" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(
+      Addons::Source.stub = FakeAddonSource.new(
         manifests: [ MANIFEST.merge("key" => "widekey", "layout" => "wide") ]
       )
 
@@ -198,14 +198,14 @@ module Tools
 
     test "the shell renders a ctx blob carrying the host level and capability map" do
       ctx = rendered_ctx
-      assert_equal Maker::Addons::Registry::API_VERSION, ctx["apiVersion"]
-      assert_equal Maker::Addons::Host::LEVEL, ctx["hostLevel"]
-      assert_equal Maker::Addons::Host.capabilities, ctx["capabilities"]
+      assert_equal Addons::Registry::API_VERSION, ctx["apiVersion"]
+      assert_equal Addons::Host::LEVEL, ctx["hostLevel"]
+      assert_equal Addons::Host.capabilities, ctx["capabilities"]
       assert_equal FIXTURE_KEY, ctx.dig("addon", "key")
     end
 
     # THE LITERAL IS THE POINT, and it is why this test exists beside the one above rather than
-    # inside it: that one derives its expectation from Maker::Addons::Host::LEVEL, so it stays green
+    # inside it: that one derives its expectation from Addons::Host::LEVEL, so it stays green
     # through any bump and can only see the value failing to REACH the blob. A bundle declaring
     # `min_host: 4` is asking about this number, so the number itself is what has to be asserted.
     # Sibling of host_test.rb's own ledger assertion, one layer down: that one pins the level against
@@ -268,8 +268,8 @@ module Tools
     # this one honestly cannot.
     test "an unknown, foreign, other-addon or unresolvable ?state= renders the page with a null stateId" do
       other = User.create!(email: "other3@example.com", password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_addon_states.create!(addon_key: FIXTURE_KEY, name: "not yours", data: {})
-      foreign = @user.maker_addon_states.create!(addon_key: "someone-else", name: "theirs", data: {})
+      theirs = other.addon_states.create!(addon_key: FIXTURE_KEY, name: "not yours", data: {})
+      foreign = @user.addon_states.create!(addon_key: "someone-else", name: "theirs", data: {})
 
       [ 999_999, theirs.id, foreign.id, "not-a-number", "" ].each do |bad|
         get tools_addon_path(FIXTURE_KEY, state: bad)
@@ -449,14 +449,14 @@ module Tools
       ENV.delete("FIXTURE_SVC_SIDECAR_URL")
       get tools_addon_path("widgetkit")
       assert_response :success
-      reason = Maker::Addons::Registry.find("widgetkit").unavailable_reason
+      reason = Addons::Registry.find("widgetkit").unavailable_reason
       assert_equal "Needs the fixture-svc service, which this server doesn't run", reason
       assert_select "main .empty.addon-unavailable p", text: "#{reason}."
       assert_select "main .empty.addon-unavailable a[href=?]", help_path(anchor: "tools")
       assert_select "[data-controller=addon]", 0
       assert_select "main", text: /Service request failed/, count: 0
 
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [ MANIFEST.merge("min_host" => Maker::Addons::Host::LEVEL + 1) ])
+      Addons::Source.stub = FakeAddonSource.new(manifests: [ MANIFEST.merge("min_host" => Addons::Host::LEVEL + 1) ])
       ENV["FIXTURE_SVC_SIDECAR_URL"] = "http://sidecar.test"
       get tools_addon_path("widgetkit")
       assert_select "main .empty.addon-unavailable p", text: /\ANeeds a newer Tinkerex than this server runs/
@@ -468,7 +468,7 @@ module Tools
     # refuse, that is a decision for the invariant file first, not a test to "fix".
     test "an unavailable addon's doors still answer: greying out is not an access control" do
       ENV.delete("FIXTURE_SVC_SIDECAR_URL")
-      assert_not Maker::Addons::Registry.find("widgetkit").available?
+      assert_not Addons::Registry.find("widgetkit").available?
       get tools_addon_asset_path("widgetkit", "generators.js")
       assert_response :success
       get tools_addon_states_path("widgetkit")
@@ -503,7 +503,7 @@ module Tools
     # label; the addon's own page has space for the author's justification, which is the part that
     # tells an operator whether the ask is proportionate.
     test "the addon page lists declared permissions with their reasoning" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(
+      Addons::Source.stub = FakeAddonSource.new(
         manifests: [ MANIFEST.merge(
           "permissions" => [ { "name" => "library:write", "reasoning" => "to save your box" } ]
         ) ],
@@ -546,7 +546,7 @@ module Tools
     def counting_source
       src = CountingSource.new(manifests: [ MANIFEST ], cacheable: true,
                                assets: { "widgetkit/generators.js" => "export default {}" })
-      Maker::Addons::Source.stub = src
+      Addons::Source.stub = src
       src
     end
 
@@ -581,7 +581,7 @@ module Tools
         asset = File.join(dir, "widgetkit", "generators.js")
         File.write(asset, "export default 1")
         File.write(File.join(dir, "manifests.json"), [ MANIFEST ].to_json)
-        Maker::Addons::Source.stub = Maker::Addons::Source::Local.new(dir)
+        Addons::Source.stub = Addons::Source::Local.new(dir)
 
         get tools_addon_asset_path("widgetkit", "generators.js")
         assert_equal "export default 1", response.body
@@ -628,7 +628,7 @@ module Tools
     end
 
     test "save writes the file to the library and records an AddonState" do
-      assert_difference -> { @user.maker_addon_states.count } => 1 do
+      assert_difference -> { @user.addon_states.count } => 1 do
         post tools_addon_path("widgetkit"), params: {
           name: "3mm birch test",
           data: { generator: "material-test-grid", params: { cols: "5" } }.to_json,
@@ -637,7 +637,7 @@ module Tools
       end
       assert_redirected_to tools_addon_path("widgetkit")
 
-      state = @user.maker_addon_states.last
+      state = @user.addon_states.last
       assert_equal "widgetkit", state.addon_key
       assert_equal "3mm birch test", state.name
       assert_equal "material-test-grid", state.data["generator"]
@@ -692,16 +692,16 @@ module Tools
       # with id `""` and raise RecordNotFound from the HELPER, on a request that succeeded. Two
       # spellings of one question is the drift this file has scars from; keep them identical.
       if state_id.present?
-        @user.maker_addon_states.find(state_id)
+        @user.addon_states.find(state_id)
       else
-        @user.maker_addon_states.order(:id).last
+        @user.addon_states.order(:id).last
       end
     end
 
     test "a save carrying state_id revises the box instead of creating a second one" do
       state = save_box(name: "shelf box", params: { "h" => "60" })
 
-      assert_no_difference -> { @user.maker_addon_states.count } do
+      assert_no_difference -> { @user.addon_states.count } do
         save_box(name: "shelf box", params: { "h" => "80" }, state_id: state.id)
       end
 
@@ -715,11 +715,11 @@ module Tools
 
       # THE STALE ROW STAYS AND ITS POSITION COLLIDES WITH THE NEW ONE. This revision emitted a
       # DIFFERENTLY-NAMED file, so it wrote a new node rather than replacing one, and
-      # Maker::Addons::LibraryOutput leaves the previous save's row alone on purpose (that file is
+      # Addons::LibraryOutput leaves the previous save's row alone on purpose (that file is
       # still an ordinary library file the user may have renamed or attached, §14c). `position` is
       # this save's index into its own outputs, so two rows hold 0 and that number means nothing
       # ACROSS saves. `revision` is what tells them apart: each row carries the save that last wrote
-      # it, and Maker::AddonState lists the newest save's rows first. Without the stamp both rows read
+      # it, and AddonState lists the newest save's rows first. Without the stamp both rows read
       # revision 1 and the order fell back to (position, id), which put the stale row first.
       assert_equal [ [ 2, 0 ], [ 1, 0 ] ], state.files.pluck(:revision, :position)
     end
@@ -734,7 +734,7 @@ module Tools
     # the rationale now sits directly above the line in #create, and this test is what makes the
     # rewrite go red rather than quiet.
     test "an empty state_id creates, exactly as an absent one does" do
-      assert_difference -> { @user.maker_addon_states.count } => 1 do
+      assert_difference -> { @user.addon_states.count } => 1 do
         save_box(name: "empty hidden field", state_id: "")
       end
     end
@@ -748,9 +748,9 @@ module Tools
       assert_equal "shelf box mk2", state.reload.name
     end
 
-    # THE AddonFile ROWS ARE UPSERTED, BECAUSE A REPLACE KEEPS THE NODE (§14a). `maker_addon_files`
+    # THE AddonFile ROWS ARE UPSERTED, BECAUSE A REPLACE KEEPS THE NODE (§14a). `addon_files`
     # is unique on [addon_state_id, node_id], so a revision that rewrites the same node in place
-    # hands Maker::Addons::LibraryOutput a node its OWN state already has a row for — and creating
+    # hands Addons::LibraryOutput a node its OWN state already has a row for — and creating
     # blindly there is a bare ActiveRecord::RecordNotUnique 500, not a refusal anybody designed.
     #
     # REACHABLE THROUGH THE ORDINARY DOOR, which is why this is the shape the test takes rather
@@ -769,9 +769,9 @@ module Tools
       name = "harbor-number-#{SecureRandom.hex(4)}.svg"
       _project, folder = project_with_filed(name)
       filed = @user.nodes.present.find_by!(name:)
-      state = @user.maker_addon_states.order(:id).last
+      state = @user.addon_states.order(:id).last
 
-      assert_no_difference [ -> { @user.maker_addon_states.count }, -> { Maker::AddonFile.count } ] do
+      assert_no_difference [ -> { @user.addon_states.count }, -> { AddonFile.count } ] do
         save_box(name: "harbor v5", file: name, state_id: state.id,
                  parent_node_id: folder.node_id)
       end
@@ -792,9 +792,9 @@ module Tools
     # short-circuits #create rather than merely being rendered after the bytes landed.
     test "a state_id belonging to another user is a 404 and writes nothing" do
       other = User.create!(email: "other@example.com", password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_addon_states.create!(addon_key: "widgetkit", name: "not yours", data: {})
+      theirs = other.addon_states.create!(addon_key: "widgetkit", name: "not yours", data: {})
 
-      assert_no_difference [ -> { @user.maker_addon_states.count }, -> { @user.nodes.count } ] do
+      assert_no_difference [ -> { @user.addon_states.count }, -> { @user.nodes.count } ] do
         post tools_addon_path("widgetkit"), params: {
           name: "mine now",
           data: { generator: "tray", params: {} }.to_json,
@@ -810,7 +810,7 @@ module Tools
     end
 
     test "an unknown state_id is a 404 and writes nothing" do
-      assert_no_difference [ -> { @user.maker_addon_states.count }, -> { @user.nodes.count } ] do
+      assert_no_difference [ -> { @user.addon_states.count }, -> { @user.nodes.count } ] do
         post tools_addon_path("widgetkit"), params: {
           name: "ghost",
           data: { generator: "tray", params: {} }.to_json,
@@ -849,7 +849,7 @@ module Tools
       a = save_box(name: "box a")
       b = save_box(name: "box b")
 
-      assert_no_difference [ -> { Maker::AddonStateRevision.count }, -> { @user.nodes.count } ] do
+      assert_no_difference [ -> { AddonStateRevision.count }, -> { @user.nodes.count } ] do
         post tools_addon_path("widgetkit"), params: {
           name: "which one?",
           data: { generator: "tray", params: { "h" => "99" } }.to_json,
@@ -866,7 +866,7 @@ module Tools
     # is not a target, or one addon could append revisions to another's saved work by id alone —
     # and `states_key` is the DATA scope (#states reads the same one), while `key` builds routes.
     test "a state_id from another addon's namespace is a 404" do
-      foreign = @user.maker_addon_states.create!(addon_key: "someone-else", name: "theirs", data: {})
+      foreign = @user.addon_states.create!(addon_key: "someone-else", name: "theirs", data: {})
       post tools_addon_path("widgetkit"), params: {
         name: "mine",
         data: { generator: "tray", params: {} }.to_json,
@@ -968,7 +968,7 @@ module Tools
     # pin on the IDENTITY; neither substitutes for the other.
     test "the exemption is scoped to the folder it owns, not to the name" do
       clash = "clash-#{SecureRandom.hex(4)}.svg"
-      subfolder = Maker::LibraryFolder.ensure_path!(@user, [ "boxes-#{SecureRandom.hex(4)}" ])
+      subfolder = LibraryFolder.ensure_path!(@user, [ "boxes-#{SecureRandom.hex(4)}" ])
       state = save_box(name: "shelf box", file: clash, parent_node_id: subfolder.node_id)
       save_box(name: "unrelated", file: clash)   # a DIFFERENT state owns that name AT THE ROOT
 
@@ -1010,7 +1010,7 @@ module Tools
     test "revising refuses a name it owns when a node it does NOT own also holds it" do
       clash = "clash-#{SecureRandom.hex(4)}.svg"
       stranger = @user.nodes.create!(node_id: SecureRandom.uuid, name: clash, kind: "file")
-      state = @user.maker_addon_states.create!(addon_key: "widgetkit", name: "shelf box", data: {})
+      state = @user.addon_states.create!(addon_key: "widgetkit", name: "shelf box", data: {})
       mine = @user.nodes.create!(node_id: SecureRandom.uuid, name: clash, kind: "file")
       state.files.create!(node_id: mine.node_id, role: "output", position: 0)
 
@@ -1048,7 +1048,7 @@ module Tools
       name = "prec-#{SecureRandom.hex(4)}.svg"
       _project, folder = project_with_filed(name)
       stranger_filed = @user.nodes.present.find_by!(name:)
-      state = @user.maker_addon_states.create!(addon_key: "widgetkit", name: "mine", data: {})
+      state = @user.addon_states.create!(addon_key: "widgetkit", name: "mine", data: {})
       mine = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "file",
                                  parent_node_id: folder.node_id)
       state.files.create!(node_id: mine.node_id, role: "output", position: 0)
@@ -1095,7 +1095,7 @@ module Tools
     # refusal is now at the door, before any backend is asked.
     test "save refuses a traversing filename on every backend" do
       %w[../../escape.txt a/b.svg a\\b.svg . ..].each do |bad|
-        assert_no_difference -> { @user.maker_addon_states.count }, "#{bad.inspect} was accepted" do
+        assert_no_difference -> { @user.addon_states.count }, "#{bad.inspect} was accepted" do
           assert_no_difference -> { @user.nodes.count } do
             post tools_addon_path("widgetkit"), params: {
               name: "traversal", data: "{}",
@@ -1120,7 +1120,7 @@ module Tools
     # THE SAME ASYMMETRY AS THE TRAVERSAL TEST ABOVE, ONE LIST LATER, AND IT SURVIVED FOR THE SAME
     # REASON. Share and S3 each call `observable!` inside #write and refuse a name the library scan
     # will never index (-> FileLayer::NotFound -> this controller's rescue_from -> 422). Chunk never
-    # calls the port at all — Maker::Addons::LibraryOutput#write_chunk drives Sync::Commit directly
+    # calls the port at all — Addons::LibraryOutput#write_chunk drives Sync::Commit directly
     # — so there was no guard on the path whatsoever, and the main deployment created a live node
     # bound for the changelog and every device's real mount. Probed through this door before the
     # fix: chunk 302 for every name below, share 422, s3 422 (except `.maker-tmp-x`, 302).
@@ -1135,7 +1135,7 @@ module Tools
     # if the door ever narrows to the intersection.
     test "save refuses a reserved library name on every backend" do
       %w[.DS_Store ._resource __MACOSX .Trashes .Spotlight-V100 .trash .maker-tmp-x].each do |bad|
-        assert_no_difference -> { @user.maker_addon_states.count }, "#{bad.inspect} was accepted" do
+        assert_no_difference -> { @user.addon_states.count }, "#{bad.inspect} was accepted" do
           assert_no_difference -> { @user.nodes.count }, "#{bad.inspect} created a node" do
             post tools_addon_path("widgetkit"), params: {
               name: "reserved", data: "{}",
@@ -1184,7 +1184,7 @@ module Tools
     # and .for_node sweeps the OWNING PROJECT rather than the single node, so the first written file
     # covers all of them.
     test "save files the output into its category folder without waiting for the sweep" do
-      project = @user.maker_projects.create!(name: "Harbor Signs")
+      project = @user.projects.create!(name: "Harbor Signs")
       folder = project.ensure_library_folder!(@user)
       name = "harbor-number-#{SecureRandom.hex(4)}.svg"
 
@@ -1205,7 +1205,7 @@ module Tools
     # project, wherever the save went. Now a save beneath a project folder is attached by the eager
     # intake nudge, and a save anywhere else is attached to nothing — not to some project by default.
     test "a save beneath a project folder attaches to that project, and a save elsewhere to none" do
-      project = @user.maker_projects.create!(name: "Harbor Lamps")
+      project = @user.projects.create!(name: "Harbor Lamps")
       folder = project.ensure_library_folder!(@user)
       inside = "lamp-#{SecureRandom.hex(4)}.svg"
       post tools_addon_path("widgetkit"), params: {
@@ -1216,7 +1216,7 @@ module Tools
       node = @user.nodes.present.find_by!(name: inside)
       assert project.file_attachments.exists?(node_id: node.node_id),
              "a save beneath the project folder should be attached to that project by intake"
-      assert_equal 1, Maker::FileAttachment.where(node_id: node.node_id).count
+      assert_equal 1, FileAttachment.where(node_id: node.node_id).count
 
       outside = "loose-#{SecureRandom.hex(4)}.svg"
       post tools_addon_path("widgetkit"), params: {
@@ -1225,7 +1225,7 @@ module Tools
       }
       assert_redirected_to tools_addon_path("widgetkit")
       loose = @user.nodes.present.find_by!(name: outside)
-      refute Maker::FileAttachment.exists?(node_id: loose.node_id),
+      refute FileAttachment.exists?(node_id: loose.node_id),
              "a save outside every project folder attaches to no project"
     end
 
@@ -1274,7 +1274,7 @@ module Tools
 
     # CONFIRMING A MIXED SAVE does both halves: the free name is created at the picked folder (the
     # sweep files it), the taken one replaces in place. Per-file placement is why
-    # Maker::Addons::LibraryOutput takes a per-file destination rather than one for the call.
+    # Addons::LibraryOutput takes a per-file destination rather than one for the call.
     # THE ALREADY-FILED FILE IS PUT THERE BY A REAL SAVE, not by `nodes.create!`, and that is a
     # correctness requirement of the test rather than tidiness. A hand-built node has no
     # `storage_path`, and on share/s3 that column is how the PORT addresses a file — FileLayer
@@ -1284,7 +1284,7 @@ module Tools
     # share/s3 red. Found exactly that way.
     #
     # (The two lookups are DIFFERENT ON PURPOSE and must not be "unified": chunk nodes have no
-    # storage_path at all — the changelog is their catalog — so Maker::Addons::LibraryOutput
+    # storage_path at all — the changelog is their catalog — so Addons::LibraryOutput
     # #existing_at asks by (parent, name) there, while the port asks by storage_path here. Each is
     # authoritative for its own backend.)
     test "confirming a mixed save creates the free output and replaces the taken one" do
@@ -1325,7 +1325,7 @@ module Tools
     # `nodes.create!` is not a substitute (no storage_path, which is how the port addresses a file
     # on share/s3).
     def project_with_filed(*names)
-      project = @user.maker_projects.create!(name: "Harbor Signs")
+      project = @user.projects.create!(name: "Harbor Signs")
       folder = project.ensure_library_folder!(@user)
       post tools_addon_path("widgetkit"), params: {
         name: "harbor v4", data: "{}", parent_node_id: folder.node_id,
@@ -1340,7 +1340,7 @@ module Tools
       _project, folder = project_with_filed(name)
       filed = @user.nodes.present.find_by!(name:)
 
-      assert_no_difference -> { @user.maker_addon_states.count } do
+      assert_no_difference -> { @user.addon_states.count } do
         assert_no_difference -> { @user.nodes.present.where(name:).count } do
           post tools_addon_path("widgetkit"), params: {
             name: "harbor v4 again", data: "{}", parent_node_id: folder.node_id,
@@ -1400,7 +1400,7 @@ module Tools
       assert_redirected_to tools_addon_path("widgetkit")
       assert_equal 1, @user.nodes.present.where(name:).count
 
-      assert_no_difference -> { @user.maker_addon_states.count } do
+      assert_no_difference -> { @user.addon_states.count } do
         assert_no_difference -> { @user.nodes.present.where(name:).count } do
           post tools_addon_path("widgetkit"), params: { name: "second", data: "{}", files: }
         end
@@ -1412,7 +1412,7 @@ module Tools
     # The database cannot see this one: neither file exists yet, so both pass the collision query
     # and chunk writes the duplicate pair itself. Caught in #parse_files instead.
     test "save refuses two files claiming the same name within one save" do
-      assert_no_difference -> { @user.maker_addon_states.count } do
+      assert_no_difference -> { @user.addon_states.count } do
         post tools_addon_path("widgetkit"), params: {
           name: "dupes", data: "{}",
           files: [ { name: "grid.svg", content_type: "image/svg+xml", body: "<svg/>" },
@@ -1434,8 +1434,8 @@ module Tools
     test "a port refusal part way through a save leaves no AddonState behind" do
       FileLayer.current = FailingPort.new(fail_on_write: 3)
 
-      assert_no_difference -> { @user.maker_addon_states.count } do
-        assert_no_difference -> { Maker::AddonFile.count } do
+      assert_no_difference -> { @user.addon_states.count } do
+        assert_no_difference -> { AddonFile.count } do
           post tools_addon_path("widgetkit"), params: {
             name: "partial", data: "{}",
             files: (1..4).map { |i| { name: "f#{i}.svg", content_type: "image/svg+xml", body: "<svg/>" } }.to_json
@@ -1532,7 +1532,7 @@ module Tools
         parts: { f0: upload(BINARY, filename: "typed-part.3mf", content_type: "application/vnd.custom") }
       }
       assert_redirected_to tools_addon_path("widgetkit")
-      assert_equal "application/vnd.custom", @user.maker_addon_states.last.files.first.content_type
+      assert_equal "application/vnd.custom", @user.addon_states.last.files.first.content_type
     end
 
     # ONE ORDERED LIST FOR BOTH SHAPES. `position` is what a bundle relinks its outputs by
@@ -1547,7 +1547,7 @@ module Tools
       }
       assert_redirected_to tools_addon_path("widgetkit")
 
-      files = @user.maker_addon_states.last.files.order(:position).to_a
+      files = @user.addon_states.last.files.order(:position).to_a
       assert_equal %w[image/svg+xml model/3mf], files.map(&:content_type)
       assert_equal [ "mixed-plan.svg", "mixed-cube.3mf" ],
                    files.map { |f| @user.nodes.find_by(node_id: f.node_id).name }
@@ -1589,7 +1589,7 @@ module Tools
     # — `part: "name"` would otherwise resolve to the state's own name (a String, which answers
     # #size in CHARACTERS and has no #read: a mis-measured cap and then a 500).
     test "a part naming a top-level param instead of a part is refused" do
-      assert_no_difference -> { @user.maker_addon_states.count } do
+      assert_no_difference -> { @user.addon_states.count } do
         post tools_addon_path("widgetkit"), params: {
           name: "sneaky", data: "{}",
           files: [ { name: "out.txt", part: "name" } ].to_json
@@ -1604,7 +1604,7 @@ module Tools
     # top-level param IS a real upload, so the ONLY thing refusing it is that `parts[…]` is the one
     # place a `part` may name. Without the namespace this writes a file the addon never listed.
     test "a part cannot name a top-level upload that is not one of the declared parts" do
-      assert_no_difference -> { @user.maker_addon_states.count } do
+      assert_no_difference -> { @user.addon_states.count } do
         post tools_addon_path("widgetkit"), params: {
           name: "smuggled", data: "{}",
           files: [ { name: "out.txt", part: "cover" } ].to_json,
@@ -1616,7 +1616,7 @@ module Tools
 
     # …and the value inside that namespace must be a real upload, not a text field posing as one.
     test "a parts entry that is a plain text field, not a file, is refused" do
-      assert_no_difference -> { @user.maker_addon_states.count } do
+      assert_no_difference -> { @user.addon_states.count } do
         post tools_addon_path("widgetkit"), params: {
           name: "not a file", data: "{}",
           files: [ { name: "out.txt", part: "f0" } ].to_json,
@@ -1648,7 +1648,7 @@ module Tools
     test "ADDON_SAVE_MAX_FILES bounds one save's file count" do
       with_env("ADDON_SAVE_MAX_FILES" => "2") do
         files = Array.new(3) { |i| { name: "f#{i}.svg", content_type: "image/svg+xml", body: "<svg/>" } }
-        assert_no_difference -> { @user.maker_addon_states.count } do
+        assert_no_difference -> { @user.addon_states.count } do
           post tools_addon_path("widgetkit"), params: { name: "three", data: "{}", files: files.to_json }
         end
         assert_response :unprocessable_entity
@@ -1661,7 +1661,7 @@ module Tools
         # which is the reading the controller's own comment refuses.
         files = [ { name: "a.txt", content_type: "text/plain", body: "aaaaaa" },
                   { name: "b.txt", content_type: "text/plain", body: "bbbbbb" } ]
-        assert_no_difference -> { @user.maker_addon_states.count } do
+        assert_no_difference -> { @user.addon_states.count } do
           post tools_addon_path("widgetkit"), params: { name: "pair", data: "{}", files: files.to_json }
         end
         assert_response :unprocessable_entity
@@ -1672,7 +1672,7 @@ module Tools
     # Sized from the upload's own stat, before anything is read.
     test "a multipart part's bytes count toward the byte cap" do
       with_env("ADDON_SAVE_MAX_BYTES" => "8") do
-        assert_no_difference -> { @user.maker_addon_states.count } do
+        assert_no_difference -> { @user.addon_states.count } do
           post tools_addon_path("widgetkit"), params: {
             name: "big part", data: "{}",
             files: [ { name: "cube.3mf", part: "f0" } ].to_json,
@@ -1835,7 +1835,7 @@ module Tools
     test "a directory node is not readable as a file" do
       # The mkdir goes through the REAL port (LibraryFolder asks it for `capabilities`), so the
       # double is installed after it, not before.
-      dir = Maker::LibraryFolder.create_child!(@user, parent_node_id: nil, name: "AddonReadDir")
+      dir = LibraryFolder.create_child!(@user, parent_node_id: nil, name: "AddonReadDir")
       FileLayer.current = PermissiveDownloadPort.new
 
       get tools_addon_file_path(READER_KEY, dir.node_id)
@@ -2084,12 +2084,12 @@ module Tools
 
       get tools_addon_service_path(FIXTURE_KEY, "fixture-svc", "render")
 
-      assert_equal Maker::Addons::ServiceProxy::READ_TIMEOUT,
+      assert_equal Addons::ServiceProxy::READ_TIMEOUT,
                    @fake_service_proxy.calls.last.read_timeout
     end
 
     test "a manifest's service_timeouts entry is applied to that service" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(
+      Addons::Source.stub = FakeAddonSource.new(
         manifests: [ MANIFEST.merge("service_timeouts" => { "fixture-svc" => 90 }) ], assets: {}
       )
       ENV["FIXTURE_SVC_SIDECAR_URL"] = "http://sidecar.test"
@@ -2105,7 +2105,7 @@ module Tools
     # thread-hold budget. The manifest declares a timeout for a service this request does not name,
     # so the default must survive.
     test "a service_timeouts entry naming a different service does not leak onto this one" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(
+      Addons::Source.stub = FakeAddonSource.new(
         manifests: [ MANIFEST.merge("service_timeouts" => { "some-other-svc" => 90 }) ], assets: {}
       )
       ENV["FIXTURE_SVC_SIDECAR_URL"] = "http://sidecar.test"
@@ -2113,12 +2113,12 @@ module Tools
 
       get tools_addon_service_path(FIXTURE_KEY, "fixture-svc", "render")
 
-      assert_equal Maker::Addons::ServiceProxy::READ_TIMEOUT,
+      assert_equal Addons::ServiceProxy::READ_TIMEOUT,
                    @fake_service_proxy.calls.last.read_timeout
     end
 
     test "a manifest asking for more than the host cap gets the cap, and still serves" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(
+      Addons::Source.stub = FakeAddonSource.new(
         manifests: [ MANIFEST.merge("service_timeouts" => { "fixture-svc" => 9_999 }) ], assets: {}
       )
       ENV["FIXTURE_SVC_SIDECAR_URL"] = "http://sidecar.test"
@@ -2128,7 +2128,7 @@ module Tools
 
       # NOT a 4xx: a remote manifest asking for too much must degrade, not take the addon down.
       assert_response :success
-      assert_equal Maker::Addons::ServiceProxy::MAX_TIMEOUT_DEFAULT,
+      assert_equal Addons::ServiceProxy::MAX_TIMEOUT_DEFAULT,
                    @fake_service_proxy.calls.last.read_timeout
     end
 
@@ -2168,10 +2168,10 @@ module Tools
     end
 
     test "states lists only this addon's states, for this user only" do
-      mine = @user.maker_addon_states.create!(addon_key: FIXTURE_KEY, name: "Mine", data: { "g" => "x" })
-      @user.maker_addon_states.create!(addon_key: "other-addon", name: "Other addon", data: {})
+      mine = @user.addon_states.create!(addon_key: FIXTURE_KEY, name: "Mine", data: { "g" => "x" })
+      @user.addon_states.create!(addon_key: "other-addon", name: "Other addon", data: {})
       stranger = User.create!(email: "stranger@example.com", password: PASSWORD, confirmed_at: Time.current)
-      stranger.maker_addon_states.create!(addon_key: FIXTURE_KEY, name: "Theirs", data: {})
+      stranger.addon_states.create!(addon_key: FIXTURE_KEY, name: "Theirs", data: {})
 
       get tools_addon_states_path(FIXTURE_KEY)
 
@@ -2182,7 +2182,7 @@ module Tools
     end
 
     test "states includes each state's files so a bundle can relink its output" do
-      state = @user.maker_addon_states.create!(addon_key: FIXTURE_KEY, name: "With files", data: {})
+      state = @user.addon_states.create!(addon_key: FIXTURE_KEY, name: "With files", data: {})
       state.files.create!(node_id: "n-1", role: "output", content_type: "image/svg+xml", position: 0)
 
       get tools_addon_states_path(FIXTURE_KEY)
@@ -2279,13 +2279,13 @@ module Tools
     # owns them.
     test "another user's revisions are a 404" do
       other = User.create!(email: "other2@example.com", password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_addon_states.create!(addon_key: FIXTURE_KEY, name: "not yours", data: {})
+      theirs = other.addon_states.create!(addon_key: FIXTURE_KEY, name: "not yours", data: {})
       get tools_addon_state_revisions_path(FIXTURE_KEY, theirs.id)
       assert_response :not_found
     end
 
     test "revisions of a state in another addon's namespace are a 404" do
-      foreign = @user.maker_addon_states.create!(addon_key: "someone-else", name: "theirs", data: {})
+      foreign = @user.addon_states.create!(addon_key: "someone-else", name: "theirs", data: {})
       get tools_addon_state_revisions_path(FIXTURE_KEY, foreign.id)
       assert_response :not_found
     end
@@ -2298,7 +2298,7 @@ module Tools
     # reasoning the ctx-vs-legacy-attributes test above states at length.
     test "an unknown state id is the same 404, with the same body, as a stranger's" do
       other = User.create!(email: "other4@example.com", password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_addon_states.create!(addon_key: FIXTURE_KEY, name: "not yours", data: {})
+      theirs = other.addon_states.create!(addon_key: FIXTURE_KEY, name: "not yours", data: {})
 
       get tools_addon_state_revisions_path(FIXTURE_KEY, 999_999)
       assert_response :not_found
@@ -2313,7 +2313,7 @@ module Tools
     # CONSTANCY IN N, not a literal — same reasoning as test/integration/web/page_query_budget_test.rb:
     # GROWTH with the data is the defect, and a literal would additionally go red on any unrelated
     # query this endpoint gains. NOT "the counts differ per LIBRARY_BACKEND", which is what this said
-    # until 2026-08-13: #states reads maker_addon_states and nothing else, so the backend cannot enter
+    # until 2026-08-13: #states reads addon_states and nothing else, so the backend cannot enter
     # the measurement. Probed with the eager load dropped, on all three legs and with the adapter
     # genuinely resolved differently on each (this test pins none): **5 at 3 states and 17 at 15,
     # identically**.
@@ -2323,7 +2323,7 @@ module Tools
     test "states query count does not grow with the number of saved states or their files" do
       seed = lambda do |prefix, count|
         count.times do |i|
-          state = @user.maker_addon_states.create!(addon_key: FIXTURE_KEY, name: "#{prefix}#{i}", data: {})
+          state = @user.addon_states.create!(addon_key: FIXTURE_KEY, name: "#{prefix}#{i}", data: {})
           state.files.create!(node_id: "#{prefix}#{i}-file", role: "output")
         end
       end
@@ -2350,18 +2350,18 @@ module Tools
     # `state.addon_key == "widgetkit"` (the routing key) on both the read and the write path.
     STATES_KEY_MANIFEST = MANIFEST.merge("key" => "widgetkit-next", "states_key" => "widgetkit").freeze
 
-    # Reciprocates STATES_KEY_MANIFEST's claim (Maker::Addons::Registry now refuses an unreciprocated
-    # states_key — audit §2.1, Maker::Addons::Registry.states_key_permitted?). A SEPARATE constant
+    # Reciprocates STATES_KEY_MANIFEST's claim (Addons::Registry now refuses an unreciprocated
+    # states_key — audit §2.1, Addons::Registry.states_key_permitted?). A SEPARATE constant
     # rather than changing MANIFEST itself, so the "FIXTURE_KEY declares no states_key anywhere in
     # this suite" guarantee the comment above makes stays true for the other tests in this file.
     RECIPROCATING_MANIFEST = MANIFEST.merge("shares_states_with" => [ "widgetkit-next" ]).freeze
 
     test "an addon declaring states_key reads states stored under that key, not its own routing key" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [ RECIPROCATING_MANIFEST, STATES_KEY_MANIFEST ])
-      under_declared_key = @user.maker_addon_states.create!(
+      Addons::Source.stub = FakeAddonSource.new(manifests: [ RECIPROCATING_MANIFEST, STATES_KEY_MANIFEST ])
+      under_declared_key = @user.addon_states.create!(
         addon_key: "widgetkit", name: "Under widgetkit", data: {}
       )
-      @user.maker_addon_states.create!(addon_key: "widgetkit-next", name: "Under widgetkit-next", data: {})
+      @user.addon_states.create!(addon_key: "widgetkit-next", name: "Under widgetkit-next", data: {})
 
       get tools_addon_states_path("widgetkit-next")
 
@@ -2372,7 +2372,7 @@ module Tools
     end
 
     test "a save from an addon declaring states_key creates a state under the declared key, not its routing key" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [ RECIPROCATING_MANIFEST, STATES_KEY_MANIFEST ])
+      Addons::Source.stub = FakeAddonSource.new(manifests: [ RECIPROCATING_MANIFEST, STATES_KEY_MANIFEST ])
 
       # A filename NOT reused from any other test in this file: LibraryOutput writes flat to the
       # library root with no clobber-dedup, and on the share backend that write is a REAL filesystem
@@ -2387,15 +2387,15 @@ module Tools
 
       # The redirect stays on the addon's own ROUTING key — states_key is a data scope, not a route.
       assert_redirected_to tools_addon_path("widgetkit-next")
-      state = @user.maker_addon_states.find_by!(name: "Saved from the trial")
+      state = @user.addon_states.find_by!(name: "Saved from the trial")
       assert_equal "widgetkit", state.addon_key
     end
 
     test "states_key does not widen access to another user's rows" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [ RECIPROCATING_MANIFEST, STATES_KEY_MANIFEST ])
-      mine = @user.maker_addon_states.create!(addon_key: "widgetkit", name: "Mine", data: {})
+      Addons::Source.stub = FakeAddonSource.new(manifests: [ RECIPROCATING_MANIFEST, STATES_KEY_MANIFEST ])
+      mine = @user.addon_states.create!(addon_key: "widgetkit", name: "Mine", data: {})
       stranger = User.create!(email: "states-key-stranger@example.com", password: PASSWORD, confirmed_at: Time.current)
-      stranger.maker_addon_states.create!(addon_key: "widgetkit", name: "Theirs", data: {})
+      stranger.addon_states.create!(addon_key: "widgetkit", name: "Theirs", data: {})
 
       get tools_addon_states_path("widgetkit-next")
 
@@ -2434,8 +2434,8 @@ module Tools
       save_with_data({ node_id: source.node_id, source_name: "washer.scad" }, name: "washer")
       assert_redirected_to tools_addon_path(FIXTURE_KEY)
 
-      output = @user.maker_addon_states.last.files.sole
-      link = @user.maker_file_links.sole
+      output = @user.addon_states.last.files.sole
+      link = @user.file_links.sole
       assert_equal [ output.node_id, source.node_id, "derived_from" ],
                    [ link.from_node_id, link.to_node_id, link.kind ]
     end
@@ -2452,7 +2452,7 @@ module Tools
         save_with_data({ node_id: id }, name: "w#{i}")
         assert_redirected_to tools_addon_path(FIXTURE_KEY)
       end
-      assert_equal 0, @user.maker_file_links.count
+      assert_equal 0, @user.file_links.count
     end
 
     # A BOXES SAVE CARRIES `generator`, NOT `node_id`, AND MUST BE UNAFFECTED (plan decision 3: a
@@ -2460,10 +2460,10 @@ module Tools
     test "a save whose data names a bundled generator writes no link" do
       save_with_data({ generator: "hex_cell_holder", params: { n: 3 } }, name: "box")
       assert_redirected_to tools_addon_path(FIXTURE_KEY)
-      assert_equal 0, @user.maker_file_links.count
+      assert_equal 0, @user.file_links.count
     end
 
-    # A REVISION REWRITES THE SAME NODE (Maker::Addons::LibraryOutput#upsert_file!), so the second
+    # A REVISION REWRITES THE SAME NODE (Addons::LibraryOutput#upsert_file!), so the second
     # save of one design meets its OWN link — an ordinary event, since the openscad save writes its
     # link unasked on every save. The unique index refuses the duplicate and the writer treats that
     # as the fact already being recorded; without the rescue this is a 500 on the second save.
@@ -2474,13 +2474,13 @@ module Tools
 
       save_with_data({ node_id: source.node_id }, file:, name: "plate")
       assert_redirected_to tools_addon_path(FIXTURE_KEY)
-      state = @user.maker_addon_states.order(:id).last
+      state = @user.addon_states.order(:id).last
 
       save_with_data({ node_id: source.node_id }, file:, name: "plate",
                      state_id: state.id, overwrite: "1")
       assert_redirected_to tools_addon_path(FIXTURE_KEY)
 
-      assert_equal 1, @user.maker_file_links.count
+      assert_equal 1, @user.file_links.count
       assert_equal 1, state.reload.files.count, "the revision rewrote the same node"
     end
 
@@ -2488,7 +2488,7 @@ module Tools
     # editing back beside its renders, so on a re-save `data["node_id"]` names a node this very save
     # rewrites (owned_destinations makes that a legal replace onto the same node). The writer's
     # `next if f.node_id == source_id` is what keeps that from being a self-link, and it is not a
-    # cosmetic skip: Maker::FileLink refuses a self-link by VALIDATION (RecordInvalid), which the
+    # cosmetic skip: FileLink refuses a self-link by VALIDATION (RecordInvalid), which the
     # RecordNotUnique arm does not catch, so without the line the re-save answers 422 on a request
     # whose bytes have already landed. Found in review by removing it — the four cases above stayed
     # green — which is why this case exists (§15).
@@ -2496,13 +2496,13 @@ module Tools
       file = "gear-#{SecureRandom.hex(4)}.svg"
       save_with_data({ source_name: "gear.scad" }, file:, name: "gear")
       assert_redirected_to tools_addon_path(FIXTURE_KEY)
-      state = @user.maker_addon_states.order(:id).last
+      state = @user.addon_states.order(:id).last
       own = state.files.sole
 
       save_with_data({ node_id: own.node_id }, file:, name: "gear", state_id: state.id, overwrite: "1")
       assert_redirected_to tools_addon_path(FIXTURE_KEY)
 
-      assert_equal 0, @user.maker_file_links.count, "a file is not derived from itself"
+      assert_equal 0, @user.file_links.count, "a file is not derived from itself"
       assert_equal own.node_id, state.reload.files.sole.node_id, "the revision rewrote the same node"
     end
 

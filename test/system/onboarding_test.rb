@@ -60,9 +60,9 @@ class OnboardingSystemTest < ApplicationSystemTestCase
     attach_file("topbar_upload_file", svg.to_s, make_visible: true)
 
     assert_selector ".page-head h1", text: "Panel is ready"
-    assert_selector ".welcome-landed h3", text: "#{Maker::ProjectFolders.folder_for(@user, 'panel.svg')}/"
+    assert_selector ".welcome-landed h3", text: "#{ProjectFolders.folder_for(@user, 'panel.svg')}/"
     assert_selector ".welcome-landed .grid-name", text: "panel.svg"
-    assert_equal "laser", @user.maker_projects.find_by!(name: "Panel").kind
+    assert_equal "laser", @user.projects.find_by!(name: "Panel").kind
     assert_no_console_errors
   end
 

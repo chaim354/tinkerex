@@ -5,7 +5,7 @@ require "application_system_test_case"
 #
 # BROWSER-TIER for lbrn_measure_test.rb's reason: the picker, the filtering and the redraw all live
 # in measure_controller.js, and the payload keys they read are pinned server-side by
-# test/services/maker/previews/lbrn_pages_test.rb. Same share-backend setup as that file, and the
+# test/services/previews/lbrn_pages_test.rb. Same share-backend setup as that file, and the
 # same load-bearing FileLayer.reset! in teardown.
 #
 # `pages.lbrn2` (see its header) is saved on page 2, "Back" — one circle r 25 at x 375..425 — while
@@ -111,9 +111,9 @@ class MeasurePagesTest < ApplicationSystemTestCase
   private
     def render_geometry!(node_id, filename)
       token = FileLayer.current.stat(@user, node_id: node_id).content_token
-      preview = Maker::Previews::Enqueue.call(user: @user, node_id: node_id, name: filename,
+      preview = Previews::Enqueue.call(user: @user, node_id: node_id, name: filename,
                                               version_id: token, kind: "geometry")
-      Maker::GeneratePreviewJob.perform_now(preview.id, filename: filename)
+      GeneratePreviewJob.perform_now(preview.id, filename: filename)
       assert_equal "ready", preview.reload.status, "the geometry payload must be ready to measure"
     end
 

@@ -87,7 +87,7 @@ module Web
     end
 
     test "a renderable s3 upload eagerly enqueues a thumbnail" do
-      assert_enqueued_with(job: Maker::GeneratePreviewJob) do
+      assert_enqueued_with(job: GeneratePreviewJob) do
         upload!("bracket.stl", "solid bracket")
       end
     end

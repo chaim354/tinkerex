@@ -36,16 +36,16 @@ class PublicBundleTest < ApplicationSystemTestCase
     @root = use_fresh_share_library!
     @user = sign_in_as("bundle@example.com")
     # THE HANDLE COMES BEFORE THE PROJECT LEAVES `private` and locks once one is published —
-    # Maker::Project's own validation, the ordering every public fixture in the suite carries.
+    # Project's own validation, the ordering every public fixture in the suite carries.
     @user.update!(handle: "bundler")
-    @project = @user.maker_projects.create!(name: "Desk Lamp", visibility: "public")
+    @project = @user.projects.create!(name: "Desk Lamp", visibility: "public")
     # ROWS PLUS THE DIRECTORY THEY CLAIM TO BE. NEVER `ensure_library_folder!`: that is a real mkdir
     # through the port (the house rule, and §14a) — `project_folder_rows!` writes the rows and this
     # block gives them a storage_path and a real directory, exactly as shell_test.rb's own sweep
     # fixture does.
     folder = project_folder_rows!(@user, @project)
-    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Maker::ProjectFolders::ROOT)
-    folder.update!(storage_path: File.join(Maker::ProjectFolders::ROOT, @project.slug))
+    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
+    folder.update!(storage_path: File.join(ProjectFolders::ROOT, @project.slug))
     @root.join(folder.storage_path).mkpath
     models = dir!("models", folder)
     # EXACTLY TWO FILES, ONE OF THEM IN A SUBFOLDER, so the count in the status line is unambiguous

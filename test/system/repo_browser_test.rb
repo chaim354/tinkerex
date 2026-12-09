@@ -6,7 +6,7 @@ require "application_system_test_case"
 # ITS ONE HOST IS A FOLDER PANEL IN THE BROWSER VIEW. A DEPTH-ONE subfolder of the project folder is
 # a PANEL (projects/_folder_panel, spec decisions 1 and 3), so a repository at depth one opens in the
 # browser with no <details> around it at all — its default view IS `browser`
-# (Maker::ProjectKind.default_view), and the panel is on screen the moment the page is. A
+# (ProjectKind.default_view), and the panel is on screen the moment the page is. A
 # repository NESTED deeper was a second host, a closed <details> section mounting its browser
 # lazily, until the panels clicked through (2026-11-24): it is a folder tile you open in place now
 # (test/system/project_panel_navigation_test.rb), with no browser of its own.
@@ -33,7 +33,7 @@ class RepoBrowserTest < ApplicationSystemTestCase
 
   setup do
     @user = sign_in_as("repo-browser@example.com")
-    @project = @user.maker_projects.create!(name: "Lamp")
+    @project = @user.projects.create!(name: "Lamp")
     @folder = project_folder_rows!(@user, @project)
 
     @firmware = dir!("firmware", @folder.node_id)
@@ -247,7 +247,7 @@ class RepoBrowserTest < ApplicationSystemTestCase
     # mounted its browser again.
     assert_no_selector ".note-popover"
     within(panel_for(@firmware)) { assert_selector ".filechooser-row", text: "main.c" }
-    bodies = @user.maker_notes.where(node_id: main.node_id).map { |note| note.body.to_plain_text }
+    bodies = @user.notes.where(node_id: main.node_id).map { |note| note.body.to_plain_text }
     assert_equal [ "reflash before the show" ], bodies
     assert_no_console_errors
   end

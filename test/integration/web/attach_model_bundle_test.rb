@@ -1,7 +1,7 @@
 require "test_helper"
 
 module Web
-  # A file that belongs to a Maker::Model is part of a BUNDLE — an imported model is its STL plus
+  # A file that belongs to a Model is part of a BUNDLE — an imported model is its STL plus
   # instructions plus cover plus source archive. Attaching one of them to a project attaches the
   # whole model and moves nothing, rather than pulling one file out of Models/<slug>/ and leaving
   # the rest behind.
@@ -23,10 +23,10 @@ module Web
       @user = User.create!(email: "amb-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Desk Lamp")
+      @project = @user.projects.create!(name: "Desk Lamp")
 
       # A model as the importer leaves it: a folder, three files in it, all three attached.
-      @model = @user.maker_models.create!(title: "Benchy")
+      @model = @user.models.create!(title: "Benchy")
       @folder = @model.ensure_library_folder!(@user)
       @hull  = model_file("hull.stl")
       @docs  = model_file("instructions.pdf")
@@ -42,7 +42,7 @@ module Web
       node = create_node!(@user, node_id: "m-#{name}", name:, kind: "file",
                                  parent_node_id: @folder.node_id)
       @model.file_attachments.create!(user: @user, node_id: node.node_id,
-                                      role: Maker::FileAttachment.role_for(name))
+                                      role: FileAttachment.role_for(name))
       node
     end
 
@@ -94,7 +94,7 @@ module Web
 
     # THIS TEST'S PREMISE WAS RETIRED BY A CONSTRAINT (2026-07-30). It used to read: "no
     # uniqueness index, so a model CAN hold two rows for one file" — and it built that state, then
-    # checked the flash count did not double-count it. `maker_file_attachments` now carries a
+    # checked the flash count did not double-count it. `file_attachments` now carries a
     # unique index on (user_id, attachable_type, attachable_id, node_id), so the duplicate row
     # cannot exist and the double-count it guarded against is impossible BY CONSTRUCTION rather
     # than by the controller being careful.
@@ -102,7 +102,7 @@ module Web
     # Kept, pointed at the new truth, rather than deleted: what the old test knew — that a second
     # row for one file on one attachable is wrong — is exactly what the index now enforces, and a
     # future migration that drops or narrows that index should fail here as well as in
-    # test/models/maker/file_attachment_uniqueness_test.rb.
+    # test/models/file_attachment_uniqueness_test.rb.
     test "the database refuses a second attachment row for the same file on the same model" do
       assert_raises ActiveRecord::RecordNotUnique do
         @model.file_attachments.create!(user: @user, node_id: @hull.node_id, role: "model")
@@ -155,7 +155,7 @@ module Web
       many_file_model(30)
 
       inserts = captured_sql { post attachments_path, params: { project_id: @project.slug, node_id: "k-0" } }
-                .grep(/\AINSERT INTO ["`]maker_file_attachments/i)
+                .grep(/\AINSERT INTO ["`]file_attachments/i)
 
       assert_equal 1, inserts.size, "one statement, so a partial bundle is impossible"
       assert_equal 30, @project.file_attachments.count, "…and all 30 rows are there"
@@ -205,7 +205,7 @@ module Web
                            password: PASSWORD, confirmed_at: Time.current)
       loose = create_node!(@user, node_id: "f-shared", name: "bracket.stl", kind: "file")
       create_node!(other, node_id: "f-shared", name: "bracket.stl", kind: "file") # ids are unique per user, not globally
-      other.maker_models.create!(title: "Theirs")
+      other.models.create!(title: "Theirs")
            .file_attachments.create!(user: other, node_id: loose.node_id, role: "model")
 
       post attachments_path, params: { project_id: @project.slug, node_id: "f-shared" }
@@ -217,11 +217,11 @@ module Web
       assert_equal 1, @project.file_attachments.count
     end
 
-    # The lookup asks for Maker::Model rows specifically. Without that filter it would find the
+    # The lookup asks for Model rows specifically. Without that filter it would find the
     # file's PROJECT attachment, call that project a "model", and drag every file of the project
     # the user attached it to last week into this one.
     test "a file already attached to a PROJECT is not mistaken for a bundle" do
-      bench = @user.maker_projects.create!(name: "Bench")
+      bench = @user.projects.create!(name: "Bench")
       create_node!(@user, node_id: "f-a", name: "a.stl", kind: "file")
       create_node!(@user, node_id: "f-b", name: "b.stl", kind: "file")
       bench.file_attachments.create!(user: @user, node_id: "f-a", role: "model")
@@ -236,7 +236,7 @@ module Web
 
     # A second model with `n` files of its own, in its own folder: k-0 … k-<n-1>.
     def many_file_model(n)
-      model = @user.maker_models.create!(title: "Kraken")
+      model = @user.models.create!(title: "Kraken")
       folder = model.ensure_library_folder!(@user)
       n.times do |i|
         create_node!(@user, node_id: "k-#{i}", name: "part-#{i}.stl", kind: "file",

@@ -1,9 +1,9 @@
 module Projects
   # Two of the bill of materials' three write doors (stage 2, S2-4); the third, consume, is
   # Projects::BomLineConsumptionsController. Session-authed, like every
-  # Projects::* controller — the same Maker::Bom / Maker::BomLine models the v1 BomLines API
+  # Projects::* controller — the same Bom / BomLine models the v1 BomLines API
   # writes, never the device-token API. ONE bom per project on the web: the latest revision
-  # (Maker::Project#current_bom), created here by the FIRST line's POST and never by a reader —
+  # (Project#current_bom), created here by the FIRST line's POST and never by a reader —
   # ProjectsController#show and Projects::BomsController#show both only ever READ current_bom.
   #
   # PLAIN FORMS + REDIRECTS ON SUCCESS, no turbo_stream — unlike Projects::TasksController, which
@@ -23,7 +23,7 @@ module Projects
     TARGETS = %w[stock file text].freeze
 
     def create
-      project = current_user.maker_projects.find_by!(slug: params[:project_id])
+      project = current_user.projects.find_by!(slug: params[:project_id])
       # `posted` IS WHAT THE MAKER TYPED, KEPT WHOLE for a refusal to hand back; `attrs` is what
       # the line is built from, with the unchosen targets dropped below.
       posted = line_params.to_h.symbolize_keys
@@ -42,7 +42,7 @@ module Projects
       case kind
       when "stock"
         # The composer's unit field is for file and text lines. A stock line is counted in its
-        # item's unit, which Maker::BomLine#unit reads from the item at every door (audit F-S16-2),
+        # item's unit, which BomLine#unit reads from the item at every door (audit F-S16-2),
         # so nothing is looked up or copied here; a foreign item is the model's to refuse.
         return refuse(project, posted, kind, "Pick a stock item.") if attrs[:inventory_item_id].blank?
       when "file"
@@ -59,7 +59,7 @@ module Projects
       # only the shapes they can see) must not leave an empty bom behind: the create and the save
       # share one transaction, rolled back when the line fails.
       line = nil
-      Maker::Bom.transaction do
+      Bom.transaction do
         bom = project.current_bom || project.boms.create!(user: current_user)
         line = bom.lines.new(attrs.merge(user: current_user, position: (bom.lines.maximum(:position) || -1) + 1))
         raise ActiveRecord::Rollback unless line.save
@@ -72,7 +72,7 @@ module Projects
     end
 
     def destroy
-      line = current_user.maker_bom_lines.find(params[:id])
+      line = current_user.bom_lines.find(params[:id])
       project = line.bom.project
       label = line_label(line)
       line.destroy!
@@ -87,9 +87,9 @@ module Projects
     def refuse(project, posted, kind, error)
       file_name = posted[:node_id].presence && current_user.nodes.present.find_by(node_id: posted[:node_id])&.name
       refuse_in_composer(project, id: "bom-composer", partial: "projects/bom_composer",
-                         locals: { project:, draft: Maker::BomLine.new(posted), kind:, file_name:, error:,
-                                   items: current_user.maker_inventory_items.order(:name).pluck(:name, :id),
-                                   suppliers: current_user.maker_suppliers.order(:name).pluck(:name, :id) },
+                         locals: { project:, draft: BomLine.new(posted), kind:, file_name:, error:,
+                                   items: current_user.inventory_items.order(:name).pluck(:name, :id),
+                                   suppliers: current_user.suppliers.order(:name).pluck(:name, :id) },
                          title: "Add a line to the bill of materials")
     end
 

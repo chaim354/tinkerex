@@ -79,7 +79,7 @@ class SearchController < ApplicationController
     # Projects: name OR description. Archived projects are the user's own and are not excluded
     # here — only the "See all" destination (the projects index) hides them by default; said
     # once, not re-litigated per row.
-    projects = current_user.maker_projects
+    projects = current_user.projects
                            .where("LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(description) LIKE ? ESCAPE '\\'",
                                   like, like)
     add_group("Projects", :project, projects.order(:name), projects_path(q: @q))
@@ -88,17 +88,17 @@ class SearchController < ApplicationController
     # 3D models view (Files::ModelsController) itself applies.
     # "3D models", THE RAIL'S WORD for this catalog (UX audit D11) — "Models" was this page's alone.
     # A model row names its folder too: one design catalogued from three files is three rows. WHERE
-    # a model sits is Maker::Model.placements' answer, the one its card on the 3D models view gives;
+    # a model sits is Model.placements' answer, the one its card on the 3D models view gives;
     # `folder_node_id` alone named nothing for a one-file model, which is exactly that case.
-    models = current_user.maker_models.catalogued.where("LOWER(title) LIKE ? ESCAPE '\\'", like)
+    models = current_user.models.catalogued.where("LOWER(title) LIKE ? ESCAPE '\\'", like)
     if (group = add_group("3D models", :model, models.order(:title), files_models_path(q: @q)))
-      group[:folders] = folders_for(Maker::Model.placements(current_user, group[:records], tree: library_tree))
+      group[:folders] = folders_for(Model.placements(current_user, group[:records], tree: library_tree))
     end
 
     # Notes: the note BODY, which is the one thing a maker writes that this app keeps and could not
     # find (story 3.5). It lives in `action_text_rich_texts`, reached through the `rich_text_body`
     # association `has_rich_text :body` already declares -- `joins(:rich_text_body)` emits both
-    # `record_type = 'Maker::Note'` and `name = 'body'` itself (probed), so a hand-written ON clause
+    # `record_type = 'Note'` and `name = 'body'` itself (probed), so a hand-written ON clause
     # here would be a second spelling that can drift from the association.
     #
     # ONLY NOTES ON A LIVE FILE, because the row's whole content is a link to that file's page. The
@@ -106,13 +106,13 @@ class SearchController < ApplicationController
     # condition is not.
     #
     # README TEXT IS DELIBERATELY NOT HERE, and the reason is a measurement rather than a
-    # preference: Maker::Readme reads a README through the PORT at request time from an in-memory
+    # preference: Readme reads a README through the PORT at request time from an in-memory
     # ProjectFolderListing, so searching them costs one listing plus one port read PER PROJECT --
     # on chunk_remote a WAN stream each. page_query_budget_test.rb's search#index case grows
     # projects and asserts constancy in N, so that shape fails a guard by construction. README
     # search needs a stored, scan-maintained index; that is a design, not a group. Story 3.5
     # records it as remaining friction.
-    notes = current_user.maker_notes
+    notes = current_user.notes
                         .joins(:rich_text_body)
                         .where(node_id: current_user.nodes.present.select(:node_id))
                         # OVER THE STORED MARKUP, NOT THE TEXT (measured in review): the column holds Action
@@ -133,17 +133,17 @@ class SearchController < ApplicationController
 
     # Inventory: name OR part number, mirroring InventoryItemsController#index's own clause.
     # `includes(:location)`: a result row says where the item lives; five rows, five lookups without it.
-    items = current_user.maker_inventory_items.includes(:location)
+    items = current_user.inventory_items.includes(:location)
                         .where("LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(part_number) LIKE ? ESCAPE '\\'",
                                like, like)
     add_group("Inventory", :inventory_item, items.order(:name), inventory_items_path(q: @q))
 
-    # Tags: no LOWER() needed — Maker::Tag normalizes `name` (stripped, downcased) at write time,
+    # Tags: no LOWER() needed — Tag normalizes `name` (stripped, downcased) at write time,
     # and `like` is already built from the downcased query, so a plain LIKE already compares two
     # lowercase strings. No "See all": there is no tag index page to link a remainder into, so
     # more_path is nil and a sixth tag simply never displays (Tags rarely numbers more than a
     # handful per query in practice, and the tag page itself is the "more" for any one tag).
-    tags = current_user.maker_tags.where("name LIKE ? ESCAPE '\\'", like)
+    tags = current_user.tags.where("name LIKE ? ESCAPE '\\'", like)
     add_group("Tags", :tag, tags.order(:name), nil)
   end
 
@@ -155,7 +155,7 @@ class SearchController < ApplicationController
   # kind and asserts the page stays constant.
   def folders_for(folder_ids) = helpers.result_folders(folder_ids, tree: library_tree)
 
-  def library_tree = @library_tree ||= Maker::LibraryTree.new(current_user)
+  def library_tree = @library_tree ||= LibraryTree.new(current_user)
 
   # Skips a kind entirely when it has no matches, so the view never renders an empty
   # `.result-group--<kind>` shell. `total` (not `records.size`) is what "See all N" reads --
@@ -174,19 +174,19 @@ class SearchController < ApplicationController
   # screen `search`): one row per stack, in name order where its first member stood, linking its
   # latest member. `total` counts FIGURES and `files` the files they stand for, so the head can say
   # "5 results · 8 files". FIVE QUERIES WHATEVER THE NUMBER OF MATCHES: the count, the bounded id
-  # list, Maker::VersionStacks.for_nodes' two, and the nodes of the rows shown.
+  # list, VersionStacks.for_nodes' two, and the nodes of the rows shown.
   def add_stacked_files(files)
     matched = files.count
     return if matched.zero?
 
     ids = files.order(:name).limit(STACK_SCAN).pluck(:node_id)
-    stacks = Maker::VersionStacks.for_nodes(current_user, ids)
+    stacks = VersionStacks.for_nodes(current_user, ids)
     figures = stacks.collapse(ids)
     shown = figures.first(PER_GROUP)
-    nodes = current_user.nodes.where(node_id: shown.map { |f| f.is_a?(Maker::VersionStacks::Stack) ? f.latest.node_id : f })
+    nodes = current_user.nodes.where(node_id: shown.map { |f| f.is_a?(VersionStacks::Stack) ? f.latest.node_id : f })
                         .index_by(&:node_id)
     records = shown.filter_map do |f|
-      f.is_a?(Maker::VersionStacks::Stack) ? (nodes[f.latest.node_id] && StackHit.new(stack: f, node: nodes[f.latest.node_id])) : nodes[f]
+      f.is_a?(VersionStacks::Stack) ? (nodes[f.latest.node_id] && StackHit.new(stack: f, node: nodes[f.latest.node_id])) : nodes[f]
     end
     group = { title: "Files", kind: :file, records:, total: figures.size + (matched - ids.size), files: matched,
               more_path: files_path(q: @q) }

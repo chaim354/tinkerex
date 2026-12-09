@@ -25,7 +25,7 @@ class ShellMoreSheetTest < ApplicationSystemTestCase
     @user = sign_in_as("more-sheet@example.com")
     # Inventory joins the rail once there are items (ShellHelper#sidebar_inventory?); the sheet
     # follows the same rule, so one item puts it there.
-    @user.maker_inventory_items.create!(name: "M3 bolt")
+    @user.inventory_items.create!(name: "M3 bolt")
   end
 
   teardown do

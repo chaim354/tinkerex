@@ -2,8 +2,8 @@ namespace :projects do
   desc "Create a project for every unclaimed folder under Projects/ (PROJECT_DISCOVERY_MAX raises the cap)"
   task discover: :environment do
     User.find_each do |user|
-      run = Maker::ProjectDiscovery.for_user(user:)
-      # Silent for a user with nothing to adopt — Maker::ProjectIntakeJob#report's own rule, so a
+      run = ProjectDiscovery.for_user(user:)
+      # Silent for a user with nothing to adopt — ProjectIntakeJob#report's own rule, so a
       # steady-state run prints nothing rather than a row per user per invocation.
       next if run.created.zero? && run.status != :capped
 
@@ -22,7 +22,7 @@ namespace :projects do
     dry_run = ENV["DRY_RUN"].present?
 
     # THE CAP IS LIFTED HERE, and that is the whole reason this task exists. The periodic run
-    # (Maker::ProjectIntakeJob on chunk, Library::ScanJob's post-reconcile call on share/s3)
+    # (ProjectIntakeJob on chunk, Library::ScanJob's post-reconcile call on share/s3)
     # refuses to FILE above PROJECT_ORGANIZE_MAX_MOVES because an implausible count is worth
     # stopping an UNATTENDED run for; an operator who has just read the dry run and is now running
     # this BY HAND is the deliberate action that refusal is waiting for. Float::INFINITY rather
@@ -34,10 +34,10 @@ namespace :projects do
     totals = { attached: 0, moved: 0, skipped: 0 }
 
     User.find_each do |user|
-      run = Maker::ProjectIntake.for_user(user:, dry_run:, cap:)
+      run = ProjectIntake.for_user(user:, dry_run:, cap:)
 
       run.results.each do |project, result|
-        # Silent for a project that did nothing at all — Maker::ProjectIntakeJob#report's own
+        # Silent for a project that did nothing at all — ProjectIntakeJob#report's own
         # rule, matched here so a steady-state run (nothing loose, forever) prints only the
         # closing total instead of a row of zeroes per project. A project that left something
         # behind (skipped > 0) is NOT "did nothing" and still gets a line — that is accurate
@@ -71,11 +71,11 @@ namespace :projects do
     dry = ENV["DRY_RUN"] == "1"
     tally = Hash.new(0)
     User.find_each do |user|
-      tree = Maker::LibraryTree.new(user)
+      tree = LibraryTree.new(user)
       user.nodes.present.where(kind: "file").where("name LIKE '%.ptr'").find_each do |ptr|
         # UNDER Projects/ EXACTLY — a bare prefix would sweep a sibling named ProjectsArchive too.
         path = tree.path_for(ptr.parent_node_id).to_s
-        next unless path == Maker::ProjectFolders::ROOT || path.start_with?("#{Maker::ProjectFolders::ROOT}/")
+        next unless path == ProjectFolders::ROOT || path.start_with?("#{ProjectFolders::ROOT}/")
         real = user.nodes.present.find_by(parent_node_id: ptr.parent_node_id, name: ptr.name.delete_suffix(".ptr"))
         next (tally[:kept] += 1; puts("keep   #{ptr.name} (no real file beside it)")) unless real
         puts "#{dry ? 'would delete' : 'delete'} #{path}/#{ptr.name}"

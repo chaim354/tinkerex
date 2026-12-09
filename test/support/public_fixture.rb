@@ -21,7 +21,7 @@ module PublicFixture
 
   PASSWORD = "correct horse battery staple".freeze
 
-  # A README exercising all three link shapes Maker::Readme has to resolve: a relative link to a
+  # A README exercising all three link shapes Readme has to resolve: a relative link to a
   # file in a SUBFOLDER, a relative inline IMAGE, and an ABSOLUTE image (which Task B turns into
   # its own alt text rather than a request to another origin).
   README_BODY = <<~MD.freeze
@@ -83,10 +83,10 @@ module PublicFixture
   # `assert_no_private_urls` blob arm could never fire (measured in review — `url_for(thumbnail.asset)`
   # restored in two viewers left that suite green).
   def ready_preview!(owner, node, kind: "thumbnail", body: PNG_BYTES, content_type: "image/png")
-    preview = owner.maker_previews.create!(
+    preview = owner.previews.create!(
       node_id: node.node_id, kind:, status: "ready",
       version_id: FileLayer.current.stat(owner, node_id: node.node_id).content_token,
-      renderer_revision: Maker::Previews::Enqueue.revision_for_name(node.name, kind)
+      renderer_revision: Previews::Enqueue.revision_for_name(node.name, kind)
     )
     preview.asset.attach(io: StringIO.new(body), filename: node.name, content_type:)
     preview
@@ -106,8 +106,8 @@ module PublicFixture
   # `ensure_library_folder!`.
   def make_project_folder!(user, project)
     folder = project_folder_rows!(user, project)
-    user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Maker::ProjectFolders::ROOT)
-    folder.update!(storage_path: File.join(Maker::ProjectFolders::ROOT, project.slug))
+    user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
+    folder.update!(storage_path: File.join(ProjectFolders::ROOT, project.slug))
     @root.join(folder.storage_path).mkpath
     folder
   end
@@ -132,11 +132,11 @@ module PublicFixture
   # `write_kicad_schematic!` reads that ivar.
   #
   # THE ENTRY PHOTO DELIBERATELY LIVES OUTSIDE THE FOLDER (at the library root), because that is
-  # what makes the ATTACHMENT arm of `Maker::PublicProject#permits?` reachable at all: everything
+  # what makes the ATTACHMENT arm of `PublicProject#permits?` reachable at all: everything
   # inside the folder is already permitted by ancestry, so a photo seeded in the folder would leave
   # the attachment branch untested and the "drop attached_ids" mutation green.
   def seed_public_project!(owner, name: "Desk Lamp", visibility: "public", tags: "lamp, laser")
-    project = owner.maker_projects.create!(name:, description: "A lamp that sits on a desk.",
+    project = owner.projects.create!(name:, description: "A lamp that sits on a desk.",
                                            visibility:, license: "CERN-OHL-P-2.0", tag_list: tags)
     folder = make_project_folder!(owner, project)
 
@@ -145,7 +145,7 @@ module PublicFixture
     photos  = make_dir!(owner, "photos", folder)
     firmware = make_dir!(owner, "firmware", folder)
     # The `.git` MARKER is what makes `firmware` a working tree (§14b: the marker keeps its entry;
-    # only its contents are dropped). There is no real repository behind it, so Maker::RepoCard
+    # only its contents are dropped). There is no real repository behind it, so RepoCard
     # answers a refusal rather than git facts — which is the branch the public card has to render
     # without linking anywhere private, and is what page_query_budget_test.rb's own seed does too.
     make_dir!(owner, Library::RepoMetadata::DIR_NAME, firmware)
@@ -177,9 +177,9 @@ module PublicFixture
 
     # A BOM with one line of EACH target kind. The item carries 7 on hand and a supplier precisely
     # so the public table can be asserted NOT to show either.
-    supplier = owner.maker_suppliers.create!(name: "Acme Supply")
-    item = owner.maker_inventory_items.create!(name: "M3 bolt", unit: "each", min_quantity: 5)
-    Maker::InventoryTransaction.apply!(item:, user: owner, delta: 7, reason: "initial")
+    supplier = owner.suppliers.create!(name: "Acme Supply")
+    item = owner.inventory_items.create!(name: "M3 bolt", unit: "each", min_quantity: 5)
+    InventoryTransaction.apply!(item:, user: owner, delta: 7, reason: "initial")
     bom = project.boms.create!(user: owner)
     bom.lines.create!(user: owner, inventory_item: item, supplier:, quantity: 2, unit: "each",
                       reference: "B1", position: 0)

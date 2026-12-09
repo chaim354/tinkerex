@@ -26,7 +26,7 @@ namespace :lbrn do
     rows = files.filter_map do |path|
       bytes = File.binread(path)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      json = Maker::Previews::LbrnGeometry.render(bytes)[:bytes]
+      json = Previews::LbrnGeometry.render(bytes)[:bytes]
       ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round(1)
       payload = JSON.parse(json)
 

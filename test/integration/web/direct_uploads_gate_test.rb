@@ -43,7 +43,7 @@ module Web
       assert_equal before, ActiveStorage::Blob.count
     end
 
-    # The gate must be SURGICAL. Maker::Preview uses has_one_attached :asset and is served with
+    # The gate must be SURGICAL. Preview uses has_one_attached :asset and is served with
     # url_for(p.asset), so Active Storage's blob routes are load-bearing — this is why
     # `config.active_storage.draw_routes = false` was rejected in the design. If a future edit reaches
     # for the blunt instrument, this test is what fails.

@@ -133,7 +133,7 @@ module Web
 
       # STAGE 3, S3-4: THE HANDLE COMES FIRST AND CANNOT BE ADDED LATER IN THIS SETUP. A project
       # refuses to leave `private` while its maker has none, and once one is published the handle
-      # itself locks (Maker::Project's own validation, User#handle_locked?) — so the order below is
+      # itself locks (Project's own validation, User#handle_locked?) — so the order below is
       # the only one that works, not a preference.
       #
       # AN ADMIN, so Settings → Users renders (2026-10-21), with a second account for its per-account
@@ -167,7 +167,7 @@ module Web
       # "lamp" AS WELL (tinkerex#286): the TAG arm of shared/_result_group renders only for a tag the
       # sweep's own query matches, and "laser" is not one. The other four arms that query reaches
       # get their fixtures below, beside the model and the inventory item.
-      @project = @user.maker_projects.create!(name: "Desk Lamp", tag_list: "laser, lamp")
+      @project = @user.projects.create!(name: "Desk Lamp", tag_list: "laser, lamp")
       @project.file_attachments.create!(user: @user, node_id: "n-stl", role: "model", position: 0)
       @project.file_attachments.create!(user: @user, node_id: "n-bak", role: "laser", position: 1)
       ghost_attachment!(@project, user: @user, node_id: "gone", role: "model", label: "ghost.stl", position: 2)
@@ -192,7 +192,7 @@ module Web
       # STAGE 4, S4-1: A README AT THE FOLDER'S OWN ROOT, or `projects/_readme`'s note branch never renders.
       # The folder is a PLAIN folder (only `firmware` carries a `.git` marker), so the private page
       # renders the README panel over a plain folder. Like every other node this
-      # fixture seeds it has no bytes behind it, so Maker::Readme fails closed to its note and the
+      # fixture seeds it has no bytes behind it, so Readme fails closed to its note and the
       # partial's NOTE branch is what gets swept — the same argument the firmware README two lines
       # up makes for the repo card's.
       file!("n-readme", "README.md", parent_node_id: folder.node_id)
@@ -245,7 +245,7 @@ module Web
       # `d-pcb` covers its tiles arm.
       #
       # `views` HIDES NOTHING, which is what keeps it compatible with the `kind: "other"` rule
-      # stated further down: Maker::ProjectKind.layout_for reads `order` and `hidden` off the
+      # stated further down: ProjectKind.layout_for reads `order` and `hidden` off the
       # overrides and neither is set here, so every panel this sweep needs still renders.
       models_dir = @user.nodes.create!(node_id: "d-models", name: "models", kind: "dir",
                                        parent_node_id: folder.node_id)
@@ -258,12 +258,12 @@ module Web
       file!("n-models-old", "base v0.stl", parent_node_id: models_old.node_id)
       @project.update!(panels: { "views" => { "folder:d-models" => "list" } })
       # ONE GENERATED FILE IN THE FOLDER, so a tile carries an addon's menu entry: a file with
-      # a Maker::AddonState behind it, keyed to the `fixture` addon the sweep's ADDON_SOURCE_PATH
+      # a AddonState behind it, keyed to the `fixture` addon the sweep's ADDON_SOURCE_PATH
       # already serves (link_for answers nil for a key the source does not know, and the concern
       # drops it). The list view of the same page sweeps _file_rows.
       generated = @user.nodes.create!(node_id: "n-generated", name: "shelf-box.svg", kind: "file",
                                       parent_node_id: folder.node_id)
-      state = @user.maker_addon_states.create!(addon_key: "fixture", name: "shelf box", data: {}, revision: 2)
+      state = @user.addon_states.create!(addon_key: "fixture", name: "shelf box", data: {}, revision: 2)
       state.files.create!(node_id: generated.node_id, role: "output", position: 0)
       @project.tasks.create!(user: @user, title: "Cut the base", status: "todo", position: 0)
       # STAGE 3, S3-4: AN IMAGE IN THE FOLDER *AND* ONE ATTACHED TO THE ENTRY, because the public
@@ -294,7 +294,7 @@ module Web
                                                  logged_at: Time.current)
       entry.file_attachments.create!(user: @user, node_id: photo, role: "image", position: 0)
       # STAGE 4, S4-1: THE SAME IMAGE ATTACHED TO THE PROJECT, which makes it the DERIVED cover
-      # (Maker::Project#derived_cover_node_id prefers an image) and so drives `projects/_hero`'s
+      # (Project#derived_cover_node_id prefers an image) and so drives `projects/_hero`'s
       # IMAGE branch — the one that renders the picture itself rather than a poll cell. It is
       # already a folder image, so `projects/_photos` renders it either way.
       @project.file_attachments.create!(user: @user, node_id: photo, role: "image", position: 3)
@@ -302,7 +302,7 @@ module Web
       # page here — projects/_block_panel and public/projects/_block_panel on the two detail pages,
       # projects/_block_editor, _block_templates and _page_intro on the edit-mode entry. The IMAGE
       # block names `n-photo`, which is already a live file inside the folder, so it renders the
-      # picture on the maker's page and passes `Maker::PublicProject#permits?` on the visitor's —
+      # picture on the maker's page and passes `PublicProject#permits?` on the visitor's —
       # an image block whose node is not live renders NOTHING at all, which would leave that
       # partial's populated arm unswept while the coverage assertion still counted the file.
       @project.blocks.create!(user: @user, kind: "text", heading: "Why a printed shade",
@@ -317,19 +317,19 @@ module Web
       @project.blocks.create!(user: @user, kind: "file", node_id: "n-html")
       @project.blocks.create!(user: @user, kind: "file", node_id: "n-xlsx", heading: "Cut list")
       @sheet = @project.sheets.create!(user: @user, name: "Cut list", position: 0,
-                                       data: Maker::Sheet.blank_data)
+                                       data: Sheet.blank_data)
       # FOLDERLESS ON PURPOSE. Every model renders its own page since 2026-10-21 (`/models/:id` no
       # longer redirects a model with a live folder into the Library), so the page itself needs no
       # folder to be swept. @model stays folderless so "model detail" below sweeps the
       # attachment-list fallback of ModelsController#file_tree_for_model — a one-file model, an
       # import whose folder was never made. The Library's model strip is swept by "model folder",
       # over its own fixture further down.
-      @model = @user.maker_models.create!(title: "Bracket", slug: "bracket", cover_node_id: "n-stl")
+      @model = @user.models.create!(title: "Bracket", slug: "bracket", cover_node_id: "n-stl")
       # THE MODEL ARM AND THE FILE ARM OF THE SEARCH PAGE (tinkerex#286): a model and a file whose
       # names carry the sweep's query, or shared/_result_group's :model and :file branches are
       # rendered by no page in `pages` — measured by S4-8's Task E, which found only :project,
       # :folder and :note reached. Named so nothing else in this fixture is asserted about them.
-      @user.maker_models.create!(title: "Lamp shade", slug: "lamp-shade")
+      @user.models.create!(title: "Lamp shade", slug: "lamp-shade")
       file!("n-lamp", "lamp-base.stl")
       @model.file_attachments.create!(user: @user, node_id: "n-stl", role: "model", position: 0)
       # `models/_file_tree` RENDERS FROM THESE ATTACHMENTS: a folderless model's Files panel lists
@@ -344,7 +344,7 @@ module Web
       # so the shared print log renders a row inside it.
       @user.nodes.create!(node_id: "d-wall-bracket", name: "wall-bracket", kind: "dir")
       file!("n-wall-bracket", "wall-bracket.stl", parent_node_id: "d-wall-bracket")
-      strip_model = @user.maker_models.create!(title: "Wall Bracket", folder_node_id: "d-wall-bracket",
+      strip_model = @user.models.create!(title: "Wall Bracket", folder_node_id: "d-wall-bracket",
                                                designer: "Ada", license: "CC-BY",
                                                source_url: "https://example.com/wall-bracket",
                                                print_settings: { "layer_height" => "0.2mm" },
@@ -366,13 +366,13 @@ module Web
       # STAGE 2, S2-3: one item with a posted ledger row, so the show page's composer AND its
       # ledger table both render (an item with no transactions would leave `table.ledger`'s tbody
       # empty and the balance-walk untouched).
-      @inventory_item = @user.maker_inventory_items.create!(name: "M3 bolt", unit: "each", min_quantity: 5)
+      @inventory_item = @user.inventory_items.create!(name: "M3 bolt", unit: "each", min_quantity: 5)
       # The supplier and location EDIT pages (UX audit E5) render only over a row.
-      @supplier = @user.maker_suppliers.create!(name: "McMaster")
-      @location = @user.maker_locations.create!(name: "Bin A1")
+      @supplier = @user.suppliers.create!(name: "McMaster")
+      @location = @user.locations.create!(name: "Bin A1")
       # THE INVENTORY ARM of the search page (tinkerex#286) — see the model and file fixtures above.
-      @user.maker_inventory_items.create!(name: "Lamp cord", unit: "m", min_quantity: 0)
-      Maker::InventoryTransaction.apply!(item: @inventory_item, user: @user, delta: 3, reason: "initial")
+      @user.inventory_items.create!(name: "Lamp cord", unit: "m", min_quantity: 0)
+      InventoryTransaction.apply!(item: @inventory_item, user: @user, delta: 3, reason: "initial")
       # STAGE 2, S2-4: a BOM with a line of EACH kind, so both projects/_bom (the panel, on
       # "project detail") and projects/_bom_lines (the shared table + composer, on "projects/boms"
       # too) render every branch -- an empty BOM would skip the table and the badge partials
@@ -399,7 +399,7 @@ module Web
       # are unreachable from any page here, which is the same argument the BOM lines three blocks up
       # make for seeding one line of each kind.
       #
-      # ROWS RATHER THAN Maker::ReleaseSnapshot, deliberately: the snapshot reads the folder through
+      # ROWS RATHER THAN ReleaseSnapshot, deliberately: the snapshot reads the folder through
       # the port and these fixtures have no bytes behind them, so it would capture nothing on the
       # s3 and chunk_remote legs and this sweep must render the same markup on all three.
       # `token_for` keeps the CURRENT file's row unchanged on every backend (§14a: the token is the
@@ -426,7 +426,7 @@ module Web
       # covered by @unlisted's page and this sweep stayed GREEN. With it on both, the assertion
       # goes red naming projects/_bom, _wiring, _releases and _sheets — and public/projects/_bom
       # and _releases with them, because the visitor's page reads the SAME layout off the project
-      # (Maker::PublicProject#visible_panels), which is the other half of this fixture's coverage.
+      # (PublicProject#visible_panels), which is the other half of this fixture's coverage.
       # projects/_panel_slot and _panel_strip render on a project detail page whatever the kind —
       # the slot wraps every panel, and the strip is on every slot of the edit-mode entry below —
       # so both are covered either way.
@@ -441,7 +441,7 @@ module Web
       # renders nothing when its collection is empty. SINCE SLICE 6 its page leaves the six empty
       # on-demand panels out and carries "+ Add panel" instead (the one page here that sweeps that
       # menu), so their quiet arm is swept by its edit-mode entry in `pages`, where every panel shows.
-      @unlisted = @user.maker_projects.create!(name: "Hidden Rig", visibility: "unlisted")
+      @unlisted = @user.projects.create!(name: "Hidden Rig", visibility: "unlisted")
       # STAGE 4, S4-4: A FOLDER WITH NO README, or projects/_readme_editor's "Write a README" branch
       # (the template in the textarea, the enabled controls) is rendered by no page here — @project's
       # folder holds a README, so its editor takes the other arm. Coverage is per TEMPLATE, so the
@@ -467,9 +467,9 @@ module Web
       # "This came from" (to n-bak), "Made from this" (from n-generated) and "Photos of this file"
       # (from n-photo). The FOURTH, "This is a photo of", renders on the PHOTO's own page — which
       # `pages` already visits as "file detail (image)" (S4-5), so no page is added here.
-      @user.maker_file_links.create!(from_node_id: "n-stl", to_node_id: "n-bak", kind: "derived_from")
-      @user.maker_file_links.create!(from_node_id: "n-generated", to_node_id: "n-stl", kind: "derived_from")
-      @user.maker_file_links.create!(from_node_id: "n-photo", to_node_id: "n-stl", kind: "photo_of")
+      @user.file_links.create!(from_node_id: "n-stl", to_node_id: "n-bak", kind: "derived_from")
+      @user.file_links.create!(from_node_id: "n-generated", to_node_id: "n-stl", kind: "derived_from")
+      @user.file_links.create!(from_node_id: "n-photo", to_node_id: "n-stl", kind: "photo_of")
       # A NOTE MATCHING THE SWEEP'S OWN SEARCH QUERY ("lamp"), so the search page renders the NOTE
       # arm of shared/_result_group. Coverage here is per TEMPLATE, so that partial already counted
       # as swept — but a leaked comment lives in ONE `case` arm, and counting which of the seven
@@ -482,14 +482,14 @@ module Web
       # after @project's slug, `desk-lamp`, which the same query matches and `visible_entries(false)`
       # keeps (it is neither a dot-dir, the `.git` marker, nor a Library::BuildOutput name).
       # Verified by a rendered assertion when this landed, not by reading the slug.
-      @user.maker_notes.create!(node_id: "n-stl", body: "<div>Cut on the lamp jig.</div>")
+      @user.notes.create!(node_id: "n-stl", body: "<div>Cut on the lamp jig.</div>")
 
       # THE SHELVES PAGE'S TWO GROUP BRANCHES (2026-10-20): a group holding one shelf renders its
       # cards under its heading, and an empty one renders the "No shelves in this group yet" line.
-      # The page makes every other shelf itself on the visit (Maker::Shelves.ensure!), ungrouped.
-      fabrication = @user.maker_shelf_groups.create!(name: "Fabrication", position: 0)
-      @user.maker_shelf_groups.create!(name: "Paperwork", position: 1)
-      @user.maker_shelves.create!(name: "laser", shelf_group: fabrication)
+      # The page makes every other shelf itself on the visit (Shelves.ensure!), ungrouped.
+      fabrication = @user.shelf_groups.create!(name: "Fabrication", position: 0)
+      @user.shelf_groups.create!(name: "Paperwork", position: 1)
+      @user.shelves.create!(name: "laser", shelf_group: fabrication)
     end
 
     teardown do
@@ -527,9 +527,9 @@ module Web
     # when the fix is a fixture number. Deriving it also drops the spurious enqueue (2 → 1).
     def recipe!(node_id, metadata)
       name = FileLayer.current.stat(@user, node_id:).name
-      @user.maker_previews.create!(node_id:, version_id: token_for(node_id), kind: "thumbnail",
+      @user.previews.create!(node_id:, version_id: token_for(node_id), kind: "thumbnail",
                                    status: "ready", metadata:,
-                                   renderer_revision: Maker::Previews::Enqueue.revision_for_name(name, "thumbnail"))
+                                   renderer_revision: Previews::Enqueue.revision_for_name(name, "thumbnail"))
     end
 
     # EVERY PAGE THIS SWEEP CAN REACH, and the coverage assertion below is what keeps that true —
@@ -715,7 +715,7 @@ module Web
         # STAGE 4, S4-5: the visitor's file page, and the MEASURE branch of it — the one viewer whose
         # public render differs from the private one at all (`save: false` drops the two library
         # saves). `n-stl` and `n-bak` sit OUTSIDE the project folder in this fixture, so they are
-        # permitted only through the attachment arm of `Maker::PublicProject#permits?` — and they
+        # permitted only through the attachment arm of `PublicProject#permits?` — and they
         # are, by the two `@project.file_attachments.create!` rows in setup.
         "public file (3d)" => public_file_view_path(@user.handle, @project.slug, "n-stl"),
         "public file (measure)" => public_file_view_path(@user.handle, @project.slug, "n-bak"),

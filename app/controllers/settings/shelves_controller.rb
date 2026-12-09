@@ -3,7 +3,7 @@ module Settings
   # Projects/<project>/ -- its extensions, its default view on a project page, its group. This was
   # the Filing page (Settings::FilingRulesController#index) and kept its markup classes; the
   # extension chips still post to FilingRulesController. Session-authed (§14d); reads and writes
-  # only maker_shelves, maker_shelf_groups and maker_filing_rules -- no port, nothing to gate.
+  # only shelves, shelf_groups and filing_rules -- no port, nothing to gate.
   #
   # A REFUSAL RE-RENDERS THE PAGE (UX audit B3): Settings::ShelvesPage loads it for all three of the
   # page's controllers, and the refused record is shown in the form it came from.
@@ -15,7 +15,7 @@ module Settings
     end
 
     def create
-      shelf = current_user.maker_shelves.new(name: params.require(:shelf).permit(:name)[:name],
+      shelf = current_user.shelves.new(name: params.require(:shelf).permit(:name)[:name],
                                              position: next_position)
       if shelf.save
         redirect_to settings_shelves_path, notice: "Added the shelf #{shelf.name}/."
@@ -28,7 +28,7 @@ module Settings
     # The view and the group. NOT the name: a shelf's name is a folder inside every project on
     # disk, so renaming one would mean moving folders, which this page does not do.
     def update
-      shelf = current_user.maker_shelves.find(params[:id])
+      shelf = current_user.shelves.find(params[:id])
       if shelf.update(params.require(:shelf).permit(:default_view, :shelf_group_id))
         redirect_to settings_shelves_path, notice: "Saved the shelf #{shelf.name}/."
       else
@@ -38,18 +38,18 @@ module Settings
     end
 
     # THE RULES GO WITH THE SHELF, in one transaction: a rule naming a folder with no shelf would
-    # recreate the shelf on the next visit (Maker::Shelves.ensure!). Its extensions then file into
+    # recreate the shelf on the next visit (Shelves.ensure!). Its extensions then file into
     # `other`, which is why `other` itself cannot go. The page draws no Remove on `other`, so its
     # refusal stays a redirect: nothing was typed to keep.
     def destroy
-      shelf = current_user.maker_shelves.find(params[:id])
+      shelf = current_user.shelves.find(params[:id])
       if shelf.fallback?
         return redirect_to settings_shelves_path,
                            alert: "#{shelf.name}/ is where files with no shelf go, so it can't be removed."
       end
 
-      Maker::Shelf.transaction do
-        current_user.maker_filing_rules.where(folder: shelf.name).delete_all
+      Shelf.transaction do
+        current_user.filing_rules.where(folder: shelf.name).delete_all
         shelf.destroy!
       end
       redirect_to settings_shelves_path,
@@ -58,6 +58,6 @@ module Settings
 
     private
 
-    def next_position = (current_user.maker_shelves.maximum(:position) || -1) + 1
+    def next_position = (current_user.shelves.maximum(:position) || -1) + 1
   end
 end

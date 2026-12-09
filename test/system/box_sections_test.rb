@@ -6,8 +6,8 @@ require_relative "../support/fake_boxes_sidecar"
 # addons/boxes/*.js), not server-rendered ERB + Stimulus — Tools::BoxesController and its five
 # Stimulus controllers are gone. This file exercises a SNAPSHOT of that bundle, copied verbatim into
 # test/fixtures/addons/boxes/ and served through the exact same host pipeline production uses
-# (Tools::AddonsController#show, Tools::AddonAssetsController, Maker::Addons::Source::Local reading ADDON_SOURCE_PATH off
-# disk) with the sidecar itself stubbed at the Maker::Addons::ServiceProxy seam (FakeBoxesSidecar) —
+# (Tools::AddonsController#show, Tools::AddonAssetsController, Addons::Source::Local reading ADDON_SOURCE_PATH off
+# disk) with the sidecar itself stubbed at the Addons::ServiceProxy seam (FakeBoxesSidecar) —
 # there is no real boxes.py here, same as there was no real one behind the old BoxesClient.stub.
 #
 # THE HERMETIC-SNAPSHOT TRADE-OFF, stated plainly: this fixture can drift from the real bundle in
@@ -53,7 +53,7 @@ class BoxSectionsTest < ApplicationSystemTestCase
     # test/system/addon_bundle_test.rb's own ADDON_SOURCE_PATH dance exactly (ADDON_SOURCE_PATH,
     # not ADDON_SOURCE_URL: pointing this at ourselves over HTTP would be a synchronous nested
     # request into the same small Puma pool this test's own request is running on — see
-    # Maker::Addons::Source::Local's comment for the measured stall this caused).
+    # Addons::Source::Local's comment for the measured stall this caused).
     @prior_addon_source_path = ENV["ADDON_SOURCE_PATH"]
     ENV["ADDON_SOURCE_PATH"] = Rails.root.join("test/fixtures/addons").to_s
     @proxy = FakeBoxesSidecar.install!

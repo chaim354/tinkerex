@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# BEARER DEVICE-TOKEN AUTH FOR THE HOST'S OWN v1 API — the nineteen v1/maker/* controllers plus
+# BEARER DEVICE-TOKEN AUTH FOR THE HOST'S OWN v1 API — the nineteen v1/* controllers plus
 # devices, the device login and test_users.
 #
 # THIS IS A SECOND COPY OF THE SYNC SERVER'S DEVICE AUTH (chaim354/tinkerex-sync's

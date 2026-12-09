@@ -36,11 +36,11 @@
 <form class="toolbar models-toolbar" method="get" action="<%= files_models_path %>">
   <input type="search" name="q" value="<%= @filters[:q] %>" placeholder="Search models…" aria-label="Search models">
   <span class="chips">
-    <%# THE LABELS COME FROM Maker::Model::PRINT_STATUS_LABELS, NOT FROM LITERALS HERE. They were
+    <%# THE LABELS COME FROM Model::PRINT_STATUS_LABELS, NOT FROM LITERALS HERE. They were
         literals until 2026-09-10, and the badge then on the card below rendered its own spelling of
         the same state — "Wanted" in this row against "Want To Print" 200px away. The card has no
         badge since 2026-10-20; the model page's badge and edit form read the same hash. %>
-    <% [["", "All"], *Maker::Model::PRINT_STATUS_LABELS.to_a].each do |val, label| %>
+    <% [["", "All"], *Model::PRINT_STATUS_LABELS.to_a].each do |val, label| %>
       <%= link_to label, files_models_path(status: val.presence, q: @filters[:q], tag: @filters[:tag], sort: @filters[:sort]),
                   class: "filter chip#{' active' if @status.to_s == val}" %>
     <% end %>
@@ -61,7 +61,7 @@
   </select>
 </form>
 
-<%# SORTED INTO PROJECTS (2026-10-20, Maker::ModelProjects): one group per project whose folder holds
+<%# SORTED INTO PROJECTS (2026-10-20, ModelProjects): one group per project whose folder holds
     a model, by project name, then "Not in a project" last. When no model is in any project there is
     one group with no project, and it renders as the plain grid with no heading, because a lone "Not
     in a project" heading over every model would tell the maker nothing. ONE thumbs controller
@@ -76,7 +76,7 @@
     <%= link_to "import a Printables zip", new_model_path %>.</p>
 <% else %>
   <%# THE CARDS' FACTS LINE (E1): Files::ModelsController#index's @card_facts, the same number of
-      queries whatever the number of models (Maker::Model.card_facts). %>
+      queries whatever the number of models (Model.card_facts). %>
   <% facts = @card_facts %>
   <%# ONE FOLDING PANEL PER PROJECT, drawn by the four places' shared partial; the Sort orders the
       projects too (Files::ModelsController#index). %>

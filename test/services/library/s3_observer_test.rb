@@ -312,7 +312,7 @@ module Library
     # THE SKIP THAT KEEPS ITS ENTRY, and on this backend the entry has to be INVENTED. The Scanner
     # observes a real `.git` directory and merely declines to descend; S3 has no directories at
     # all, so the marker exists only as a prefix of the very keys being dropped. Lose it and the
-    # working-tree question has two answers across backends (§14a) and Maker::AttachToProject's
+    # working-tree question has two answers across backends (§14a) and AttachToProject's
     # :in_working_tree silently stops firing on an s3 deployment.
     test ".git becomes ONE synthesized dir node and its keys are dropped" do
       @fake.seed!("#{PREFIX}/firmware/.git/config", "[core]")

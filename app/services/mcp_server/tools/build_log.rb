@@ -38,7 +38,7 @@ module McpServer
           properties: {
             project: { type: "string", description: "The project's slug." },
             body: { type: "string", minLength: 1 },
-            entry_type: { type: "string", enum: Maker::BuildLogEntry::ENTRY_TYPES },
+            entry_type: { type: "string", enum: BuildLogEntry::ENTRY_TYPES },
             logged_at: { type: "string", description: "ISO-8601, e.g. 2026-11-04T10:00:00Z." }
           },
           required: %w[project body], additionalProperties: false
@@ -65,7 +65,7 @@ module McpServer
 
         # Plain text in, the editor's paragraphs out: the text is ESCAPED first, so a "<" in a note
         # stays a "<", then each blank-line-separated block becomes a <p> and a single newline a
-        # <br>. Maker::TextOnlyRichText then runs as on every door.
+        # <br>. TextOnlyRichText then runs as on every door.
         def self.html_from_plain(text)
           ActionController::Base.helpers.simple_format(ERB::Util.html_escape(text.to_s), {}, sanitize: false)
         end

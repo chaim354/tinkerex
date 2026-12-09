@@ -9,7 +9,7 @@ module Web
   # MUTATION-CHECKED (§15), each run red and restored:
   #   - PanelsController#refuse answering the redirect for JSON too: the 422 test goes red.
   #   - ProjectsController#update redirecting a Publishing refusal again: the re-render test goes red.
-  #   - Maker::CreateProject.ensure_folder returning `e.class.name` into the notice again: the
+  #   - CreateProject.ensure_folder returning `e.class.name` into the notice again: the
   #     create test goes red on "FileLayer::".
   #   - "The link IS the credential" restored in projects/_publish: the copy test goes red.
   class ProjectEditAreaTest < ActionDispatch::IntegrationTest
@@ -19,7 +19,7 @@ module Web
       @user = User.create!(email: "edit-area-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Desk Lamp")
+      @project = @user.projects.create!(name: "Desk Lamp")
       @folder = project_folder_rows!(@user, @project)
     end
 
@@ -62,7 +62,7 @@ module Web
     # PanelsController#refuse turns the equality red.
     test "a refusal from the row itself is a whole sentence, ready for the editor to add to" do
       refusing = proc { |*| errors.add(:base, "Description is too long"); raise ActiveRecord::RecordInvalid, self }
-      replacing(Maker::Project, :update!, refusing) do
+      replacing(Project, :update!, refusing) do
         patch project_panels_path(@project), params: { layout: draft({ key: "tasks", hidden: true, width: "full" }) },
                                              headers: JSON_ACCEPT
       end
@@ -142,7 +142,7 @@ module Web
 
       post projects_path, params: { project: { name: "No Folder" } }
 
-      assert_predicate @user.maker_projects.find_by(slug: "no-folder"), :present?
+      assert_predicate @user.projects.find_by(slug: "no-folder"), :present?
       assert_equal "Created No Folder.", flash[:notice]
       assert_match(/library could not be reached, so the project folder was not created yet/, flash[:alert])
       refute_match(/FileLayer|Error/, "#{flash[:notice]} #{flash[:alert]}")
@@ -174,11 +174,11 @@ module Web
       refute_match(/YAML/, css_select(".layout-bar, .layout-drawer").map(&:text).join(" "))
       assert_select ".layout-tab-cap", 0
 
-      eight = (1..8).map { |i| Maker::ProjectKind.tab_key(format("%012x", i)) }
+      eight = (1..8).map { |i| ProjectKind.tab_key(format("%012x", i)) }
       @project.update!(panels: { "order" => [ "attachments", *eight, "photos" ], "titles" => eight.to_h { |k| [ k, k.last(4) ] } })
       get edit_layout_project_path(@project)
       assert_select "button[data-action='layout-editor#addTab'][disabled]:not([title])", 1
-      assert_select ".layout-bar .layout-tab-cap", text: "This page has #{Maker::ProjectKind::TAB_CAP} tabs, the most it can hold."
+      assert_select ".layout-bar .layout-tab-cap", text: "This page has #{ProjectKind::TAB_CAP} tabs, the most it can hold."
       # Up and Down on every separator, so a tab is never drag-only — the grid's eight, and the
       # template Add tab clones (the ninth, which a parser sees and a browser keeps inert).
       assert_select "div.project-panels.layout-editing > div.panel-slot--tab", 8

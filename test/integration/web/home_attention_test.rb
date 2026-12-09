@@ -18,7 +18,7 @@ module Web
       @user = User.create!(email: "attn-#{SecureRandom.hex(4)}@example.com",
                            password: WEB_PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user)
-      @model = @user.maker_models.create!(title: "Tetra")
+      @model = @user.models.create!(title: "Tetra")
     end
 
     def failed!(on, model: @model, printer: nil)
@@ -71,7 +71,7 @@ module Web
 
     test "a week-old failure has left" do
       failed!(8.days.ago.to_date)
-      other = @user.maker_models.create!(title: "Cube")
+      other = @user.models.create!(title: "Cube")
       failed!(6.days.ago.to_date, model: other)
       get root_path
       assert_equal 1, attention_rows.size
@@ -79,8 +79,8 @@ module Web
     end
 
     test "a low-stock row names its item as a link" do
-      item = @user.maker_inventory_items.create!(name: "M3 bolt", unit: "each", min_quantity: 10)
-      Maker::InventoryTransaction.apply!(item:, user: @user, delta: 2, reason: "initial")
+      item = @user.inventory_items.create!(name: "M3 bolt", unit: "each", min_quantity: 10)
+      InventoryTransaction.apply!(item:, user: @user, delta: 2, reason: "initial")
       get root_path
       assert_select ".home-attention .attention-row--warn .attention-text a[href=?]", inventory_item_path(item), text: "M3 bolt"
     end

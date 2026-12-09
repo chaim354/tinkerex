@@ -56,9 +56,9 @@ module Files
     # string, and the honest response to junk is the ordinary page.
     def history_walk_limit
       requested = params[:walk_limit].to_i
-      return Maker::Git::History::DEFAULT_WALK_LIMIT if requested <= 0
+      return Git::History::DEFAULT_WALK_LIMIT if requested <= 0
 
-      requested.clamp(1, Maker::Git::History::MAX_WALK_LIMIT)
+      requested.clamp(1, Git::History::MAX_WALK_LIMIT)
     end
   end
 end

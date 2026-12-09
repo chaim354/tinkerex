@@ -25,15 +25,15 @@ module Tools
     # have and says what is in them, as Model Stats and Print Cost does; the calculator is a
     # calculator. Each key names its card's partial (tools/home/_<key>_card), and a built-in card
     # comes first in its section, since it is there on every server. Every key in
-    # Maker::ToolPins::BUILT_IN is here once (home_controller_test.rb), or a new built-in tool would
+    # ToolPins::BUILT_IN is here once (home_controller_test.rb), or a new built-in tool would
     # have a pin and no card.
     BUILT_IN = {
-      "inspect" => [ Maker::ToolPins::MATERIAL ],
-      "reference" => [ Maker::ToolPins::CALCULATOR ]
+      "inspect" => [ ToolPins::MATERIAL ],
+      "reference" => [ ToolPins::CALCULATOR ]
     }.freeze
 
     def index
-      @addons = Maker::Addons::Registry.all
+      @addons = Addons::Registry.all
       # SECTIONS COMPUTED HERE, AN EMPTY ONE DROPPED: a heading over nothing reads as a tool that
       # failed to load. Each addon lands in exactly one section, so the add-on cards the page draws
       # are exactly `@addons` — home_controller_test.rb counts them through the sections.
@@ -49,12 +49,12 @@ module Tools
       # docs/invariants/addons.md names both states as live: OVH blanks ADDON_SOURCE_URL today and
       # gets an empty gallery on purpose. Asking the SOURCE, not the addon list, is what tells them
       # apart.
-      @addon_source_configured = Maker::Addons::Source.configured?
+      @addon_source_configured = Addons::Source.configured?
       # WHY A TOOL NEVER APPEARED — Registry.problems, the host's own definition of a skipped
       # manifest. LOCAL ENVIRONMENTS ONLY: the author editing a bundle is looking at this page, and
       # in production the cards are read by the maker, who can act on none of it. Production keeps
       # the log line Registry.all writes per problem.
-      @addon_problems = Rails.env.local? ? Maker::Addons::Registry.problems : []
+      @addon_problems = Rails.env.local? ? Addons::Registry.problems : []
     end
   end
 end

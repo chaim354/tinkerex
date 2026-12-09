@@ -149,7 +149,7 @@ export default class extends Controller {
 
   // ONE LAYER ENTRY IS EITHER A FILE OR A WHOLE ARCHIVE. A loose layer is fetched and named as it
   // always was. An entry with `archive: true` is a zipped export: the zip is fetched ONCE through
-  // the same URL a download uses, opened HERE with JSZip — never by Rails (§15; Maker::GerberArchive's
+  // the same URL a download uses, opened HERE with JSZip — never by Rails (§15; GerberArchive's
   // header has the argument) — and each member the server named is handed to tracespace as a File
   // named by its BASENAME, because that is what tracespace identifies a layer from and what the
   // server matched the job file against. A member the zip does not hold fails the whole board, the

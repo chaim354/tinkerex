@@ -43,7 +43,7 @@ module McpServer
     def join(base, name) = base.empty? ? name : "#{base}/#{name}"
 
     # A node's path from the tree the caller built; nil when an ancestor is tombstoned or missing
-    # (Maker::LibraryTree#path_for's "nil is an answer"), rendered as `path: null`, never guessed.
+    # (LibraryTree#path_for's "nil is an answer"), rendered as `path: null`, never guessed.
     def of(tree, node)
       parent = tree.path_for(node.parent_node_id)
       parent && join(parent, node.name)

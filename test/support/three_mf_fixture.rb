@@ -1,5 +1,5 @@
 # REAL 3MF PACKAGES, BUILT IN RUBY — a plain export, a Bambu Studio project and a PrusaSlicer
-# project, for `Maker::ThreeMfManifest` (which parses them) and `test/system/o3dv_test.rb` (where
+# project, for `ThreeMfManifest` (which parses them) and `test/system/o3dv_test.rb` (where
 # three.js's own 3MFLoader really loads them in a browser).
 #
 # BUILT, NOT COMMITTED, for test/support/mesh_fixture.rb's reason and one more of its own: a 3MF is

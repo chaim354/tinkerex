@@ -502,7 +502,7 @@ module Library
     # (nil for a non-renderable name), and `hash` is the content_token for the share/s3 port --
     # the same value `stat` returns, which is what makes the row findable by the UI.
     def enqueue_thumbnail(node, hash)
-      Maker::Previews::Enqueue.call(user: @user, node_id: node.node_id,
+      Previews::Enqueue.call(user: @user, node_id: node.node_id,
                                     name: node.name, version_id: hash)
     rescue StandardError
       nil

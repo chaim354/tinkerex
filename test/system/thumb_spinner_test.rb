@@ -36,10 +36,10 @@ class ThumbSpinnerTest < ApplicationSystemTestCase
     # NO content_hash ON THESE ROWS, so the port reports no content token, no preview row is ever
     # backfilled, and every render below draws the spinner: on share the token IS that column.
     create_node!(@user, node_id: SecureRandom.uuid, name: "part.stl", kind: "file", mtime: 1, size: 1)
-    project = @user.maker_projects.create!(name: "Desk Lamp", visibility: "public")
+    project = @user.projects.create!(name: "Desk Lamp", visibility: "public")
     folder = project_folder_rows!(@user, project)
-    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Maker::ProjectFolders::ROOT)
-    folder.update!(storage_path: File.join(Maker::ProjectFolders::ROOT, project.slug))
+    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
+    folder.update!(storage_path: File.join(ProjectFolders::ROOT, project.slug))
     @root.join(folder.storage_path).mkpath
     # THREE PUBLIC RENDER SITES: a loose file at the folder's root (`.public-files`, on the old list),
     # a build-log photo (`.entry-photos`) and an image block (`a.block-thumb`), the two it missed.

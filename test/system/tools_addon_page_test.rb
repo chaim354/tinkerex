@@ -19,7 +19,7 @@ class ToolsAddonPageTest < ApplicationSystemTestCase
   WIDGET = BASE.merge("key" => "widgetkit", "title" => "Widget Kit", "entry" => "widget.js").freeze
 
   setup do
-    Maker::Addons::Source.stub = FakeAddonSource.new(
+    Addons::Source.stub = FakeAddonSource.new(
       manifests: [ BROKEN, APPENDER, WIDGET ],
       assets: {
         # Throws during module EVALUATION, so `import()` itself rejects: the case where the bundle
@@ -43,7 +43,7 @@ class ToolsAddonPageTest < ApplicationSystemTestCase
     sign_in_as("tools-page@example.com")
   end
 
-  teardown { Maker::Addons::Source.reset! }
+  teardown { Addons::Source.reset! }
 
   test "a bundle that throws while importing says it could not load, the error folded away" do
     visit tools_addon_path("brokenkit")

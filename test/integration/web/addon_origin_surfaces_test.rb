@@ -28,7 +28,7 @@ module Web
     # COUNTS `manifests` CALLS, AND A RAISING DOUBLE WOULD NOT DO. `Registry.manifests` rescues
     # StandardError and answers [], so a stub that raised would be swallowed and the "no Registry
     # call" test below would pass over the regression it exists to catch. Same note, same reason, as
-    # Maker::AddonOriginTest's own counting double.
+    # AddonOriginTest's own counting double.
     class CountingAddonSource < FakeAddonSource
       attr_reader :fetches
 
@@ -58,11 +58,11 @@ module Web
                                    mtime: 1, size: 5)
       # revision 4, not the default 1, so an assertion on the rendered "v4" cannot pass against a
       # hardcoded number.
-      @state = @user.maker_addon_states.create!(addon_key: "boxes", name: "shelf box",
+      @state = @user.addon_states.create!(addon_key: "boxes", name: "shelf box",
                                                 data: {}, revision: 4)
       @state.files.create!(node_id: @from_addon.node_id, role: "output", position: 0)
       @source = CountingAddonSource.new(manifests: [ MANIFEST ])
-      Maker::Addons::Source.stub = @source
+      Addons::Source.stub = @source
     end
 
     teardown do
@@ -70,7 +70,7 @@ module Web
       FileUtils.remove_entry(@root) if @root&.exist?
     end
 
-    teardown { Maker::Addons::Source.reset! }
+    teardown { Addons::Source.reset! }
 
     def expected_url = tools_addon_path("boxes", state: @state.id)
 
@@ -117,7 +117,7 @@ module Web
     # Each draws twice there, in Recently changed and in Loose, so the answers are compared as SETS:
     # the tool's file carries the entry in both places and the plain file in neither.
     test "a project's attachment tiles offer it" do
-      project = @user.maker_projects.create!(name: "Lamp")
+      project = @user.projects.create!(name: "Lamp")
       folder = project_folder_rows!(@user, project)
       [ @from_addon, @plain ].each { |node| node.update!(parent_node_id: folder.node_id) }
       project.file_attachments.create!(user: @user, node_id: @from_addon.node_id, role: "model")
@@ -179,7 +179,7 @@ module Web
     # This is the live shape of an addon whose manifest has been withdrawn, and of an addon-source
     # outage (Registry.manifests answers [] for that request).
     test "output from an addon this deployment no longer serves gets no link" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [ MANIFEST.merge("key" => "other") ])
+      Addons::Source.stub = FakeAddonSource.new(manifests: [ MANIFEST.merge("key" => "other") ])
 
       get files_path
       assert_empty open_urls
@@ -187,7 +187,7 @@ module Web
       assert_select "dl.meta dt", text: "Saved item", count: 0
     end
 
-    # THE PROPERTY THIS FEATURE MUST NOT LOSE. `Maker::Addons::Registry.all` fetches manifests over
+    # THE PROPERTY THIS FEATURE MUST NOT LOSE. `Addons::Registry.all` fetches manifests over
     # HTTP behind a 5-minute cache; making the Files page depend on it unconditionally would turn an
     # addon-source outage into a slow library for a user who has never opened /tools. The cheap
     # indexed query runs FIRST and short-circuits — see AddonOrigins#addon_origins_for.
@@ -202,7 +202,7 @@ module Web
       assert_response :success
       get file_path(@plain.node_id)
       assert_response :success
-      get project_path(@user.maker_projects.create!(name: "Empty"))
+      get project_path(@user.projects.create!(name: "Empty"))
       assert_response :success
       # The browser view asks for a listing on every column it opens, so the same rule binds it.
       get library_children_path(files: 1, menu: 1)

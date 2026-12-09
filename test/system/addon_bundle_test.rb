@@ -24,7 +24,7 @@ require "application_system_test_case"
 # firing before a thread ever freed up). Reading the fixture straight off disk (still through the
 # exact same Tools::AddonAssetsController#show proxy action, still exercising the browser's real
 # ESM/importmap resolution) sidesteps that pool reentrancy entirely. See
-# Maker::Addons::Source::Local's comment for the full account, and CLAUDE.md/STATUS.md for the record
+# Addons::Source::Local's comment for the full account, and CLAUDE.md/STATUS.md for the record
 # of this finding.
 class AddonBundleTest < ApplicationSystemTestCase
   setup do
@@ -80,14 +80,14 @@ class AddonBundleTest < ApplicationSystemTestCase
   # the door checked the folder the user picked and the sweep checked the category folder.
   def project_folder_holding(name)
     user = User.find_by!(email: "bundle@example.com")
-    project = user.maker_projects.create!(name: "Harbor Signs")
+    project = user.projects.create!(name: "Harbor Signs")
     folder = project.ensure_library_folder!(user)
-    state = user.maker_addon_states.create!(addon_key: "fixture", name: "seed", data: {})
-    Maker::Addons::LibraryOutput.write(
+    state = user.addon_states.create!(addon_key: "fixture", name: "seed", data: {})
+    Addons::LibraryOutput.write(
       user:, state:, parent_node_id: folder.node_id,
       files: [ { name:, bytes: "<svg>v1</svg>".b, content_type: "image/svg+xml", role: "output" } ]
     )
-    Maker::ProjectIntake.for_user(user:)
+    ProjectIntake.for_user(user:)
     [ user, folder ]
   end
 
@@ -154,7 +154,7 @@ class AddonBundleTest < ApplicationSystemTestCase
   # the ONLY path on which folder mode ships, and these tests are the only ones that exercise it.
   test "a bundle can drive the host's folder chooser and save into what it picked" do
     user = User.find_by!(email: "bundle@example.com")
-    Maker::LibraryFolder.ensure_path!(user, [ "Projects", "harbor" ])
+    LibraryFolder.ensure_path!(user, [ "Projects", "harbor" ])
 
     visit "/tools/fixture?fname=picked.svg"
     assert_selector "[data-role=fixture-output]", text: "pinned-ok"
@@ -185,7 +185,7 @@ class AddonBundleTest < ApplicationSystemTestCase
   # that loses the file they were about to file.
   test "cancelling the chooser leaves the bundle's destination alone" do
     user = User.find_by!(email: "bundle@example.com")
-    Maker::LibraryFolder.ensure_path!(user, [ "Projects" ])
+    LibraryFolder.ensure_path!(user, [ "Projects" ])
 
     visit "/tools/fixture?fname=cancelled.svg"
     assert_selector "[data-role=fixture-output]", text: "pinned-ok"
@@ -226,7 +226,7 @@ class AddonBundleTest < ApplicationSystemTestCase
   # prints `ctx.defaultFolderLabel` before the modal is ever opened.
   test "the chooser resumes from the folder it was seeded with, in both halves" do
     user = User.find_by!(email: "bundle@example.com")
-    project = user.maker_projects.create!(name: "Lamp")
+    project = user.projects.create!(name: "Lamp")
     folder = project.ensure_library_folder!(user)
 
     # `?in=` IS WHAT MAKES THE DEFAULT FOLDER NON-ROOT

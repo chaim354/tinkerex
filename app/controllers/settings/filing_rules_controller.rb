@@ -4,7 +4,7 @@ module Settings
   # Settings::ShelvesController#index): these are the doors of its extension chips, and every one
   # of them lands back there.
   # Removing a rule never breaks anything downstream: an extension with no rule simply files into
-  # "other" (Maker::ProjectFolders.folder_for), the same answer it gets if it was never seeded.
+  # "other" (ProjectFolders.folder_for), the same answer it gets if it was never seeded.
   #
   # ONE CARD PER FOLDER SINCE STAGE 4, S4-2 (story 4.3). The flat 124-row table was a correct
   # reference and an unusable page: a maker asks "where does laser work go", and the answer was
@@ -24,7 +24,7 @@ module Settings
     include Settings::ShelvesPage
 
     def create
-      rule = current_user.maker_filing_rules.new(filing_rule_params)
+      rule = current_user.filing_rules.new(filing_rule_params)
       if rule.save
         redirect_to settings_shelves_path, notice: "Added .#{rule.ext} to the #{rule.folder}/ shelf."
       else
@@ -38,10 +38,10 @@ module Settings
     # orphan this one's identity. Renaming an extension's rule is Remove-then-add, same as Tags
     # offers no rename either.
     #
-    # SCOPED THROUGH current_user, NEVER Maker::FilingRule.find -- a foreign id must 404, not
+    # SCOPED THROUGH current_user, NEVER FilingRule.find -- a foreign id must 404, not
     # resolve another user's row (the same argument SuppliersController#destroy makes).
     def update
-      rule = current_user.maker_filing_rules.find(params[:id])
+      rule = current_user.filing_rules.find(params[:id])
       if rule.update(params.require(:filing_rule).permit(:folder))
         redirect_to settings_shelves_path, notice: "Moved .#{rule.ext} to the #{rule.folder}/ shelf."
       else
@@ -50,10 +50,10 @@ module Settings
       end
     end
 
-    # SCOPED THROUGH current_user, NEVER Maker::FilingRule.find -- a foreign id must 404, not
+    # SCOPED THROUGH current_user, NEVER FilingRule.find -- a foreign id must 404, not
     # resolve another user's row. Mutation-checked (this task's step 4).
     def destroy
-      rule = current_user.maker_filing_rules.find(params[:id])
+      rule = current_user.filing_rules.find(params[:id])
       rule.destroy!
       redirect_to settings_shelves_path, notice: "Removed .#{rule.ext} from the #{rule.folder}/ shelf."
     end

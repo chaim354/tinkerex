@@ -9,8 +9,8 @@ module Web
   #
   # NO BACKEND IS PINNED HERE, for the same reason settings_reference_test.rb and
   # settings_shelves_test.rb give: SettingsController#show counts
-  # maker_shelves/maker_suppliers/maker_locations/maker_tags, and
-  # Settings::TagsController reads maker_tags/maker_taggings -- neither controller reads `nodes`
+  # shelves/suppliers/locations/tags, and
+  # Settings::TagsController reads tags/taggings -- neither controller reads `nodes`
   # or calls the port at all, so there is nothing for FileLayer.current to answer and nothing for
   # the ambient LIBRARY_BACKEND to change.
   class SettingsHubTest < ActionDispatch::IntegrationTest
@@ -39,14 +39,14 @@ module Web
     # Version stacks follows Theme (its own test is below).
     test "the hub lists nine rows with facts and links" do
       # Three rows, `other` among them: the hub counts what the Shelves page will show
-      # (Maker::Shelves.count_for), and that page always shows `other`.
-      %w[renders prints other].each { |name| @user.maker_shelves.create!(name:) }
-      @user.maker_suppliers.create!(name: "Acme Bolts")
-      @user.maker_suppliers.create!(name: "Bolts Co")
-      @user.maker_suppliers.create!(name: "Zerex Supply")
-      @user.maker_locations.create!(name: "Cabinet B")
-      @user.maker_locations.create!(name: "Drawer B1")
-      %w[laser firmware enclosure wiring].each { |name| @user.maker_tags.create!(name:) }
+      # (Shelves.count_for), and that page always shows `other`.
+      %w[renders prints other].each { |name| @user.shelves.create!(name:) }
+      @user.suppliers.create!(name: "Acme Bolts")
+      @user.suppliers.create!(name: "Bolts Co")
+      @user.suppliers.create!(name: "Zerex Supply")
+      @user.locations.create!(name: "Cabinet B")
+      @user.locations.create!(name: "Drawer B1")
+      %w[laser firmware enclosure wiring].each { |name| @user.tags.create!(name:) }
 
       get settings_path
 
@@ -84,13 +84,13 @@ module Web
     # in review): every existing user had filing rules and no shelf rows the day Shelves shipped,
     # and a plain row count read "0 shelves" until they opened the page.
     test "the shelves fact counts before the Shelves page has ever been opened" do
-      Maker::FilingRules.seed!(@user)
-      assert_not @user.maker_shelves.exists?
+      FilingRules.seed!(@user)
+      assert_not @user.shelves.exists?
 
       get settings_path
 
-      assert_select ".settings-fact", text: "#{Maker::ProjectFolders::ROLE_FOLDERS.values.uniq.size} shelves"
-      assert_not @user.maker_shelves.exists?, "the hub must not make the rows itself"
+      assert_select ".settings-fact", text: "#{ProjectFolders::ROLE_FOLDERS.values.uniq.size} shelves"
+      assert_not @user.shelves.exists?, "the hub must not make the rows itself"
     end
 
     test "the theme row is a three-way choice" do
@@ -114,7 +114,7 @@ module Web
     end
 
     # THE ACCOUNT'S VERSION-STACK DEFAULT (2026-11-24), the hub's one write: what every project
-    # follows unless it chose (Maker::Project#stacking?), and what the Library and Search read. The
+    # follows unless it chose (Project#stacking?), and what the Library and Search read. The
     # Theme row's shape — a named group, the state on aria-pressed — with each button a PATCH.
     test "the version stacks row sets the account's default" do
       get settings_path
@@ -156,12 +156,12 @@ module Web
     # ============================================================ The tags list
 
     test "the tags list shows every tag A to Z with how many things wear it, and a Remove" do
-      laser = @user.maker_tags.create!(name: "laser")
-      @user.maker_tags.create!(name: "firmware")
-      project = @user.maker_projects.create!(name: "Desk Lamp")
-      model = @user.maker_models.create!(title: "Bracket", slug: "bracket")
-      Maker::Tagging.create!(user: @user, tag: laser, taggable: project)
-      Maker::Tagging.create!(user: @user, tag: laser, taggable: model)
+      laser = @user.tags.create!(name: "laser")
+      @user.tags.create!(name: "firmware")
+      project = @user.projects.create!(name: "Desk Lamp")
+      model = @user.models.create!(title: "Bracket", slug: "bracket")
+      Tagging.create!(user: @user, tag: laser, taggable: project)
+      Tagging.create!(user: @user, tag: laser, taggable: model)
 
       get settings_tags_path
 
@@ -177,35 +177,35 @@ module Web
     end
 
     test "removing a tag drops it and its taggings but leaves what wore it untouched" do
-      laser = @user.maker_tags.create!(name: "laser")
-      project = @user.maker_projects.create!(name: "Desk Lamp")
-      model = @user.maker_models.create!(title: "Bracket", slug: "bracket")
-      Maker::Tagging.create!(user: @user, tag: laser, taggable: project)
-      Maker::Tagging.create!(user: @user, tag: laser, taggable: model)
-      item = @user.maker_inventory_items.create!(name: "Laser lens")
-      Maker::Tagging.create!(user: @user, tag: laser, taggable: item)
+      laser = @user.tags.create!(name: "laser")
+      project = @user.projects.create!(name: "Desk Lamp")
+      model = @user.models.create!(title: "Bracket", slug: "bracket")
+      Tagging.create!(user: @user, tag: laser, taggable: project)
+      Tagging.create!(user: @user, tag: laser, taggable: model)
+      item = @user.inventory_items.create!(name: "Laser lens")
+      Tagging.create!(user: @user, tag: laser, taggable: item)
 
       delete settings_tag_path(laser)
 
       assert_redirected_to settings_tags_path
       assert_match(/removed/i, flash[:notice])
-      assert_nil Maker::Tag.find_by(id: laser.id)
-      assert_equal 0, Maker::Tagging.where(tag_id: laser.id).count
-      assert Maker::Project.exists?(project.id)
-      assert Maker::Model.exists?(model.id)
-      assert Maker::InventoryItem.exists?(item.id)
+      assert_nil Tag.find_by(id: laser.id)
+      assert_equal 0, Tagging.where(tag_id: laser.id).count
+      assert Project.exists?(project.id)
+      assert Model.exists?(model.id)
+      assert InventoryItem.exists?(item.id)
     end
 
     # MUTATION-CHECK (a): swapping the scoped lookup in Settings::TagsController#destroy for a
-    # bare `Maker::Tag.find(params[:id])` turns this from a 404 into a real delete of another
+    # bare `Tag.find(params[:id])` turns this from a 404 into a real delete of another
     # user's row -- the same shape settings_reference_test.rb pins for Suppliers and Locations.
     test "another user's tag cannot be removed" do
-      theirs = other_user!.maker_tags.create!(name: "not-yours")
+      theirs = other_user!.tags.create!(name: "not-yours")
 
       delete settings_tag_path(theirs)
 
       assert_response :not_found
-      assert_predicate Maker::Tag.find_by(id: theirs.id), :present?
+      assert_predicate Tag.find_by(id: theirs.id), :present?
     end
 
     test "an empty tags list still renders" do

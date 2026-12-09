@@ -2,8 +2,8 @@
   ONE REPOSITORY'S CARD (stage 3, S3-2): the README rendered, the latest commit, the current tag,
   links to the commit and history pages. Rendered at the top of a repository's folder panel, and
   under the path bar when a repository is opened inside one (projects/_folder_panel, 2026-11-24),
-  before its files — Maker::RepoCard.for already computed everything here from
-  Maker::Git::LocalRepo and the port; this partial only lays it out.
+  before its files — RepoCard.for already computed everything here from
+  Git::LocalRepo and the port; this partial only lays it out.
 
   Commits/History repeat links a repository panel's head already carries — deliberately: the head
   stays for when a maker scans the panel headers alone, and the card is a self-contained unit a
@@ -14,7 +14,7 @@
   A NESTED repository's card still renders its own README here, read-only — that README is not the
   project's.
 
-  Local: card (Maker::RepoCard).
+  Local: card (RepoCard).
 %>
 <div class="repo-card">
   <div class="repo-facts">

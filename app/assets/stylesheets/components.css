@@ -424,7 +424,7 @@
   .grid-card:hover .thumb { border-color: var(--fg); }
   .grid-card .grid-name { font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 
-  /* --- Version stacks (2026-11-19; Maker::VersionStacks, stack_controller.js). A STACK is one card
+  /* --- Version stacks (2026-11-19; VersionStacks, stack_controller.js). A STACK is one card
      standing for several versions of a part: its thumb takes the strong line and two copies drawn
      behind it, up and to the right (each the surface inside a line: a shadow spread by -1px over one
      that is not), its name is bold and a `.badge` carries the count. The card, or a list row's name,
@@ -477,7 +477,7 @@
      `text-transform: capitalize` IS GONE AND MUST NOT COME BACK. It cannot know that
      `want_to_print` reads "Wanted", so it rendered "Want To Print" beside a filter chip saying
      "Wanted" — one state, two words, one screen. Labels come from a hash keyed on the enum
-     (Maker::Model::PRINT_STATUS_LABELS, Maker::ProjectKind::LABELS) so both callers read one
+     (Model::PRINT_STATUS_LABELS, ProjectKind::LABELS) so both callers read one
      source. `.tag-chip` KEEPS `lowercase`: a tag is user-entered and lowercasing it is a real
      normalisation, not a display trick. Since the 2026-10-08 redesign a `.badge` is
      square-shouldered (`--radius-control`) where a `.chip` stays round: shape says

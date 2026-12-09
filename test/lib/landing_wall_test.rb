@@ -46,13 +46,13 @@ class LandingWallTest < ActiveSupport::TestCase
   end
 
   test "a tile is the library's own render of the file, written as <name>-<ext>.png" do
-    skip "resvg is not on this machine" unless Maker::Previews::Svg.available?
+    skip "resvg is not on this machine" unless Previews::Svg.available?
     seed!("Laser/a.svg", SVG)
 
     paths = Tinkerex::Landing.render_wall(seed_dir: @seed, out_dir: @out, tiles: [ tile("Laser/a.svg") ])
 
     assert_equal [ @out.join("a-svg.png") ], paths
-    expected = Maker::Previews::Registry.render(Maker::Previews::Svg, SVG, ext: "svg", kind: "thumbnail",
+    expected = Previews::Registry.render(Previews::Svg, SVG, ext: "svg", kind: "thumbnail",
                                                 size: Tinkerex::Landing::SIZE)[:bytes]
     assert_equal expected.b, @out.join("a-svg.png").binread
   end
@@ -61,7 +61,7 @@ class LandingWallTest < ActiveSupport::TestCase
   # `bin/rails landing:wall` as a backtrace naming no file. Real bytes through the real renderer --
   # resvg rejects a file that is not SVG -- never a stubbed one.
   test "a renderer's own failure is refused naming the tile, and writes nothing" do
-    skip "resvg is not on this machine" unless Maker::Previews::Svg.available?
+    skip "resvg is not on this machine" unless Previews::Svg.available?
     seed!("Laser/broken.svg", "not svg")
 
     err = assert_raises(Tinkerex::Landing::Error) do
@@ -72,7 +72,7 @@ class LandingWallTest < ActiveSupport::TestCase
   end
 
   test "a refused tile writes nothing, not even the tiles before it" do
-    skip "resvg is not on this machine" unless Maker::Previews::Svg.available?
+    skip "resvg is not on this machine" unless Previews::Svg.available?
     seed!("Laser/a.svg", SVG)
 
     assert_raises(Tinkerex::Landing::Error) do

@@ -6,7 +6,7 @@ module Web
   #
   # A SESSION-AUTHED ROUTE IN THE PRIVATE NAMESPACE (spec §7). Public::BaseController is untouched:
   # it still 404s a private project to everyone including its owner, and this page reaches the same
-  # partials over the same Maker::PublicProject without going through it.
+  # partials over the same PublicProject without going through it.
   class ProjectPreviewTest < ActionDispatch::IntegrationTest
     include PublicFixture
 
@@ -103,7 +103,7 @@ module Web
 
     test "another maker's project is a 404" do
       other = make_owner!(handle: "bob")
-      theirs = other.maker_projects.create!(name: "Theirs")
+      theirs = other.projects.create!(name: "Theirs")
 
       get preview_project_path(theirs)
 

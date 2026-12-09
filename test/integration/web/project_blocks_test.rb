@@ -15,7 +15,7 @@ module Web
     setup do
       @user = User.create!(email: "blocks-#{SecureRandom.hex(4)}@example.com", password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
-      @project = @user.maker_projects.create!(name: "Desk Lamp", description: "A lamp.")
+      @project = @user.projects.create!(name: "Desk Lamp", description: "A lamp.")
       @folder = project_folder_rows!(@user, @project)
       @photos = dir!("photos", @folder.node_id)
       @side = file!("side.jpg", @photos.node_id)
@@ -43,9 +43,9 @@ module Web
       end
       # THE SANITISER'S OWN CLAIM, ASSERTED ON THE WHOLE DOCUMENT rather than only as an absent
       # ELEMENT inside the block above: `assert_select "script"` sees an element, so a body rendered
-      # through kramdown WITHOUT Maker::Markdown's sanitiser fails it — but a `<script>` that
+      # through kramdown WITHOUT Markdown's sanitiser fails it — but a `<script>` that
       # survived as escaped TEXT would be a text node no assert_select in this suite can see (the
-      # shape §14d records for a leaked ERB comment). Maker::Markdown removes the executable element
+      # shape §14d records for a leaked ERB comment). Markdown removes the executable element
       # WITH its content, so the payload is gone from the bytes, not merely from the DOM.
       refute_includes response.body, "alert(1)", "the block's script survived into the page"
       assert_select "div.panel-slot.panel--half > section.block-panel.block--link[id=?]", bkey(link) do
@@ -81,7 +81,7 @@ module Web
       b = block!(kind: "text", body: "b")
       get project_path(@project)
       ids = css_select(PANEL_SECTIONS).map { |s| s["id"] }
-      # `project-readme`: the README panel leads the fixed panels since 2026-11-05 (Maker::ProjectKind::LEAD).
+      # `project-readme`: the README panel leads the fixed panels since 2026-11-05 (ProjectKind::LEAD).
       assert_equal [ bkey(a), bkey(b), "project-readme" ], ids.first(3)
     end
 
@@ -150,10 +150,10 @@ module Web
     end
 
     test "Add block is disabled at the cap" do
-      Maker::ProjectBlock::CAP.times { |i| block!(kind: "text", body: "b#{i}") }
+      ProjectBlock::CAP.times { |i| block!(kind: "text", body: "b#{i}") }
       get edit_layout_project_path(@project)
-      assert_select "details.layout-add button[data-action='layout-editor#addBlock'][disabled]", Maker::ProjectBlock::KINDS.size
-      assert_select "details.layout-add .layout-add-cap", text: /#{Maker::ProjectBlock::CAP} blocks/
+      assert_select "details.layout-add button[data-action='layout-editor#addBlock'][disabled]", ProjectBlock::KINDS.size
+      assert_select "details.layout-add .layout-add-cap", text: /#{ProjectBlock::CAP} blocks/
     end
 
     # --- the preview helper -----------------------------------------------------------------------------
@@ -162,7 +162,7 @@ module Web
       # THE RAW HTML IS QUOTED ON PURPOSE. kramdown leaves an UNQUOTED `<img src=x onerror=…>` as
       # escaped TEXT, so the literal word "onerror" survives into the document and the refutation
       # below could never pass over markup that was in fact neutralised — measured, not assumed
-      # (`Maker::Markdown.render` on the unquoted form answers `&lt;img src=x onerror=alert(1)&gt;`).
+      # (`Markdown.render` on the unquoted form answers `&lt;img src=x onerror=alert(1)&gt;`).
       post preview_project_layout_path(@project),
            params: { markdown: %(**b** <img src="x" onerror="alert(1)"> [a](javascript:x)) }, as: :json
       assert_response :success
@@ -170,11 +170,11 @@ module Web
       refute_includes response.body, "onerror"
       refute_includes response.body, "javascript:"
 
-      post preview_project_layout_path(@project), params: { markdown: "x" * (Maker::ProjectBlock::BODY_MAX + 1) }, as: :json
+      post preview_project_layout_path(@project), params: { markdown: "x" * (ProjectBlock::BODY_MAX + 1) }, as: :json
       assert_response :unprocessable_entity
 
       other = User.create!(email: "o-#{SecureRandom.hex(4)}@example.com", password: PASSWORD, confirmed_at: Time.current)
-      theirs = other.maker_projects.create!(name: "Theirs")
+      theirs = other.projects.create!(name: "Theirs")
       post preview_project_layout_path(theirs), params: { markdown: "x" }, as: :json
       assert_response :not_found
     end
@@ -202,7 +202,7 @@ module Web
       end
       assert_redirected_to project_path(@project)
       @project.reload
-      assert_nil Maker::ProjectBlock.find_by(id: gone.id), "a block absent from the draft is destroyed"
+      assert_nil ProjectBlock.find_by(id: gone.id), "a block absent from the draft is destroyed"
       keep.reload
       assert_equal [ "Kept", "new body" ], [ keep.heading, keep.body ]
       new_link = @project.blocks.find_by(kind: "link")
@@ -236,8 +236,8 @@ module Web
     end
 
     # THE MODEL IS THE SECOND LOCK AND THE TRANSACTION IS WHAT MAKES IT SAFE (spec §5). `https://[`
-    # passes Maker::LayoutDocument's URL_FORMAT — that pattern asks about the SHAPE of the string
-    # and never parses it — and fails Maker::ProjectBlock, whose `valid_link_url?` does. So the
+    # passes LayoutDocument's URL_FORMAT — that pattern asks about the SHAPE of the string
+    # and never parses it — and fails ProjectBlock, whose `valid_link_url?` does. So the
     # draft is accepted, the earlier block is UPDATED, and only then does a row refuse to save:
     # without one transaction around the lot, this Save would leave half a document written.
     test "a block the document accepts and the model refuses rolls the whole Save back" do
@@ -271,7 +271,7 @@ module Web
       assert_equal "A lamp.", @project.reload.description
     end
 
-    # THE COVER FREEZE (found in review): `Maker::Project#cover_node_id` derives a cover from the
+    # THE COVER FREEZE (found in review): `Project#cover_node_id` derives a cover from the
     # attachments when none is chosen. Drafting THAT and writing it back would turn the guess into a
     # choice on every Save, and the hero would stop following the attachments.
     test "a Save that says nothing new about the cover leaves a derived cover derived" do
@@ -305,16 +305,16 @@ module Web
       assert_match(/\A# The page holds an entry that cannot be saved yet \(Entry 1: a text block needs a heading or a body\.\); this is the last saved layout\.\n/, response.body)
 
       get edit_layout_project_path(@project)
-      assert_select "div.layout-editor[data-layout-editor-block-cap-value=?]", Maker::ProjectBlock::CAP.to_s, 1
+      assert_select "div.layout-editor[data-layout-editor-block-cap-value=?]", ProjectBlock::CAP.to_s, 1
     end
 
     test "Save refuses a draft over the cap" do
-      Maker::ProjectBlock::CAP.times { |i| block!(kind: "text", body: "b#{i}") }
+      ProjectBlock::CAP.times { |i| block!(kind: "text", body: "b#{i}") }
       entries = @project.blocks.map { |b| { key: b.layout_key, kind: "text", hidden: false, width: "full", body: b.body } }
       entries << { key: "block:new-1", kind: "text", hidden: false, width: "full", body: "one more" }
       patch project_panels_path(@project), params: { layout: draft_with(*entries).to_json }
       assert_redirected_to edit_layout_project_path(@project)
-      assert_equal Maker::ProjectBlock::CAP, @project.blocks.count
+      assert_equal ProjectBlock::CAP, @project.blocks.count
     end
   end
 end

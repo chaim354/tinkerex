@@ -19,7 +19,7 @@
   NO RENAME AND NO REMOVE ON `other`: a name is a folder on disk in every project, and `other` is
   where an extension with no shelf files (Settings::ShelvesController#destroy refuses it too).
 
-  Locals: shelf (a Maker::Shelf), by_folder (folder name to its rules, grouped once by
+  Locals: shelf (a Shelf), by_folder (folder name to its rules, grouped once by
   Settings::ShelvesPage -- a `where` here would be a query per card), groups (the user's groups, for
   the Group menu), level (2 for a shelf in no group, 3 under a group's h2), failed_shelf and new_rule
   (a refused update of a shelf, a refused added extension; nil when nothing was refused).
@@ -87,14 +87,14 @@
       <%= shelf.errors.full_messages.to_sentence.chomp(".") %>.</div>
   <% end %>
   <%# scope: :shelf is what Settings::ShelvesController#update requires. A namespaced model scopes
-      to maker_shelf on its own, which that action would refuse as a missing param (section 14d).
+      to shelf on its own, which that action would refuse as a missing param (section 14d).
       The model is the refused shelf after a refusal, so its selects keep what was chosen. %>
   <%= form_with model: shelf, url: settings_shelf_path(saved), scope: :shelf, method: :patch,
                 class: "shelf-settings" do |f| %>
     <label class="field">
       <span>View</span>
       <%= f.select :default_view,
-                   [ [ "Automatic", "" ], *Maker::Project::VIEWS.map { |v| [ v.capitalize, v ] } ],
+                   [ [ "Automatic", "" ], *Project::VIEWS.map { |v| [ v.capitalize, v ] } ],
                    {}, id: nil %>
     </label>
     <label class="field">

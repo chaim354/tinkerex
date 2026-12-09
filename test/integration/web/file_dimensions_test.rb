@@ -26,15 +26,15 @@ module Web
       token = FileLayer.current.stat(@user, node_id: node.node_id).content_token
       # THIS BUILD'S revision, so the page's own heal (Enqueue.needs_job?) has nothing to rebuild and
       # the row's status is the one each test names.
-      row = @user.maker_previews.create!(node_id: node.node_id, version_id: token, kind: "thumbnail",
+      row = @user.previews.create!(node_id: node.node_id, version_id: token, kind: "thumbnail",
                                          status:, metadata:,
-                                         renderer_revision: Maker::Previews::Enqueue.revision_for_name(name, "thumbnail"))
+                                         renderer_revision: Previews::Enqueue.revision_for_name(name, "thumbnail"))
       row.asset.attach(io: StringIO.new("\x89PNG".b), filename: "t.png", content_type: "image/png") if picture
       node
     end
 
     test "an SVG's facts give its drawing's size in mm and inches, and draw no Laser settings panel" do
-      node = file_with("plate.svg", Maker::Previews::Dimensions.measure("plate.svg", fixture("plate.svg")))
+      node = file_with("plate.svg", Previews::Dimensions.measure("plate.svg", fixture("plate.svg")))
 
       get file_path(node.node_id)
       assert_response :success
@@ -44,14 +44,14 @@ module Web
     end
 
     test "a DXF's facts read the same way" do
-      node = file_with("plate.dxf", Maker::Previews::Dimensions.measure("plate.dxf", fixture("plate.dxf")))
+      node = file_with("plate.dxf", Previews::Dimensions.measure("plate.dxf", fixture("plate.dxf")))
 
       get file_path(node.node_id)
       assert_select "dl.meta dd.file-dimensions", text: "80 × 40 mm · 3.15 × 1.57 in"
     end
 
     test "a LightBurn file's size moves from the Laser settings panel to the facts" do
-      meta = Maker::Previews::LbrnMetadata.parse(fixture("nested-plate.lbrn2"))
+      meta = Previews::LbrnMetadata.parse(fixture("nested-plate.lbrn2"))
       node = file_with("plate.lbrn2", meta)
 
       get file_path(node.node_id)
@@ -70,7 +70,7 @@ module Web
     end
 
     test "a multi-page file lists each page in both units, here and in the Pages table" do
-      node = file_with("pages.lbrn2", Maker::Previews::LbrnMetadata.parse(fixture("pages.lbrn2")))
+      node = file_with("pages.lbrn2", Previews::LbrnMetadata.parse(fixture("pages.lbrn2")))
 
       get file_path(node.node_id)
       assert_select ".file-dimensions-page", text: /\APage 1:\s+205 × 50 mm · 8\.07 × 1\.97 in\z/

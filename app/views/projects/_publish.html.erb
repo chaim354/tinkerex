@@ -16,13 +16,13 @@
   intro from the layout, and `return_to` names the tab both outcomes of a save come back to.
 
   `scope: :project` — form_with over a NAMESPACED model would otherwise name the fields
-  `maker_project[...]`, which ProjectsController's `params.require(:project)` rejects and every
+  `project[...]`, which ProjectsController's `params.require(:project)` rejects and every
   save would silently drop (§14d, shipped twice). Asserted as RENDERED in publishing_test.rb.
 
   Locals: project; folder_path — the project folder's path from the LISTING (nil when the project
   has no folder yet), named in the warning because permission is granted from the folder NODE
-  (Maker::PublicProject#permits?) and a path rebuilt from ROOT + slug can name a folder that is
-  not it: Maker::ProjectDiscovery keeps the folder's own name (`Projects/Desk Lamp`) and slugifies
+  (PublicProject#permits?) and a path rebuilt from ROOT + slug can name a folder that is
+  not it: ProjectDiscovery keeps the folder's own name (`Projects/Desk Lamp`) and slugifies
   the slug (`desk-lamp`) — project_folders.rb records the same trap for ProjectIntake#place.
 
   A REFUSED SAVE RE-RENDERS THIS TAB WITH WHAT WAS TYPED (2026-11-02, the UX audit's B3): the radios
@@ -44,7 +44,7 @@
 
   <% if project.user.handle.blank? %>
     <%# A HANDLE BEFORE A URL: the public page lives at /u/<handle>/<slug>, so with none there is
-        nothing to publish TO and Maker::Project refuses the save. Claimed here rather than on the
+        nothing to publish TO and Project refuses the save. Claimed here rather than on the
         Account page two navigations away — the same door (Settings::HandlesController), told where
         to come back to by a project SLUG it resolves itself. %>
     <p class="muted">Public projects live at <code>/u/&lt;handle&gt;/<%= project.slug %></code>. Choose a handle to publish.</p>
@@ -82,13 +82,13 @@
       <label class="field">
         <span>License</span>
         <%= f.select :license,
-                     options_for_select([ [ "None", "" ] ] + Maker::Project::LICENSES.map { |id, l| [ "#{l} (#{id})", id ] },
+                     options_for_select([ [ "None", "" ] ] + Project::LICENSES.map { |id, l| [ "#{l} (#{id})", id ] },
                                         project.license) %>
       </label>
 
       <%# EVERYTHING IN THE FOLDER, NOT JUST WHAT IS ON THE PAGE — AND THE ATTACHMENTS OUTSIDE IT.
           Permission is by ANCESTRY of the folder node plus every file attached to the project or
-          to a build-log entry (Maker::PublicProject#permits?), so a file past the listing's cap is
+          to a build-log entry (PublicProject#permits?), so a file past the listing's cap is
           downloadable and so is an attachment that lives elsewhere in the library. A consent
           sentence that named only the folder asked consent for part of it (found in review).
           Said before the button, not in the flash afterwards. %>

@@ -3,7 +3,7 @@
 §14a/§14b/§14d material for the git surface a maker sees on a repository they brought into the
 library. Written with `tinkerex#178` and kept out of CLAUDE.md because it binds inside one
 subsystem: the rules are here, the story is in the spec and in Forgejo (§11). Read this before
-touching `app/services/maker/git/`, `app/services/library/working_tree.rb`,
+touching `app/services/git/`, `app/services/library/working_tree.rb`,
 `app/controllers/repo_commits_controller.rb`, `app/views/repo_commits/show.html.erb`,
 `app/controllers/repo_histories_controller.rb`,
 `FilesController#update`, `app/controllers/files/{histories,revisions,restores}_controller.rb`, `test/support/git_repo_fixture.rb`,
@@ -34,7 +34,7 @@ outside the three counts above. **Read it before assuming any refusal in this fi
 
 ## Bytes the catalog tracks go through the port; bytes git owns never do
 
-The file write is `Maker::Addons::LibraryOutput.write_bytes!(..., replace: true)` — the port, which
+The file write is `Addons::LibraryOutput.write_bytes!(..., replace: true)` — the port, which
 REUSES the node. The git write is rugged, straight into `.git`: blobs, trees, the commit, the index.
 The two never swap doors. Only the PATH crosses, from `FileLayer::Share#absolute_path` into
 `LocalRepo#workdir`.
@@ -68,7 +68,7 @@ maker browsing a `.rb` or a `.gcode` their slicer wrote was handed a **writable 
 with no history**. Reading such a file is the common case, and a writable editor with no undo is a
 worse offer than showing it. Narrowed the same day to `FilesController::EDITABLE_WITHOUT_HISTORY`.
 
-**`EDITABLE_WITHOUT_HISTORY` IS NOT A SUBSET OF `Maker::FileAttachment.text?`, AND THE TWO QUESTIONS
+**`EDITABLE_WITHOUT_HISTORY` IS NOT A SUBSET OF `FileAttachment.text?`, AND THE TWO QUESTIONS
 DIFFER.** `text?` asks *"can this be displayed as text"* and governs the VIEWER, which is unchanged
 and deliberately wide. The list asks *"is losing the previous contents of this acceptable"*, which
 only the maker's own prose is. An extensionless text file is read-only outside a repository for the
@@ -96,38 +96,38 @@ so a note that renders everywhere — the same defect as one that renders nowher
 definition to happen, which is what one partial prevents.
 
 **ON A `.md` FILE PAGE THAT SOURCE VIEW IS BEHIND A TOGGLE (2026-11-02, the UX audit's D8).** The page
-opens on a Rendered view (`files/_markdown_view`, `Maker::MarkdownFile`) and the editor, its note and
+opens on a Rendered view (`files/_markdown_view`, `MarkdownFile`) and the editor, its note and
 its Save bar are the Source pane, unchanged and mounted while hidden — every rule in this file binds
 there exactly as before. A Save in Source announces itself (`editor:saved`), and pressing Rendered
 after one reloads the page, so the rendered view is never of bytes the save replaced.
 
 **What still holds, unchanged, and what breaks if you undo any of it.**
 
-- **The bytes go through the port**, `Maker::TextSave` → `Maker::Addons::LibraryOutput.write_bytes!`
+- **The bytes go through the port**, `TextSave` → `Addons::LibraryOutput.write_bytes!`
   → `FileLayer#write` / the two-phase upload. Never `File.write`, never a delete-then-create: both
   orphan every attachment, BOM line and tag on the node, silently (§14a).
 - **`replace: true`, so the node survives.** A README is attachable, taggable and BOM-linkable like
   any other file, and so is anything else the editor now reaches.
 - **The `base_token` stale check** — a 409 on the file page, an alert on the project page, one
-  `Maker::TextSave` result underneath. The editor edited some version; if the port's content token moved
+  `TextSave` result underneath. The editor edited some version; if the port's content token moved
   under it, the save is refused rather than discarding whatever moved it. **As of the catalog's last
   observation**: on share and s3 `stat` answers from the row, not the disk, so a desktop edit made
   after the last scan and before Save is overwritten (measured in S4-4's review). That window is
   §14b's bounded staleness, the no-history note is what names it to the maker, and closing it is a
   port question — do not "fix" it with a disk read in the door.
 - **A `.lock` is still refused and never deleted**, and a detached HEAD or a half-finished
-  operation still refuses — this door does not touch `Maker::Git::LocalRepo` at all, so it inherits
+  operation still refuses — this door does not touch `Git::LocalRepo` at all, so it inherits
   those refusals by not having a git path to skip.
 - **Restore is still git-only** and still writes a pending edit rather than committing.
   `Files::RestoresController#create` keeps its own `root.nil?` refusal, which `FilesController#update` no longer has, and
   that asymmetry is deliberate: a restore is undone by committing or reverting it, so a restore
   where there is no repository is a trap rather than a feature. There is no "undo" on the editor
   door, which is exactly what the note on it says.
-- **A pending `Maker::RepoEdit` is still recorded when the folder IS a working tree**, so a file
+- **A pending `RepoEdit` is still recorded when the folder IS a working tree**, so a file
   saved in a repository shows up in the commit box like any other edit. **The three doors stay
-  branchless about this** because `Maker::TextSave` records one only when a repo root is `present?`
+  branchless about this** because `TextSave` records one only when a repo root is `present?`
   AND `local_worktree?` — a file outside a repository arrives with a nil root and gets no row.
-  Drop that `present?` term and `maker_repo_edits.repo_root_node_id`'s NOT NULL turns an ordinary
+  Drop that `present?` term and `repo_edits.repo_root_node_id`'s NOT NULL turns an ordinary
   save into a 500 (mutation-checked, 2026-09-10).
 - **The 200,000-byte cap is still the SERVER's**, read from `FilesController::EDITABLE_MAX_BYTES`
   rather than copied — and it is now the ONLY term left in `@editable` besides "is this text", so it
@@ -135,10 +135,10 @@ after one reloads the page, so the rendered view is never of bytes the save repl
 
 **THE README DOOR IS STILL CONFINED STRUCTURALLY, NOT BY A NAME CHECK, AND THAT DID NOT LOOSEN.**
 It takes **no node id from the client**: it resolves the file through
-`Maker::Readme.row_in(listing.loose)` — the same call the README panel renders from — so the
-only file it can ever write is one of the six `Maker::Readme::NAMES` at the project folder's root.
+`Readme.row_in(listing.loose)` — the same call the README panel renders from — so the
+only file it can ever write is one of the six `Readme::NAMES` at the project folder's root.
 **Since 2026-11-05 that door also EXPANDS the README's live regions before writing**
-(`Maker::Readme::Live`, `:file` mode; `docs/superpowers/specs/2026-11-05-readme-panel-live-regions-design.md`
+(`Readme::Live`, `:file` mode; `docs/superpowers/specs/2026-11-05-readme-panel-live-regions-design.md`
 §6): the snapshot between a region's markers is regenerated on every Save from the project page, and
 nowhere else — a save from the Files page or an edit in Finder keeps the old snapshot until the next
 Save there.
@@ -149,7 +149,7 @@ cannot reach, and it is worth keeping for the first reason alone.
 D3's fuller wording ("Markdown is editable anywhere", story 2.13) shipped on 2026-09-10 and shipped
 **wider than it was written** — every text file, not only `.md` — with the surfaces this paragraph
 used to say it needed: the file page's editor (`files/viewers/_code`'s `editable` branch), its own
-no-history note (the shared partial above) and the thumbnail re-enqueue `Maker::TextSave` already
+no-history note (the shared partial above) and the thumbnail re-enqueue `TextSave` already
 carried. What that width costs is worth knowing before it is widened again: `codeview`, the
 read-only viewer, is now reachable only for an over-cap file and for a visitor's public page, so a
 change that raises `EDITABLE_MAX_BYTES` also retires the read-only mount from the signed-in app.
@@ -159,8 +159,8 @@ change that raises `EDITABLE_MAX_BYTES` also retires the read-only mount from th
 — the owner asked for "view and do basic edits", and `EDITABLE_WITHOUT_HISTORY` is the TEXT door's
 answer to "is losing the previous contents acceptable", not this one's. The trade is named the same
 way, `shared/_no_history_note` above the grid, keyed on `versioned?`. Everything in the list above
-still holds because the save IS `Maker::TextSave` with the rebuilt bytes: the port (never a
-`File.write`), `replace: true`, the two-armed stale check, a pending `Maker::RepoEdit` inside a
+still holds because the save IS `TextSave` with the rebuilt bytes: the port (never a
+`File.write`), `replace: true`, the two-armed stale check, a pending `RepoEdit` inside a
 working tree and nothing outside one. Do not give this door its own write — a fourth copy is the
 drift §14d's named-service rule exists to stop. What is the workbook's own (the operations, what a
 typed value becomes, which row operations a sheet can take) is `docs/invariants/files-preview.md`,
@@ -171,7 +171,7 @@ typed value becomes, which row operations a sheet can take) is `docs/invariants/
 share true, s3 and chunk_remote false — so swapping one for the other changes no behaviour anywhere
 and **no behavioural test can go red for it**. The only instrument that can see it is
 `test/architecture_invariants_test.rb`'s `test_the_git_surface_never_branches_on_an_adapter_class`,
-which scans `app/services/maker/git/**`, `app/controllers/**` and `working_tree.rb`, skips comment
+which scans `app/services/git/**`, `app/controllers/**` and `working_tree.rb`, skips comment
 lines, and asserts each of the three arms is non-empty first.
 
 The consequence is §14b's, already paid once: `Library::ScanJob`'s gate WAS an
@@ -179,14 +179,14 @@ The consequence is §14b's, already paid once: `Library::ScanJob`'s gate WAS an
 indexed**. Widening commits to another backend is a new ANSWER in `FileLayer::Capabilities`, never a
 rewrite of the callers.
 
-**A THIRD reader, and it lives outside this rule's own guard.** `Maker::RepoCard` (stage 3, S3-2 —
+**A THIRD reader, and it lives outside this rule's own guard.** `RepoCard` (stage 3, S3-2 —
 the project page's repository card) asks `capabilities.local_worktree?` before opening
 `LocalRepo.open` for git facts, the same way `RepoCommitsController`/`RepoHistoriesController` do —
-but `app/services/maker/repo_card.rb` sits under `app/services/maker/`, one directory above the
-`app/services/maker/git/**` glob `test_the_git_surface_never_branches_on_an_adapter_class` scans, so
+but `app/services/repo_card.rb` sits under `app/services/`, one directory above the
+`app/services/git/**` glob `test_the_git_surface_never_branches_on_an_adapter_class` scans, so
 a class check written there would NOT trip that guard. Nothing enforces this rule on that file
 today; it is honoured by inspection, the same gap the previous paragraph already names for anything
-outside the three scanned globs. The README half of that class is **`Maker::Readme`** since stage 3,
+outside the three scanned globs. The README half of that class is **`Readme`** since stage 3,
 S3-4 — the public project page renders the project FOLDER's own README with the same reader, so the
 card is now its first caller rather than the only copy — and it reads its file through the PORT
 (`FileLayer.current.read`, this file's own opening rule — "bytes the catalog tracks go through the
@@ -196,7 +196,7 @@ gated on `local_worktree?` at all — only the commit/tag facts are.
 
 ## `index.clear` is never written — and the index is never left untouched either
 
-`Maker::Git::CommitPaths` seeds its builder from **HEAD's tree** and inserts only the selected paths;
+`Git::CommitPaths` seeds its builder from **HEAD's tree** and inserts only the selected paths;
 `refresh_index` then updates only those entries. Three ways to undo that, each with its own damage:
 
 | mutation | what breaks |
@@ -225,7 +225,7 @@ changes after it was read" and its deletion twin go red (F-S13-2).
 wrong. git's own stat cache is an optimisation it can afford because it is talking to a local disk.
 
 A wrong "unchanged" is not a cosmetic error here. `RepoCommitsController#reconcile` treats
-`:unchanged` as proof there is nothing to commit: the row leaves the box **and its `Maker::RepoEdit`
+`:unchanged` as proof there is nothing to commit: the row leaves the box **and its `RepoEdit`
 row is deleted**. The maker's edit is then absent from the commit surface with nothing saying why.
 
 ## A `.lock` file is refused, never deleted
@@ -250,7 +250,7 @@ one that decides.
 
 ## `Library::WorkingTree` is the one definition of the ancestor walk
 
-It was MOVED out of `Maker::AttachToProject`, not copied — that class now asks it and compares
+It was MOVED out of `AttachToProject`, not copied — that class now asks it and compares
 against nil. A second copy is the drift §14d names a service to end: one question with two
 implementations, free to disagree. Four rules came with the walk:
 
@@ -268,14 +268,14 @@ identically on a three-file fixture and costs a query per sibling on a repositor
 brought. Pinned by `test/integration/web/page_query_budget_test.rb`'s "files#show inside a repository
 does not grow with the repository", which asserts CONSTANCY IN N and never a literal.
 
-## No file under `app/services/maker/git/` reuses a name `tinkerex#161` used
+## No file under `app/services/git/` reuses a name `tinkerex#161` used
 
 The reverted feature is still reachable on `claude/git-phase5-refinement`:
-`app/services/maker/git/repo.rb`, `text_diff.rb`, `tracking.rb`, `project_commit.rb`,
-`pack_writer.rb`, `commit_info.rb`, `version_history.rb`, plus `app/models/maker/git_repo.rb`,
-`app/jobs/maker/git/{commit_job,repack_job}.rb` and `docs/invariants/git-tracked-projects.md`.
+`app/services/git/repo.rb`, `text_diff.rb`, `tracking.rb`, `project_commit.rb`,
+`pack_writer.rb`, `commit_info.rb`, `version_history.rb`, plus `app/models/git_repo.rb`,
+`app/jobs/git/{commit_job,repack_job}.rb` and `docs/invariants/git-tracked-projects.md`.
 
-One `git checkout claude/git-phase5-refinement -- app/services/maker/git/repo.rb` is all it takes.
+One `git checkout claude/git-phase5-refinement -- app/services/git/repo.rb` is all it takes.
 Distinct filenames (`local_repo.rb`, `commit_paths.rb`) are what make such a checkout land as a NEW
 file rather than an OVERWRITE of a class that answers a different design — that one hydrates an
 ephemeral cache and writes packs, for a `maker_git_repos` table this branch does not have.
@@ -288,8 +288,8 @@ keeping because §15 asks that a commit reference be verified the way a guard is
 verification itself be checked:
 
 ```sh
-git show claude/git-phase5-refinement:app/services/maker/git/repo.rb | wc -l   # 418, the branch tip
-git show c3b2430^:app/services/maker/git/repo.rb | wc -l                       # 583, main before the revert
+git show claude/git-phase5-refinement:app/services/git/repo.rb | wc -l   # 418, the branch tip
+git show c3b2430^:app/services/git/repo.rb | wc -l                       # 583, main before the revert
 git merge-base --is-ancestor claude/git-phase5-refinement c3b2430^             # true: the branch is BEHIND main
 ```
 
@@ -328,7 +328,7 @@ mount — the only repository on that box with history deep enough to measure:
 | capped at 50 | 89 ms | 5 ms |
 
 ~15 ms per commit cold is a network round trip per object — the repository is one packfile plus 256
-loose-object directories — and 333 commits is a *small* repository. So `Maker::Git::History` has no
+loose-object directories — and 333 commits is a *small* repository. So `Git::History` has no
 "all history" call and must never grow one: both entry points take `walk_limit`, `MAX_WALK_LIMIT`
 (2,000) is the ceiling "look deeper" cannot pass, and `Files::HistoriesController#history_walk_limit` clamps
 whatever the query string asks for, so a caller cannot spell an unbounded walk however it tries.
@@ -336,7 +336,7 @@ whatever the query string asks for, so a caller cannot spell an unbounded walk h
 Two things keep the guard from going vacuous, and both are easy to undo while the tests stay green:
 
 - **Assert `walked`, never `entries.size`.** Returning few entries is not the same as looking at few
-  commits, and only the second is what costs the seconds. `test/services/maker/git/history_test.rb`
+  commits, and only the second is what costs the seconds. `test/services/git/history_test.rb`
   asserts `result.walked` in both cap tests for exactly this reason.
 - **The fixture must hold more commits than the cap** (`make_repo_with_commits!`). A walk that never
   reaches its limit proves nothing about the limit — the shape that kept `tinkerex#185` invisible.
@@ -397,10 +397,10 @@ gives `[m, c1]` (probed). A merge fixture without that asymmetry makes the check
 ## Restore writes a pending edit and never commits
 
 `POST /files/:id/restore/:oid` reads the old bytes with `blob_at`, writes them through
-`Maker::Addons::LibraryOutput.write_bytes!(..., replace: true)` — the same door the editor's Save
+`Addons::LibraryOutput.write_bytes!(..., replace: true)` — the same door the editor's Save
 uses, the one surviving `port_writable?` branch (§14d), and `replace: true` because reusing the node
 is what keeps every attachment, BOM line and tag pointing at it (§14a) — and records a
-`Maker::RepoEdit`. The maker then reviews it in the commit box like any other change.
+`RepoEdit`. The maker then reviews it in the commit box like any other change.
 
 A restore that committed directly would need its own message, its own refusals and its own undo, and
 would put a version into history before anyone had looked at it. As a pending edit it is one click
@@ -452,7 +452,7 @@ It is a separate rule from the walker's explicit `walker.sorting(Rugged::SORT_DA
 needed: the sorting call fixes what libgit2 leaves unspecified BETWEEN seconds, and the fixture
 fixes what remains unspecified WITHIN one.
 
-## `Maker::Git::History.new` dereferences the port, so `refusal` is checked strictly before it
+## `Git::History.new` dereferences the port, so `refusal` is checked strictly before it
 
 The constructor reads `local_repo.rugged`, which resolves `workdir` through the port's
 `absolute_path` — and `FileLayer::Share` is the ONLY adapter that defines one. Constructing the
@@ -481,7 +481,7 @@ so the protection is now **not by default, one deliberate click away**. That red
 knowingly (spec part 1) and is not the thing to relitigate; which group arrives CHECKED is.
 
 `RepoCommitsController#show` builds three groups and only the first is checked: the reconciled
-`maker_repo_edits` rows, what tinkerex itself wrote. "Other changes" is unchecked and collapsed;
+`repo_edits` rows, what tinkerex itself wrote. "Other changes" is unchecked and collapsed;
 "OS clutter" is unchecked and labelled.
 
 Pre-check either wider group and **the safe thing stops being what happens when a maker presses
@@ -539,7 +539,7 @@ guards the single read, not this property, and the sentence above still holds.
 | state | on disk | in HEAD | what it is | committable |
 |---|---|---|---|---|
 | `:deleted` | no | yes | a real deletion the maker may want to record | **yes** |
-| `:missing` | no | no | a stale `maker_repo_edits` row the box already drops | no |
+| `:missing` | no | no | a stale `repo_edits` row the box already drops | no |
 
 `LocalRepo#row_for` asks `head_blob_for` before it labels; `Row#committable?` accepts `:deleted`;
 `RepoCommitsController#reconcile` still drops `:missing`.
@@ -629,10 +629,10 @@ nested `__MACOSX` segment (`ignore?` matches **any path segment**, not just the 
 lets one predicate serve the observers and the write guards). "OS clutter is partitioned by the
 shared predicate, not by a list of names" uses the first.
 
-## Binary is decided by CONTENT, never by `Maker::FileAttachment.text?`
+## Binary is decided by CONTENT, never by `FileAttachment.text?`
 
 git's own rule, and the panel takes it: a NUL byte within the first 8 kB
-(`Maker::Git::LocalRepo::BINARY_SNIFF_BYTES`). It is a field on the row, `LocalRepo::Row#binary`,
+(`Git::LocalRepo::BINARY_SNIFF_BYTES`). It is a field on the row, `LocalRepo::Row#binary`,
 decided by `#row_for` from the bytes it has already read. It used to be a separate pass that re-opened
 every listed file to sniff it: a second read per path, and a second path-keyed structure the view had
 to keep in step with the rows (F-S13-1). The `.gitignore`d row is the one exception and reads 8 kB of
@@ -641,7 +641,7 @@ window by `local_repo_test.rb`'s "a NUL in the first 8 kB marks a row binary; te
 8 kB, do not".
 
 **This is not the second-vocabulary mistake §14d warns about; it is a second AXIS.**
-`Maker::FileAttachment.text?` answers a NAME question — "should the file page offer a source
+`FileAttachment.text?` answers a NAME question — "should the file page offer a source
 viewer" — off an extension allowlist, and it **answers false for `.svg`** (probed). `catan`, the
 58-dirty-path repository this whole feature exists for, is full of `.svg` design files, so the
 name-based answer prints "binary — no diff" over every one of them: the panel refusing to diff the

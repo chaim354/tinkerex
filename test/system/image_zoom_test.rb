@@ -162,10 +162,10 @@ class ImageZoomTest < ApplicationSystemTestCase
   # opens for someone with no session too — the overlay fetches nothing and names no URL of its own.
   test "a visitor's public file page opens its picture the same way" do
     @user.update!(handle: "zoomer")
-    project = @user.maker_projects.create!(name: "Lamp", visibility: "public")
+    project = @user.projects.create!(name: "Lamp", visibility: "public")
     folder = project_folder_rows!(@user, project)
-    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Maker::ProjectFolders::ROOT)
-    folder.update!(storage_path: File.join(Maker::ProjectFolders::ROOT, project.slug))
+    @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: ProjectFolders::ROOT)
+    folder.update!(storage_path: File.join(ProjectFolders::ROOT, project.slug))
     @root.join(folder.storage_path).mkpath
     body = File.binread(Rails.root.join("test/fixtures/files/sample.png"))
     photo = create_node!(@user, node_id: SecureRandom.uuid, name: "lamp.png", kind: "file",
@@ -200,10 +200,10 @@ class ImageZoomTest < ApplicationSystemTestCase
   # module defines a `sign_in_as` of its own), 160 x 90 so the poster has a shape to keep.
   def ready_thumbnail!(node)
     # find_or_initialize: the scan may already have queued this node's one row (one per node and kind).
-    preview = @user.maker_previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
+    preview = @user.previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
     preview.update!(status: "ready",
                     version_id: FileLayer.current.stat(@user, node_id: node.node_id).content_token,
-                    renderer_revision: Maker::Previews::Enqueue.revision_for_name(node.name, "thumbnail"))
+                    renderer_revision: Previews::Enqueue.revision_for_name(node.name, "thumbnail"))
     preview.asset.attach(io: StringIO.new(png(160, 90)), filename: "#{node.name}.png", content_type: "image/png")
   end
 

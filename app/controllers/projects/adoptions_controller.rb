@@ -1,18 +1,18 @@
 module Projects
   # ADOPT IN PLACE (stage 4, S4-6; spec decision D1, stories 1.3 and 4.7). A live directory node
-  # anywhere in the library becomes a project: one `maker_projects` row whose folder_node_id points
+  # anywhere in the library becomes a project: one `projects` row whose folder_node_id points
   # at that node, and nothing else. No mkdir, no move, no rename, no second kind of thing.
   #
   # A DOOR, NOT A SWEEP — the distinction the spec settles and the reason this class can be small.
-  # Maker::ProjectDiscovery keeps every rule it has (direct children of `Projects/`, the unscoped
+  # ProjectDiscovery keeps every rule it has (direct children of `Projects/`, the unscoped
   # claim lookup, never minting `Projects/`, the caps); this is a second entrance onto the SAME
   # concept, so it shares discovery's name rule (.adoptable_name?) rather than spelling one, and it
-  # takes the same can't-fail slug (Maker::Project.available_slug) for the same reason a sweep does:
+  # takes the same can't-fail slug (Project.available_slug) for the same reason a sweep does:
   # a folder named `模型` or one colliding with a hand-made project must not raise at the user.
   #
   # NOTHING DOWNSTREAM NEEDED A CHANGE, and that is the design working rather than an omission.
-  # Maker::ProjectFolderListing resolves the folder through the LibraryTree from folder_node_id
-  # alone; Maker::ProjectIntake#live_folder reads the same column and #place resolves its category
+  # ProjectFolderListing resolves the folder through the LibraryTree from folder_node_id
+  # alone; ProjectIntake#live_folder reads the same column and #place resolves its category
   # folders UNDER THAT NODE, never a path rebuilt from the slug (§14f); and
   # Project#ensure_library_folder! returns early whenever the column names a live dir, so none of
   # its five callers mints `Projects/<slug>` beside the folder the maker chose.
@@ -25,7 +25,7 @@ module Projects
   # project ABOVE; a project BELOW; a working tree above.
   #
   # ONE RESIDUAL, RECORDED RATHER THAN FIXED (S4-6 review). Two adoptions landing at the same
-  # instant on folders with the same name both pass Maker::Project.available_slug — nothing
+  # instant on folders with the same name both pass Project.available_slug — nothing
   # serialises that read against the insert — so the loser's `create!` raises
   # ActiveRecord::RecordNotUnique on the (user_id, slug) unique index, which nothing here maps: a
   # 500 on a door whose every other failure is a flash. The fix is a bounded retry around the
@@ -65,15 +65,15 @@ module Projects
     # Returns a redirect (already performed) or nil. Split out so #create reads as the four steps
     # it is; every branch here creates NOTHING, which is what makes a refusal recoverable.
     def refusal_for(node)
-      unless Maker::ProjectDiscovery.adoptable_name?(node.name)
+      unless ProjectDiscovery.adoptable_name?(node.name)
         return refuse(node, "A folder whose name starts with a dot can't be a project.")
       end
 
       # `Projects/` ITSELF. Adopting it would make one project holding every other project's folder
       # — and would then claim the root against discovery, which reads the same column, silently
       # switching the whole feature off.
-      if node.parent_node_id.nil? && node.name == Maker::ProjectFolders::ROOT
-        return refuse(node, "#{Maker::ProjectFolders::ROOT} is where project folders live — " \
+      if node.parent_node_id.nil? && node.name == ProjectFolders::ROOT
+        return refuse(node, "#{ProjectFolders::ROOT} is where project folders live — " \
                             "pick one of the folders inside it.")
       end
 
@@ -95,7 +95,7 @@ module Projects
     end
 
     # ONE TREE ANSWERS ALL THREE CLAIM QUESTIONS, AND THE THIRD IS THE ONE AN UPWARD WALK CANNOT
-    # SEE. Maker::LibraryTree#ancestors_of yields the node ITSELF first and then climbs, so the
+    # SEE. LibraryTree#ancestors_of yields the node ITSELF first and then climbs, so the
     # head of this node's chain is "this folder is already a project" and the tail is "this folder
     # is inside one" — but nesting is reachable from ABOVE as well: with `designs/tray` already a
     # project, adopting `designs` builds exactly the state the inside-refusal exists to prevent,
@@ -107,12 +107,12 @@ module Projects
     # is fetched only in the branch that links to it, so the mainline pays two queries plus the
     # tree's own pluck.
     #
-    # UNSCOPED ON STATUS, exactly as Maker::ProjectDiscovery#adoptable and
-    # Maker::ModelIntake.claimed_folders are: an ARCHIVED project keeps folder_node_id and still
+    # UNSCOPED ON STATUS, exactly as ProjectDiscovery#adoptable and
+    # ModelIntake.claimed_folders are: an ARCHIVED project keeps folder_node_id and still
     # claims its folder, and THE ROW IS THE MEMORY. Filtering archived rows out here is precisely
     # how a dismissed folder comes back — with a button on it.
     def claim_on(node)
-      tree  = Maker::LibraryTree.new(current_user)
+      tree  = LibraryTree.new(current_user)
       chain = tree.ancestors_of(node.node_id)
       # nil is an unresolvable/cyclic chain (library_tree.rb's :broken sentinel). Refuse rather
       # than adopt into a tree we cannot describe — and name the act that repairs it, like every
@@ -122,12 +122,12 @@ module Projects
                             "rescan the library and try again.")
       end
 
-      names = current_user.maker_projects.where.not(folder_node_id: nil)
+      names = current_user.projects.where.not(folder_node_id: nil)
                           .pluck(:folder_node_id, :name).to_h
       return nil if names.empty?
 
       if names.key?(node.node_id)
-        own = current_user.maker_projects.find_by(folder_node_id: node.node_id)
+        own = current_user.projects.find_by(folder_node_id: node.node_id)
         return redirect_to project_path(own),
                            alert: "“#{node.name}” is already the folder for #{own.name}."
       end
@@ -150,7 +150,7 @@ module Projects
     # that branch having run first would quietly become a different rule the day the two are
     # reordered.
     #
-    # NIL IS "NOT INSIDE", NOT "EVERYTHING" — the same reading Maker::ModelIntake::Prune.inside?
+    # NIL IS "NOT INSIDE", NOT "EVERYTHING" — the same reading ModelIntake::Prune.inside?
     # records for this walk. A project whose folder_node_id points at a tombstoned or missing node
     # cannot be SHOWN to be under this one, and refusing every adoption in the library because one
     # stale row is unresolvable is the wrong answer to "I cannot tell".
@@ -164,12 +164,12 @@ module Projects
     def adopt!(node)
       project = nil
       ActiveRecord::Base.transaction do
-        project = current_user.maker_projects.create!(
+        project = current_user.projects.create!(
           # THE FOLDER IS THE TRUTH (stage 4, §7): the project is named for the folder, verbatim,
           # exactly as discovery names one. The slug may diverge from the name forever and that is
           # the mainline case, not an edge case (§14f).
           name: node.name,
-          slug: Maker::Project.available_slug(current_user, from: node.name),
+          slug: Project.available_slug(current_user, from: node.name),
           status: "planning",
           folder_node_id: node.node_id,
           # NOT DISCOVERED. The maker made this, so it is never "new to you" and never wears the
@@ -187,7 +187,7 @@ module Projects
           # discovery does, from the same door, because "make this folder a project" hands the app
           # a folder that is already full — which is exactly the case a suggestion is for. No tree
           # is passed: this is one folder in one request, not a capped sweep.
-          kind: Maker::ProjectKind.suggest_for(user: current_user, folder_node_id: node.node_id)
+          kind: ProjectKind.suggest_for(user: current_user, folder_node_id: node.node_id)
         )
         @model_delisted = destroy_auto_model(node)
       end
@@ -195,12 +195,12 @@ module Projects
     end
 
     # THE MODEL THIS FOLDER HAD ALREADY BECOME (story 1.3). The built-in `*` shelf makes every
-    # top-level folder a shelf, so `designs/tray` was catalogued as a Maker::Model before anyone
-    # thought to call it a project. Maker::ModelIntake stops accreting the instant a project claims
+    # top-level folder a shelf, so `designs/tray` was catalogued as a Model before anyone
+    # thought to call it a project. ModelIntake stops accreting the instant a project claims
     # the folder — its own comment says so — but the ROW SURVIVES, so the folder would be a project
     # AND a model at once, with the model's card offering Delete for a thing that is now a build.
     #
-    # DESTROYED, NOT DISMISSED — AND THIS IS THE CALL Maker::ModelIntake::Prune ALREADY MAKES FOR
+    # DESTROYED, NOT DISMISSED — AND THIS IS THE CALL ModelIntake::Prune ALREADY MAKES FOR
     # THIS EXACT ROW (`destroyed.each(&:destroy!)`, prune.rb — its `destroyed` partition IS "an auto
     # model whose folder a project claims"). The repair predates this door, so a dismissal here gave
     # ONE state TWO answers, the shape §14a forbids. It was also wrong on its own terms, driven
@@ -208,7 +208,7 @@ module Projects
     # deleting the project released the folder back to the sweep while the row the sweep would have
     # recreated stayed dismissed forever — the folder became uncataloguable by an act nobody took.
     # Row-is-the-memory is for a MAKER'S OWN "this is not a model"; adoption is a CLAIM, and
-    # Maker::ModelIntake.for_user already respects a claim by dropping the key before `existing` is
+    # ModelIntake.for_user already respects a claim by dropping the key before `existing` is
     # looked up, which is why destroying is safe: nothing accretes while the project holds the
     # folder, and the catalogue comes back when it lets go.
     #
@@ -233,7 +233,7 @@ module Projects
     # already-dismissed row is destroyed just the same (Prune does not consult dismissed_at either)
     # but was never in the 3D models view to be delisted from.
     def destroy_auto_model(node)
-      model = current_user.maker_models.find_by(origin: "auto", auto_node_id: node.node_id)
+      model = current_user.models.find_by(origin: "auto", auto_node_id: node.node_id)
       return false unless model
 
       listed = model.dismissed_at.nil?

@@ -44,64 +44,64 @@ class User < ApplicationRecord
   # backs them (tinkerex#152 weighed that and did not take it). What checks the set is COMPLETE is
   # test/models/tenant_cleanup_test.rb, which derives the table list from the live schema, so a new
   # user_id table fails the suite until its cleanup is decided rather than shipping unswept.
-  has_many :maker_items, class_name: "Maker::Item", dependent: :destroy
-  has_many :maker_tags, class_name: "Maker::Tag", dependent: :destroy
-  has_many :maker_taggings, class_name: "Maker::Tagging", dependent: :destroy
-  has_many :maker_file_attachments, class_name: "Maker::FileAttachment", dependent: :destroy
-  has_many :maker_collections, class_name: "Maker::Collection", dependent: :destroy
-  has_many :maker_tasks, class_name: "Maker::Task", dependent: :destroy
-  has_many :maker_projects, class_name: "Maker::Project", dependent: :destroy
-  has_many :maker_build_log_entries, class_name: "Maker::BuildLogEntry", dependent: :destroy
-  has_many :maker_locations, class_name: "Maker::Location", dependent: :destroy
-  has_many :maker_suppliers, class_name: "Maker::Supplier", dependent: :destroy
-  # Stage 3, S3-1: the per-user extension map (Maker::FilingRules, edited on /settings/shelves).
+  has_many :items, dependent: :destroy
+  has_many :tags, dependent: :destroy
+  has_many :taggings, dependent: :destroy
+  has_many :file_attachments, dependent: :destroy
+  has_many :collections, dependent: :destroy
+  has_many :tasks, dependent: :destroy
+  has_many :projects, dependent: :destroy
+  has_many :build_log_entries, dependent: :destroy
+  has_many :locations, dependent: :destroy
+  has_many :suppliers, dependent: :destroy
+  # Stage 3, S3-1: the per-user extension map (FilingRules, edited on /settings/shelves).
   # `:destroy` for the same reason as the reference lists just above -- no callbacks, no
   # dependents, nothing a faster delete would need to skip.
-  has_many :maker_filing_rules, class_name: "Maker::FilingRule", dependent: :destroy
+  has_many :filing_rules, dependent: :destroy
   # `:destroy`, not `:delete_all`, only because there is no reason to reach for the faster one:
   # the row carries no callbacks and no dependents. What is NOT optional is that this line
   # exists at all -- without it, TenantCleanupTest fails three ways at once, and the one that
   # matters is that a user destroy leaves the FK unsatisfied. A pending edit is disposable
   # state (the commit box reconciles against git on every open), so there is nothing here worth
   # preserving past the account that owns it.
-  has_many :maker_repo_edits, class_name: "Maker::RepoEdit", dependent: :destroy
+  has_many :repo_edits, dependent: :destroy
   # THE ASYMMETRY BETWEEN THESE TWO LINES IS THE POINT; do not normalise either onto the other.
-  # Items stay `:destroy` because Maker::InventoryItem carries `before_destroy :release_bom_lines`,
-  # which must run per row (§14d). The ledger is `:delete_all` because Maker::InventoryTransaction
+  # Items stay `:destroy` because InventoryItem carries `before_destroy :release_bom_lines`,
+  # which must run per row (§14d). The ledger is `:delete_all` because InventoryTransaction
   # raises ReadOnlyRecord on ANY record-level destroy — so `:destroy` here blows up the whole
   # account deletion for anyone holding a posted row. It only ever "worked" because :items was
   # declared first and swept the rows away before this line instantiated them; declaration order
-  # is not a safety mechanism. Pinned in test/models/maker/inventory_transaction_test.rb.
-  has_many :maker_inventory_items, class_name: "Maker::InventoryItem", dependent: :destroy
-  has_many :maker_inventory_transactions, class_name: "Maker::InventoryTransaction", dependent: :delete_all
-  has_many :maker_previews, class_name: "Maker::Preview", dependent: :destroy
-  has_many :maker_boms, class_name: "Maker::Bom", dependent: :destroy
-  has_many :maker_bom_lines, class_name: "Maker::BomLine", dependent: :destroy
-  has_many :maker_connections, class_name: "Maker::Connection", dependent: :destroy
+  # is not a safety mechanism. Pinned in test/models/inventory_transaction_test.rb.
+  has_many :inventory_items, dependent: :destroy
+  has_many :inventory_transactions, dependent: :delete_all
+  has_many :previews, dependent: :destroy
+  has_many :boms, dependent: :destroy
+  has_many :bom_lines, dependent: :destroy
+  has_many :connections, dependent: :destroy
   # Calculator results saved onto a project (2026-10-21). Destroyed with the project too
-  # (Maker::Project#calculations); this is the tenant sweep's own door.
-  has_many :maker_calculations, class_name: "Maker::Calculation", dependent: :destroy
+  # (Project#calculations); this is the tenant sweep's own door.
+  has_many :calculations, dependent: :destroy
   # Content blocks (2026-09-09): the text, link and image blocks on a project's page. Destroyed
-  # with the project too (Maker::Project#blocks); this is the tenant sweep's own door, the one
+  # with the project too (Project#blocks); this is the tenant sweep's own door, the one
   # test/models/tenant_cleanup_test.rb asks for.
-  has_many :maker_project_blocks, class_name: "Maker::ProjectBlock", dependent: :destroy
-  has_many :maker_pins, class_name: "Maker::Pin", dependent: :destroy
-  # Files pulled out of a version stack (Maker::StackExclusion). No callbacks, no dependents;
+  has_many :project_blocks, dependent: :destroy
+  has_many :pins, dependent: :destroy
+  # Files pulled out of a version stack (StackExclusion). No callbacks, no dependents;
   # TenantCleanupTest is what proves the line exists.
-  has_many :maker_stack_exclusions, class_name: "Maker::StackExclusion", dependent: :destroy
-  has_many :maker_releases, class_name: "Maker::Release", dependent: :destroy
-  has_many :maker_release_files, class_name: "Maker::ReleaseFile", dependent: :destroy
-  has_many :maker_addon_states, class_name: "Maker::AddonState", dependent: :destroy
-  has_many :maker_notes, class_name: "Maker::Note", dependent: :destroy
+  has_many :stack_exclusions, dependent: :destroy
+  has_many :releases, dependent: :destroy
+  has_many :release_files, dependent: :destroy
+  has_many :addon_states, dependent: :destroy
+  has_many :notes, dependent: :destroy
   # Stage 4, S4-8. `:destroy` rather than `:delete_all` to match every sibling here; the model
   # carries no callbacks, so the two are equivalent in effect and the cheaper one buys nothing at
   # these row counts. TenantCleanupTest is what proves the line exists at all.
-  has_many :maker_file_links, class_name: "Maker::FileLink", dependent: :destroy
-  has_many :maker_sheets, class_name: "Maker::Sheet", dependent: :destroy
-  has_many :maker_models, class_name: "Maker::Model", dependent: :destroy
-  has_many :maker_print_runs, through: :maker_models, source: :print_runs
-  has_many :maker_shelves, class_name: "Maker::Shelf", dependent: :destroy
-  has_many :maker_shelf_groups, class_name: "Maker::ShelfGroup", dependent: :destroy
+  has_many :file_links, dependent: :destroy
+  has_many :sheets, dependent: :destroy
+  has_many :models, dependent: :destroy
+  has_many :print_runs, through: :models, source: :print_runs
+  has_many :shelves, dependent: :destroy
+  has_many :shelf_groups, dependent: :destroy
   has_many :identities, class_name: "UserIdentity", dependent: :destroy
 
   # Human-identity auth via Devise (CLAUDE.md §8; replaces the hand-rolled password +
@@ -220,11 +220,11 @@ class User < ApplicationRecord
             exclusion: { in: RESERVED_HANDLES, message: "is reserved" }
   validate :handle_is_locked_while_published, on: :update
 
-  def handle_locked? = maker_projects.published.exists?
+  def handle_locked? = projects.published.exists?
 
-  # The tools pinned to the sidebar, in pinned order (Maker::ToolPins; `pinned_tools`, 2026-10-22).
+  # The tools pinned to the sidebar, in pinned order (ToolPins; `pinned_tools`, 2026-10-22).
   # Memoised on the user, so the rail and the Tools page read the one row the request loaded.
-  def tool_pins = @tool_pins ||= Maker::ToolPins.new(self)
+  def tool_pins = @tool_pins ||= ToolPins.new(self)
 
   # THE ONE SPELLING OF "when did a library scan last finish" (stage 4, S4-3). The page renders it
   # into a data attribute and scanreload_controller.js compares the poll's answer to it as a

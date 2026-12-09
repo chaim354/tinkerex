@@ -202,7 +202,7 @@ on the card opens the menu that holds it) and on its own page.
 | `project:read` | See which project you are working in |
 | `service:<name>` | Call the `<name>` service |
 
-> This table is a **hand-maintained copy** of `Maker::Addons::Permissions::LABELS`, and nothing keeps
+> This table is a **hand-maintained copy** of `Addons::Permissions::LABELS`, and nothing keeps
 > the two in sync. **The code is authoritative.** It is reproduced here because this file is the
 > author-facing reference and an author cannot read the server's source — but if a name here renders
 > differently than documented, believe the page. (A drifting second copy of a vocabulary is a

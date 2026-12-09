@@ -1,9 +1,9 @@
 # Invariants — shape measurement, the Measure view (CLAUDE.md §14h)
 
 > **This is CLAUDE.md's §14h, moved out of the always-loaded file on 2026-08-25.** It binds when you
-> touch `app/services/maker/previews/`, `Maker::Previews::Geometry` and the four formats that feed
+> touch `app/services/previews/`, `Previews::Geometry` and the four formats that feed
 > it, `measure_controller.js`, `lib/print_sheet.js`, `lib/shape_svg.js`, `lib/export_svg.js`, or
-> anything that reads a `maker_previews` row — and not at all otherwise. **The rules did not change
+> anything that reads a `previews` row — and not at all otherwise. **The rules did not change
 > and nothing was dropped.** (The two `lib/` modules were added on 2026-09-02 with the curve
 > descriptor and the SVG export; CLAUDE.md's §14h stub names the older paths, and the stub is a
 > pointer — this file is the list that binds.)
@@ -15,7 +15,7 @@
 > set of rules it must not break.
 
 > **FOUR FORMATS, ONE PAYLOAD.** `.lbrn/.lbrn2`, `.mage`, `.dxf` and `.svg` all measure, through
-> `Maker::Previews::Geometry` — which owns the wire shape, the thinning, the circularity test and
+> `Previews::Geometry` — which owns the wire shape, the thinning, the circularity test and
 > the job box. A format supplies **a traversal and a colour policy, nothing else**. Most rules
 > below were written for LightBurn and now bind on all four; the ones that are format-specific say
 > so. `measure_controller.js` branches on NO file type — a fifth format is a server-side traversal
@@ -73,7 +73,7 @@
 - **`available_for?(kind)` EXISTS ONLY WHERE IT CAN ANSWER DIFFERENTLY FROM `available?`** — i.e.
   on `Svg`/`Dxf`, whose thumbnail needs resvg while the measure payload (Nokogiri + arithmetic)
   does not. `Lbrn2` and `Mage` **do not define it**: with `available?` already true it could only
-  repeat them, and `Maker::Previews::Registry.available_for?` (what `GeneratePreviewJob` asks) falls
+  repeat them, and `Previews::Registry.available_for?` (what `GeneratePreviewJob` asks) falls
   through to `available?` for a renderer that omits it. A test asking `available_for?("geometry")`
   on a box that HAS resvg passes however it is implemented; **stub the rasterizer absent or it
   proves nothing** — and the same trap has a second mouth: `RendererContractTest` does
@@ -318,7 +318,7 @@
     moves `pending → processing` and nothing else, compare-and-set like its other writes, and a
     lost rebuild heals through `STALLED_AFTER` because `rebuilding` is in `IN_FLIGHT`.
 - **A CONSUMER THAT CANNOT TOLERATE AN OLDER BUILD'S OUTPUT SAYS SO ITSELF, BY ASKING THE ROW.** The
-  classes are named once on `Maker::Preview`: a surface that SHOWS an artifact asks `showable?`
+  classes are named once on `Preview`: a surface that SHOWS an artifact asks `showable?`
   (`ready`, or `rebuilding` with its old asset — a picture of this content, any build); a surface
   that MEASURES from one asks `current_build?` (`ready` only). `Files::GeometriesController#show` and the
   public poll ask `current_build?`, so they answer `pending` through a rebuild — geometry is DATA,
@@ -342,7 +342,7 @@
   mechanism passed throughout**, because they all called `Enqueue` directly and none drove the thing
   a user does — open a page. `test/integration/web/maker_page_thumbnails_test.rb` exists for exactly
   that gap and drives real requests.
-- **`Maker::Previews::ThumbnailMap` IS THE ONE IMPLEMENTATION OF BOTH THE REVISION FILTER AND THE
+- **`Previews::ThumbnailMap` IS THE ONE IMPLEMENTATION OF BOTH THE REVISION FILTER AND THE
   BACKFILL, AND `FilesController` CALLS IT RATHER THAN KEEPING ITS OWN.** The bug above was fixed in
   `FilesController#thumbnails_for`/`#backfill_thumbnails` and nowhere else, so the Models page, the
   project covers and `ProjectsController#show`'s two maps — five call sites that go through
@@ -361,7 +361,7 @@
   came back GREEN under mutation, while `budget -= 1` runs unconditionally, so a wall of `.gcode`
   ahead of the models would spend the whole budget on files that can never have a thumbnail and the
   backlog would never drain.
-- **`pending`, `processing` AND `rebuilding` (`Maker::Preview::IN_FLIGHT`) ARE ASSERTIONS THAT A JOB
+- **`pending`, `processing` AND `rebuilding` (`Preview::IN_FLIGHT`) ARE ASSERTIONS THAT A JOB
   EXISTS, AND `Enqueue::STALLED_AFTER` IS THE ONLY THING THAT EVER VERIFIES THEM.** `failed`
   re-enqueues, `ready` is done, `unsupported` is terminal by design — the in-flight statuses were
   the only ones with **no way back**, so a lost job wedged the row FOREVER (a lost rebuild sat at
@@ -389,7 +389,7 @@
   THE JOB LIVES IN A DIFFERENT DATABASE FROM THE ROW.** Rails 8.1 defaults it to **false**, so
   `perform_later` commits to the QUEUE database on its own connection **immediately** while the row
   is still inside the caller's open transaction — and Solid Queue runs IN THE PUMA PROCESS here
-  (`SOLID_QUEUE_IN_PUMA`) polling sub-second, so it wins that race. `Maker::GeneratePreviewJob`'s
+  (`SOLID_QUEUE_IN_PUMA`) polling sub-second, so it wins that race. `GeneratePreviewJob`'s
   own `discard_on ActiveRecord::RecordNotFound` then made the loss **silent**: no failure, no log,
   job marked finished, row stranded at `pending`. Proven on the box — job 15583 created *and*
   finished at 2026-08-13 23:09:20 while preview 1747 was never touched. **Every addon save is inside
@@ -414,7 +414,7 @@
   - **`renderer_revision` is `NOT NULL DEFAULT 1`, and both halves are load-bearing.** Nullable, a
     NULL would differ from every declared revision, so adding the column would itself have
     triggered a full-library re-render; and `Enqueue` is **not** the only creator —
-    `V1::Maker::PreviewsController` builds rows via `find_or_initialize_by`, which with no default
+    `V1::PreviewsController` builds rows via `find_or_initialize_by`, which with no default
     would leave them stale forever, re-enqueueing on every request.
   - **`SCHEMA_VERSION` is NOT this**, and is the easy thing to bump by mistake. It is the wire
     contract the JS checks; `PAYLOAD_REVISION` is the server-side cache key. Revision 2 changed
@@ -425,11 +425,11 @@
     code forever, with nothing anywhere to say so. Pinned as a RELATIONSHIP in `stl_test.rb`, never
     as two literals.
   - **AND A CHANGE IN THE RUST CRATE NEEDS THE RUBY-SIDE BUMP, WHICH IS THE HALF WITH NO COMPILER
-    BEHIND IT.** `tools/stl-thumbnailer` has no idea a `maker_previews` row exists. Rebuilding the
+    BEHIND IT.** `tools/stl-thumbnailer` has no idea a `previews` row exists. Rebuilding the
     binary without bumping `Stl::THUMBNAIL_REVISION` re-renders nothing; bumping without rebuilding
     re-renders everything with the old binary. **Ship both or neither.**
   - **THE THUMBNAILERS' COLOURS ARE THE DESIGN SYSTEM'S, SPELLED FOUR TIMES AND HELD EQUAL
-    STATICALLY** (2026-10-21, ink on paper). `Maker::Previews::Palette` (PAPER/INK/MATERIAL) is
+    STATICALLY** (2026-10-21, ink on paper). `Previews::Palette` (PAPER/INK/MATERIAL) is
     what `Mesh`, `TextThumb` and `SvgRasterizer` paint; the crate's `BG`/`MATERIAL` mirror it, as
     do the CSS `--model-material` and Paper's `--fg`. `palette_test.rb` PARSES all of them rather
     than rendering, because the CI runner image bakes `stl-thumbnailer` at image build — a Ruby test
@@ -464,7 +464,7 @@
   `files_path`**. Right for `FilesController#show`/`Files::BlobsController`, which render a page; wrong for a JSON poller, which
   would read a redirect body carrying neither a status key nor a 404.
 - **The Measure view builds its SVG with `createElementNS`, never `innerHTML`.**
-  `Maker::Previews::Svg` rasterizes precisely because the web layer refuses to inline SVG;
+  `Previews::Svg` rasterizes precisely because the web layer refuses to inline SVG;
   constructing elements from parsed coordinates sidesteps that rule rather than excepting it.
 - **Hit-testing is PAINT ORDER, not geometry.** Contours are appended in DESCENDING bbox-area order
   so the browser's own topmost-wins dispatch selects the hole rather than the plate around it.
@@ -1032,7 +1032,7 @@
   `test/system/measure_units_test.rb`, every test of which first asserts `mm` is pressed. A leaked
   `in` would turn other files' `mm` assertions red, and what prevents it is Capybara's own reset,
   which clears localStorage between tests (measured 2026-10-08, capybara 3.40).
-- **A FLAT FILE'S SIZE HAS ONE MEASURER, `Maker::Previews::Dimensions`, AND IT ADDS NO READING OF
+- **A FLAT FILE'S SIZE HAS ONE MEASURER, `Previews::Dimensions`, AND IT ADDS NO READING OF
   ANY FORMAT (2026-11-22).** An SVG's size is its Measure payload's job box; a DXF's is measured in
   `Dxf.drawing`, the walk that draws its thumbnail, and pinned equal to `DxfGeometry`'s job box;
   LightBurn's and MillMage's are `Lbrn2.page_metadata`, as their panels always read. The thumbnail

@@ -25,7 +25,7 @@ class ModelsController < ApplicationController
 
   # EVERY MODEL HAS ITS OWN PAGE (2026-10-21): its files on the left, a pane on the right
   # (models/_stage), Printables-style. Until then a model whose folder showed the Library's strip was
-  # sent there with a 302 (Maker::ModelFolder's second answer, deleted with it); the owner asked for a
+  # sent there with a 302 (ModelFolder's second answer, deleted with it); the owner asked for a
   # model with several files to open a page of its own instead.
   def show
     load_model_stage(params[:file])
@@ -42,7 +42,7 @@ class ModelsController < ApplicationController
 
   # GET /models/new — the import form (the importer Stimulus controller drives it).
   def new
-    @model = current_user.maker_models.new
+    @model = current_user.models.new
   end
 
   # POST /models (JSON only) — import step 1: create the record + ensure Models/<slug> and every
@@ -53,11 +53,11 @@ class ModelsController < ApplicationController
   # own #require treats "".present? as false), which Rails' default exception wrapper maps to 400,
   # not 422 — and ParameterMissing is a KeyError, not an ActiveRecord::RecordInvalid, so the
   # rescue below never sees it. The models_import_test.rb "a blank title is a 422, not a 500" test
-  # caught this. Falling through to save! lets Maker::Model's own `validates :title, presence:
+  # caught this. Falling through to save! lets Model's own `validates :title, presence:
   # true` raise RecordInvalid instead, which IS rescued here — one path, 422 either way (blank or
   # missing key).
   def create
-    @model = current_user.maker_models.new(title: params[:title], source_url: params[:source_url])
+    @model = current_user.models.new(title: params[:title], source_url: params[:source_url])
     @model.save!
     render json: {
       slug: @model.slug,
@@ -82,7 +82,7 @@ class ModelsController < ApplicationController
     end
   end
 
-  # AN AUTO MODEL IS DISMISSED, NOT DESTROYED, AND THE ASYMMETRY IS THE POINT. Maker::ModelIntake
+  # AN AUTO MODEL IS DISMISSED, NOT DESTROYED, AND THE ASYMMETRY IS THE POINT. ModelIntake
   # recreates any auto row whose node still holds a model file, so destroying one means the user
   # deletes it again on the next tick -- §14f's fight-the-user failure, which on chunk_remote costs
   # a changelog entry per round. The row IS the memory. Nothing recreates an imported model, so
@@ -120,7 +120,7 @@ class ModelsController < ApplicationController
   private
 
   def set_model
-    @model = current_user.maker_models.find_by!(slug: params[:id])
+    @model = current_user.models.find_by!(slug: params[:id])
   end
 
   def model_params
@@ -138,7 +138,7 @@ class ModelsController < ApplicationController
       # would wedge the share/s3 library scan. Files under a skipped dir fall back to the model
       # root in the importer (folder_map[""]), so nothing is lost.
       next if segs.empty? || segs.any? { |s| s.start_with?(".") }
-      map[rel] = Maker::LibraryFolder.ensure_path!(current_user, [ "Models", model.slug, *segs ]).node_id
+      map[rel] = LibraryFolder.ensure_path!(current_user, [ "Models", model.slug, *segs ]).node_id
     end
     map
   end

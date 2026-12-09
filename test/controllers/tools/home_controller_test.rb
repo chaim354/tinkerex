@@ -9,7 +9,7 @@ module Tools
     # hardcoded boxes card regardless of whether Registry had anything real in it — both the
     # "available" and "disabled" branches of that block rendered the title text. Boxes has since
     # migrated onto the generic manifest-driven surface (Tools::AddonsController), so "lists
-    # registered addons" now has to mean what it says: stub Maker::Addons::Source, the same door
+    # registered addons" now has to mean what it says: stub Addons::Source, the same door
     # `boxes` itself goes through in production, and assert the @addons loop actually renders it.
     MANIFEST = {
       "key" => "widgetkit", "title" => "Generators", "icon" => "✏️",
@@ -21,12 +21,12 @@ module Tools
       sign_in_web!(@user, password: PASSWORD)
       @prior_cache = Rails.cache
       Rails.cache = ActiveSupport::Cache::MemoryStore.new
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [ MANIFEST ])
+      Addons::Source.stub = FakeAddonSource.new(manifests: [ MANIFEST ])
     end
 
     teardown do
       Rails.cache = @prior_cache
-      Maker::Addons::Source.reset!
+      Addons::Source.reset!
     end
 
     test "requires login" do
@@ -58,8 +58,8 @@ module Tools
     # said "Not configured on this deployment" for every cause there could be — which for a
     # too-new addon points an operator at env vars that are perfectly fine.
     test "a too-new addon renders its own unavailable reason" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
-        MANIFEST.merge("min_host" => Maker::Addons::Host::LEVEL + 1)
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
+        MANIFEST.merge("min_host" => Addons::Host::LEVEL + 1)
       ])
       get tools_path
       assert_response :success
@@ -75,8 +75,8 @@ module Tools
       # the API's.
       cards = css_select(".addon-card.disabled")
       assert_equal 1, cards.size, "expected exactly one disabled card"
-      assert_equal "Needs a newer Tinkerex than this server runs (level #{Maker::Addons::Host::LEVEL + 1}; " \
-                   "this server is level #{Maker::Addons::Host::LEVEL})",
+      assert_equal "Needs a newer Tinkerex than this server runs (level #{Addons::Host::LEVEL + 1}; " \
+                   "this server is level #{Addons::Host::LEVEL})",
                    cards.first["title"]
     end
 
@@ -86,7 +86,7 @@ module Tools
     # The dialog, not the card, since 2026-11-23: the card names the tool, and its right-click
     # menu's Permissions… opens the dialog its `data-tool-permissions` names.
     test "a card's permissions dialog lists what its manifest declares, by label, with the reasons" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
         MANIFEST.merge("permissions" => [ { "name" => "library:write", "reasoning" => "to save the drawing" },
                                           { "name" => "service:boxes" } ])
       ])
@@ -123,8 +123,8 @@ module Tools
     # A GREYED-OUT CARD HAS NO MENU (it cannot run here), so nothing could open a dialog for it, and
     # none is drawn. Built-in tools declare nothing and have no Permissions… entry either.
     test "a greyed-out addon and the built-in tools have no permissions dialog" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
-        MANIFEST.merge("min_host" => Maker::Addons::Host::LEVEL + 1, "permissions" => [ { "name" => "library:write" } ])
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
+        MANIFEST.merge("min_host" => Addons::Host::LEVEL + 1, "permissions" => [ { "name" => "library:write" } ])
       ])
       get tools_path
       assert_response :success
@@ -152,7 +152,7 @@ module Tools
     # THE BUILT-IN TOOLS ARE IN THEM, FIRST (2026-11-23): the Material estimate under Look inside a
     # file, the calculator under Calculate and look up (Tools::HomeController::BUILT_IN).
     test "the gallery groups its tools by category, in a fixed order, drawing only populated sections" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
         manifest("bare", "Bare Tool"),
         manifest("fasteners", "Fasteners", "category" => "reference"),
         manifest("gcode", "G-code Inspector", "category" => "inspect"),
@@ -193,9 +193,9 @@ module Tools
     end
 
     test "an empty section is not drawn, and a greyed-out tool stays in its section" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
         manifest("gears", "Gears", "category" => "generate"),
-        manifest("stats", "Model Stats", "category" => "inspect", "min_host" => Maker::Addons::Host::LEVEL + 1)
+        manifest("stats", "Model Stats", "category" => "inspect", "min_host" => Addons::Host::LEVEL + 1)
       ])
       get tools_path
       assert_response :success
@@ -208,7 +208,7 @@ module Tools
     # A SERVER WITH NO ADD-ONS STILL HAS ITS TWO TOOLS, each in its section, and the first-run state
     # comes after them. It says "add-ons", never "No tools": two tools are on the page above it.
     test "with no add-ons the built-in tools stand in their sections, above the first-run state" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [])
+      Addons::Source.stub = FakeAddonSource.new(manifests: [])
       get tools_path
       assert_response :success
       assert_equal [ [ "Look inside a file", [ "Material estimate" ] ], [ "Calculate and look up", [ "Calculator" ] ] ], sections
@@ -218,17 +218,17 @@ module Tools
       assert_select ".empty", text: /No tools/, count: 0
     end
 
-    # EVERY BUILT-IN TOOL HAS ONE CARD, IN A SECTION THE GALLERY DRAWS. Maker::ToolPins::BUILT_IN is
+    # EVERY BUILT-IN TOOL HAS ONE CARD, IN A SECTION THE GALLERY DRAWS. ToolPins::BUILT_IN is
     # what may be pinned; a key there and not in BUILT_IN would be a sidebar link with no card, and
     # a key under nil or an unnamed category would never be drawn.
     test "every built-in tool is placed once, under a category the gallery draws" do
       placed = Tools::HomeController::BUILT_IN.values.flatten
-      assert_equal Maker::ToolPins::BUILT_IN.keys.sort, placed.sort
+      assert_equal ToolPins::BUILT_IN.keys.sort, placed.sort
       assert_equal placed.uniq, placed
       assert_empty Tools::HomeController::BUILT_IN.keys - Tools::HomeController::SECTIONS.map { |_, category, _| category }.compact
       get tools_path
       assert_response :success
-      Maker::ToolPins::BUILT_IN.each_key { |key| assert_select ".tools-section .tool-card##{key}", 1 }
+      ToolPins::BUILT_IN.each_key { |key| assert_select ".tools-section .tool-card##{key}", 1 }
     end
 
     # NO CARD HAS AN OPEN BUTTON (2026-11-23, the owner's call). A runnable card's one control is its
@@ -238,7 +238,7 @@ module Tools
       get tools_path
       assert_response :success
       cards = css_select(".tools-home .tool-card, .tools-home .addon-card:not(.disabled)")
-      assert_equal Maker::ToolPins::BUILT_IN.size + 1, cards.size
+      assert_equal ToolPins::BUILT_IN.size + 1, cards.size
       cards.each do |card|
         controls = card.css("a, button")
         label = card["id"] || card.text.squish
@@ -267,7 +267,7 @@ module Tools
     # NEW ▾ MAKES SOMETHING IN THE FOLDER IT WAS OPENED FROM. An inspector or a reference opened from
     # New makes nothing there, so only `generate` and an uncategorised tool are listed.
     test "the New menu lists generate and uncategorised tools, never an inspector or a reference" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
         manifest("bare", "Bare Tool"),
         manifest("fasteners", "Fasteners", "category" => "reference"),
         manifest("gcode", "G-code Inspector", "category" => "inspect"),
@@ -289,12 +289,12 @@ module Tools
     # ONE LINK PER AVAILABLE TOOL WHOSE `opens` NAMES THE FILE'S EXTENSION, case-folded, carrying the
     # file as the tool's `?file=` hint. The frame is the page's, so it is the whole body.
     test "open_with lists every available tool that opens the file's kind, and nothing else" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
         manifest("gcode", "G-code Inspector", "opens" => [ ".gcode", ".nc" ]),
         manifest("stats", "Model Stats", "opens" => [ ".stl" ]),
         manifest("bare", "Bare Tool"),
         manifest("inspector2", "Second Inspector", "opens" => [ "GCODE" ]),
-        manifest("greyed", "Greyed Inspector", "opens" => [ ".gcode" ], "min_host" => Maker::Addons::Host::LEVEL + 1)
+        manifest("greyed", "Greyed Inspector", "opens" => [ ".gcode" ], "min_host" => Addons::Host::LEVEL + 1)
       ])
       library_file("n-part", "Part.GCODE")
       with_configured_source { get tools_open_with_path(file: "n-part") }
@@ -309,7 +309,7 @@ module Tools
     # id is a folder's, a stranger's, unknown, or not one id at all. The frame is drawn on every
     # file page, so a miss must cost nothing the page can see.
     test "open_with renders the frame empty for no match, no extension, a folder, a foreign file or no file" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
         manifest("gcode", "G-code Inspector", "opens" => [ ".gcode" ])
       ])
       library_file("n-svg", "plan.svg")
@@ -345,7 +345,7 @@ module Tools
     # environment. In production the cards are read by the maker, who can do nothing with
     # "missing icon" (the onboarding rule that moved sidecar env-var names off the cards).
     test "a skipped manifest is named, with its reason, in a local environment" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [
+      Addons::Source.stub = FakeAddonSource.new(manifests: [
         MANIFEST, MANIFEST.merge("key" => "broken", "title" => "Broken").except("icon")
       ])
       get tools_path
@@ -361,7 +361,7 @@ module Tools
     end
 
     test "production never renders the notice, whatever the index holds" do
-      Maker::Addons::Source.stub = FakeAddonSource.new(manifests: [ MANIFEST.except("icon") ])
+      Addons::Source.stub = FakeAddonSource.new(manifests: [ MANIFEST.except("icon") ])
       replacing(Rails, :env, -> { ActiveSupport::EnvironmentInquirer.new("production") }) do
         get tools_path
       end

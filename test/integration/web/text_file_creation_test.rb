@@ -89,7 +89,7 @@ module Web
     end
 
     test "no pending git edit is recorded outside a working tree" do
-      # THE HALF THAT NEEDED NO BRANCH. Maker::TextSave records a Maker::RepoEdit only when a repo
+      # THE HALF THAT NEEDED NO BRANCH. TextSave records a RepoEdit only when a repo
       # root is NAMED and the backend holds the working tree, so this door passing nil is the whole
       # difference between a file inside a repository and one outside it. Recording one here would
       # put a row in the commit box for a repository that does not exist.
@@ -100,7 +100,7 @@ module Web
       patch file_path(node.node_id), params: { content: "bench notes\n", base_token: token }
 
       assert_response :success
-      assert_empty Maker::RepoEdit.where(user: @user, node_id: node.node_id)
+      assert_empty RepoEdit.where(user: @user, node_id: node.node_id)
     end
 
     test "the no-history note names the trade on a library that keeps none" do

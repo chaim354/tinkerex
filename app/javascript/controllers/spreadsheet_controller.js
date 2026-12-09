@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 // AN .xlsx FILE AS A GRID, ONE TAB PER WORKSHEET, AND ITS SAVE (2026-10-21; files/viewers/_spreadsheet,
-// Files::SpreadsheetsController, Maker::Xlsx).
+// Files::SpreadsheetsController, Xlsx).
 //
 // THE GRID IS jspreadsheet CE, LOADED HERE AND NOWHERE ELSE ON THIS PAGE. jsuites and jspreadsheet
 // are UMD bundles that publish globals, so they go in as classic <script> tags, in order, once per
@@ -9,7 +9,7 @@ import { Controller } from "@hotwired/stimulus"
 // (design-system.md's cascade), marked data-turbo-track="dynamic" so Turbo drops them on a page that
 // has no grid. One jspreadsheet workbook per worksheet pane, built the first time its tab is shown.
 //
-// A SAVE SENDS OPERATIONS, NEVER THE GRID (Maker::Xlsx::Edit). Row inserts and deletes are LOGGED
+// A SAVE SENDS OPERATIONS, NEVER THE GRID (Xlsx::Edit). Row inserts and deletes are LOGGED
 // as they happen, in order, across every sheet; cell values are DIFFED at Save against what was
 // loaded, through `ids` (each grid row's original row, null for an inserted one), so a paste, a fill
 // or a typed value all become the same `set`. The log is exact only because jspreadsheet's undo
@@ -414,7 +414,7 @@ export default class extends Controller {
   }
 
   // Every row operation in the order it was made, then every cell whose value differs from what was
-  // loaded — in the grid's final coordinates, which is the order Maker::Xlsx::Edit applies them.
+  // loaded — in the grid's final coordinates, which is the order Xlsx::Edit applies them.
   operations() {
     const sets = []
     for (const sheet of this.sheets) {

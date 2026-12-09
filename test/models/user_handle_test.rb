@@ -71,7 +71,7 @@ class UserHandleTest < ActiveSupport::TestCase
 
   test "the handle is locked while a project is public" do
     user = user!(handle: "chaim")
-    user.maker_projects.create!(name: "Desk Lamp", visibility: "public")
+    user.projects.create!(name: "Desk Lamp", visibility: "public")
 
     assert_predicate user, :handle_locked?
     assert_not user.update(handle: "other")
@@ -80,7 +80,7 @@ class UserHandleTest < ActiveSupport::TestCase
 
   test "the handle is locked while a project is unlisted" do
     user = user!(handle: "chaim")
-    user.maker_projects.create!(name: "Desk Lamp", visibility: "unlisted")
+    user.projects.create!(name: "Desk Lamp", visibility: "unlisted")
 
     assert_not user.update(handle: "other")
     assert_includes user.errors[:handle].join(" "), "can't change"
@@ -88,7 +88,7 @@ class UserHandleTest < ActiveSupport::TestCase
 
   test "a locked handle cannot be cleared either -- the published URL must not evaporate" do
     user = user!(handle: "chaim")
-    user.maker_projects.create!(name: "Desk Lamp", visibility: "public")
+    user.projects.create!(name: "Desk Lamp", visibility: "public")
 
     assert_not user.update(handle: "")
     assert_equal "chaim", user.reload.handle
@@ -96,7 +96,7 @@ class UserHandleTest < ActiveSupport::TestCase
 
   test "with every project private the handle changes freely" do
     user = user!(handle: "chaim")
-    user.maker_projects.create!(name: "Desk Lamp")
+    user.projects.create!(name: "Desk Lamp")
 
     assert_not_predicate user, :handle_locked?
     assert user.update(handle: "other"), user.errors.full_messages.to_sentence
@@ -108,7 +108,7 @@ class UserHandleTest < ActiveSupport::TestCase
     # publishing needs a handle -- but the guard must not be the thing that makes it unreachable,
     # or a project published by any other route would lock its owner out of ever claiming one.
     user = user!
-    user.maker_projects.create!(name: "Desk Lamp").update_column(:visibility, "public")
+    user.projects.create!(name: "Desk Lamp").update_column(:visibility, "public")
 
     assert user.update(handle: "chaim"), user.errors.full_messages.to_sentence
   end

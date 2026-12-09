@@ -34,7 +34,7 @@ class ProjectHubComposersTest < ApplicationSystemTestCase
   setup do
     @library = use_fresh_share_library!
     @user = sign_in_as("hub-composers@example.com")
-    @project = @user.maker_projects.create!(name: "Desk Lamp")
+    @project = @user.projects.create!(name: "Desk Lamp")
   end
 
   teardown { FileLayer.reset! }

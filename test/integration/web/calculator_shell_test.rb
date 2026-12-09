@@ -12,7 +12,7 @@ module Web
     setup do
       @user = make_owner!(handle: "shell-#{SecureRandom.hex(3)}")
       sign_in_as(@user)
-      @project = @user.maker_projects.create!(name: "Desk Lamp")
+      @project = @user.projects.create!(name: "Desk Lamp")
     end
 
     test "every signed-in page renders the modal exactly once, closed, with nothing accent in it" do

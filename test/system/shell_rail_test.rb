@@ -34,7 +34,7 @@ class ShellRailTest < ApplicationSystemTestCase
   end
 
   test "at 1024px the button expands the icon rail, says so, and the choice survives a page" do
-    @user.maker_projects.create!(name: "Desk Lamp")
+    @user.projects.create!(name: "Desk Lamp")
     viewport!(1024, 768)
     visit files_path
     assert_equal icon_rail("Expand"), rail_state, "the default rail at 1024px"
@@ -64,9 +64,9 @@ class ShellRailTest < ApplicationSystemTestCase
     @root.join("laser").mkpath
     Library::ScanJob.perform_now(user_id: @user.id)
     laser = @user.nodes.present.find_by!(name: "laser", kind: "dir")
-    @user.maker_pins.create!(node_id: laser.node_id)
-    @user.maker_projects.create!(name: "desk lamp")
-    @user.maker_projects.create!(name: "3D printer enclosure")
+    @user.pins.create!(node_id: laser.node_id)
+    @user.projects.create!(name: "desk lamp")
+    @user.projects.create!(name: "3D printer enclosure")
     viewport!(1024, 768)
     visit files_path(folder: laser.node_id)
     tiles = page.evaluate_script(<<~JS)

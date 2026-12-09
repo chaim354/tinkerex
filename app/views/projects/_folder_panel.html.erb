@@ -6,8 +6,8 @@
   page editor can hide it, move it and size it (projects/_panel_slot), and its VIEW is its own, persisted in
   `panels["views"]` under this panel's key.
 
-  Locals: dir (Maker::ProjectFolderListing::Dir), key ("folder:<node_id>"), view (one of
-  Maker::Project::VIEWS). Reads @project, @page_thumbs, @addon_origins and
+  Locals: dir (ProjectFolderListing::Dir), key ("folder:<node_id>"), view (one of
+  Project::VIEWS). Reads @project, @page_thumbs, @addon_origins and
   @repo_cards off ProjectsController#show, exactly as the section partial it replaces always did.
 
   ONLY DEPTH ONE IS A PANEL, AND IT SHOWS ONE FOLDER AT A TIME (2026-11-24, click-through panels;
@@ -37,7 +37,7 @@
 
   THE COUNT ADDS WHAT FILE_CAP LEFT OUT (`subtree_hidden_count`, 2026-11-12), and so does "empty":
   a folder the cap cut reads its real size, never "0 files · Empty folder" over files the scan
-  indexed (Maker::ProjectFolderListing's header has the live case). The "Showing X of Y" line is
+  indexed (ProjectFolderListing's header has the live case). The "Showing X of Y" line is
   for the tiles and the list only, and counts the OPEN folder's own files; the browser lists every
   file, so it needs none.
 %>
@@ -68,7 +68,7 @@
         <%= link_to "Commits", repo_commit_path(dir.node_id), class: "linkbtn", data: { turbo_prefetch: false } %>
         <%= link_to "History", repo_history_path(dir.node_id), class: "linkbtn", data: { turbo_prefetch: false } %>
       <% end %>
-      <%# THIS PANEL'S VIEW BUTTONS, all three of Maker::Project::VIEWS (projects/_view_toggle, which
+      <%# THIS PANEL'S VIEW BUTTONS, all three of Project::VIEWS (projects/_view_toggle, which
           says why they are buttons and how a press replaces this panel alone). The Files panel
           renders the same partial and is offered two: it has no browser to mount, because there is
           no Dir for the folder's own root unless it is a working tree, and a control that does

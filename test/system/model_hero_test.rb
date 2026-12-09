@@ -22,7 +22,7 @@ class ModelHeroTest < ApplicationSystemTestCase
     @user = sign_in_as("model-hero@example.com")
     Library::Scanner.call(@user, root: @root.to_s, max_delete_pct: 100)
     @node = @user.nodes.find_by!(storage_path: "bracket.stl")
-    @model = @user.maker_models.create!(title: "Bracket")
+    @model = @user.models.create!(title: "Bracket")
     @model.file_attachments.create!(user: @user, node_id: @node.node_id, role: "model")
     ready_thumbnail!(@node)
   end
@@ -72,11 +72,11 @@ class ModelHeroTest < ApplicationSystemTestCase
   # The scan has already queued this file's row (one row per node and kind), so it is made ready in
   # place rather than created beside it.
   def ready_thumbnail!(node)
-    preview = @user.maker_previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
+    preview = @user.previews.find_or_initialize_by(node_id: node.node_id, kind: "thumbnail")
     preview.update!(
       status: "ready",
       version_id: FileLayer.current.stat(@user, node_id: node.node_id).content_token,
-      renderer_revision: Maker::Previews::Enqueue.revision_for_name(node.name, "thumbnail")
+      renderer_revision: Previews::Enqueue.revision_for_name(node.name, "thumbnail")
     )
     preview.asset.attach(io: StringIO.new(png(160, 90)), filename: "#{node.name}.png", content_type: "image/png")
   end

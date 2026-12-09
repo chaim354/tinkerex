@@ -12,10 +12,10 @@ module Mcp
       @a = bootstrap_token(email: "mcp-a@example.com", device_name: "assistant")
       bootstrap_token(email: "mcp-b@example.com", device_name: "assistant")
       @b = User.find_by!(email: "mcp-b@example.com")
-      @theirs = @b.maker_projects.create!(name: "Theirs")
+      @theirs = @b.projects.create!(name: "Theirs")
       project_folder_rows!(@b, @theirs)
-      @task = @b.maker_tasks.create!(taskable: @theirs, title: "Their task")
-      @item = @b.maker_inventory_items.create!(name: "Their bolts")
+      @task = @b.tasks.create!(taskable: @theirs, title: "Their task")
+      @item = @b.inventory_items.create!(name: "Their bolts")
       @bom = @theirs.boms.create!(user: @b)
       @line = @bom.lines.create!(user: @b, part_name: "Their part")
       @secret = @b.nodes.create!(node_id: SecureRandom.uuid, name: "Secret", kind: "dir", mtime: 1, size: 0)
@@ -52,7 +52,7 @@ module Mcp
     end
 
     test "a write on your own row cannot point at the other user's rows" do
-      mine = User.find_by!(email: "mcp-a@example.com").maker_projects.create!(name: "Mine")
+      mine = User.find_by!(email: "mcp-a@example.com").projects.create!(name: "Mine")
       message = mcp_refusal(@a, "add_bom_line", { project: "mine", inventory_item_id: @item.id })
       assert_match(/Inventory item/i, message)
       assert_empty mine.boms.flat_map(&:lines)

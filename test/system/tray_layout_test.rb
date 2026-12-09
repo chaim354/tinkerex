@@ -15,7 +15,7 @@ require_relative "../support/fake_boxes_sidecar"
 # THE BOX GENERATOR IS NOW A RUNTIME-LOADED ESM BUNDLE (chaim354/tinkerex-addons, addons/boxes/*.js),
 # not server-rendered ERB + Stimulus. This file exercises a SNAPSHOT of that bundle copied verbatim
 # into test/fixtures/addons/boxes/, through the real host pipeline, with the sidecar stubbed at the
-# Maker::Addons::ServiceProxy seam (FakeBoxesSidecar) instead of the deleted BoxesClient/FakeBoxes.
+# Addons::ServiceProxy seam (FakeBoxesSidecar) instead of the deleted BoxesClient/FakeBoxes.
 # See box_sections_test.rb's header for the hermetic-snapshot trade-off this accepts.
 #
 # ONE GENUINE SIMPLIFICATION THE BUNDLE BUYS FOR FREE, not just a port: the old #1 above was a form

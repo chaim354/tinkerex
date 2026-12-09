@@ -8,7 +8,7 @@ module CalculationsHelper
   # `@project`. Anything else — no project, or an ivar some other controller named the same — is nil,
   # and the form asks.
   def calculator_project_id
-    @project.id if @project.is_a?(Maker::Project) && @project.persisted?
+    @project.id if @project.is_a?(Project) && @project.persisted?
   end
 
   # THE KEYBOARD SHORTCUT (calculator_controller.js#shortcut), AS THE MAKER'S KEYBOARD PRINTS IT: ⌥C on

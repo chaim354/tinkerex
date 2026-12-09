@@ -82,7 +82,7 @@ module Web
     test "uploads are measured and nothing of them is kept" do
       # An Array of lambdas, never one lambda returning an Array: assert_difference adds the expected
       # difference to each value, and Array + 0 raises.
-      assert_no_difference [ -> { Node.count }, -> { Maker::Preview.count }, -> { ActiveStorage::Blob.count } ] do
+      assert_no_difference [ -> { Node.count }, -> { Preview.count }, -> { ActiveStorage::Blob.count } ] do
         post tools_material_measure_path, params: { uploads: [ upload("plate.svg"), upload("plate.dxf") ], **stock },
                                           headers: STREAM
       end
@@ -147,12 +147,12 @@ module Web
 
     # Desk Lamp's folder holds laser/cut.svg and paper/sketch.svg, both attached to the project.
     def desk_lamp!
-      lamp = @user.maker_projects.create!(name: "Desk Lamp")
+      lamp = @user.projects.create!(name: "Desk Lamp")
       folder = dir!("desk-lamp", parent: dir!("Projects"))
       lamp.update_column(:folder_node_id, folder.node_id)
       laser = dir!("laser", parent: folder)
       files = { cut: place!("cut.svg", parent: laser), sketch: place!("sketch.svg", parent: dir!("paper", parent: folder)) }
-      files.each_value { |node| @user.maker_file_attachments.create!(attachable: lamp, node_id: node.node_id) }
+      files.each_value { |node| @user.file_attachments.create!(attachable: lamp, node_id: node.node_id) }
       [ lamp, folder, laser, files ]
     end
 
@@ -160,12 +160,12 @@ module Web
     # with no folder, or with its folder in the Trash, carries none and adds whole at once.
     test "the project menu carries each project's live folder, for the chooser to open inside" do
       lamp, folder, = desk_lamp!
-      @user.maker_projects.create!(name: "No Folder")
-      trashed = @user.maker_projects.create!(name: "Trashed Folder")
+      @user.projects.create!(name: "No Folder")
+      trashed = @user.projects.create!(name: "Trashed Folder")
       gone = dir!("trashed-folder")
       gone.update_columns(deleted: true)
       trashed.update_column(:folder_node_id, gone.node_id)
-      @user.maker_projects.create!(name: "Put Away", status: "archived")
+      @user.projects.create!(name: "Put Away", status: "archived")
 
       get tools_material_path
       assert_response :success

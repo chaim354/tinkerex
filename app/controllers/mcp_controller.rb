@@ -9,7 +9,7 @@
 # used. A client that probes GET for the stream gets 405 naming POST; DELETE, the spec's
 # end-of-session, is 204 because there is nothing to end.
 #
-# THE CREDENTIAL IS THE DEVICE TOKEN, through V1::Authentication, exactly as /v1/maker/* (§8): a
+# THE CREDENTIAL IS THE DEVICE TOKEN, through V1::Authentication, exactly as /v1/* (§8): a
 # missing, unknown or idle-expired token is a 401 before anything of ours reads the body. NOTHING
 # PARSES THE BODY BUT THE SDK: McpRequestGuard (config/initializers/mcp.rb) presets the request's
 # params to empty in front of the router, because Rails otherwise parses a JSON body into params

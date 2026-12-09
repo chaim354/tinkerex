@@ -4,21 +4,21 @@ module Web
   # ADJUST STOCK KNOWS WHICH WAY IT GOES (UX audit 2026-11-01, E4). The reason was a label only, so
   # picking "Consumed" and typing 3 ADDED three. Now the reason gives the direction and the maker
   # types how many: Consumed takes it away, Restocked adds it, Adjusted takes a signed correction as
-  # typed (Maker::InventoryTransaction.delta_for). Every post still goes through the ledger's one
+  # typed (InventoryTransaction.delta_for). Every post still goes through the ledger's one
   # door, apply!, so the balance is never edited directly.
   #
-  # No library involvement: these pages read and write Maker::* rows only, the same on every backend.
+  # No library involvement: these pages read and write * rows only, the same on every backend.
   #
   # MUTATION-CHECKED (§15): `return amount unless sign` made unconditional in
-  # Maker::InventoryTransaction.delta_for (the direction ignored) reddens "Consumed 3 from 10 leaves
+  # InventoryTransaction.delta_for (the direction ignored) reddens "Consumed 3 from 10 leaves
   # 7" at 13 and the restock/sign tests; output in this task's report.
   class InventoryAdjustTest < ActionDispatch::IntegrationTest
     setup do
       @user = User.create!(email: "adj-#{SecureRandom.hex(4)}@example.com",
                            password: WEB_PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user)
-      @item = @user.maker_inventory_items.create!(name: "M3×8 screw", unit: "each")
-      Maker::InventoryTransaction.apply!(item: @item, user: @user, delta: 10, reason: "initial")
+      @item = @user.inventory_items.create!(name: "M3×8 screw", unit: "each")
+      InventoryTransaction.apply!(item: @item, user: @user, delta: 10, reason: "initial")
     end
 
     def adjust!(amount, reason)

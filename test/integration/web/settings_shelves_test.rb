@@ -2,8 +2,8 @@ require "test_helper"
 
 module Web
   # THE SHELVES PAGE (2026-10-20): /settings/shelves (Settings::ShelvesController), one card per
-  # folder the intake sweep files into inside each project (Maker::ProjectFolders.folder_for,
-  # Maker::ProjectIntake) -- its extensions, its default view and its group -- plus the groups
+  # folder the intake sweep files into inside each project (ProjectFolders.folder_for,
+  # ProjectIntake) -- its extensions, its default view and its group -- plus the groups
   # themselves (Settings::ShelfGroupsController). Session-authed (§14d), like the
   # Suppliers/Locations lists settings_reference_test.rb pins.
   #
@@ -13,7 +13,7 @@ module Web
   # create/update/destroy test of a RULE below is the old one, landing back on this page.
   #
   # NO BACKEND IS PINNED HERE, for the same reason settings_reference_test.rb gives: the
-  # controllers read only maker_shelves, maker_shelf_groups and maker_filing_rules, never `nodes`
+  # controllers read only shelves, shelf_groups and filing_rules, never `nodes`
   # or the port, so there is nothing for FileLayer.current to answer and nothing for the ambient
   # LIBRARY_BACKEND to change.
   class SettingsShelvesTest < ActionDispatch::IntegrationTest
@@ -38,7 +38,7 @@ module Web
 
     # STORY 4.3: "laser files go to laser/", not 130 extension rows. ONE CARD PER SHELF, and on a
     # new user's page the shelves are DERIVED from ProjectFolders::ROLE_FOLDERS through the filing
-    # seed (Maker::Shelves.ensure!) -- a second literal list here is the drift §14d exists to stop,
+    # seed (Shelves.ensure!) -- a second literal list here is the drift §14d exists to stop,
     # and it would go stale the first time a role is added (S4-2 added one). `other` is last, and
     # is there although no seeded rule names it.
     test "the page renders one card per folder, in the seed's own order" do
@@ -47,7 +47,7 @@ module Web
       assert_response :success
       assert_select "h1", "Shelves"
       folders = css_select(".filing-card .filing-folder").map { |el| el.text.strip.chomp("/") }
-      assert_equal Maker::ProjectFolders::ROLE_FOLDERS.values.uniq, folders
+      assert_equal ProjectFolders::ROLE_FOLDERS.values.uniq, folders
     end
 
     test "each card holds its own extensions as chips" do
@@ -62,10 +62,10 @@ module Web
 
     # A FOLDER THE SEED NEVER NAMED STILL GETS A CARD -- otherwise a maker whose rule names
     # `prints` (moved by FilingRulesController#update, or written by an older version of this app)
-    # could not see or remove it. Maker::Shelves.ensure! makes its shelf on the visit.
+    # could not see or remove it. Shelves.ensure! makes its shelf on the visit.
     test "a custom folder a user's rules name gets a card of its own" do
-      Maker::FilingRules.seed!(@user)
-      @user.maker_filing_rules.find_by!(ext: "stl").update!(folder: "prints")
+      FilingRules.seed!(@user)
+      @user.filing_rules.find_by!(ext: "stl").update!(folder: "prints")
 
       get settings_shelves_path
 
@@ -73,8 +73,8 @@ module Web
       assert_includes folders, "prints"
     end
 
-    # ASSERT THE RENDERED FIELD NAMES (CLAUDE.md §14d) -- Maker::FilingRule's own param_key would
-    # be "maker_filing_rule", which the controller does not read; only a real form proves scope:
+    # ASSERT THE RENDERED FIELD NAMES (CLAUDE.md §14d) -- FilingRule's own param_key would
+    # be "filing_rule", which the controller does not read; only a real form proves scope:
     # produced what #filing_rule_params requires. The add form is per CARD now and carries its
     # folder as a HIDDEN field, so adding `.lbrn` to `laser/` is one text box rather than two.
     #
@@ -88,17 +88,17 @@ module Web
       assert_select "form.filing-add input[name=?]", "filing_rule[ext]"
       assert_select "form.filing-add input[name=?][type=hidden]", "filing_rule[folder]"
 
-      rule = @user.maker_filing_rules.find_by!(ext: "stl")
+      rule = @user.filing_rules.find_by!(ext: "stl")
       assert_select ".filing-chip form[action=?][method=post] input[name=?][value=delete]",
                     settings_filing_rule_path(rule), "_method"
       assert_select ".filing-chip form[action=?] select", settings_filing_rule_path(rule), count: 0
     end
 
     # UNLIKE Suppliers/Locations/Tags, THERE IS NO REACHABLE "NO RULES AT ALL" STATE THROUGH THIS
-    # DOOR TO PIN: #index calls Maker::FilingRules.seed! (through Maker::Shelves.ensure!) before it
+    # DOOR TO PIN: #index calls FilingRules.seed! (through Shelves.ensure!) before it
     # reads a single row, so destroying every rule and then visiting the page reseeds the lot right
     # back -- every
-    # Maker::FileAttachment::ROLE_BY_EXT extension PLUS Maker::FilingRules::BEYOND_ROLE_BY_EXT's two
+    # FileAttachment::ROLE_BY_EXT extension PLUS FilingRules::BEYOND_ROLE_BY_EXT's two
     # KiCad keys since stage 4, S4-2, which is why no count here is spelled as ROLE_BY_EXT.size
     # alone any more.
     #
@@ -118,7 +118,7 @@ module Web
 
     # ASSERT THE RENDERED FIELD NAMES (§14d) for every new form on the page.
     test "the shelf, group and per-card forms post what the controllers read" do
-      group = @user.maker_shelf_groups.create!(name: "Fabrication")
+      group = @user.shelf_groups.create!(name: "Fabrication")
       get settings_shelves_path
       assert_select "form.shelf-new[action=?] input[name=?]", settings_shelves_path, "shelf[name]"
       assert_select "form.shelf-group-new[action=?] input[name=?]", settings_shelf_groups_path, "shelf_group[name]"
@@ -130,7 +130,7 @@ module Web
     test "adding a shelf makes a card for it" do
       post settings_shelves_path, params: { shelf: { name: "Renders" } }
       assert_redirected_to settings_shelves_path
-      assert @user.maker_shelves.exists?(name: "renders")
+      assert @user.shelves.exists?(name: "renders")
       follow_redirect!
       assert_includes css_select(".filing-card .filing-folder").map { |el| el.text.strip }, "renders/"
     end
@@ -145,19 +145,19 @@ module Web
       assert_select "form.shelf-new input[name=?][value=?]", "shelf[name]", "a/b"
       assert_select "form.shelf-group-new input[name=?][value]", "shelf_group[name]", 0,
                     "the group form must not pick up the refused shelf's name"
-      assert_not @user.maker_shelves.exists?(name: "a/b")
+      assert_not @user.shelves.exists?(name: "a/b")
     end
 
     test "a bad group name is refused in its own form, keeping what was typed" do
-      post settings_shelf_groups_path, params: { shelf_group: { name: "x" * (Maker::ShelfGroup::NAME_MAX + 1) } }
+      post settings_shelf_groups_path, params: { shelf_group: { name: "x" * (ShelfGroup::NAME_MAX + 1) } }
       assert_response :unprocessable_entity
       assert_select "form.shelf-group-new .form-errors[role=alert]"
-      assert_select "form.shelf-group-new input[name=?][value=?]", "shelf_group[name]", "x" * (Maker::ShelfGroup::NAME_MAX + 1)
+      assert_select "form.shelf-group-new input[name=?][value=?]", "shelf_group[name]", "x" * (ShelfGroup::NAME_MAX + 1)
       assert_select "form.shelf-new .form-errors", 0
     end
 
     test "a refused rename keeps the typed name in that group's field and the saved name in its heading" do
-      group = @user.maker_shelf_groups.create!(name: "Fabrication")
+      group = @user.shelf_groups.create!(name: "Fabrication")
       patch settings_shelf_group_path(group), params: { shelf_group: { name: "" } }
       assert_response :unprocessable_entity
       section = css_select("section.shelf-group").find { |el| el.at_css(".group-head").text.strip == "Fabrication" }
@@ -168,9 +168,9 @@ module Web
     end
 
     test "a shelf's view and group are saved" do
-      Maker::Shelves.ensure!(@user)
-      group = @user.maker_shelf_groups.create!(name: "Fabrication")
-      laser = @user.maker_shelves.find_by!(name: "laser")
+      Shelves.ensure!(@user)
+      group = @user.shelf_groups.create!(name: "Fabrication")
+      laser = @user.shelves.find_by!(name: "laser")
       patch settings_shelf_path(laser), params: { shelf: { default_view: "list", shelf_group_id: group.id } }
       assert_equal [ "list", group.id ], laser.reload.then { [ _1.default_view, _1.shelf_group_id ] }
       patch settings_shelf_path(laser), params: { shelf: { default_view: "", shelf_group_id: "" } }
@@ -178,9 +178,9 @@ module Web
     end
 
     test "another user's group cannot be chosen, and the refusal sits on that shelf's card" do
-      Maker::Shelves.ensure!(@user)
-      theirs = other_user!.maker_shelf_groups.create!(name: "Theirs")
-      laser = @user.maker_shelves.find_by!(name: "laser")
+      Shelves.ensure!(@user)
+      theirs = other_user!.shelf_groups.create!(name: "Theirs")
+      laser = @user.shelves.find_by!(name: "laser")
       patch settings_shelf_path(laser), params: { shelf: { default_view: "list", shelf_group_id: theirs.id } }
       assert_response :unprocessable_entity
       assert_nil laser.reload.shelf_group_id
@@ -192,46 +192,46 @@ module Web
     end
 
     test "removing a shelf removes its rules, so its extensions file into other" do
-      Maker::Shelves.ensure!(@user)
-      laser = @user.maker_shelves.find_by!(name: "laser")
-      assert @user.maker_filing_rules.exists?(folder: "laser")
+      Shelves.ensure!(@user)
+      laser = @user.shelves.find_by!(name: "laser")
+      assert @user.filing_rules.exists?(folder: "laser")
       delete settings_shelf_path(laser)
-      assert_not @user.maker_shelves.exists?(name: "laser")
-      assert_not @user.maker_filing_rules.exists?(folder: "laser")
+      assert_not @user.shelves.exists?(name: "laser")
+      assert_not @user.filing_rules.exists?(folder: "laser")
       get settings_shelves_path
-      assert_not @user.maker_shelves.exists?(name: "laser"), "a visit must not bring it back"
+      assert_not @user.shelves.exists?(name: "laser"), "a visit must not bring it back"
     end
 
     test "other cannot be removed" do
-      Maker::Shelves.ensure!(@user)
-      delete settings_shelf_path(@user.maker_shelves.find_by!(name: "other"))
-      assert @user.maker_shelves.exists?(name: "other")
+      Shelves.ensure!(@user)
+      delete settings_shelf_path(@user.shelves.find_by!(name: "other"))
+      assert @user.shelves.exists?(name: "other")
       assert_match(/can't be removed/, flash[:alert])
     end
 
     test "another user's shelf cannot be changed or removed" do
-      theirs = other_user!.maker_shelves.create!(name: "laser")
+      theirs = other_user!.shelves.create!(name: "laser")
       patch settings_shelf_path(theirs), params: { shelf: { default_view: "list" } }
       assert_response :not_found
       delete settings_shelf_path(theirs)
       assert_response :not_found
-      assert Maker::Shelf.exists?(theirs.id)
+      assert Shelf.exists?(theirs.id)
     end
 
     test "groups are added, renamed and removed, and removing one keeps its shelves" do
       post settings_shelf_groups_path, params: { shelf_group: { name: "Fabrication" } }
-      group = @user.maker_shelf_groups.find_by!(name: "Fabrication")
+      group = @user.shelf_groups.find_by!(name: "Fabrication")
       patch settings_shelf_group_path(group), params: { shelf_group: { name: "Making" } }
       assert_equal "Making", group.reload.name
-      shelf = @user.maker_shelves.create!(name: "laser", shelf_group: group)
+      shelf = @user.shelves.create!(name: "laser", shelf_group: group)
       delete settings_shelf_group_path(group)
       assert_nil shelf.reload.shelf_group_id
     end
 
     test "a group's shelves render under its heading" do
-      Maker::Shelves.ensure!(@user)
-      group = @user.maker_shelf_groups.create!(name: "Fabrication")
-      @user.maker_shelves.find_by!(name: "laser").update!(shelf_group: group)
+      Shelves.ensure!(@user)
+      group = @user.shelf_groups.create!(name: "Fabrication")
+      @user.shelves.find_by!(name: "laser").update!(shelf_group: group)
       get settings_shelves_path
       section = css_select("section.shelf-group").find { |s| s.at_css(".group-head").text.include?("Fabrication") }
       assert_equal [ "laser/" ], section.css(".filing-folder").map { |el| el.text.strip }
@@ -243,15 +243,15 @@ module Web
       post settings_filing_rules_path, params: { filing_rule: { ext: "iges", folder: "cad" } }
 
       assert_redirected_to settings_shelves_path
-      rule = @user.maker_filing_rules.find_by!(ext: "iges")
+      rule = @user.filing_rules.find_by!(ext: "iges")
       assert_equal "cad", rule.folder
       assert_equal "Added .iges to the cad/ shelf.", flash[:notice]
     end
 
     # `tar.gz`, NOT `kicad_pcb`, SINCE STAGE 4, S4-2. This test posted `kicad_pcb` from S3-1 until
-    # Maker::FilingRule::KEY_RE widened to admit an underscore and twelve characters, at which point
+    # FilingRule::KEY_RE widened to admit an underscore and twelve characters, at which point
     # it was asserting a refusal that had become a feature. A DOT is what KEY_RE still refuses and
-    # `Maker::ProjectFolders.ext_of` (everything after the LAST dot) can never produce, so `tar.gz`
+    # `ProjectFolders.ext_of` (everything after the LAST dot) can never produce, so `tar.gz`
     # is the same claim about the same boundary, made where the boundary actually is now.
     test "a bad extension is refused in the card it was typed into, open, with the typed text" do
       post settings_filing_rules_path, params: { filing_rule: { ext: "tar.gz", folder: "cad" } }
@@ -264,11 +264,11 @@ module Web
       assert_match(/ext is invalid/i, editor.at_css(".form-errors").text)
       assert_equal "tar.gz", editor.at_css("input[name='filing_rule[ext]']")["value"]
       assert_equal 1, css_select("details.shelf-exts-edit[open]").size, "only that card opens"
-      assert_nil @user.maker_filing_rules.find_by(ext: "tar.gz")
+      assert_nil @user.filing_rules.find_by(ext: "tar.gz")
     end
 
     # THE OTHER SIDE OF THE SAME WIDENING (stage 4, S4-2; story 2.8). `kicad_sch` can never be a
-    # Maker::FileAttachment::ROLE_BY_EXT key -- it fails FilesController::EXT_RE -- and can now
+    # FileAttachment::ROLE_BY_EXT key -- it fails FilesController::EXT_RE -- and can now
     # carry a DESTINATION, which is the whole split KEY_RE exists for.
     #
     # BOTH KEYS ON PURPOSE. `kicad_sch` is what Task C put in the seed, and it is free at THIS door
@@ -280,11 +280,11 @@ module Web
       post settings_filing_rules_path, params: { filing_rule: { ext: "kicad_sch", folder: "pcb" } }
 
       assert_redirected_to settings_shelves_path
-      assert_equal "pcb", @user.maker_filing_rules.find_by!(ext: "kicad_sch").folder
+      assert_equal "pcb", @user.filing_rules.find_by!(ext: "kicad_sch").folder
 
       post settings_filing_rules_path, params: { filing_rule: { ext: "kicad_wks", folder: "pcb" } }
 
-      assert_equal "pcb", @user.maker_filing_rules.find_by!(ext: "kicad_wks").folder
+      assert_equal "pcb", @user.filing_rules.find_by!(ext: "kicad_wks").folder
     end
 
     # No card is named `.trash`, so the refusal is said at the head of the page, naming the extension.
@@ -293,26 +293,26 @@ module Web
 
       assert_response :unprocessable_entity
       assert_select ".form-errors[role=alert]", /Could not save the rule for \.iges: .*folder isn't allowed/i
-      # The re-rendered page seeds the default rules (Maker::Shelves.ensure!, as every visit does), so
+      # The re-rendered page seeds the default rules (Shelves.ensure!, as every visit does), so
       # `.iges` may now exist on its seeded shelf; what must not exist is the refused one.
-      assert_not @user.maker_filing_rules.exists?(folder: ".trash")
+      assert_not @user.filing_rules.exists?(folder: ".trash")
     end
 
     test "adding a duplicate extension is refused with the model's error" do
-      Maker::FilingRules.seed!(@user)
+      FilingRules.seed!(@user)
 
       post settings_filing_rules_path, params: { filing_rule: { ext: "STL", folder: "prints" } }
 
       assert_response :unprocessable_entity
       assert_select ".form-errors[role=alert]", /ext has already been taken/i
-      assert_equal "models", @user.maker_filing_rules.find_by!(ext: "stl").folder
+      assert_equal "models", @user.filing_rules.find_by!(ext: "stl").folder
     end
 
     # ============================================================ update
 
     test "updating a rule's folder redirects back with a flash" do
-      Maker::FilingRules.seed!(@user)
-      rule = @user.maker_filing_rules.find_by!(ext: "stl")
+      FilingRules.seed!(@user)
+      rule = @user.filing_rules.find_by!(ext: "stl")
 
       patch settings_filing_rule_path(rule), params: { filing_rule: { folder: "prints" } }
 
@@ -322,8 +322,8 @@ module Web
     end
 
     test "updating a rule to a reserved folder name is refused with the model's error" do
-      Maker::FilingRules.seed!(@user)
-      rule = @user.maker_filing_rules.find_by!(ext: "stl")
+      FilingRules.seed!(@user)
+      rule = @user.filing_rules.find_by!(ext: "stl")
 
       patch settings_filing_rule_path(rule), params: { filing_rule: { folder: ".git" } }
 
@@ -333,10 +333,10 @@ module Web
     end
 
     # MUTATION-CHECK (d), THE UPDATE HALF: swapping the scoped lookup in
-    # Settings::FilingRulesController#update for a bare `Maker::FilingRule.find(params[:id])`
+    # Settings::FilingRulesController#update for a bare `FilingRule.find(params[:id])`
     # turns this from a 404 into a real update of another user's row.
     test "another user's filing rule cannot be updated" do
-      theirs = other_user!.maker_filing_rules.create!(ext: "stl", folder: "models")
+      theirs = other_user!.filing_rules.create!(ext: "stl", folder: "models")
 
       patch settings_filing_rule_path(theirs), params: { filing_rule: { folder: "prints" } }
 
@@ -347,26 +347,26 @@ module Web
     # ============================================================ destroy
 
     test "removing a filing rule redirects back with a flash" do
-      Maker::FilingRules.seed!(@user)
-      rule = @user.maker_filing_rules.find_by!(ext: "stl")
+      FilingRules.seed!(@user)
+      rule = @user.filing_rules.find_by!(ext: "stl")
 
       delete settings_filing_rule_path(rule)
 
       assert_redirected_to settings_shelves_path
       assert_match(%r{\ARemoved \.stl from the \w+/ shelf\.\z}, flash[:notice])
-      assert_nil Maker::FilingRule.find_by(id: rule.id)
+      assert_nil FilingRule.find_by(id: rule.id)
     end
 
     # MUTATION-CHECK (d), THE DESTROY HALF: the identical unscoped-lookup swap in
     # Settings::FilingRulesController#destroy -- the same shape settings_reference_test.rb pins
     # for Suppliers and Locations.
     test "another user's filing rule cannot be removed" do
-      theirs = other_user!.maker_filing_rules.create!(ext: "stl", folder: "models")
+      theirs = other_user!.filing_rules.create!(ext: "stl", folder: "models")
 
       delete settings_filing_rule_path(theirs)
 
       assert_response :not_found
-      assert_predicate Maker::FilingRule.find_by(id: theirs.id), :present?
+      assert_predicate FilingRule.find_by(id: theirs.id), :present?
     end
 
     # ============================================================ Shell chrome
@@ -394,15 +394,15 @@ module Web
       assert_select "details.shelf-exts-edit > summary", text: "Edit extensions"
       assert_select "details.shelf-exts-edit form.filing-add", cards.size
       assert_select ".filing-chip", text: /Remove/, count: 0
-      rule = @user.maker_filing_rules.find_by!(ext: "stl")
+      rule = @user.filing_rules.find_by!(ext: "stl")
       assert_select ".filing-chip form[action=?] button[aria-label=?]", settings_filing_rule_path(rule), "Remove .stl"
       assert_select ".filing-chip form[action=?][data-turbo-confirm*=?]", settings_filing_rule_path(rule), "Remove .stl from the models/ shelf?"
     end
 
     test "a shelf in no group is an h2, a grouped shelf an h3 under its group's h2" do
-      Maker::Shelves.ensure!(@user)
-      group = @user.maker_shelf_groups.create!(name: "Fabrication")
-      @user.maker_shelves.find_by!(name: "laser").update!(shelf_group: group)
+      Shelves.ensure!(@user)
+      group = @user.shelf_groups.create!(name: "Fabrication")
+      @user.shelves.find_by!(name: "laser").update!(shelf_group: group)
 
       get settings_shelves_path
 
@@ -413,7 +413,7 @@ module Web
     end
 
     test "a group's remove says Remove group and names it" do
-      group = @user.maker_shelf_groups.create!(name: "Fabrication")
+      group = @user.shelf_groups.create!(name: "Fabrication")
       get settings_shelves_path
       assert_select "form[action=?][data-turbo-confirm=?] button", settings_shelf_group_path(group),
                     "Remove the group Fabrication? Its shelves stay, ungrouped.", text: "Remove group"

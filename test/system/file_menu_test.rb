@@ -16,7 +16,7 @@ require "application_system_test_case"
 # THE REAL ATTACH-AND-RELOCATE FLOW IS A PLAIN, TURBO-DISABLED RAILS FORM, not a Stimulus
 # controller at all: files/show.html.erb renders `form_with url: attachments_path, method: :post,
 # data: { turbo: false }` (a <select> of projects + a submit button), which POSTs to
-# Projects::AttachmentsController#create -> Maker::AttachToProject#call -> Maker::MoveNode. A
+# Projects::AttachmentsController#create -> AttachToProject#call -> MoveNode. A
 # collision renders projects/_move_conflict.html.erb -- a plain `<dialog open>` (no JS opens it;
 # `open` sits in the static markup) holding a `button_to "Move it in as “#{suggested_name}”",
 # relocate_project_attachments_path(...)` -- a second ordinary form, not a text prompt of any
@@ -34,7 +34,7 @@ require "application_system_test_case"
 # content-addressed blob can make a broken mutation read green):
 #   - Commenting out the outside-click listener in filemenu_controller.js#connect goes RED on
 #     test 1's close assertion: "expected not to find visible css '.file-menu', found 1 match".
-#   - Changing Maker::AttachToProject#call's `relocation: (move(node) if refusal.nil?)` to
+#   - Changing AttachToProject#call's `relocation: (move(node) if refusal.nil?)` to
 #     `relocation: nil` (skip the relocate call) goes RED on test 2, and confirms the predicted
 #     asymmetry: the failure is at the parent_node_id assert_eventually (line ~77), which only
 #     happens once the FIRST assert_eventually (the attachment row) has already returned
@@ -48,7 +48,7 @@ require "application_system_test_case"
 #     nodes share one name" on chunk -- AttachToProject#move then returns :moved instead of
 #     :conflict, no ?move_conflict= param is minted, and the dialog simply stops appearing. A
 #     SECOND, more surgical mutation was tried specifically to isolate the bytes assertion --
-#     rewriting the `rescue Maker::MoveNode::Collision` branch to destroy the colliding sibling
+#     rewriting the `rescue MoveNode::Collision` branch to destroy the colliding sibling
 #     and retry the move, simulating an actual clobber-on-collision implementation -- and it ALSO
 #     reddened at the dialog assertion, for the same reason: that rescue only fires on a call this
 #     app's own code already routed through `collision!`, so bypassing it here likewise turns the
@@ -134,7 +134,7 @@ class FileMenuTest < ApplicationSystemTestCase
     prior_source_path = ENV["ADDON_SOURCE_PATH"]
     ENV["ADDON_SOURCE_PATH"] = Rails.root.join("test/fixtures/addons").to_s
     node = create_node!(@user, node_id: SecureRandom.uuid, name: "box.svg", kind: "file")
-    state = @user.maker_addon_states.create!(addon_key: "boxes", name: "shelf box", data: {})
+    state = @user.addon_states.create!(addon_key: "boxes", name: "shelf box", data: {})
     state.files.create!(node_id: node.node_id, role: "output", position: 0)
 
     visit files_path
@@ -320,7 +320,7 @@ class FileMenuTest < ApplicationSystemTestCase
       project.file_attachments.exists?(node_id: node.node_id)
     end
 
-    # THE ASSERTION WITH TEETH. Maker::AttachToProject owns an attach-AND-RELOCATE policy: an
+    # THE ASSERTION WITH TEETH. AttachToProject owns an attach-AND-RELOCATE policy: an
     # attach that records the link but leaves the file sitting in "parts" would satisfy the
     # assertion above — the real bug this exists to catch — and still read green without this.
     assert_eventually("the file's node never moved into the project folder") do
@@ -331,7 +331,7 @@ class FileMenuTest < ApplicationSystemTestCase
   end
 
   test "a name collision on attach prompts a rename instead of clobbering" do
-    project = @user.maker_projects.create!(name: "Lamp")
+    project = @user.projects.create!(name: "Lamp")
     project_folder = project.ensure_library_folder!(@user)
 
     # Real, byte-readable content on the SIBLING (not a bare Node) — needed so "the original is

@@ -1,13 +1,13 @@
 module Settings
   # Shelf groups (2026-10-20): a heading on a project page over the panels of its shelves'
-  # folders. Create, rename, remove; removing leaves the shelves ungrouped (Maker::ShelfGroup).
+  # folders. Create, rename, remove; removing leaves the shelves ungrouped (ShelfGroup).
   # A refused name re-renders the Shelves page with the error in the form it came from and the
   # typed name kept (UX audit B3; Settings::ShelvesPage).
   class ShelfGroupsController < ApplicationController
     include Settings::ShelvesPage
 
     def create
-      group = current_user.maker_shelf_groups.new(name: group_name, position: next_position)
+      group = current_user.shelf_groups.new(name: group_name, position: next_position)
       if group.save
         redirect_to settings_shelves_path, notice: "Added the group #{group.name}."
       else
@@ -17,7 +17,7 @@ module Settings
     end
 
     def update
-      group = current_user.maker_shelf_groups.find(params[:id])
+      group = current_user.shelf_groups.find(params[:id])
       if group.update(name: group_name)
         redirect_to settings_shelves_path, notice: "Renamed the group to #{group.name}."
       else
@@ -27,7 +27,7 @@ module Settings
     end
 
     def destroy
-      group = current_user.maker_shelf_groups.find(params[:id])
+      group = current_user.shelf_groups.find(params[:id])
       group.destroy!
       redirect_to settings_shelves_path, notice: "Removed the group #{group.name}. Its shelves are ungrouped."
     end
@@ -35,6 +35,6 @@ module Settings
     private
 
     def group_name = params.require(:shelf_group).permit(:name)[:name]
-    def next_position = (current_user.maker_shelf_groups.maximum(:position) || -1) + 1
+    def next_position = (current_user.shelf_groups.maximum(:position) || -1) + 1
   end
 end

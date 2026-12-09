@@ -4,7 +4,7 @@ require "schema_map"
 # DESTROYING A PARENT ROW MUST NOT LEAVE A CHILD POINTING AT IT — tinkerex#152 part (b), the ~13
 # structural parent pointers that tinkerex#74 never examined. #74 scoped itself to four SIBLING
 # pointers (supplier/location/inventory_item on inventory items and BOM lines) and settled those;
-# nothing covered `maker_boms.project_id`, `maker_bom_lines.bom_id`, `maker_taggings.tag_id` and
+# nothing covered `boms.project_id`, `bom_lines.bom_id`, `taggings.tag_id` and
 # the rest, most of which are `null: false` and none of which the database enforces.
 #
 # THIS ASSERTS EXACTLY WHAT A FOREIGN KEY WOULD HAVE GIVEN, WITHOUT THE FOREIGN KEY. `add_foreign_key
@@ -13,7 +13,7 @@ require "schema_map"
 # tinkerex#152 for why the constraint itself was not taken (the deciding live orphan census was
 # never run, and Rails rebuilds the whole table to add an FK on SQLite — a full copy per table on a
 # live self-host box). A cascade would also be the WRONG answer for
-# `maker_bom_lines.inventory_item_id`: `InventoryItem#release_bom_lines` copies the item's name into
+# `bom_lines.inventory_item_id`: `InventoryItem#release_bom_lines` copies the item's name into
 # the line before dropping the pointer, so the line survives as editable free text (§14d). The test
 # accepts either outcome — destroyed, or nulled — because a dangling id is the only real defect.
 #
@@ -25,128 +25,130 @@ class StructuralOrphanTest < ActiveSupport::TestCase
   # excludes the `node_id`/`cover_node_id`/`folder_node_id`/`auto_node_id` string columns (they
   # point at `nodes.node_id` and must stay SOFT — a tombstone outliving its row is the design,
   # §14a) and the polymorphic pairs, which cannot take a constraint at all.
+  MAKER_TABLES = SchemaMap::LAYOUT.select { |row| row["group"] == "maker" }
+                                  .flat_map { |row| row["tables"] }.to_set.freeze
   EDGES = SchemaMap::EDGES.reject { |(_c, _p, kind, _l)| kind == "poly" }
                           .select { |(child, parent, _k, _l)|
-                            child.start_with?("maker_") && parent.end_with?(".id")
+                            MAKER_TABLES.include?(child.split(".").first) && parent.end_with?(".id")
                           }.map { |(child, parent, _k, _l)| [ child, parent ] }.uniq.sort.freeze
 
   # Each case returns [parent_record, child_record]. The child must point at the parent through
   # the column named by the edge.
   CASES = {
-    "maker_boms.project_id" => ->(u) {
-      p = u.maker_projects.create!(name: "Lamp")
+    "boms.project_id" => ->(u) {
+      p = u.projects.create!(name: "Lamp")
       [ p, p.boms.create!(user: u) ]
     },
-    "maker_bom_lines.bom_id" => ->(u) {
-      bom = u.maker_projects.create!(name: "Lamp").boms.create!(user: u)
+    "bom_lines.bom_id" => ->(u) {
+      bom = u.projects.create!(name: "Lamp").boms.create!(user: u)
       [ bom, bom.lines.create!(user: u, part_name: "M3 bolt", quantity: 4) ]
     },
-    "maker_bom_lines.inventory_item_id" => ->(u) {
-      item = u.maker_inventory_items.create!(name: "M3 bolt")
-      bom  = u.maker_projects.create!(name: "Lamp").boms.create!(user: u)
+    "bom_lines.inventory_item_id" => ->(u) {
+      item = u.inventory_items.create!(name: "M3 bolt")
+      bom  = u.projects.create!(name: "Lamp").boms.create!(user: u)
       [ item, bom.lines.create!(user: u, inventory_item: item, quantity: 4) ]
     },
-    "maker_bom_lines.supplier_id" => ->(u) {
-      sup = u.maker_suppliers.create!(name: "Digikey")
-      bom = u.maker_projects.create!(name: "Lamp").boms.create!(user: u)
+    "bom_lines.supplier_id" => ->(u) {
+      sup = u.suppliers.create!(name: "Digikey")
+      bom = u.projects.create!(name: "Lamp").boms.create!(user: u)
       [ sup, bom.lines.create!(user: u, part_name: "M3 bolt", supplier: sup, quantity: 4) ]
     },
-    "maker_build_log_entries.project_id" => ->(u) {
-      p = u.maker_projects.create!(name: "Lamp")
+    "build_log_entries.project_id" => ->(u) {
+      p = u.projects.create!(name: "Lamp")
       [ p, p.build_log_entries.create!(user: u, entry_type: "note", body: "started") ]
     },
-    "maker_sheets.project_id" => ->(u) {
-      p = u.maker_projects.create!(name: "Lamp")
+    "sheets.project_id" => ->(u) {
+      p = u.projects.create!(name: "Lamp")
       [ p, p.sheets.create!(user: u, name: "Cut list") ]
     },
-    "maker_calculations.project_id" => ->(u) {
-      p = u.maker_projects.create!(name: "Lamp")
+    "calculations.project_id" => ->(u) {
+      p = u.projects.create!(name: "Lamp")
       [ p, p.calculations.create!(user: u, label: "Shelf depth", expression: "12.5mm + 1/4in", result: 18.85, unit: "mm") ]
     },
-    "maker_connections.project_id" => ->(u) {
-      p = u.maker_projects.create!(name: "Lamp")
+    "connections.project_id" => ->(u) {
+      p = u.projects.create!(name: "Lamp")
       [ p, p.connections.create!(user: u, from_label: "Driver board", to_label: "Stepper motor") ]
     },
     # A CONTENT BLOCK GOES WITH ITS PROJECT (2026-09-09). Its OTHER pointer, `node_id`, is not
     # here and must not be: it names `nodes.node_id`, so EDGES above excludes it exactly as it
-    # excludes `maker_file_links.from_node_id` — an image block whose picture is tombstoned KEEPS
+    # excludes `file_links.from_node_id` — an image block whose picture is tombstoned KEEPS
     # its row (spec §8), which is the softness this file's own header reserves for node columns.
-    "maker_project_blocks.project_id" => ->(u) {
-      p = u.maker_projects.create!(name: "Lamp")
+    "project_blocks.project_id" => ->(u) {
+      p = u.projects.create!(name: "Lamp")
       [ p, p.blocks.create!(user: u, kind: "text", body: "Why a printed shade") ]
     },
-    "maker_releases.project_id" => ->(u) {
-      p = u.maker_projects.create!(name: "Lamp")
+    "releases.project_id" => ->(u) {
+      p = u.projects.create!(name: "Lamp")
       [ p, p.releases.create!(user: u, version: "v0.1.0", published_at: Time.current) ]
     },
     # `:nullify` here, not `:destroy` — a release outlives the BOM it recorded, because
     # `bom_revision` is a copy taken at release time. "No orphan" is satisfied by either, so the
     # half this cannot express (the release SURVIVES with its revision) is pinned in
-    # test/models/maker/release_test.rb, the same division the inventory ledger case makes below.
-    "maker_releases.bom_id" => ->(u) {
-      p = u.maker_projects.create!(name: "Lamp")
+    # test/models/release_test.rb, the same division the inventory ledger case makes below.
+    "releases.bom_id" => ->(u) {
+      p = u.projects.create!(name: "Lamp")
       bom = p.boms.create!(user: u)
       [ bom, p.releases.create!(user: u, version: "v0.1.0", published_at: Time.current,
                                 bom: bom, bom_revision: bom.revision) ]
     },
-    "maker_release_files.release_id" => ->(u) {
-      rel = u.maker_projects.create!(name: "Lamp")
+    "release_files.release_id" => ->(u) {
+      rel = u.projects.create!(name: "Lamp")
              .releases.create!(user: u, version: "v0.1.0", published_at: Time.current)
       [ rel, rel.files.create!(user: u, node_id: SecureRandom.uuid, name: "base.stl") ]
     },
-    "maker_collection_items.collection_id" => ->(u) {
-      c = u.maker_collections.create!(name: "Favourites")
-      [ c, c.collection_items.create!(user: u, item: u.maker_items.create!(title: "Bracket")) ]
+    "collection_items.collection_id" => ->(u) {
+      c = u.collections.create!(name: "Favourites")
+      [ c, c.collection_items.create!(user: u, item: u.items.create!(title: "Bracket")) ]
     },
-    "maker_collection_items.item_id" => ->(u) {
-      item = u.maker_items.create!(title: "Bracket")
-      c    = u.maker_collections.create!(name: "Favourites")
+    "collection_items.item_id" => ->(u) {
+      item = u.items.create!(title: "Bracket")
+      c    = u.collections.create!(name: "Favourites")
       [ item, c.collection_items.create!(user: u, item: item) ]
     },
-    "maker_inventory_items.location_id" => ->(u) {
-      loc = u.maker_locations.create!(name: "Shelf A")
-      [ loc, u.maker_inventory_items.create!(name: "M3 bolt", location: loc) ]
+    "inventory_items.location_id" => ->(u) {
+      loc = u.locations.create!(name: "Shelf A")
+      [ loc, u.inventory_items.create!(name: "M3 bolt", location: loc) ]
     },
-    "maker_inventory_items.supplier_id" => ->(u) {
-      sup = u.maker_suppliers.create!(name: "Digikey")
-      [ sup, u.maker_inventory_items.create!(name: "M3 bolt", supplier: sup) ]
+    "inventory_items.supplier_id" => ->(u) {
+      sup = u.suppliers.create!(name: "Digikey")
+      [ sup, u.inventory_items.create!(name: "M3 bolt", supplier: sup) ]
     },
-    "maker_inventory_transactions.inventory_item_id" => ->(u) {
-      item = u.maker_inventory_items.create!(name: "M3 bolt")
+    "inventory_transactions.inventory_item_id" => ->(u) {
+      item = u.inventory_items.create!(name: "M3 bolt")
       [ item, item.transactions.create!(user: u, delta: 5, reason: "adjusted") ]
     },
-    "maker_inventory_transactions.project_id" => ->(u) {
-      p    = u.maker_projects.create!(name: "Lamp")
-      item = u.maker_inventory_items.create!(name: "M3 bolt")
+    "inventory_transactions.project_id" => ->(u) {
+      p    = u.projects.create!(name: "Lamp")
+      item = u.inventory_items.create!(name: "M3 bolt")
       [ p, item.transactions.create!(user: u, delta: -2, reason: "consumed", project_id: p.id) ]
     },
-    "maker_locations.parent_id" => ->(u) {
-      parent = u.maker_locations.create!(name: "Cabinet")
-      [ parent, u.maker_locations.create!(name: "Shelf A", parent: parent) ]
+    "locations.parent_id" => ->(u) {
+      parent = u.locations.create!(name: "Cabinet")
+      [ parent, u.locations.create!(name: "Shelf A", parent: parent) ]
     },
-    "maker_shelves.shelf_group_id" => ->(u) {
-      g = u.maker_shelf_groups.create!(name: "Fabrication")
-      [ g, u.maker_shelves.create!(name: "laser", shelf_group: g) ]
+    "shelves.shelf_group_id" => ->(u) {
+      g = u.shelf_groups.create!(name: "Fabrication")
+      [ g, u.shelves.create!(name: "laser", shelf_group: g) ]
     },
-    "maker_print_runs.model_id" => ->(u) {
-      m = u.maker_models.create!(title: "Benchy")
+    "print_runs.model_id" => ->(u) {
+      m = u.models.create!(title: "Benchy")
       [ m, m.print_runs.create!(user: u, outcome: "success", printed_on: Date.current) ]
     },
     # The two edges that ALREADY have a real database foreign key (the only maker_* ones that do).
     # They are covered here anyway: an FK and a `dependent:` are two mechanisms for one property,
     # and this test asserts the property, so it must not care which is doing the work.
-    "maker_addon_files.addon_state_id" => ->(u) {
-      st = u.maker_addon_states.create!(addon_key: "boxes", name: "box-1", data: {})
+    "addon_files.addon_state_id" => ->(u) {
+      st = u.addon_states.create!(addon_key: "boxes", name: "box-1", data: {})
       [ st, st.files.create!(node_id: SecureRandom.uuid, role: "output") ]
     },
-    "maker_addon_state_revisions.addon_state_id" => ->(u) {
-      st = u.maker_addon_states.create!(addon_key: "boxes", name: "box-1", data: {})
+    "addon_state_revisions.addon_state_id" => ->(u) {
+      st = u.addon_states.create!(addon_key: "boxes", name: "box-1", data: {})
       [ st, st.revisions.create!(revision: 1, data: {}) ]
     },
 
-    "maker_taggings.tag_id" => ->(u) {
-      tag = u.maker_tags.create!(name: "brackets")
-      [ tag, u.maker_taggings.create!(tag: tag, taggable: u.maker_items.create!(title: "B")) ]
+    "taggings.tag_id" => ->(u) {
+      tag = u.tags.create!(name: "brackets")
+      [ tag, u.taggings.create!(tag: tag, taggable: u.items.create!(title: "B")) ]
     }
   }.freeze
 
@@ -209,11 +211,11 @@ class StructuralOrphanTest < ActiveSupport::TestCase
   # half a dangling-reference check cannot express.
   test "destroying a project keeps its inventory ledger and the item's balance" do
     user = new_user
-    project = user.maker_projects.create!(name: "Lamp")
-    item = user.maker_inventory_items.create!(name: "M3 bolt")
+    project = user.projects.create!(name: "Lamp")
+    item = user.inventory_items.create!(name: "M3 bolt")
 
-    Maker::InventoryTransaction.apply!(item: item, user: user, delta: 10, reason: "restocked")
-    Maker::InventoryTransaction.apply!(item: item, user: user, delta: -4, reason: "consumed",
+    InventoryTransaction.apply!(item: item, user: user, delta: 10, reason: "restocked")
+    InventoryTransaction.apply!(item: item, user: user, delta: -4, reason: "consumed",
                                        project_id: project.id)
     balance_before = item.reload.quantity_cached
 

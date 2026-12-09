@@ -9,7 +9,7 @@ module Projects
   #
   # IT ADDS NO FILING LOGIC. On share/s3 Library::ScanJob already runs
   # discover_projects -> intake_project_folders -> intake_models inline and strictly ordered; on
-  # chunk_remote ChangelogSync nudges Maker::ProjectIntakeJob for live arrivals. This controller is
+  # chunk_remote ChangelogSync nudges ProjectIntakeJob for live arrivals. This controller is
   # a new CALLER of unmodified machinery, which is why it can be this small.
   class ScansController < ApplicationController
     # For #project_intake_sentence / #unfiled_by_conflict on the chunk_remote branch. The conflict
@@ -50,7 +50,7 @@ module Projects
     private
 
     def set_project
-      @project = current_user.maker_projects.find_by!(slug: params[:project_id])
+      @project = current_user.projects.find_by!(slug: params[:project_id])
     end
 
     # SHARE/S3 — ASYNC, AND IT MUST NOT FILE ANYTHING HERE. A NAS walk is why library_scan polls
@@ -80,7 +80,7 @@ module Projects
     # counts instead of a promise.
     #
     # THE INTAKE IS NOT REDUNDANT WITH THE PULL'S OWN NUDGE. ChangelogSync nudges
-    # Maker::ProjectIntakeJob for LIVE FILE ARRIVALS ONLY, so files already in the mirror but
+    # ProjectIntakeJob for LIVE FILE ARRIVALS ONLY, so files already in the mirror but
     # unfiled — a prior collision, a folder discovery has just adopted — get no nudge at all, and a
     # pull-only button would find nothing to do and read as broken. That case is the reason this
     # call is here.
@@ -95,9 +95,9 @@ module Projects
       # precedes the intake in the order Library::ScanJob#discover_projects uses. That order no
       # longer protects the model catalog (F-S07-1). This comment used to say the wrong order hands
       # the whole folder to the catalog, permanently; a folder discovery has not adopted yet is now
-      # claimed by position (Maker::ModelIntake.claimed_folders), so it is never one model either way.
+      # claimed by position (ModelIntake.claimed_folders), so it is never one model either way.
       #
-      # THE JOB, NOT Maker::ProjectDiscovery — the idiom Library::ScanJob already uses, and for the
+      # THE JOB, NOT ProjectDiscovery — the idiom Library::ScanJob already uses, and for the
       # same two reasons: the job is the only place a run is LOGGED, and #chain_intake is what
       # sweeps a project this call has just created (`.for_project` below sweeps THIS project only).
       # `perform_now` creates no job row, so ProjectDiscoveryJob's `limits_concurrency` does not
@@ -106,11 +106,11 @@ module Projects
       # partial unique index on (user_id, folder_node_id) is the durable fix and is open work.
       #
       # EAGER_MAX_PROJECTS, NOT THE SWEEP'S CAP: this is a sweep inside a request, the entry point
-      # Maker::ProjectDiscovery's cap comment said would owe a second cap (found in review — it
+      # ProjectDiscovery's cap comment said would owe a second cap (found in review — it
       # shipped without one). A capped run tells the maker "N of M; the rest on the next scan".
-      run = Maker::ProjectDiscoveryJob.perform_now(user_id: current_user.id,
-                                                   cap: Maker::ProjectDiscovery::EAGER_MAX_PROJECTS)
-      result = Maker::ProjectIntake.for_project(user: current_user, project: @project)
+      run = ProjectDiscoveryJob.perform_now(user_id: current_user.id,
+                                                   cap: ProjectDiscovery::EAGER_MAX_PROJECTS)
+      result = ProjectIntake.for_project(user: current_user, project: @project)
       redirect_to project_path(@project), notice: scan_notice(result, run)
     end
 
@@ -152,7 +152,7 @@ module Projects
     # nowhere else — a folder became a project and the only witness was a log line the maker never
     # reads. NIL WHEN IT CREATED NOTHING, because "already claimed" is the steady state and a
     # sentence on every click meaning nothing happened is noise, which is the argument
-    # Maker::ProjectDiscovery::RunResult's own header makes for having no skips breakdown at all.
+    # ProjectDiscovery::RunResult's own header makes for having no skips breakdown at all.
     #
     # `respond_to?` RATHER THAN A NIL CHECK: the value comes back from ActiveJob's `perform_now`,
     # which answers whatever #perform returned — nil if a callback ever halts the job — so this
@@ -172,7 +172,7 @@ module Projects
       return found unless run.status == :capped
 
       "#{found} That is #{run.created} of #{run.candidates} folders under " \
-      "#{Maker::ProjectFolders::ROOT}/; the rest on the next scan."
+      "#{ProjectFolders::ROOT}/; the rest on the next scan."
     end
   end
 end

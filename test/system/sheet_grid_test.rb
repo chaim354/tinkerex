@@ -36,9 +36,9 @@ class SheetGridTest < ApplicationSystemTestCase
 
   setup do
     @user = User.create!(email: "grid@example.com", password: PASSWORD, confirmed_at: Time.current)
-    @project = @user.maker_projects.create!(name: "Lamp")
+    @project = @user.projects.create!(name: "Lamp")
     @sheet = @project.sheets.create!(user: @user, name: "Cut list", position: 0,
-                                     data: Maker::Sheet.blank_data)
+                                     data: Sheet.blank_data)
 
     visit new_user_session_path
     fill_in "user[email]", with: @user.email
@@ -239,7 +239,7 @@ class SheetGridTest < ApplicationSystemTestCase
 
     assert_persisted_cell(0, 0, "first")
     assert_persisted_cell(1, 0, "second")
-    assert_equal Maker::Sheet.blank_data["columns"], @sheet.reload.data["columns"]
+    assert_equal Sheet.blank_data["columns"], @sheet.reload.data["columns"]
     assert_no_console_errors
   end
 
@@ -267,13 +267,13 @@ class SheetGridTest < ApplicationSystemTestCase
   # A SAVE THE SERVER REFUSED CANNOT BE WAITED FOR. The visit is held while the save is tried once
   # more; when that is refused too, the status line already says why, and going is the person's
   # call, asked in the words the other editors use. The refusal is the real one: a grid over the
-  # model's size limit (Maker::Sheet::MAX_DATA_BYTES).
+  # model's size limit (Sheet::MAX_DATA_BYTES).
   test "leaving after a refused save asks first, and leaving anyway asks only once" do
     open_sheet
     debounce 50
     record_unload
 
-    set_cell(0, 0, "x" * (Maker::Sheet::MAX_DATA_BYTES + 1))
+    set_cell(0, 0, "x" * (Sheet::MAX_DATA_BYTES + 1))
     assert_selector STATUS, text: "Not saved"
 
     dismiss_confirm(LEAVE) { within("nav.breadcrumb") { click_on @project.name } }
@@ -298,7 +298,7 @@ class SheetGridTest < ApplicationSystemTestCase
 
     assert_current_path project_path(@project)
     assert_equal "false", unload_asked
-    assert_not Maker::Sheet.exists?(@sheet.id)
+    assert_not Sheet.exists?(@sheet.id)
   end
 
   # A SHEET THAT IS GONE HAS NOTHING LEFT TO SAVE, AND SAYS SO. Deleted in another tab, or by the

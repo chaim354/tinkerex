@@ -862,7 +862,7 @@ one-line `scp`.
 **THE ARCHIVE CARRIES THE ACTIVE STORAGE BLOBS TOO, AND THAT IS NOT PADDING.**
 `config.active_storage.service = :local`, so every preview asset sits on the *same* volume under
 `/rails/storage/<xx>/<yy>/`. They are **not** rebuildable from a restored database:
-`Maker::Previews::MissingBackfill` skips any node that already HAS a preview row, so a DB-only
+`Previews::MissingBackfill` skips any node that already HAS a preview row, so a DB-only
 restore leaves every row at `ready` pointing at a file that no longer exists — blank thumbnails
 across every surface, no error, no job, nothing to notice. Share's archive is ~34 MB for 1872 nodes
 and 1326 blobs; there is nothing to be gained by splitting them.

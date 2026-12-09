@@ -1,7 +1,7 @@
 # Invariants — addons and GPL sidecars (CLAUDE.md §14c)
 
 > **This is CLAUDE.md's §14c, moved out of the always-loaded file on 2026-08-25.** It is *area*
-> knowledge: it binds hard when you are in `app/services/maker/addons/`, `app/controllers/tools/`,
+> knowledge: it binds hard when you are in `app/services/addons/`, `app/controllers/tools/`,
 > `sidecar/`, or anything the addon SDK serves — and not at all otherwise. It was being paid for on
 > every session and needed on few. **The rules did not change and nothing was dropped.**
 >
@@ -72,8 +72,8 @@
   over vendoring the bundle into `test/fixtures/addons/` — the vendored `boxes` copy has **no sync
   guard on this side**, so a licence assertion against a stale snapshot would go green while the
   live bundle dropped the line, which is the worst possible failure for a compliance check.
-- **Addons are manifest-driven, not listed in this repo.** `Maker::Addons::Registry` builds
-  `Addon`s from manifests fetched by `Maker::Addons::Source` and caches the index (`CACHE_KEY`,
+- **Addons are manifest-driven, not listed in this repo.** `Addons::Registry` builds
+  `Addon`s from manifests fetched by `Addons::Source` and caches the index (`CACHE_KEY`,
   5-minute `TTL`) **when the source says it may — `Source#cacheable?`, the source's own answer and
   not a class check, exactly as the two asset paths ask it.** Over HTTP that is true, so
   republishing a bundle *is* the deploy and takes up to the TTL to be noticed; the dev/test
@@ -91,7 +91,7 @@
   `Registry.problem_with` is the ONE definition of why `build` refuses a manifest, and
   `Registry.problems` reports it with the two whole-index problems (an unreciprocated `states_key`;
   a duplicate key, reported but still served) in three places: `bin/rails "addons:check[PATH]"`
-  (`Maker::Addons::Check`, which adds the on-disk checks — `key` a single path segment, refused
+  (`Addons::Check`, which adds the on-disk checks — `key` a single path segment, refused
   BEFORE any join and refused there rather than in Registry, which would change what production
   serves; `/tools/<key>` asked of the ROUTER (`recognize_path`), never a reserved-name list, since
   `a.b` splits into a format and `new_menu` is shadowed; `<key>/`, `entry` and `pins` present, NUL-free, and resolving INSIDE PATH by realpath on
@@ -129,7 +129,7 @@
   leg serving addons happens to set `BOXES_SIDECAR_URL`. It is the second arm of
   `Addon#unavailable_reason`, after `min_host` — the host level wins when both are wrong, because
   on a host that cannot run the addon at all "go and set a sidecar URL" is advice that will not
-  help. **`Maker::Addons::Services` owns the env-name derivation, once**, because
+  help. **`Addons::Services` owns the env-name derivation, once**, because
   `Tools::AddonServicesController#sidecar_url_for` needs the same answer and a second
   `"#{name.upcase}_SIDECAR_URL"` is a string that drifts silently — get it wrong and the lookup
   returns nil, which reads as "not deployed". The manifest-vs-ENV split (spec §4.1) is untouched:
@@ -158,13 +158,13 @@
   `onload`/`onerror`, no response bytes leak). Whether to close that residual is a product
   decision, not one this comment makes.
 - **Each save writes ONE file — its output.** The `.params.json` beside it is gone: it was
-  **write-only** (`Maker::AddonState#data` already recorded the params and every reader went
+  **write-only** (`AddonState#data` already recorded the params and every reader went
   there). Params are now served by `Tools::AddonParamsController` — **one** route for all
   addons, because `AddonState` is addon-agnostic — and the download serves the whole `data`
   hash, not `data["params"]`, which is byte-identical to the removed file. Files already
   written were **left in place** (ordinary library files a user may have renamed or attached;
   a migration must not delete user bytes).
-- **`Maker::Addons::LibraryOutput` is the ONE output path**, backend-neutral on
+- **`Addons::LibraryOutput` is the ONE output path**, backend-neutral on
   `port_writable?`. It reaches chunk-family storage entirely through port verbs now —
   `begin_upload`/`put_chunk`/`finalize_upload` — so the phase-1 decoupling proof is **"no hits, full
   stop"**:
@@ -173,7 +173,7 @@
   *describe* the removed coupling. **A proof that cries wolf gets ignored.** So is the `find`:
   it must cover **every** `app/**/maker` directory (six today), not three, and **`grep -r` does
   not honour `**`** — spelling the set out named `services`/`models`/`jobs` and silently skipped
-  `app/controllers/v1/maker` (14 files) and `app/models/concerns/maker` (1).
+  `app/controllers/v1` (14 files) and `app/models/concerns` (1).
   **`test/architecture_invariants_test.rb` now RUNS this and DERIVES the directory set from the
   tree** (`%w[app/**/maker]`) rather than repeating the list, asserting the offending set is
   *empty* — so the claim can no longer drift the way it did before: it read "no hits" for months
@@ -190,7 +190,7 @@
   This bullet named one, the editor's Save, and was already stale before F-S21-2 (2026-10-19)
   added two more. Two of the four write bytes through `LibraryOutput.write_bytes!`, the
   `port_writable?` branch extracted out of `#write` **in place**:
-  - `Maker::TextSave`, the one save behind the editor's Save (`FilesController#update`,
+  - `TextSave`, the one save behind the editor's Save (`FilesController#update`,
     `tinkerex#178`), the project README door (`Projects::ReadmesController#update`) and New text
     file (`Files::TextFilesController#create`). It also calls `enqueue_preview` for the save.
   - `Files::RestoresController#create`, which writes an earlier git version back into the working tree as
@@ -207,7 +207,7 @@
   `#write` calls `write_bytes!` too, so there is genuinely one copy, and an addon save and an
   editor save are the same operation seen twice — server-side bytes into a library file, replacing
   what is there, **reusing the node**. The only difference is that an addon save additionally
-  records a `maker_addon_files` row, which is why `write_bytes!` takes no `state:` and returns a
+  records a `addon_files` row, which is why `write_bytes!` takes no `state:` and returns a
   bare `node_id`. **THE RULE A FUTURE CALLER FOLLOWS:** a door that writes bytes server-side calls
   `write_bytes!` and never spells the branch again; a door that only needs a preview re-enqueued
   calls `enqueue_preview`, which writes nothing to the library and carries no `port_writable?`
@@ -266,7 +266,7 @@
   a future bundle needs an SVG in an `<img src>`, add it back **with a
   `Content-Security-Policy: sandbox` response header**, not by relaxing the list.
 - **An addon save validates its filenames AT THE DOOR, backend-neutrally** —
-  `Maker::MoveNode.valid_leaf_name?` in `parse_files`, not inside any adapter. Share and S3 each
+  `MoveNode.valid_leaf_name?` in `parse_files`, not inside any adapter. Share and S3 each
   refuse a traversing name in their own `leaf!`; **chunk has no name check anywhere** (
   the sync server's commit validates the manifest exhaustively and the name not at all, and `Node`
   validates `name` for **presence only**), so `"../../escape.txt"` created a live node on the
@@ -343,7 +343,7 @@
      tool for; turning one of the Turbo forms back is what the search test catches.
   `kept_tools_test.rb` (every return is a Turbo visit: Capybara's `visit` empties the memory and
   proves nothing) and `box_save_folder_test.rb` for the real bundle.
-- **THE CAPABILITY MAP IS SERVER-SIDE AND HAS ONE DEFINITION** (`Maker::Addons::Host`) — §14d's
+- **THE CAPABILITY MAP IS SERVER-SIDE AND HAS ONE DEFINITION** (`Addons::Host`) — §14d's
   third extension→role table is what a second copy becomes. **Every value must be a real boolean**:
   a missing key reads as `undefined` in JS and a nil reads as `false`, and neither is
   distinguishable from a deliberate "off". A capability is **NAMED BEFORE IT IS BUILT, ANSWERED
@@ -385,7 +385,7 @@
   before: `present?`, never `!nil?`, because a bundle rendering an empty hidden field is the natural
   way to say "no target yet" and the whole suite stayed green over the `!nil?` spelling.
 - **THAT EXEMPTION IS BY NODE IDENTITY, NOT BY `(parent, name)` — `except_node_id:`, the parameter
-  `Maker::MoveNode.collision?` has always had for this and was being passed nil.** Skipping the query
+  `MoveNode.collision?` has always had for this and was being passed nil.** Skipping the query
   instead ("this state owns that (parent, name), so wave it through") is a DIFFERENT rule, and the
   difference is a live defect on chunk: two live siblings sharing one `(parent, name)` are reachable
   there, since the sync server validates a manifest exhaustively and the name not at all (§14a), so a
@@ -407,7 +407,7 @@
   lookup, needs a `Host::LEVEL` bump, and still leaves the fallback in the bundle, because bundles
   and Rails deploy separately.
 - **A REVISION ROW IS IMMUTABLE, AND `attr_readonly` IS WHAT REFUSES THE REWRITE — NOT THE MISSING
-  `updated_at`.** `Maker::AddonStateRevision` marks `addon_state_id`/`revision`/`data` readonly, so
+  `updated_at`.** `AddonStateRevision` marks `addon_state_id`/`revision`/`data` readonly, so
   assignment, `update!` AND `update_columns` all raise on a persisted row (the last with the parent
   class `ActiveRecordError`, not `ReadonlyAttributeError` — a `rescue` written for one will not catch
   the other). `update_all` and raw SQL bypass it entirely, the §14e refcount blind spot again; the
@@ -415,10 +415,10 @@
   deliberately OUTSIDE the list**, so "immutable" means the snapshot — identity, number, params.
   There being no `updated_at` column stops nothing by itself; what it buys is that a rewrite forced
   through one of those doors has no timestamp to bump, so it cannot look like a sanctioned save.
-- **`maker_addon_states.revision` IS THE CURRENT NUMBER AND THERE IS NO COUNT COLUMN**, because
+- **`addon_states.revision` IS THE CURRENT NUMBER AND THERE IS NO COUNT COLUMN**, because
   nothing deletes a revision, so the count equals the number. Add one with the deletion, not before —
   today it would be a second value to keep in step for no present reader.
-- **`maker_addon_files.revision` IS NOT A COUNT EITHER: IT IS THE SAVE THAT LAST WROTE THAT ROW**,
+- **`addon_files.revision` IS NOT A COUNT EITHER: IT IS THE SAVE THAT LAST WROTE THAT ROW**,
   stamped by `LibraryOutput#upsert_file!` on the update as much as the create. The rows earlier
   saves left stay (the save door deletes no user bytes), and `AddonState#files` and
   `#latest_output_folder` both order `revision DESC, position, id`, so `files[0]` in the states list and
@@ -456,7 +456,7 @@
   ANSWER WINS, AND NEVER SESSION OR USER STATE.** (1) `?in=` naming a live folder of the user's —
   New ▸ <tool> sets it to the folder the menu was opened from; (2) `?state=` naming one of this
   tool's saved states — the folder THAT state's output lives in now, preferring its latest save's
-  (the `maker_addon_files.revision` bullet above), so a reopen link (they all carry `state=`
+  (the `addon_files.revision` bullet above), so a reopen link (they all carry `state=`
   already) starts a revision where its file is, and `#resolve_placements`' owned arm replaces it in
   place there; (3) the folder of the tool's most recent LIVE output, **mapped up to
   its owning project's folder** when it sits inside one; (4) nil, the library root. The bundle's own
@@ -474,7 +474,7 @@
   library root" and `[nil].any?` is false, which silently turns the root into a fall-through to an
   older output's folder; and the folder is a **LEFT** join, so an output at the root is still a row
   while a trashed folder disqualifies its output rather than answering a tombstone's id. Step 3 is
-  one statement and the mapping walks the request's own `Maker::LibraryTree`, so
+  one statement and the mapping walks the request's own `LibraryTree`, so
   `page_query_budget_test.rb` pins the page's query count constant in the number of saved states.
 - **`?in=` IS A HINT EXACTLY AS `?state=` IS: A STRING ONLY, VALIDATED AS A LIVE FOLDER OF THIS
   USER'S, AND ANY MISS FALLS THROUGH TO THE NEXT STEP — NEVER AN ERROR.** A stale bookmark, a
@@ -498,14 +498,14 @@
   owning project's folder for step 4's reason, and the ROOT is one of its answers — a file at the
   root starts its tool at the root, as `?state=`'s `[nil]` does — which is why the step lives inside
   `#destination_from_file_or_outputs` and not as a third `||` operand. The folder must be a live dir
-  of the request's own `Maker::LibraryTree`, or `owning_project_folder`'s nil for a broken chain
+  of the request's own `LibraryTree`, or `owning_project_folder`'s nil for a broken chain
   would start the tool inside the tombstone. `Tools::OpenWithMenusController#show` reads the same hint
   the same way (a String, a live file, `kind: "file"`) and renders its frame empty for every miss.
 - **THE OPEN-WITH FRAME IS LAZY, AND THE RIGHT-CLICK FILE MENU DELIBERATELY HAS NO ENTRY FOR IT.**
   `files/show.html.erb` points a `loading="lazy"` turbo-frame at `GET /tools/open_with?file=`, and
   the file page's own render never touches the addon registry — `addon_origin_surfaces_test.rb` pins
   that at zero manifest fetches for a file no addon made. Listing tools means reading the registry,
-  a manifest fetch over HTTP behind a 5-minute cache, and that is exactly why `Maker::AddonOrigin`
+  a manifest fetch over HTTP behind a 5-minute cache, and that is exactly why `AddonOrigin`
   consults it only when a node query found a hit: on an addon-source outage an unconditional read is
   a slow Files page for a maker who has never opened `/tools`. The file menu is built per row on the
   Files index, so an entry there would be that read on EVERY Files render; the file page already
@@ -526,13 +526,13 @@
   `opens`, reads both as null, and the tool still works through its own picker, which is what lets
   the host and the bundles deploy in either order.
 - **THE FILE→STATE REVERSE LOOKUP CONSULTS THE REGISTRY ONLY WHEN THE NODE QUERY FOUND A HIT.**
-  `Maker::AddonOrigin.for` makes no `Registry` call at all and `AddonOrigins#addon_origins_for` returns
+  `AddonOrigin.for` makes no `Registry` call at all and `AddonOrigins#addon_origins_for` returns
   early when it is empty, so a library with no addon output never touches the addon source — a
   manifest fetch over HTTP behind a 5-minute cache. Collapse the two steps and an addon-source outage
   becomes a slow Files page for a user who has never opened `/tools`. Pinned with a **counting**
   double, not a raising one: `Registry.manifests` rescues `StandardError` and answers `[]`, so a
   raising stub is swallowed and the regression passes.
-- **DO NOT COLLAPSE `Maker::AddonOrigin.for`'S TWO STATEMENTS INTO A JOIN.** The join never reaches
+- **DO NOT COLLAPSE `AddonOrigin.for`'S TWO STATEMENTS INTO A JOIN.** The join never reaches
   the `node_id` index, so its cost grows with the user's SAVED-STATE COUNT — including on the
   all-miss path, which is the ordinary library that has never saved anything from an addon — and no
   query-count test can see it, because it is all inside one statement. Measurements are in the
@@ -716,7 +716,7 @@
   2026-11-23; a footer on the card before that) and its own page — in a deployment where publishing a bundle IS the deploy. **Do not add
   enforcement for the rest without the finished vocabulary:** `data:read:<addon>/<collection>` does
   not exist until PR 4, and `service:<name>` must reconcile with today's `services` key.
-- **THE PERMISSION VOCABULARY HAS ONE DEFINITION** (`Maker::Addons::Permissions`), distinct from
+- **THE PERMISSION VOCABULARY HAS ONE DEFINITION** (`Addons::Permissions`), distinct from
   `Host::CAPABILITIES` — a capability is what the host CAN do, a permission is what an addon SAYS it
   wants, and they already diverge (`state` / `project:read` here against `state:list` /
   `state:crud` / `project:current` there). **An unknown name falls back to its own raw spelling**

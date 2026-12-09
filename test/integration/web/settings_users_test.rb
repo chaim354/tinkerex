@@ -311,7 +311,7 @@ module Web
     end
 
     test "deleting needs the account's address typed, then removes it and what it owns" do
-      project = @member.maker_projects.create!(name: "Theirs", status: "active")
+      project = @member.projects.create!(name: "Theirs", status: "active")
       sign_in_as(@admin)
 
       assert_no_difference -> { User.count } do
@@ -324,7 +324,7 @@ module Web
 
       assert_redirected_to settings_users_path
       assert_not User.exists?(@member.id)
-      assert_not Maker::Project.exists?(project.id)
+      assert_not Project.exists?(project.id)
       assert User.exists?(@admin.id)
     end
   end

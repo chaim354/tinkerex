@@ -14,7 +14,7 @@
 <% latest = @node_by_id[stack.latest.node_id] %>
 <% info = @info_by_node[latest.node_id] %>
 <% dom = stack_dom_id(stack) %>
-<% renderable = Maker::Previews::Registry.for_filename(latest.name).present? %>
+<% renderable = Previews::Registry.for_filename(latest.name).present? %>
 <% ext_label = File.extname(latest.name).delete(".").upcase.first(4) %>
 <% count = stack_count_label(stack) %>
 <div class="grid-item stack-item">
@@ -23,7 +23,7 @@
                  data: (renderable ? thumb_cell_data(latest.node_id, ext_label) : {}).merge(action: "stack#toggle")) do %>
     <% if renderable %>
       <% thumb = @thumb_by_node.thumb(latest.node_id) %>
-      <%= render "thumb", thumb:, ext_label:, url: preview_src(thumb), photo: Maker::FileAttachment.photo?(latest.name) %>
+      <%= render "thumb", thumb:, ext_label:, url: preview_src(thumb), photo: FileAttachment.photo?(latest.name) %>
     <% else %>
       <span class="thumb generic-thumb" aria-hidden="true"><%= ext_label.presence || "FILE" %></span>
     <% end %>

@@ -27,7 +27,7 @@ module Web
     end
 
     test "the phone tab bar's fifth tab, More, carries every rail place the four tabs do not" do
-      @user.maker_inventory_items.create!(name: "M3 bolt")
+      @user.inventory_items.create!(name: "M3 bolt")
       get root_path
       assert_select "nav.tabbar a.tabbar-link", count: 4
       assert_select "nav.tabbar details.menu.tabbar-more[data-controller='menu'] > summary.tabbar-link", text: "More"
@@ -100,8 +100,8 @@ module Web
     # ADDON still hides there, and Tools still does (tool_pins_test.rb).
     test "projects and pins carry a monogram and mark no family link" do
       laser = @user.nodes.create!(node_id: "dir-laser", name: "laser", kind: "dir")
-      @user.maker_pins.create!(node_id: laser.node_id)
-      project = @user.maker_projects.create!(name: "desk lamp")
+      @user.pins.create!(node_id: laser.node_id)
+      project = @user.projects.create!(name: "desk lamp")
 
       get files_path(folder: laser.node_id)
       assert_select "aside.rail a.rail-pin[aria-current='page'] span.rail-monogram[aria-hidden='true'][data-monogram='L']"

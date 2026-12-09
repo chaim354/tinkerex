@@ -52,7 +52,7 @@ class ProjectsSweepPointersTaskTest < ActiveSupport::TestCase
   end
 
   def projects_desk_lamp
-    projects = dir!("dir-projects", Maker::ProjectFolders::ROOT, nil)
+    projects = dir!("dir-projects", ProjectFolders::ROOT, nil)
     dir!("dir-desk-lamp", "desk-lamp", projects.node_id)
   end
 
@@ -70,7 +70,7 @@ class ProjectsSweepPointersTaskTest < ActiveSupport::TestCase
     # (deleted + NULL storage_path, the file left on disk) satisfies the assertions above and is
     # §14a's copy→delete→tombstone landmine; these two are what tell the two apart (review).
     assert @root.join(".trash", "f-ptr", "bracket.stl.ptr").exist?, "the pointer's bytes must land in .trash/<node_id>/"
-    assert_not @root.join(Maker::ProjectFolders::ROOT, "desk-lamp", "bracket.stl.ptr").exist?, "the pointer must leave the folder"
+    assert_not @root.join(ProjectFolders::ROOT, "desk-lamp", "bracket.stl.ptr").exist?, "the pointer must leave the folder"
   end
 
   # TWO USERS OVER ONE DIRECTORY — the share box's real shape: every path has two catalog rows,
@@ -85,7 +85,7 @@ class ProjectsSweepPointersTaskTest < ActiveSupport::TestCase
     file!("f-real", "bracket.stl", desk_lamp.node_id)
     first = file!("f-ptr", "bracket.stl.ptr", desk_lamp.node_id)
     twin_user = User.create!(email: "twin-#{SecureRandom.hex(4)}@example.com", confirmed_at: Time.current, omniauth_signup: true)
-    twin_projects = create_node!(twin_user, node_id: "t-projects", name: Maker::ProjectFolders::ROOT, kind: "dir")
+    twin_projects = create_node!(twin_user, node_id: "t-projects", name: ProjectFolders::ROOT, kind: "dir")
     twin_lamp = create_node!(twin_user, node_id: "t-lamp", name: "desk-lamp", kind: "dir", parent_node_id: twin_projects.node_id)
     create_node!(twin_user, node_id: "t-real", name: "bracket.stl", kind: "file", parent_node_id: twin_lamp.node_id)
     twin = create_node!(twin_user, node_id: "t-ptr", name: "bracket.stl.ptr", kind: "file", parent_node_id: twin_lamp.node_id)
@@ -99,7 +99,7 @@ class ProjectsSweepPointersTaskTest < ActiveSupport::TestCase
   end
 
   test "a pointer under a sibling folder whose name merely starts with Projects is left alone" do
-    archive = dir!("dir-archive", "#{Maker::ProjectFolders::ROOT}Archive", nil)
+    archive = dir!("dir-archive", "#{ProjectFolders::ROOT}Archive", nil)
     file!("f-arch-real", "old.stl", archive.node_id)
     ptr = file!("f-arch-ptr", "old.stl.ptr", archive.node_id)
 

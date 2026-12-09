@@ -52,7 +52,7 @@ module Tools
     #
     # CACHED NOW, BOUNDED BY THE REGISTRY'S OWN TTL — see ASSET_TTL.
     def show
-      source = Maker::Addons::Source.current
+      source = Addons::Source.current
       body = cached_asset(source, @addon.key, params[:path])
       # A repeat navigation inside the window then costs NOTHING — no request at all, which is the
       # larger half of the win: a page load fetches 4–6 modules at once and that burst landed on the
@@ -60,7 +60,7 @@ module Tools
       # authenticate_user! and a shared cache must not hold a response fetched with a session.
       expires_in ASSET_TTL, public: false if source.cacheable?
       send_data body, type: content_type_for(params[:path]), disposition: "inline"
-    rescue Maker::Addons::Source::Error
+    rescue Addons::Source::Error
       head :not_found
     end
 
@@ -81,7 +81,7 @@ module Tools
     # asset's bytes do. Adding one is a change to the manifest format, which lives in a separate
     # repo and would have to be rolled out to every bundle; it belongs with the addon API plan, not
     # here. This is the version of the fix that is entirely inside this repo's control.
-    ASSET_TTL = Maker::Addons::Registry::TTL
+    ASSET_TTL = Addons::Registry::TTL
 
     # Bodies above this are served but NOT cached. A bundle asset is JS/CSS/JSON — the largest in
     # production is makerjs at ~180 KB — so anything at this scale is anomalous, and Solid Cache

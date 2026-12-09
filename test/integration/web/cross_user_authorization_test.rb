@@ -9,8 +9,8 @@ module Web
   # unanswerable without reading all thirty. Before this file, 8 of ~30 web test files asserted it.
   #
   # EVERY CASE HERE PASSES ON THE FIRST RUN. That is expected and is the point: the property
-  # already holds and almost nothing pinned it, so swapping `current_user.maker_projects.find` for
-  # `Maker::Project.find` would have gone green across the whole suite. Mutation-checked on
+  # already holds and almost nothing pinned it, so swapping `current_user.projects.find` for
+  # `Project.find` would have gone green across the whole suite. Mutation-checked on
   # projects, sheets and models — dropping `current_user` from each lookup turns the matching case
   # red.
   #
@@ -24,12 +24,12 @@ module Web
       # The victim owns everything.
       @owner = User.create!(email: "victim@example.com", password: PASSWORD,
                             confirmed_at: Time.current)
-      @project = @owner.maker_projects.create!(name: "Theirs", status: "active")
+      @project = @owner.projects.create!(name: "Theirs", status: "active")
       @task = @project.tasks.create!(user: @owner, title: "their task")
       @entry = @project.build_log_entries.create!(user: @owner, body: "their log",
                                                   logged_at: Time.current)
       @sheet = @project.sheets.create!(user: @owner, name: "their sheet")
-      @model = @owner.maker_models.create!(title: "Their Model", slug: "their-model")
+      @model = @owner.models.create!(title: "Their Model", slug: "their-model")
       @node = @owner.nodes.create!(node_id: "theirfile", name: "theirs.stl", kind: "file",
                                    size: 1, mtime: 1_700_000_000_000_000_000)
       @attachment = @project.file_attachments.create!(user: @owner, node_id: "theirfile",
@@ -38,7 +38,7 @@ module Web
                                                           role: "model")
       @run = @model.print_runs.create!(user: @owner, printed_on: Date.current,
                                        outcome: "success")
-      @note = @owner.maker_notes.create!(node_id: "theirfile", body: "their note")
+      @note = @owner.notes.create!(node_id: "theirfile", body: "their note")
       @trashed = @owner.nodes.create!(node_id: "theirtrash", name: "trashed.stl", kind: "file",
                                       size: 1, mtime: 1_700_000_000_000_000_000, deleted: true)
 
@@ -91,7 +91,7 @@ module Web
     end
 
     test "cannot destroy another user's project" do
-      assert_denied("Maker::Project.count") { delete project_path(@project) }
+      assert_denied("Project.count") { delete project_path(@project) }
     end
 
     test "cannot unarchive another user's project" do
@@ -104,7 +104,7 @@ module Web
     # --- tasks -----------------------------------------------------------------
 
     test "cannot add a task to another user's project" do
-      assert_denied("Maker::Task.count") do
+      assert_denied("Task.count") do
         post project_tasks_path(@project), params: { task: { title: "injected" } }
       end
     end
@@ -116,24 +116,24 @@ module Web
     end
 
     test "cannot destroy another user's task" do
-      assert_denied("Maker::Task.count") { delete task_path(@task) }
+      assert_denied("Task.count") { delete task_path(@task) }
     end
 
     # --- build log -------------------------------------------------------------
 
     test "cannot add a build-log entry to another user's project" do
-      assert_denied("Maker::BuildLogEntry.count") do
+      assert_denied("BuildLogEntry.count") do
         post project_build_log_entries_path(@project),
              params: { build_log_entry: { body: "injected" } }
       end
     end
 
     test "cannot destroy another user's build-log entry" do
-      assert_denied("Maker::BuildLogEntry.count") { delete build_log_entry_path(@entry) }
+      assert_denied("BuildLogEntry.count") { delete build_log_entry_path(@entry) }
     end
 
     test "cannot attach a photo to another user's build-log entry" do
-      assert_denied("Maker::FileAttachment.count") do
+      assert_denied("FileAttachment.count") do
         post entry_photos_path(@entry), params: { node_id: "mine" }
       end
     end
@@ -151,11 +151,11 @@ module Web
     end
 
     test "cannot destroy another user's sheet" do
-      assert_denied("Maker::Sheet.count") { delete sheet_path(@sheet) }
+      assert_denied("Sheet.count") { delete sheet_path(@sheet) }
     end
 
     test "cannot create a sheet on another user's project" do
-      assert_denied("Maker::Sheet.count") do
+      assert_denied("Sheet.count") do
         post project_sheets_path(@project), params: { sheet: { name: "injected" } }
       end
     end
@@ -163,13 +163,13 @@ module Web
     # --- project attachments ---------------------------------------------------
 
     test "cannot attach my own file to another user's project" do
-      assert_denied("Maker::FileAttachment.count") do
+      assert_denied("FileAttachment.count") do
         post project_attachments_path(@project), params: { node_id: "mine" }
       end
     end
 
     test "cannot detach another user's attachment" do
-      assert_denied("Maker::FileAttachment.count") { delete attachment_path(@attachment) }
+      assert_denied("FileAttachment.count") { delete attachment_path(@attachment) }
     end
 
     test "cannot open the attach picker for another user's project" do
@@ -193,11 +193,11 @@ module Web
     end
 
     test "cannot destroy another user's model" do
-      assert_denied("Maker::Model.count") { delete model_path(@model) }
+      assert_denied("Model.count") { delete model_path(@model) }
     end
 
     test "cannot attach a file to another user's model" do
-      assert_denied("Maker::FileAttachment.count") do
+      assert_denied("FileAttachment.count") do
         post model_attachments_path(@model), params: { node_id: "mine" }
       end
     end
@@ -206,20 +206,20 @@ module Web
       # Nested route — /models/:model_id/attachments/:id — unlike the project side's flat
       # /attachments/:id. The controller resolves the model first, so this exercises the outer
       # scope as well as the inner one.
-      assert_denied("Maker::FileAttachment.count") do
+      assert_denied("FileAttachment.count") do
         delete model_attachment_path(@model, @model_attachment)
       end
     end
 
     test "cannot log a print run on another user's model" do
-      assert_denied("Maker::PrintRun.count") do
+      assert_denied("PrintRun.count") do
         post model_print_runs_path(@model),
              params: { print_run: { printed_on: Date.current, outcome: "success" } }
       end
     end
 
     test "cannot destroy another user's print run" do
-      assert_denied("Maker::PrintRun.count") { delete print_run_path(@run) }
+      assert_denied("PrintRun.count") { delete print_run_path(@run) }
     end
 
     # --- files -----------------------------------------------------------------
@@ -247,11 +247,11 @@ module Web
     # --- notes -----------------------------------------------------------------
 
     test "cannot destroy another user's note" do
-      assert_denied("Maker::Note.count") { delete note_path(@note) }
+      assert_denied("Note.count") { delete note_path(@note) }
     end
 
     test "cannot add a note to another user's file" do
-      assert_denied("Maker::Note.count") do
+      assert_denied("Note.count") do
         post file_notes_path(@node.node_id), params: { body: "injected" }
       end
     end

@@ -1,12 +1,12 @@
 <%#
   The build log, newest first, read-only: no Delete, no "Add existing photo", no upload control.
   `entry.body` is Action Text and renders its own sanitized HTML — the same rich text the private
-  page shows, with the same server-side text-only rule (Maker::TextOnlyRichText, §15).
+  page shows, with the same server-side text-only rule (TextOnlyRichText, §15).
 
   A photo is rendered only when its node is still LIVE (`pub.page_nodes`), which is the same check
   projects/_log_entry makes: an attachment whose file was deleted must not become a broken image.
 
-  Local: pub (Maker::PublicProject).
+  Local: pub (PublicProject).
 %>
 <% if pub.entries.any? %>
   <section class="panel build-log-panel">
@@ -25,7 +25,7 @@
           <%# A div, not a p: Action Text emits block-level markup and a <p> cannot legally contain it. %>
           <div class="entry-body"><%= entry.body %></div>
           <%# `permitted_node`, NOT `page_nodes`: live is not enough. A photo the file route refuses
-              would be drawn here with its name and a link that answers 404 (Maker::PublicProject). %>
+              would be drawn here with its name and a link that answers 404 (PublicProject). %>
           <% photos = entry.file_attachments.select { |a| pub.permitted_node(a.node_id) } %>
           <% if photos.any? %>
             <div class="entry-photos">

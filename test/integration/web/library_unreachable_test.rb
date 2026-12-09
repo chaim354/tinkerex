@@ -4,12 +4,12 @@ require "support/public_fixture"
 module Web
   # AN UNREACHABLE LIBRARY IS SAID ON THE PAGE, NOT HIDDEN (F onboarding, 2026-10-13).
   #
-  # A reader that degrades a FetchError into quieter output during a render (Maker::Readme,
-  # Maker::RepoCard, Maker::GerberSets, Maker::ThreeMfManifest) raises Current.library_unreachable,
+  # A reader that degrades a FetchError into quieter output during a render (Readme,
+  # RepoCard, GerberSets, ThreeMfManifest) raises Current.library_unreachable,
   # and the layout renders one banner when it is up. The banner NEVER PROBES THE STORE: a page that
   # did not touch the port says nothing, so no request pays a round trip for the sentence.
   #
-  # THE REAL PATH IS THE PROJECT PAGE'S README, read through the port by Maker::Readme. Its `read`
+  # THE REAL PATH IS THE PROJECT PAGE'S README, read through the port by Readme. Its `read`
   # is replaced for one request: a FetchError keeps the page up with "README unavailable." AND the
   # banner; a NotFound gives the same note and NO banner, because a file that is gone is not an
   # outage. That pair is what pins the split rescue.
@@ -40,7 +40,7 @@ module Web
       @root = use_fresh_share_library!
       @user = make_owner!(handle: "ada")
       sign_in_as(@user)
-      @project = @user.maker_projects.create!(name: "Tray")
+      @project = @user.projects.create!(name: "Tray")
       folder = make_project_folder!(@user, @project)
       make_file!(@user, "README.md", folder, body: "# Tray\n\nWalnut.\n")
     end
@@ -101,7 +101,7 @@ module Web
       end
     end
 
-    # PLUMBING, THROUGH A PATH THAT CANNOT FIRE IN PRODUCTION TODAY. Maker::Previews::ThumbnailMap.for
+    # PLUMBING, THROUGH A PATH THAT CANNOT FIRE IN PRODUCTION TODAY. Previews::ThumbnailMap.for
     # raises the flag from its FetchError rescue too, but `stat_all` is catalog-only on all three
     # adapters, so only a stubbed port reaches that rescue. This keeps the setter wired for an
     # adapter whose `stat_all` does read the store. Recent (/) asks ThumbnailMap.for about its

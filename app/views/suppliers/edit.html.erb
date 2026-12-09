@@ -15,7 +15,7 @@
 </div>
 
 <%# Rename a supplier and keep its notes (UX audit 2026-11-01, E5). `scope: :supplier` because the
-    model is namespaced (Maker::Supplier would name the params maker_supplier[...], which the
+    model is namespaced (Supplier would name the params supplier[...], which the
     controller's require(:supplier) refuses; CLAUDE.md §14d). A refusal re-renders here (422). %>
 <%= form_with model: @supplier, scope: :supplier, url: supplier_path(@supplier), method: :patch,
               class: "inventory-form" do |f| %>

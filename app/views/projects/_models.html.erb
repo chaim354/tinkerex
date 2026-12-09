@@ -1,14 +1,14 @@
 <%#
   THE MODELS PANEL (2026-10-21; docs/superpowers/specs/2026-10-20-attach-model-to-project-design.md).
   The project's 3D models as cards: the ones its folder holds (a folder or a lone model file under
-  `models/`, placed by Maker::ModelProjects — the answer the 3D models view groups by) and the ones
-  attached from elsewhere (Maker::AttachToProject#attach_model). Built by Maker::ProjectModels in
+  `models/`, placed by ModelProjects — the answer the 3D models view groups by) and the ones
+  attached from elsewhere (AttachToProject#attach_model). Built by ProjectModels in
   ProjectsController#show, and NIL WHEN THE LAYOUT HIDES THIS PANEL — then this renders nothing,
   which in edit mode is the placeholder.
 
   ONLY A LINKED MODEL HAS DETACH. A model in the folder is the project's by where it is, and a
   Detach there would delete rows the next project intake writes back, changing nothing. MOVING IT
-  OUT DOES NOT REMOVE IT: Maker::ProjectIntake attached its files to the project while it was
+  OUT DOES NOT REMOVE IT: ProjectIntake attached its files to the project while it was
   inside, and moving keeps those rows, so it stays on the panel as a linked card — with Detach.
 
   ITS OWN `thumbs` CONTROLLER, for the reason projects/_attachments gives: no ancestor covers it.

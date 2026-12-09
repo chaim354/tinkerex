@@ -15,7 +15,7 @@ class PageBlocksTest < ApplicationSystemTestCase
 
   setup do
     @user = sign_in_as("page-blocks@example.com")
-    @project = @user.maker_projects.create!(name: "Lamp", description: "A lamp.")
+    @project = @user.projects.create!(name: "Lamp", description: "A lamp.")
     @folder = project_folder_rows!(@user, @project)
     @photos = dir!("photos", @folder.node_id)
     @side = file!("side.jpg", @photos.node_id)
@@ -128,7 +128,7 @@ class PageBlocksTest < ApplicationSystemTestCase
     assert_selector ".flash-notice", text: "Saved the page layout."
     # A BLOCK ABSENT FROM THE POSTED DRAFT IS DESTROYED (spec decision 3): the draft is the whole
     # truth of blocks, so removing the slot IS the delete, and nothing else had to ask for it.
-    assert_nil Maker::ProjectBlock.find_by(id: gone.id)
+    assert_nil ProjectBlock.find_by(id: gone.id)
     saved = @project.reload.panels["order"]
     assert_operator saved.index(kept.layout_key), :>, saved.index("attachments")
   ensure
@@ -250,7 +250,7 @@ class PageBlocksTest < ApplicationSystemTestCase
   end
 
   # APPLY CAN PUT A BLOCK ON THE PAGE THAT WAS NOT THERE A MOMENT AGO, which no other case here
-  # reaches: Maker::LayoutDocument mints `block:new-N` for a `block:` entry whose `id:` names no row
+  # reaches: LayoutDocument mints `block:new-N` for a `block:` entry whose `id:` names no row
   # of this project (spec decision 3), so the browser has to mint the matching SLOT — the same
   # template Add uses — or the pasted block would exist in the draft with nothing to show or edit,
   # and Save would write it from a page that never displayed it.
@@ -283,7 +283,7 @@ class PageBlocksTest < ApplicationSystemTestCase
     tall = @project.blocks.create!(user: @user, kind: "text", body: (1..40).map { |i| "line #{i}" }.join("\n\n"))
     short = @project.blocks.create!(user: @user, kind: "text", body: "short")
     third = @project.blocks.create!(user: @user, kind: "text", body: "third")
-    @project.update!(panels: { "order" => [ tall.layout_key, short.layout_key, third.layout_key ] + Maker::Project::PANELS,
+    @project.update!(panels: { "order" => [ tall.layout_key, short.layout_key, third.layout_key ] + Project::PANELS,
                                "widths" => { tall.layout_key => "half", short.layout_key => "half", third.layout_key => "half" } })
 
     visit project_path(@project)

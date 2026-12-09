@@ -14,7 +14,7 @@
         <%# Only a file this deployment can actually thumbnail gets a preview cell. A
             non-renderable file (pdf, txt, image, ...) renders as a plain name link, exactly
             as before — no thumbnail, and crucially no spinner the poll would chase forever. %>
-        <% if Maker::Previews::Registry.for_filename(node.name).present? %>
+        <% if Previews::Registry.for_filename(node.name).present? %>
           <% thumb = @thumb_by_node.thumb(node.node_id) %>
           <% ext_label = File.extname(node.name).delete(".").upcase.first(4) %>
           <%# FilesHelper#file_menu_data is the whole right-click menu — data-download-url puts
@@ -34,7 +34,7 @@
           <%= link_to file_path(node.node_id), class: [ "file-cell", ("is-selected" if node.node_id == @selected) ],
                       data: file_open_data(with_selection(thumb_cell_data(node.node_id, ext_label)
                               .merge(file_menu_data(node, @addon_origins[node.node_id])), node.node_id)) do %>
-            <%= render "thumb", thumb:, ext_label:, url: preview_src(thumb), photo: Maker::FileAttachment.photo?(node.name) %>
+            <%= render "thumb", thumb:, ext_label:, url: preview_src(thumb), photo: FileAttachment.photo?(node.name) %>
             <span class="file-name"><%= node.name %></span>
           <% end %>
         <% else %>

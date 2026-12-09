@@ -7,7 +7,7 @@ module Files
 
     # PATCH /files/:id/rename {name, return_to?} and PATCH /files/:id/move {parent_node_id, return_to?}
     # — RENAME AND MOVE TO FOLDER, FROM THE BROWSER (F; user stories 1.3 and 4.7). Both are
-    # Maker::MoveNode, the one door that keeps the node_id (so every attachment, BOM link and tag
+    # MoveNode, the one door that keeps the node_id (so every attachment, BOM link and tag
     # survives) and that checks the source, the parent and the leaf's SHAPE. It raises Collision for
     # a taken name before the port is asked — the one refusal a maker hits routinely, so it is
     # answered as a sentence on the page they came from. UnsupportedOperation (a file on disk the
@@ -41,14 +41,14 @@ module Files
       return redirect_to(rename_move_landing(node), alert: "Type the new name first.") if name.blank?
       # `valid_leaf_name?` FIRST because ReservedNames is defined over leaves; a name that is not one
       # is MoveNode's to refuse below, with its own reason.
-      if Maker::MoveNode.valid_leaf_name?(name) && Library::ReservedNames.reserved?(name)
+      if MoveNode.valid_leaf_name?(name) && Library::ReservedNames.reserved?(name)
         return redirect_to(rename_move_landing(node),
                            alert: "That name isn't allowed: #{name.inspect} is kept for the library's own files.")
       end
 
-      Maker::MoveNode.call(current_user, node:, new_parent_node_id: node.parent_node_id, new_name: name)
+      MoveNode.call(current_user, node:, new_parent_node_id: node.parent_node_id, new_name: name)
       redirect_to rename_move_landing(node), notice: "Renamed to #{node.name}."
-    rescue Maker::MoveNode::Collision
+    rescue MoveNode::Collision
       redirect_to rename_move_landing(node), alert: "Something named #{name} is already in this folder."
     rescue FileLayer::UnsupportedOperation
       # THE PORT'S REFUSAL, ON THE PAGE THE RENAME CAME FROM (UX audit D10), in words rather than its
@@ -57,7 +57,7 @@ module Files
       # "the name is taken" would send the maker through every name they can think of.
       redirect_to rename_move_landing(node),
                   alert: "#{node.name} couldn't be renamed to #{name}; it is unchanged. If something in this folder already has that name, choose another."
-    rescue Maker::MoveNode::InvalidName => e
+    rescue MoveNode::InvalidName => e
       redirect_to rename_move_landing(node), alert: "That name isn't allowed: #{e.message}."
     end
   end
