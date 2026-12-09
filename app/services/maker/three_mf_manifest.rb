@@ -82,7 +82,7 @@ module Maker
 
     # nil unless this node is a 3MF we could read something from. `user` is whose library the bytes
     # are read from — the file page's current user, or a public project's OWNER on a visitor's page
-    # (Public::FilesController#view), which is why the bound below has to hold before any read.
+    # (Public::Files::ViewsController), which is why the bound below has to hold before any read.
     #
     # THE TOKEN IS `content_hash` OR `current_version_id`, the port's own `content_token` spelled
     # from the catalog: a hash on share/s3, a version id on chunk_remote. Read off the two columns

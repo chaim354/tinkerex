@@ -81,7 +81,7 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   # made: the page simply draws another test's data.
   #
   # WHAT IT ACTUALLY BROKE. The Measure view fetches its payload from the blob URL
-  # `FilesController#geometry` names -- `/rails/active_storage/blobs/redirect/<signed_id>/<name>`,
+  # `Files::GeometriesController#show` names -- `/rails/active_storage/blobs/redirect/<signed_id>/<name>`,
   # whose `signed_id` is a signed `blob.id` -- and ActiveStorage's redirect controller marks that
   # 302 cacheable for `ActiveStorage.service_urls_expire_in`. `LbrnMeasureTest` intermittently drew
   # `plate.svg`, an 80 x 40 rect belonging to `measure_formats_test.rb`, A DIFFERENT FILE ENTIRELY:

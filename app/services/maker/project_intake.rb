@@ -4,7 +4,7 @@ module Maker
   # `other/` that the user's filing rules now send somewhere else (.resortable?).
   #
   # WHY A SWEEP RATHER THAN A HOOK ON EVERY WRITE. A file can reach `Projects/<slug>/` seven ways —
-  # FilesController#create (share/s3), #finalize_upload (chunk), Library::Reconciler (the scan),
+  # FilesController#create (share/s3), Files::UploadsController#update (chunk), Library::Reconciler (the scan),
   # Sync::Commit#finalize (a device push), Maker::Addons::LibraryOutput, Maker::MoveNode, and a
   # trash restore. There is no single funnel. Hooking each is seven sites that must agree, and an
   # EIGHTH door silently skips the rule — the failure this repo has recorded more than once
@@ -193,7 +193,7 @@ module Maker
     # library folder has no category destination and keeps today's behaviour untouched.
     #
     # IT CREATES NOTHING. The category folder is looked up, never ensured: a read that mkdirs as a
-    # side effect of being asked is the bug Projects::AttachmentsController#relocate shipped, and
+    # side effect of being asked is the bug Projects::AttachmentRelocationsController#create shipped, and
     # the reason #live_folder reads `folder_node_id` rather than calling
     # Project#ensure_library_folder!. A folder that does not exist yet simply cannot be occupied.
     #
@@ -531,7 +531,7 @@ module Maker
     #
     # NOT AN OPTIMIZATION. Calling the ensure would make a SWEEP create `Projects/<slug>` for every
     # project that never had one, as a side effect of looking — which is the bug
-    # Projects::AttachmentsController#relocate shipped ("the endpoint created Projects/<slug> as a
+    # Projects::AttachmentRelocationsController#create shipped ("the endpoint created Projects/<slug> as a
     # side effect of being POSTed to"), at library scale. The MoveConflicts concern reads rather
     # than calls for the same reason.
     #
@@ -818,7 +818,7 @@ module Maker
     # line. Those three rules (:not_a_file, :model_bundle, :attached_elsewhere) are policy about
     # where a file may be moved to, and #refusal_for is PUBLIC precisely so a second door can ask
     # rather than reimplement. The class's own header records what happens otherwise: when
-    # #relocate was added it called the move BELOW all three, and silently pulled one file out of a
+    # the relocate door was added it called the move BELOW all three, and silently pulled one file out of a
     # model's bundle folder while reporting success. This is the third door.
     #
     # FetchError IS DELIBERATELY NOT RESCUED HERE — every file that hits it goes through

@@ -39,8 +39,8 @@ module Maker
   # WHAT THIS DOES NOT CHECK, stated so it is not mistaken for covered: a CYCLE — moving a
   # directory under one of its own descendants. Every caller today moves a FILE (a file has no
   # descendants, so it cannot be its own ancestor): Maker::AttachToProject and
-  # Maker::ProjectIntake#place file files, and FilesController#rename/#move refuse anything that is
-  # not one before they reach here (FilesController::FOLDERS_NOT_YET). That is why the guard is
+  # Maker::ProjectIntake#place file files, and Files::RenamesController and Files::MovesController refuse anything that is
+  # not one before they reach here (FileRenaming::FOLDERS_NOT_YET). That is why the guard is
   # absent rather than forgotten. The first caller that can pass a `dir` must bring one — a walk UP
   # from the new parent by `parent_node_id` that refuses on meeting the moved node, with a seen-set
   # so a cycle already in the catalog ends the walk (the sync server keeps the same walk on its own

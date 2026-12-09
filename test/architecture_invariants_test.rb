@@ -1123,7 +1123,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
              Dir.glob(ROOT.join("app", "views", "layouts", "_public_header.html.erb")) +
              # F-S10-2 (2026-10-20): THE VIEWER AND DELIVERY CONCERNS ARE SHARED TOO. Both file
              # pages now ask `FilePreview#viewer_for` for their viewer, so a visitor's page runs
-             # that concern's code — and `current_user` RESOLVES on Public::FilesController (Devise's
+             # that concern's code — and `current_user` RESOLVES on Public::Files::ViewsController (Devise's
              # helper is on ActionController::Base; probed in review), so a session read planted in
              # the concern rendered for a visitor with this guard green. Mutation-checked: `_who =
              # current_user` inside `viewer_for` goes red here and nowhere else.

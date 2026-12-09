@@ -53,7 +53,7 @@ module PublicFixture
   # so the sweep is one definition rather than one per suite.
   #
   # `within:` IS FOR THE ONE CALLER WHOSE DOCUMENT IS NOT ALL PUBLIC. The owner's preview
-  # (projects/preview) renders the visitor's page inside the APP SHELL, and that chrome is the
+  # (projects/previews/show) renders the visitor's page inside the APP SHELL, and that chrome is the
   # owner's: the top bar's New ▸ Text file links into /files/ by design. There the fence is the
   # visitor's page, `main`, and the scope must match something, or the sweep passes over nothing.
   def assert_no_private_urls(within: nil)

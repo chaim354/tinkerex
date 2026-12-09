@@ -49,6 +49,6 @@ module Settings
       project = slug && current_user.maker_projects.find_by(slug:)
       project ? publishing_project_path(project) : edit_user_registration_path
     end
-    private :return_path
+    private :refuse_demo!, :return_path
   end
 end

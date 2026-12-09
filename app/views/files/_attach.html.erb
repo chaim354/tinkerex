@@ -1,6 +1,6 @@
 <%# locals: (node:, attached_projects:, projects:, return_to:) %>
 <%# THE ATTACH CONTROL, SHARED BY THE FILE PAGE AND THE LIBRARY'S INSPECTOR (structural redesign
-    slice 3). Its two halves come from FilesController#attach_choices_for, so both callers offer the
+    slice 3). Its two halves come from FileDetails#attach_choices_for, so both callers offer the
     same chips and the same dropdown. %>
 <% if projects.present? || attached_projects.present? %>
   <div class="attach-to-project">

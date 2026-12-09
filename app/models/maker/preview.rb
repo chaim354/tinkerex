@@ -86,7 +86,7 @@ module Maker
 
     # WHAT A DOOR THAT HANDS THIS ROW'S ASSET OUT MAY CALL READY, BY KIND: a picture while it is
     # `showable?` (an older build of this content is still a correct picture), measured data only as
-    # the `current_build?`. `Public::FilesController#preview` and the v1 API serve rows of either
+    # the `current_build?`. `Public::Files::PreviewsController` and the v1 API serve rows of either
     # kind and answer by this one predicate, so they cannot disagree about a row.
     def servable? = measured? ? current_build? : showable?
 

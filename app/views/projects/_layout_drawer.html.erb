@@ -1,7 +1,7 @@
 <%#
   THE YAML DRAWER (2026-09-09; spec §2, §4). Hidden until "Edit as text"; beside the page, never
   over it, so a drag on the left is watched on the right. The text is whatever the server rendered
-  for the current draft (Projects::LayoutsController#yaml); Apply posts it back (#parse) and the
+  for the current draft (Projects::LayoutTextsController#create); Apply posts it back (Projects::LayoutDraftsController#create) and the
   controller adopts the draft that returns. Copy is the shared copy controller with its text
   value kept current by the editor.
 

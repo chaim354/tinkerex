@@ -777,7 +777,7 @@ export default class extends Controller {
       credentials: "same-origin",
       headers: {
         "Content-Type": "application/json",
-        // TEXT/HTML IS THE MARKDOWN PREVIEW'S ANSWER (Projects::LayoutsController#preview renders
+        // TEXT/HTML IS THE MARKDOWN PREVIEW'S ANSWER (Projects::BlockPreviewsController#create renders
         // `html:`); the other two doors answer JSON and plain text.
         Accept: "application/json, text/plain, text/html",
         "X-CSRF-Token": document.querySelector("meta[name=csrf-token]")?.content ?? ""

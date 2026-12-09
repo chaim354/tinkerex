@@ -55,10 +55,10 @@ module Web
     end
 
     # THE ROUTE ITSELF (config/routes.rb's named_blob), not just that a page LINKS to it: :filename
-    # is decorative to the server, never looked up — #blob still resolves the node from :id alone —
+    # is decorative to the server, never looked up — Files::BlobsController still resolves the node from :id alone —
     # so the SAME bytes come back whatever the segment says, including a name that names nothing.
     #
-    # A REAL upload (port_upload), not a bare `nodes.create!`: #blob streams the node's actual bytes
+    # A REAL upload (port_upload), not a bare `nodes.create!`: Files::BlobsController streams the node's actual bytes
     # off disk, which a hand-built row has none of. use_fresh_share_library! HERE, not in setup —
     # every other test in this file only checks rendered HTML and never touches the port, so giving
     # them all an isolated library root would be scope they do not need.

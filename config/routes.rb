@@ -86,7 +86,7 @@ root to: "home#index"
 
   # Trash / undelete: list tombstoned nodes + restore (re-points at the kept version).
   resources :trash, only: %i[index] do
-    member { post "restore" }
+    member { post "restore", to: "trash/restores#create" }
   end
 
   # File library: list / view / upload / download / edit / delete. TWO upload routes, because there are
@@ -109,59 +109,60 @@ root to: "home#index"
                       constraints: { place: Regexp.union(Maker::FilePlaces::KEYS) }
   resources :files, only: %i[index create show update destroy] do
     collection do
-      post "begin_upload"
-      post "finalize_upload"
+      # The two-phase presigned upload (chunk_remote), Files::UploadsController#create and #update.
+      post "begin_upload",    to: "files/uploads#create"
+      post "finalize_upload", to: "files/uploads#update"
       # On-demand reconcile for a scannable (share/s3) library — index changes made directly on
       # the NAS/bucket now, instead of waiting for the 15-minute recurring Library::ScanJob.
-      # Gated on the `scannable` capability in FilesController (chunk mode refuses).
-      post "rescan"
+      # Gated on the `scannable` capability in Files::ScansController (chunk mode refuses).
+      post "rescan", to: "files/scans#create"
       # Current-version thumbnail state for a batch of node ids (JSON), for the grid's
       # poll-until-ready. Session-authed web endpoint, not the device-token v1 previews API.
-      get "thumbnails"
+      get "thumbnails", to: "files/thumbnails#index"
       # "Has a library scan finished since the page I am looking at was rendered?" (stage 4, S4-3).
       # JSON, polled by scanreload_controller.js after a Rescan, which is what replaced a fixed
-      # 6-second guess at how long a NAS walk takes. Session-authed web endpoint like #thumbnails
-      # beside it, not the device-token v1 API.
-      get "scan_status"
+      # 6-second guess at how long a NAS walk takes. Session-authed web endpoint like the thumbnails
+      # poll beside it, not the device-token v1 API.
+      get "scan_status", to: "files/scans#show"
     end
     member do
-      get "blob"
+      get "blob", to: "files/blobs#show"
       # THE FILE PAGE'S PREVIEW AREA ALONE, IN A BARE LAYOUT (2026-11-19, embedded files): what a
       # project page's File block frames. The same viewer, toggles and editor #show renders, no chrome.
-      get "embed"
+      get "embed", to: "files/embeds#show"
       # KiCanvas (stage 3, S3-2) identifies a schematic/board by the URL it fetches, NOT by the
       # bytes it receives: its FetchFileSystem takes the FETCHED URL'S OWN trailing extension as
       # the file's name, so pointed at the plain `blob` route above — no extension anywhere in the
       # path — it never recognises the file as a `.kicad_sch`/`.kicad_pcb` at all and logs "No
       # vaild root schematic was found." regardless of what the bytes actually are (measured
-      # against the vendored module). Same node, same auth, same #blob action; `:filename` is
+      # against the vendored module). Same node, same auth, same Files::BlobsController#show; `:filename` is
       # NEVER looked up, only ITS OWN trailing extension is read by the client fetching this URL.
       # `format: false` for the reason the identical `tools_addon_asset` route below states: Rails
       # would otherwise slice ".kicad_sch" off as a format segment.
-      get "blob/*filename", to: "files#blob", as: :named_blob, format: false
+      get "blob/*filename", to: "files/blobs#show", as: :named_blob, format: false
       # The .lbrn2 Measure view's coordinate payload. A SECOND preview kind for the same node
       # (kind: "geometry"), so this neither replaces nor disturbs the thumbnail. The payload
       # itself leaves via the blob URL, off Rails — this action only reports where it is.
-      get "geometry"
+      get "geometry", to: "files/geometries#show"
       # The Library's right-hand panel for one selected file (structural redesign slice 3): a
       # Turbo Frame body rendered without the layout, loaded into the `inspector` frame on the
       # Files page. Session-authed like every route here, never the v1 API.
-      get "inspector"
+      get "inspector", to: "files/inspectors#show"
       # History is FETCHED, not rendered inline: a cold capped walk is ~100ms and a deep one is
       # seconds, and the file page must not wait on either (tinkerex#178, spec part 3 rule 2).
       # JSON, for history_controller.js.
-      get "history"
+      get "history", to: "files/histories#show"
       # One commit's bytes for this file, and a restore of them. THE `oid` CONSTRAINT IS PART OF
       # THE SURFACE, not decoration: it keeps `/files/:id/history/:oid` from swallowing any other
       # two-segment path under `history/`, and it means a junk oid is a 404 from the router rather
       # than a lookup this app has to describe. Note it also binds URL GENERATION — a view building
       # one of these with a placeholder must use a hex-shaped placeholder or `url_for` raises.
-      get  "history/:oid", to: "files#history_blob", as: :history_blob,
+      get  "history/:oid", to: "files/revisions#show", as: :history_blob,
            constraints: { oid: /[0-9a-f]{7,40}/ }
-      post "restore/:oid",  to: "files#restore",      as: :restore,
+      post "restore/:oid",  to: "files/restores#create", as: :restore,
            constraints: { oid: /[0-9a-f]{7,40}/ }
-      patch "rename"
-      patch "move"
+      patch "rename", to: "files/renames#update"
+      patch "move",   to: "files/moves#update"
     end
     # AN .xlsx's GRID AND ITS SAVE (2026-10-21): GET the workbook as JSON, PATCH a list of edits back
     # to the same file. /files/:file_id/spreadsheet, Files::SpreadsheetsController.
@@ -186,7 +187,7 @@ root to: "home#index"
     # through the ordinary doors; these two only make the folders and nudge the catalog, so no zip
     # byte reaches Rails (§15). Two segments, POST only — nothing in `resources :files` matches them.
     post "unpack_folder", to: "unpacks#create", as: :unpack_folder
-    post "unpacked",      to: "unpacks#finish", as: :unpacked
+    post "unpacked",      to: "unpacked_folders#create", as: :unpacked
   end
 
   # --- Review and commit, for a repository the maker brought (session-authed; never the v1 API,
@@ -197,7 +198,7 @@ root to: "home#index"
   # tree it already fetches from /files/:id/blob. The server ships two blobs and diffs neither.
   get  "repos/:root_id/commit",    to: "repo_commits#show",      as: :repo_commit
   post "repos/:root_id/commit",    to: "repo_commits#create"
-  get  "repos/:root_id/head_blob", to: "repo_commits#head_blob", as: :repo_head_blob
+  get  "repos/:root_id/head_blob", to: "repo_head_blobs#show",   as: :repo_head_blob
 
   # The repository-wide history list. Reached from the file page's own repository panel — a new
   # page with no door is the defect PR #282 fixed (the commit box shipped linked from nowhere and
@@ -205,8 +206,8 @@ root to: "home#index"
   get  "repos/:root_id/history",   to: "repo_histories#show",     as: :repo_history
 
   # --- Library browse (session-authed JSON; data source for the reusable folder/file chooser) ---
-  get  "library/children", to: "library_browse#children",      as: :library_children
-  post "library/folders",  to: "library_browse#create_folder", as: :library_folders
+  get  "library/children", to: "library_children#index", as: :library_children
+  post "library/folders",  to: "library_folders#create", as: :library_folders
 
   # --- Per-file notes (keyed by node_id, session auth) ---
   post "files/:node_id/notes", to: "notes#create", as: :file_notes
@@ -239,7 +240,7 @@ root to: "home#index"
   resources :projects do
     # Return an archived project to the live list. A member PATCH rather than an update to a
     # `status` field: the web form no longer exposes status at all (spec decision #1).
-    patch :unarchive, on: :member
+    patch :unarchive, on: :member, to: "projects/archives#destroy"
     # ADOPT IN PLACE (stage 4, S4-6; spec decision D1). A folder ANYWHERE in the library becomes a
     # project without moving: the row's folder_node_id simply points there. A COLLECTION route
     # because there is no project yet — the FOLDER is the subject, and it rides as params[:node_id].
@@ -249,26 +250,26 @@ root to: "home#index"
     # always redirects, so the rail is never actually rendered for it — stated so the next reader
     # does not go looking for a missing SECTIONS entry.
     post :adopt, on: :collection, to: "projects/adoptions#create"
-    # THE OWNER'S PREVIEW OF THEIR PUBLIC PAGE (stage 4, S4-4; story 5.1). A member GET on THIS
-    # controller, not a door into Public:: — spec §7: `Public::` never reads the session, so the
+    # THE OWNER'S PREVIEW OF THEIR PUBLIC PAGE (stage 4, S4-4; story 5.1). A member GET under
+    # projects/, not a door into Public:: — spec §7: `Public::` never reads the session, so the
     # preview is a session-authed route in the private namespace that renders the public partials
-    # with a banner, never a bypass in Public::BaseController. `controller_path` is still
-    # "projects", so ShellHelper::SECTIONS needs no entry and the rail still lights Projects.
-    get :preview, on: :member
+    # with a banner, never a bypass in Public::BaseController. `controller_path` is
+    # "projects/previews", so ShellHelper::SECTIONS needs no entry and the rail still lights Projects.
+    get :preview, on: :member, to: "projects/previews#show"
     # THE EDIT AREA'S PUBLISHING TAB (2026-10-26; spec 2026-10-26-project-edit-area §3): what the
     # Publish panel held, on a page of its own beside Details (`edit`) and Page layout (`layout`). A
-    # member GET on this controller for `preview`'s reason: `controller_path` is "projects", so the
-    # rail lights Projects with no ShellHelper::SECTIONS entry. Its form posts to #update.
-    get :publishing, on: :member
+    # member GET under projects/ for `preview`'s reason: `controller_path` is "projects/publishings",
+    # so the rail lights Projects with no ShellHelper::SECTIONS entry. Its form posts to #update.
+    get :publishing, on: :member, to: "projects/publishings#show"
     resources :attachments, only: %i[new create destroy], module: :projects, shallow: true do
       # Finish an attach whose auto-move hit a name collision: move the file in under a new name.
       # SCOPED TO THE PROJECT, and still its own door now that general ones exist: this one can only
       # ever move a file into the named project's own folder, which is the whole of the conflict
       # prompt's job. The general doors are the files member routes PATCH /files/:id/rename and
       # PATCH /files/:id/move (F) — both Maker::MoveNode and both FILE-ONLY: a folder is refused
-      # until Share#move rewrites a subtree's paths, FilesController::FOLDERS_NOT_YET says why.
+      # until Share#move rewrites a subtree's paths, FileRenaming::FOLDERS_NOT_YET says why.
       # `on: :collection` keeps it nested despite `shallow: true`.
-      post :relocate, on: :collection
+      post :relocate, on: :collection, to: "attachment_relocations#create"
     end
     # THE ADD-MODEL PICKER (2026-10-21, attach-a-model spec): the project page's Models panel opens
     # it. `new` only — the attach itself is POST /models/:model_id/projects, one door for both ends.
@@ -290,7 +291,7 @@ root to: "home#index"
     resources :releases, only: %i[create destroy], module: :projects, shallow: true
     resource :bom, only: :show, module: :projects
     resources :bom_lines, only: %i[create destroy], module: :projects, shallow: true do
-      post :consume, on: :member
+      post :consume, on: :member, to: "bom_line_consumptions#create"
     end
     # Free-form spreadsheets. Shallow like tasks and build-log entries: create is nested under the
     # project, the grid page and its autosave/CSV live at /sheets/:id.
@@ -316,10 +317,10 @@ root to: "home#index"
     # THE DRAWER'S TWO CONVERSIONS, read-only and owner-scoped: draft in, YAML out; YAML in, draft
     # with notes and errors out. Neither writes; Save is the panels door above.
     resource :layout, only: [], module: :projects do
-      post :yaml
-      post :parse
+      post :yaml, to: "layout_texts#create"
+      post :parse, to: "layout_drafts#create"
       # THE TEXT BLOCK'S PREVIEW (content blocks): Markdown in, sanitised HTML out, read-only.
-      post :preview
+      post :preview, to: "block_previews#create"
     end
     # THE README, AS A DOOR RATHER THAN A FILE (stage 4, S4-4; spec §2 D3). SINGULAR: a project has
     # one README and the door takes NO node id — it resolves the row from the project's own listing
@@ -378,22 +379,22 @@ root to: "home#index"
     # resolves the node from :id alone), so declared the other way round this URL would serve THE
     # BYTES with a 200 and nothing anywhere to say so. Pinned by assert_recognizes in
     # public_file_view_test.rb.
-    get "u/:handle/:slug/files/:id/view",         to: "files#view",     as: :file_view, constraints: { handle: /[a-z0-9][a-z0-9-]*/i }
-    # The Measure view's coordinate payload, REPORT-ONLY: unlike FilesController#geometry this never
+    get "u/:handle/:slug/files/:id/view",         to: "files/views#show", as: :file_view, constraints: { handle: /[a-z0-9][a-z0-9-]*/i }
+    # The Measure view's coordinate payload, REPORT-ONLY: unlike Files::GeometriesController#show this never
     # enqueues, because a poll a stranger can issue must not be a write (§14h's own rule for a
-    # `failed` row, and ThumbnailMap's required `backfill:` flag). #view enqueues on the RENDER.
-    get "u/:handle/:slug/files/:id/geometry",     to: "files#geometry", as: :file_geometry, constraints: { handle: /[a-z0-9][a-z0-9-]*/i }
+    # `failed` row, and ThumbnailMap's required `backfill:` flag). The page enqueues on the RENDER.
+    get "u/:handle/:slug/files/:id/geometry",     to: "files/geometries#show", as: :file_geometry, constraints: { handle: /[a-z0-9][a-z0-9-]*/i }
     # THE VISITOR'S FILE PAGE'S PREVIEW AREA ALONE (2026-11-19, embedded files), framed by a published
     # project's File block. Above the byte route for `view`'s reason: `files/:id/embed` would otherwise
     # match it with `filename: "embed"` and serve the BYTES.
-    get "u/:handle/:slug/files/:id/embed",        to: "files#embed",    as: :file_embed, constraints: { handle: /[a-z0-9][a-z0-9-]*/i }
+    get "u/:handle/:slug/files/:id/embed",        to: "files/embeds#show", as: :file_embed, constraints: { handle: /[a-z0-9][a-z0-9-]*/i }
     # HARDENING (2026-09-08, tinkerex#278): A FILE'S DERIVED ASSET — its thumbnail, or the Measure
     # payload — through the project's permission and then a SHORT-LIVED service URL, so a picture
     # stops answering when the project stops being public. A public page must never emit
     # `url_for(preview.asset)`: that is an unauthenticated blob URL that never expires. Above the byte
     # route for the same reason `view` and `geometry` are; the `kind` constraint is the whole
     # vocabulary, so an unknown kind is a routing 404 rather than a query.
-    get "u/:handle/:slug/files/:id/preview/:kind", to: "files#preview", as: :file_preview,
+    get "u/:handle/:slug/files/:id/preview/:kind", to: "files/previews#show", as: :file_preview,
         constraints: { handle: /[a-z0-9][a-z0-9-]*/i, kind: /thumbnail|geometry/ }
     # `filename` IS ONE SEGMENT (hardening, 2026-09-08; found in Task A). Unconstrained, the glob
     # swallowed `preview/other` — a kind the route above refuses — as `filename: "preview/other"` and
@@ -463,7 +464,7 @@ root to: "home#index"
   # Adjust door is a member POST named like the API's (`adjust`), and both go through
   # Maker::InventoryTransaction.apply! -- the ledger has no update or destroy route on purpose. ---
   resources :inventory_items, path: "inventory" do
-    post :adjust, on: :member
+    post :adjust, on: :member, to: "inventory_items/adjustments#create"
   end
 
 
@@ -506,38 +507,38 @@ root to: "home#index"
     resource :handle, only: :update
     # ACCOUNTS (2026-10-21): an admin lists and adds accounts on the index, and changes one on its own
     # page (`edit`), which the three member actions post from. No `show` and no `update`: each change
-    # has its own door and its own words (Settings::UsersController).
+    # has its own door and its own words (Settings::UserPasswords/UserAdmins/UserDevicesController).
     resources :users, only: %i[index create edit destroy] do
       member do
-        patch :reset_password
-        patch :set_admin
+        patch :reset_password, to: "user_passwords#update"
+        patch :set_admin, to: "user_admins#update"
         # Pentest H1b (2026-10-22): an admin signs one of this account's desktop devices out.
-        delete "devices/:device_id", action: :revoke_device, as: :revoke_device
+        delete "devices/:device_id", to: "user_devices#destroy", as: :revoke_device
       end
     end
     # YOUR OWN DEVICES (pentest H1b, 2026-10-22; assistants 2026-11-04): the list, Connect an assistant, and Sign out per row.
     resources :devices, only: %i[index create destroy]
     # K (2026-10-20): which folder under the mount is the share library. Singular, like /settings
     # itself; `controller:` because Rails would otherwise pluralise it to `libraries`. `children` is
-    # the chooser's path-based data source (LibraryBrowseController#children is the node-based one).
+    # the chooser's path-based data source (LibraryChildrenController#index is the node-based one).
     resource :library, only: %i[show update], controller: "library" do
-      get :children
+      get :children, to: "library_children#index"
     end
   end
   get "help", to: "help#show", as: :help
 
   # THE ONBOARDING WIZARD (2026-11-09; docs/superpowers/specs/2026-11-09-onboarding-wizard-design.md).
   # The track lives in the URL and THE CONSTRAINT IS ITS ONLY CHECK: anything but `files` or `models`
-  # is a 404 before WelcomeController runs, which renders a track's pages by comparing against
+  # is a 404 before a Welcome::* controller runs, which renders a track's pages by comparing against
   # "models" and would otherwise show the files track for any word at all.
-  get  "welcome",      to: "welcome#choose", as: :welcome
-  post "welcome/skip", to: "welcome#skip",   as: :welcome_skip
+  get  "welcome",      to: "welcome#show",          as: :welcome
+  post "welcome/skip", to: "welcome/skips#create",  as: :welcome_skip
   scope "welcome/:track", constraints: { track: /files|models/ } do
-    get  "tour",    to: "welcome#tour",           as: :welcome_tour
-    get  "project", to: "welcome#new_project",    as: :welcome_project
-    post "project", to: "welcome#create_project"
-    get  "files",   to: "welcome#files",          as: :welcome_files
-    get  "done",    to: "welcome#done",           as: :welcome_done
+    get  "tour",    to: "welcome/tours#show",          as: :welcome_tour
+    get  "project", to: "welcome/projects#new",        as: :welcome_project
+    post "project", to: "welcome/projects#create"
+    get  "files",   to: "welcome/files#show",          as: :welcome_files
+    get  "done",    to: "welcome/completions#show",    as: :welcome_done
   end
 
   # --- Addons (Tools) — the /tools gallery + every addon's UI ---
@@ -547,20 +548,20 @@ root to: "home#index"
   get "tools", to: "tools/home#index", as: :tools
   # The New ▾ menu's tool entries, for its lazy frame. ABOVE `tools/:key`, or "new_menu" would be
   # read as an addon key.
-  get "tools/new_menu", to: "tools/home#new_menu", as: :tools_new_menu
+  get "tools/new_menu", to: "tools/new_menus#show", as: :tools_new_menu
   # A file page's "Open in <tool>" buttons, for its lazy frame (host level 4). TWO SEGMENTS, so it
   # is exactly the route the `tools/:key` block's comment below exists for: declared ABOVE that
   # wildcard, or "open_with" is read as an addon key and the frame fills with a 404 — a 404 for a
   # route that is right there in this file. home_controller_test.rb's open_with tests are the
   # mutation check: move this line below `tools/:key` and they go red.
-  get "tools/open_with", to: "tools/home#open_with", as: :tools_open_with
+  get "tools/open_with", to: "tools/open_with_menus#show", as: :tools_open_with
   # THE MATERIAL ESTIMATE (2026-11-22; spec 2026-11-22-material-estimate-design.md), a BUILT-IN tool
   # with a page of its own. Two-segment `/tools/*` routes, so ABOVE `tools/:key` for the reason that
   # block states: below it, "material" is read as an addon key. The key is reserved in
   # Maker::Addons::Registry::RESERVED_KEYS, so no addon can be shadowed by these silently.
   get  "tools/material",         to: "tools/materials#show",    as: :tools_material
   post "tools/material",         to: "tools/materials#create"
-  post "tools/material/measure", to: "tools/materials#measure", as: :tools_material_measure
+  post "tools/material/measure", to: "tools/material_measurements#create", as: :tools_material_measure
 
   # A TOOL'S SIDEBAR PIN (2026-10-22; Tools::PinsController). Any tool: an addon by its key, or
   # `calculator`, the built-in modal, which has no `tools/:key` page of its own — this path was its
@@ -616,8 +617,11 @@ root to: "home#index"
   #
   # An addon reaching its sidecar. The manifest names WHICH service; the host's own env says WHERE —
   # a manifest-supplied URL would be an SSRF primitive aimed at the internal network (spec §4.1).
-  match "tools/:key/service/:service/*path", to: "tools/addons#service",
-        via: %i[get post], as: :tools_addon_service, format: false
+  # ONE PATH, TWO VERBS, ONE PRIVATE METHOD (Tools::AddonServicesController#proxy): GET is #show, POST
+  # is #create. Only the GET line names the helper, as the single `match` it replaced did for both.
+  get  "tools/:key/service/:service/*path", to: "tools/addon_services#show",
+       as: :tools_addon_service, format: false
+  post "tools/:key/service/:service/*path", to: "tools/addon_services#create", format: false
 
   # An addon's own saved states (Maker::AddonState rows), as JSON — a bundle has no database access
   # of its own, so this is how it lists a user's prior saves. Scoped BOTH by addon_key and by
@@ -626,7 +630,7 @@ root to: "home#index"
   # no states_key required — audit §2.1, docs/AUDIT-2026-08-03.md); current_user is what actually
   # keeps one user's rows from a stranger's. Lives above the tools/:key wildcard for the same reason
   # the service route does.
-  get "tools/:key/states", to: "tools/addons#states", as: :tools_addon_states
+  get "tools/:key/states", to: "tools/addon_states#index", as: :tools_addon_states
 
   # ONE saved state's revision history, newest first. FIVE segments, so — unlike the two-segment
   # routes this block's long comment is about — it has no ordering hazard with the `tools/:key`
@@ -641,11 +645,11 @@ root to: "home#index"
   # "states". So it sits here to keep the addon surface in one block, not because the order
   # protects it.
   #
-  # LAZY BY DESIGN, WHICH IS WHY IT IS A SECOND ENDPOINT RATHER THAN A KEY ON #states. A 20-revision
+  # LAZY BY DESIGN, WHICH IS WHY IT IS A SECOND ENDPOINT RATHER THAN A KEY ON THE STATES LIST. A 20-revision
   # history of 40-param snapshots, for every saved box, would bloat a gallery's first paint with
-  # data nobody has expanded — and #states' one-entry-per-box shape is itself the compatibility
+  # data nobody has expanded — and the states list's one-entry-per-box shape is itself the compatibility
   # promise to every published bundle (§14c).
-  get "tools/:key/states/:id/revisions", to: "tools/addons#revisions",
+  get "tools/:key/states/:id/revisions", to: "tools/addon_state_revisions#index",
       as: :tools_addon_state_revisions
 
   # ONE library file's bytes, for an addon whose manifest declares `library:read`. Four segments, so
@@ -656,10 +660,10 @@ root to: "home#index"
   # `format: false` because a node_id is opaque. Today it is a dot-free UUID, but if one ever
   # carried a dot Rails would slice it off as a format segment and the lookup would 404 for a file
   # that is right there — a silent failure, for a format this endpoint never negotiates.
-  get "tools/:key/file/:node_id", to: "tools/addons#file", as: :tools_addon_file, format: false
+  get "tools/:key/file/:node_id", to: "tools/addon_files#show", as: :tools_addon_file, format: false
 
   # `format: false` on the asset route stops Rails stripping ".js" from the path as a format segment.
-  get  "tools/:key/asset/*path", to: "tools/addons#asset", as: :tools_addon_asset, format: false
+  get  "tools/:key/asset/*path", to: "tools/addon_assets#show", as: :tools_addon_asset, format: false
   post "tools/:key",             to: "tools/addons#create"
   get  "tools/:key",             to: "tools/addons#show",  as: :tools_addon
 
@@ -688,7 +692,7 @@ root to: "home#index"
   namespace :v1 do
     # Device enrollment by login (the Dropbox model): email+password -> a device token.
     # Replaces the pairing-code flow. No Bearer auth — the credentials ARE the auth.
-    post "devices/login", to: "devices#login"
+    post "devices/login", to: "devices/logins#create"
     # Direct add-a-device for an already-authenticated device (keeps its Bearer-authed path).
     resources :devices, only: [ :create ]
 
@@ -700,9 +704,9 @@ root to: "home#index"
       resources :tags, only: %i[index create destroy]
       resources :collections, only: %i[index create update destroy] do
         member do
-          get  "items"
-          post "items", action: :add_item
-          delete "items/:item_id", action: :remove_item
+          get  "items", to: "collections/items#index"
+          post "items", to: "collections/items#create"
+          delete "items/:item_id", to: "collections/items#destroy"
         end
       end
       resources :tasks, only: %i[index show create update destroy]
@@ -714,17 +718,17 @@ root to: "home#index"
       resources :suppliers, only: %i[index show create update destroy]
       resources :inventory_items, only: %i[index show create update destroy] do
         member do
-          post "adjust"
-          get  "transactions"
+          post "adjust", to: "inventory_items/adjustments#create"
+          get  "transactions", to: "inventory_items/transactions#index"
         end
-        collection { get "low_stock" }
+        collection { get "low_stock", to: "inventory_items/low_stock_items#index" }
       end
       resources :previews, only: %i[index create]
       resources :projects, only: [] do
         resources :boms, only: %i[index create], shallow: true
       end
       resources :boms, only: %i[show update destroy] do
-        member { get "rollup" }
+        member { get "rollup", to: "boms/rollups#show" }
         resources :bom_lines, only: %i[index create update destroy], shallow: true
       end
     end

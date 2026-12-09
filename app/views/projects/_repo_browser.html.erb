@@ -3,7 +3,7 @@
   browser the boxes addon's folder picker is built on (lib/file_chooser.js, browse mode), mounted
   inline by filebrowser_controller.js when its folder panel is on the page (the panel's Browser
   view). It REPLACES the tiles and the list a plain folder renders — a repository is navigated,
-  not unrolled. The data is LibraryBrowseController#children, which hides what the Files page
+  not unrolled. The data is LibraryChildrenController#index, which hides what the Files page
   hides (the .git marker, *.ptr stubs, dot-files, and build-output directories --
   Library::BuildOutput).
 
@@ -12,7 +12,7 @@
 
   A ROW'S RIGHT-CLICK MENU IS THE ENCLOSING PANEL'S (2026-11-16). Its host renders this inside
   projects/_folder_panel's `thumbs filemenu` div, and each row carries the menu's attributes from
-  the listing (LibraryBrowseController#row_menus), so the one controller that answers a tile
+  the listing (LibraryChildrenController#row_menus), so the one controller that answers a tile
   answers a browsed row. A host outside a `filemenu` controller would get rows with no menu.
 
   Local: dir (Maker::ProjectFolderListing::Dir), a repo? dir.

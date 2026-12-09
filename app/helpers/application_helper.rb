@@ -79,7 +79,7 @@ module ApplicationHelper
   #
   # These three are the whole vocabulary: no `strftime`, `to_fs(` or `time_ago_in_words` in
   # app/views (test/integration/web/time_format_test.rb), and the History panel prints the label
-  # FilesController#history builds with #time_label rather than the browser's own.
+  # Files::HistoriesController#show builds with #time_label rather than the browser's own.
   TIME_FORMATS = { absolute: "%Y-%m-%d %H:%M", date: "%Y-%m-%d" }.freeze
   TIME_TITLE = "%Y-%m-%d %H:%M:%S %Z".freeze
   TIME_STYLES = %i[absolute date relative].freeze
@@ -98,7 +98,7 @@ module ApplicationHelper
     content_tag(:time, time_label(at, style:), datetime: at.iso8601, title: at.strftime(TIME_TITLE), **attrs)
   end
 
-  # The label alone, as plain text, for a caller that is not a view: FilesController#history sends
+  # The label alone, as plain text, for a caller that is not a view: Files::HistoriesController#show sends
   # it to history_controller.js as `at_label`.
   def time_label(time, style: :absolute)
     raise ArgumentError, "time style #{style.inspect} is not one of #{TIME_STYLES.join(', ')}" unless TIME_STYLES.include?(style)

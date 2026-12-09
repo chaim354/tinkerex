@@ -2,7 +2,7 @@ require_relative "fake_service_proxy"
 
 # In-memory stand-in for the boxes sidecar, injected at the Maker::Addons::ServiceProxy seam — the
 # door the bundle now reaches its sidecar through (${ctx.serviceUrl}boxes/<path>, proxied by
-# Tools::AddonsController#service) — rather than the deleted BoxesClient/FakeBoxes pairing this
+# Tools::AddonServicesController) — rather than the deleted BoxesClient/FakeBoxes pairing this
 # repo used pre-migration (test/support/fake_boxes.rb no longer exists; its Ruby-object-shaped
 # double made no sense once the bundle moved to plain fetch() calls).
 #
@@ -136,7 +136,7 @@ class FakeBoxesSidecar
   B64
 
   # Wires ENV["BOXES_SIDECAR_URL"] (the addon's manifest declares services: ["boxes"], so
-  # Tools::AddonsController#sidecar_url_for derives exactly this env var name) and installs a
+  # Tools::AddonServicesController#sidecar_url_for derives exactly this env var name) and installs a
   # FakeServiceProxy answering the three endpoints the bundle calls: GET generators, POST generate,
   # GET sample/:key. Returns the FakeServiceProxy so a test can inspect `.calls` afterward — e.g. to
   # read what a save actually sent, mirroring the deleted FakeBoxes#last_generate.

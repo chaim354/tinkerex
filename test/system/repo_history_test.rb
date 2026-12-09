@@ -44,7 +44,7 @@ class RepoHistoryTest < ApplicationSystemTestCase
 
   # Feeds `history_controller#render` a response directly. THE STATES BELOW ARE ONES THIS
   # DEPLOYMENT CANNOT PRODUCE ON DEMAND: `restorable: false` beside real entries cannot be reached
-  # through the server at all today (FilesController#history refuses "no_worktree" before it ever
+  # through the server at all today (Files::HistoriesController#show refuses "no_worktree" before it ever
   # walks), and "unavailable" needs a repository broken in a way a fixture would have to fake. The
   # rules being pinned are the PANEL's, they live in that one method, and a browser is the only
   # place they run — so this drives the method rather than mocking the fetch, and the case above it
@@ -72,7 +72,7 @@ class RepoHistoryTest < ApplicationSystemTestCase
     # all; a panel showing the repository's whole log would pass a "rows appeared" check.
     assert_selector ".history-row", count: 2
     assert_equal %w[c4 c0], all(".history-row .history-subject").map(&:text)
-    # THE SERVER'S LABEL, NOT THE BROWSER'S (UX audit D1): each row's when is FilesController#history's
+    # THE SERVER'S LABEL, NOT THE BROWSER'S (UX audit D1): each row's when is Files::HistoriesController#show's
     # `at_label`, the absolute form every other timestamp in the app reads in, inside a <time> whose
     # datetime is the instant. toLocaleString() printed the browser's own form here ("11/1/2026,
     # 10:09:06 PM" in the audit), in the browser's zone.

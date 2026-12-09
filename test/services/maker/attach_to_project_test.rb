@@ -5,7 +5,7 @@ module Maker
   #
   # THIS FILE IS THE POINT OF THE EXTRACTION. The rules used to live inline in
   # Projects::AttachmentsController#create, where the only way to ask "does a model's file stay
-  # put?" was to drive a request — so when #relocate was added it called the move directly, below
+  # put?" was to drive a request — so when the relocate door was added it called the move directly, below
   # every rule, and three of them silently did not apply. A rule that can be asked a question
   # directly is a rule the next door can be checked against.
   #
@@ -62,7 +62,7 @@ module Maker
       assert_equal :not_a_file, service.refusal_for(dir)
     end
 
-    # THE RULE #relocate USED TO MISS. An imported model is its STL plus instructions plus cover,
+    # THE RULE THE RELOCATE DOOR USED TO MISS. An imported model is its STL plus instructions plus cover,
     # curated into Models/<slug>/; moving one out guts the folder.
     test "a file that belongs to a model is refused" do
       model = @user.maker_models.create!(title: "Widget")

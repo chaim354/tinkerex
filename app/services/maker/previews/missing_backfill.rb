@@ -31,7 +31,7 @@ module Maker
     #
     # WHAT IT STILL DOES NOT DO, deliberately: `kind` is `thumbnail` only. Geometry payloads carry
     # their own revisions, but they are built on demand by a client that polls
-    # (`FilesController#geometry`), so sweeping them would render measurement data for every
+    # (`Files::GeometriesController#show`), so sweeping them would render measurement data for every
     # measurable file in the library whether or not anyone ever measures it. A thumbnail is
     # different in kind — it is what the FILE LIST draws, so it is wanted before anyone asks.
     #

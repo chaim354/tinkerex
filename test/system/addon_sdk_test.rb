@@ -11,7 +11,7 @@ require_relative "../support/fake_service_proxy"
 # chaim354/tinkerex-addons working copy, so a fresh clone can run it.
 class AddonSdkTest < ApplicationSystemTestCase
   # The sdk-fixture manifest declares `services: ["fixture-svc"]`, so
-  # Tools::AddonsController#sidecar_url_for derives exactly this env var name.
+  # Tools::AddonServicesController#sidecar_url_for derives exactly this env var name.
   SIDECAR_URL = "http://sdk-sidecar.test".freeze
 
   # The same art the fixture bundle seeds its <textarea> with. Duplicated deliberately rather than
@@ -210,7 +210,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   # browser round trip — and it has to be pinned by one.
   #
   # ASSERTS ON WHAT THE PROXY RECEIVED, NOT ON THE SDK'S INTENT. `@proxy.calls` is the far side of
-  # the whole chain (bundle -> fetch -> Rack -> Rails param parsing -> #service), which is the only
+  # the whole chain (bundle -> fetch -> Rack -> Rails param parsing -> Tools::AddonServicesController), which is the only
   # vantage point from which "the newlines survived" is a fact rather than a hope.
   test "service.post carries a multi-line value through with its newlines intact" do
     proxy = install_sidecar
@@ -469,7 +469,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   #
   # THE ARRAY IS A DIFFERENT DEFECT IN THE SAME LINE and is invisible to a request test for the
   # opposite reason — it never survives to become a request at all. `String([n, n])` is "n,n", which
-  # the server's own String-or-Integer allowlist (Tools::AddonsController#find_addon_state) cannot
+  # the server's own String-or-Integer allowlist (AddonDoor#find_addon_state) cannot
   # refuse because JS already flattened it to a String, and which ActiveRecord's integer cast turns
   # back into n. On the READ door that serves a history nobody asked for; on the WRITE door it
   # appends a revision to a design nobody named.

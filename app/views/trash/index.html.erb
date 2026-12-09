@@ -32,7 +32,7 @@
       TYPE, NOT KIND, AND WHERE IT CAME FROM (UX audit D7, 2026-11-02): the column read the raw
       `file`/`dir`, where the Library says "STL" and "Folder" (FilesHelper#file_type_label, which
       takes a TrashEntry as it is); and two deleted README.md files could not be told apart. The
-      origin is TrashController#origins_for's: a live folder links to it, a folder that is in the
+      origin is TrashOrigins#origins_for's: a live folder links to it, a folder that is in the
       Trash too says so, because restoring this row is refused until that folder comes back.
 
       RESTORE IS ALWAYS SHOWN (`row-actions--shown`): it is the page's only action, and a control a

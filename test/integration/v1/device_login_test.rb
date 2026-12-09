@@ -7,7 +7,7 @@ module V1
   class DeviceLoginTest < ActionDispatch::IntegrationTest
     PASSWORD = "correct horse battery staple".freeze
     # Enrollment itself is NOT capability-gated and must never be (a device token is the only
-    # credential the whole v1 API takes, maker layer included -- see V1::DevicesController). The
+    # credential the whole v1 API takes, maker layer included -- see V1::DeviceEnrolment). The
     # share-mode counterpart -- that enrollment still works and still opens the maker layer -- is in
     # capability_gating_test.rb.
     #
@@ -225,7 +225,7 @@ module V1
 
     # THE DEMO ENROLS NO DEVICE, BY EITHER DOOR, AND THE REFUSAL COMES FIRST: before a grant is
     # brokered or a Device minted, and at login before the password is checked, so a stranger
-    # spends nothing on it (Tinkerex::Demo; V1::DevicesController). The demo's password is known here and random in
+    # spends nothing on it (Tinkerex::Demo; V1::DeviceEnrolment). The demo's password is known here and random in
     # production, so the 403 below is the guard's and never the generic 401 a wrong password earns;
     # every other test in this file is the control -- an ordinary account's identical login, 201. The
     # address is unique per test for the reason this file's header gives: were the guard ever gone,

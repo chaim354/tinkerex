@@ -13,7 +13,7 @@ module FileLayer
   # `finalize` returns, its transaction has committed, so the very next read on the same connection
   # must see the row — but `Chunk#finalize_upload` preserves the nil case anyway because it is
   # exactly what both of `Sync::Commit.finalize`'s EXISTING callers already guarded against
-  # (`V1::CommitsController#finalize` and, before this task, FilesController#finalize_upload
+  # (`V1::CommitsController#finalize` and, before this task, Files::UploadsController#update
   # itself), each with its own `if node` before running the post-finalize side effects. This port
   # method keeps that shape rather than asserting a guarantee neither caller was written to trust.
   #

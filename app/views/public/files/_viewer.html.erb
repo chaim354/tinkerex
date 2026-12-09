@@ -1,6 +1,6 @@
 <%# locals: (pub:, node:, info:, kind:, gerber_layers:, gerber_single:, thumbnail:, manifest:, frame_url:) %>
 <%# THE VISITOR'S VIEWER CHAIN (moved here from public/files/view on 2026-11-19, embedded files, so the
-    file page and its bare twin, public/files/embed, render ONE chain). Every URL is a PUBLIC one off
+    file page and its bare twin, public/files/embeds/show, render ONE chain). Every URL is a PUBLIC one off
     `pub`; nothing here may reach /files/:id. `frame_url` is the sandbox door's URL for an HTML file
     (Maker::PublicProject#sandbox_url_for), nil for anything else — files/_html_view then yields the
     chain untouched. %>

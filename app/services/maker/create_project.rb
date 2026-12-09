@@ -1,7 +1,7 @@
 module Maker
   # ONE WAY TO START A PROJECT FROM A FORM (onboarding wizard, 2026-11-09): save it, make its
   # `Projects/<slug>` folder, and say what happened in the maker's terms. ProjectsController#create
-  # and WelcomeController#create_project both call it (§14d: a verb more than one controller
+  # and Welcome::ProjectsController#create both call it (§14d: a verb more than one controller
   # performs gets a named service), so the two doors cannot drift on the folder or the sentences.
   # The MCP server's create_project keeps its own copy on purpose: its sentences are written for an
   # assistant and it lets every error but the two port failures propagate.

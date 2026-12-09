@@ -7,7 +7,7 @@ module Web
   # TWO UPLOAD DOORS CAN LAND A FILE IN A PROJECT FOLDER, one per flow, and both are the top bar's.
   # share/s3 POST the bytes to FilesController#create (ShareTest below; s3 shares share's
   # port_writable branch). chunk_remote drives the two-phase presigned upload, whose
-  # #finalize_upload runs the same nudge. This file has had no request test for that door since the
+  # Files::UploadsController#update runs the same nudge. This file has had no request test for that door since the
   # ChunkTest that drove it here left with embedded chunk (Arc D Part 2).
   #
   # A third door, Projects::UploadsController's project-level route, was the project page's own

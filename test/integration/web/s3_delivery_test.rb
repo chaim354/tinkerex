@@ -7,7 +7,7 @@ module Web
   #
   # WHY THIS EXISTS ALONGSIDE s3_test.rb's download tests, which already assert the signed wire
   # thoroughly: they pin that the ADAPTER honors the disposition it is GIVEN. They cannot pin
-  # that the CONTROLLER gives it the right one -- #blob could pass disposition: "inline" for an
+  # that the CONTROLLER gives it the right one -- Files::BlobsController could pass disposition: "inline" for an
   # SVG, or drop ?download=1 on the floor, and every one of those tests would stay green.
   #
   # That gap is precisely Landmine 3's claim ("the same UI button behaves differently depending
@@ -56,7 +56,7 @@ module Web
       assert_equal 0, @fake.calls[:get_object], "the bytes must never pass through Rails"
     end
 
-    # LANDMINE 3 AT THE CONTROLLER. The stored-XSS policy is #blob's and must reach the store,
+    # LANDMINE 3 AT THE CONTROLLER. The stored-XSS policy is Files::BlobsController's and must reach the store,
     # or an SVG is served from the bucket with whatever Content-Type the object carries.
     test "the SVG attachment policy survives the redirect" do
       id = index!("evil.svg", "<svg onload=alert(1)></svg>")

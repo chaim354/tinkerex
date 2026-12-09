@@ -6,7 +6,7 @@ module Web
   # RENAME AND MOVE TO FOLDER FROM THE BROWSER (F; user stories 1.3 and 4.7 were `rough` for the
   # lack of them). Both are Maker::MoveNode behind two member routes, for FILES: a collision and a
   # bad name answer the page with a sentence, not a 500, and a folder or a node inside a git working
-  # tree is offered neither and refused by both (FilesController::FOLDERS_NOT_YET;
+  # tree is offered neither and refused by both (FileRenaming::FOLDERS_NOT_YET;
   # docs/invariants/git-editing.md).
   #
   # A FRESH SHARE LIBRARY ON EVERY LEG, PINNED FIRST. A rename here has to reach a REAL file through
@@ -155,7 +155,7 @@ module Web
       assert_redirected_to files_path(folder: @docs.node_id, selected: @file.node_id)
     end
 
-    # FOLDERS WAIT FOR Share#move TO REWRITE A SUBTREE'S PATHS (FilesController::FOLDERS_NOT_YET):
+    # FOLDERS WAIT FOR Share#move TO REWRITE A SUBTREE'S PATHS (FileRenaming::FOLDERS_NOT_YET):
     # on share a renamed folder leaves every file inside it answering "File not found." until the
     # next scan. The first two PATCHes carry realistic params, so a regression would really rename or
     # move the folder; the last two carry what a LATER check refuses with its own sentence (a blank

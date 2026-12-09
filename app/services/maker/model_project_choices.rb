@@ -1,6 +1,6 @@
 module Maker
   # A MODEL'S "IN PROJECTS" ROW (2026-10-21; docs/superpowers/specs/
-  # 2026-10-20-attach-model-to-project-design.md) — FilesController#attach_choices_for's two halves,
+  # 2026-10-20-attach-model-to-project-design.md) — FileDetails#attach_choices_for's two halves,
   # for a whole model: what it is already in, and what it could be attached to.
   #
   #   located   — the project whose folder holds the model (Maker::ModelProjects, the answer the
@@ -24,7 +24,7 @@ module Maker
   #
   # Archived projects are left out of `linked` and `available` as files/_attach leaves them out;
   # `located` keeps one, because an archived project still claims its folder.
-  # Sorted by FilesController#name_key's rule. Constant in query count.
+  # Sorted by FileDetails#name_key's rule. Constant in query count.
   class ModelProjectChoices
     Choices = Data.define(:located, :linked, :available)
 

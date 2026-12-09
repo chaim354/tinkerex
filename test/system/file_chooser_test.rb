@@ -252,7 +252,7 @@ class FileChooserTest < ApplicationSystemTestCase
     click_on "Create"
 
     # The door's refusal, surfaced where the user is looking. `..` is refused by
-    # Maker::MoveNode.valid_leaf_name? in LibraryBrowseController — on CHUNK that door is the only
+    # Maker::MoveNode.valid_leaf_name? in LibraryFoldersController — on CHUNK that door is the only
     # guard in the stack, so this is the browser-side half of that unit test.
     assert_text "That folder name isn't allowed."
     assert_equal 2, @user.nodes.present.where(kind: "dir").count, "nothing was created"

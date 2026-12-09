@@ -236,7 +236,7 @@ module Web
     end
 
     test "uploads are rate-limited per user, and the refusal keeps the list" do
-      Tools::MaterialsController::UPLOADS_PER_MINUTE.times do
+      Tools::MaterialMeasurementsController::UPLOADS_PER_MINUTE.times do
         post tools_material_measure_path, params: { uploads: [ upload("square.svg") ], **stock }, headers: STREAM
         assert_response :success
       end
@@ -250,7 +250,7 @@ module Web
     # Re-figuring is arithmetic under Estimate's caps, so only the upload door is limited: a person
     # typing quantities must never meet the upload limit's refusal.
     test "re-figuring is not rate-limited" do
-      (Tools::MaterialsController::UPLOADS_PER_MINUTE + 1).times do
+      (Tools::MaterialMeasurementsController::UPLOADS_PER_MINUTE + 1).times do
         post tools_material_path, params: { parts: { "0" => part(name: "a.svg", width: "10", height: "10") }, **stock },
                                   headers: STREAM
         assert_response :success

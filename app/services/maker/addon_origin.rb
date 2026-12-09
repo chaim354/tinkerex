@@ -108,7 +108,7 @@ module Maker
 
       # THE TENANT SCOPE, AND IT IS THE WHOLE GUARD. The lookup above is deliberately unscoped so
       # its plan stays forced, so nothing else stops another user's row from being read here — only
-      # this `user_id` stops one being ANSWERED. Unlike Tools::AddonsController#file there is no
+      # this `user_id` stops one being ANSWERED. Unlike Tools::AddonFilesController#show there is no
       # adapter re-scoping underneath to catch a mistake, so a test that passes without this line
       # would be proving nothing; `addon_origin_test.rb` mutation-checks it.
       #

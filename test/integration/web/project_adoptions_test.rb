@@ -73,7 +73,7 @@ module Web
 
     # THE FOLDER IS NOT MOVED, MINTED OR RENAMED — the whole of D1 in one assertion. `Projects/`
     # must not come into existence as a side effect of adopting something outside it, which is the
-    # bug Projects::AttachmentsController#relocate shipped, one door over.
+    # bug Projects::AttachmentRelocationsController#create shipped, one door over.
     test "adopting mints no node, moves nothing and never creates Projects/" do
       tray = dir("d-tray", "tray", dir("d-designs", "designs").node_id)
       before = @user.nodes.order(:node_id).pluck(:node_id, :name, :parent_node_id)

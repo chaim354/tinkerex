@@ -69,7 +69,7 @@
               periodically polled from the store (spec decision 5), so a user who just edited files
               on the NAS can catch the index up now instead of waiting for the 15-minute recurring
               Library::ScanJob. Chunk mode's catalog is the sync engine's changelog -- nothing to
-              poll -- so the button is hidden AND FilesController#rescan refuses the POST
+              poll -- so the button is hidden AND Files::ScansController#create refuses the POST
               (require_scannable!). `capabilities.scannable?` RAISES if misspelled (the concern's
               helper, not an ivar with &.), so a typo fails at render in a test rather than silently
               vanishing. `folder:` rides along so the redirect lands back in this folder.
@@ -202,7 +202,7 @@
     A click on a file tile OPENS the file and a double-click opens it in a new tab
     (fileopen_controller.js, on the layout's main). Right-click › Details SELECTS it
     (selection_controller.js#details): `.is-selected` on the tile, `?selected=` in the URL, and the
-    inspector frame below loads that one file's panel (FilesController#inspector). Every tile stays
+    inspector frame below loads that one file's panel (Files::InspectorsController#show). Every tile stays
     a link to its page, so the click, Enter, a modifier click, the file menu's Open and
     no-JavaScript all open the page. The server reads `?selected=` too (@selected, a file in THIS
     listing or nil), so a reload, Back or a shared link restores the panel.

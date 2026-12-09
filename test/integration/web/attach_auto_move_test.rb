@@ -401,7 +401,7 @@ module Web
       assert_select "dialog.move-conflict", count: 0
     end
 
-    # THE PARAM OUTLIVES THE CONFLICT. #relocate lands back on the page the button was on, and
+    # THE PARAM OUTLIVES THE CONFLICT. The relocate door lands back on the page the button was on, and
     # browsers have a Back key — so the id survives the move it asked for. The prompt would then
     # state something now false ("it was left where it is") while offering "bracket (2) (2).stl".
     test "the prompt stops rendering once the move it offered has happened" do
@@ -460,7 +460,7 @@ module Web
       assert_select "dialog.move-conflict a", text: /Leave it where it is/
     end
 
-    # --- #relocate: finish the move the collision stopped -------------------------
+    # --- the relocate door: finish the move the collision stopped ----------------------
 
     test "relocate moves the file under the suggested name" do
       folder = seed_collision
@@ -569,15 +569,15 @@ module Web
       assert_equal folder.node_id, @node.reload.parent_node_id
     end
 
-    # --- #relocate obeys the SAME policy #create does -----------------------------
+    # --- the relocate door obeys the SAME policy #create does --------------------------
     #
-    # THE BUG THESE EXIST FOR: the rules used to live inline in #create, and #relocate called the
+    # THE BUG THESE EXIST FOR: the rules used to live inline in #create, and the relocate door called the
     # move directly, below all of them. Three did not come along. They are one object now
     # (Maker::AttachToProject), unit-tested per rule in test/services/maker/attach_to_project_test.rb;
     # these drive the same rules through the endpoint a browser can reach.
 
     # THE CRITICAL ONE. #create refuses to pull one file out of a model's bundle — "would pull ONE
-    # of those out and report success, gutting the model's folder". #relocate did exactly that,
+    # of those out and report success, gutting the model's folder". The relocate door did exactly that,
     # reproduced against a three-file model: the folder was left holding two files and the flash
     # said "Moved widget.stl into Desk Lamp."
     test "relocate never pulls a file out of its model's bundle" do
@@ -588,7 +588,7 @@ module Web
         model.file_attachments.create!(user: @user, node_id: "m-#{i}", role: "other")
       end
       # The attach itself is allowed and brings the whole bundle (Task 3b) — so the attachment
-      # #relocate requires EXISTS, and only the bundle rule stands between it and the folder.
+      # the relocate door requires EXISTS, and only the bundle rule stands between it and the folder.
       post attachments_path, params: { project_id: @lamp.slug, node_id: "m-0" }
 
       post relocate_project_attachments_path(@lamp), params: { node_id: "m-0" }
@@ -670,7 +670,7 @@ module Web
     end
 
     # BOTH raised an uncaught `TypeError: can't cast ActionController::Parameters` — a 500 from a
-    # garbage param, and #relocate's own comment promised "never a 500". The node_id half is
+    # garbage param, and the relocate door's own comment promised "never a 500". The node_id half is
     # #create's too, and predates this endpoint.
     test "hash-shaped params answer honestly instead of 500-ing" do
       attach!
@@ -690,7 +690,7 @@ module Web
 
     # The button is on two pages, so it has to come back to whichever one it was pressed on.
     # `redirect_back_or_to` reads the Referer (same-host only — allow_other_host resolves to false
-    # under this app's config), which is why #relocate needs none of #create's return_to plumbing.
+    # under this app's config), which is why the relocate door needs none of #create's return_to plumbing.
     test "relocate returns to the page the button was on" do
       seed_collision
       attach!
@@ -740,8 +740,8 @@ module Web
       folder
     end
 
-    # The attachment #relocate requires. The real flow gets it from #create (which is what the
-    # tests above drive); a test that starts at #relocate has to stand it up, because the endpoint
+    # The attachment the relocate door requires. The real flow gets it from #create (which is what the
+    # tests above drive); a test that starts at the relocate door has to stand it up, because the endpoint
     # finishes an attach and refuses when there is none to finish.
     def attach!(project = @lamp, node_id = "f-1")
       project.file_attachments.create!(user: @user, node_id:, role: "model")

@@ -533,7 +533,7 @@ module Web
     # ActionController::Base and `shell_signed_in?` asks `public_surface?` FIRST), and measuring as
     # the owner would budget a session lookup no real visitor pays.
     #
-    # THE SEED IS `public_page_seed!` BELOW, SHARED WITH projects#preview (stage 4, S4-4). The two
+    # THE SEED IS `public_page_seed!` BELOW, SHARED WITH projects/previews#show (stage 4, S4-4). The two
     # pages render the SAME partials over the SAME Maker::PublicProject, so they must be budgeted
     # against the same shape or the second one drifts away from the first.
     test "public projects#show does not grow with files, entries, BOM lines or connections" do
@@ -551,7 +551,7 @@ module Web
     # is ONE bounded query; and `page_nodes` — the build log, the BOM, every release — must never be
     # loaded at all, which is exactly what a `permits?` answered by ancestry avoids (its own comment
     # says the file route never reaches `visible_page_ids`; this page must not either).
-    test "public files#view does not grow with the project's files, entries or releases" do
+    test "public files/views#show does not grow with the project's files, entries or releases" do
       delete destroy_user_session_path
       @user.update!(handle: "viewbudget")
       project = @user.maker_projects.create!(name: "Viewed", status: "active", visibility: "public")
@@ -574,7 +574,7 @@ module Web
       assert_constant_queries(public_file_view_path(@user.handle, project.slug, "view-subject"),
                               -> { add.call("vs", SMALL) },
                               -> { add.call("vl", LARGE - SMALL) },
-                              "public files#view")
+                              "public files/views#show")
     end
 
     # STAGE 4, S4-4: THE OWNER'S PREVIEW, SIGNED IN — which is the difference worth measuring. It
@@ -584,19 +584,19 @@ module Web
     # the maker opens to check their work, not on a page a stranger opens once.
     #
     # NOT SIGNED OUT, unlike the budget above and every other public one in this file: this route IS
-    # session-authed (ProjectsController#preview, `current_user.maker_projects`), so measuring it as
+    # session-authed (Projects::PreviewsController#show, `current_user.maker_projects`), so measuring it as
     # a visitor would measure a redirect to the sign-in page.
     #
     # PRIVATE ON PURPOSE. The preview answers at any visibility — that is its whole point, seeing
     # the page before anyone else can — and an unpublished project is the state a maker previews
     # from. Its links are the visitor's and are dead, which is what the banner says and what
     # project_preview_test.rb asserts; none of that changes what this page COSTS.
-    test "projects#preview does not grow with files, entries, BOM lines or connections" do
+    test "projects/previews#show does not grow with files, entries, BOM lines or connections" do
       project, add = public_page_seed!(handle: "previewed", name: "Previewed", visibility: "private")
       assert_constant_queries(preview_project_path(project),
                               -> { add.call("vs", SMALL) },
                               -> { add.call("vl", LARGE - SMALL) },
-                              "projects#preview")
+                              "projects/previews#show")
     end
 
     # THE PUBLIC PAGE'S SEED, SHARED BY TWO BUDGETS (stage 4, S4-4). A second copy of this fixture
@@ -1315,7 +1315,7 @@ module Web
 
     # THE INSPECTOR IS ONE NODE'S PANEL, so it must not grow with the file's notes or its projects —
     # it is fetched on every selection (structural redesign slice 3). Notes are COUNTED, never
-    # loaded; the attach chips come off one eager-loaded query (FilesController#attach_choices_for).
+    # loaded; the attach chips come off one eager-loaded query (FileDetails#attach_choices_for).
     #
     # `node!`, not `nodes.create!`, for this class's usual reason: without a content token the
     # panel's thumbnail lookup never runs, and an N+1 in it would be invisible. Constancy, never a
@@ -1332,7 +1332,7 @@ module Web
       assert_constant_queries(inspector_file_path(file.node_id),
                               -> { add.call("is", SMALL) },
                               -> { add.call("il", LARGE - SMALL) },
-                              "files#inspector")
+                              "files/inspectors#show")
     end
 
     # THE REVERSE LOOKUP MUST NOT BE PER ROW. `Maker::AddonOrigin.for` resolves a whole page at a

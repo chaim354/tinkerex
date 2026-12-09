@@ -21,7 +21,7 @@ class RepoHistoriesController < ApplicationController
 
   private
 
-  # RepoCommitsController#load_repo, VERBATIM IN SHAPE AND DELIBERATELY SO. Two pages over one
+  # LoadsLocalRepo#load_repo, VERBATIM IN SHAPE AND DELIBERATELY SO. Two pages over one
   # repository must not disagree about whether it can be opened, and `LocalRepo#refusal` is the one
   # method that answers -- it asks `local_worktree?` FIRST and returns before touching `workdir`,
   # which is what keeps this off `FileLayer::Share#absolute_path`, the only adapter that has one.

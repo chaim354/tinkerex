@@ -20,7 +20,7 @@ module MoveConflicts
   extend ActiveSupport::Concern
 
   # What the partial renders, and NOTHING ELSE — the attachment the id names is deliberately not
-  # carried. #relocate takes a node_id, not an attachment id (the attach is already committed and
+  # carried. Projects::AttachmentRelocationsController#create takes a node_id, not an attachment id (the attach is already committed and
   # this flow only finishes the move), so a member nobody reads would invite the next reader to
   # think the prompt still owns the row.
   ConflictPrompt = Data.define(:project, :node, :suggested_name)
@@ -67,7 +67,7 @@ module MoveConflicts
     return nil unless project && node && project.folder_node_id.present?
 
     # ASK THE QUESTION THE PROMPT'S OWN SENTENCE ANSWERS: "a file with that name is already in the
-    # project's folder". The param OUTLIVES the collision — #relocate lands back on the page the
+    # project's folder". The param OUTLIVES the collision — Projects::AttachmentRelocationsController#create lands back on the page the
     # button was on, browsers have a Back key, and an attachment id is a sequential integer next to
     # a URL that is on screen after any collision — so the prompt has to re-establish its premise
     # rather than assume it.

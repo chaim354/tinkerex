@@ -57,7 +57,7 @@
   the folder up with `find_by`, never find-or-create, so a user with no `Projects/` folder at all
   is simply not swept (`status: :no_projects_folder`). Calling the ensure would CREATE `Projects/`
   for every library that has never had one, as a side effect of merely looking — the same bug
-  `Projects::AttachmentsController#relocate` once shipped ("the endpoint created `Projects/<slug>`
+  `Projects::AttachmentRelocationsController#create` once shipped ("the endpoint created `Projects/<slug>`
   as a side effect of being POSTed to"), now at library-sweep scale, on every user, every run.
 
 - **`Maker::Project#ensure_library_folder!` MINTS ONLY WHEN `folder_node_id` IS NIL, AND A
@@ -385,7 +385,7 @@
   a file with a rule that the maker parks in `other/` by hand moves out on the next sweep; a folder
   of their own, anywhere else, is what keeps it.
 - **A SWEEP OVER `nodes`, NOT A HOOK PER DOOR — because there are SEVEN doors and no
-  funnel.** `FilesController#create` (share/s3), `#finalize_upload` (chunk),
+  funnel.** `FilesController#create` (share/s3), `Files::UploadsController#update` (chunk),
   `Library::Reconciler` (the scan), a device push landing on the sync server,
   `Maker::Addons::LibraryOutput`, `Maker::MoveNode`, and a trash restore can all land a
   file under `Projects/<slug>/`. Hooking each is seven sites that must agree, and an
@@ -408,12 +408,12 @@
 - **READS `folder_node_id`, NEVER CALLS `Project#ensure_library_folder!`.** Calling the
   ensure would make a sweep CREATE `Projects/<slug>` for every project that never had one,
   as a side effect of merely looking — the same bug
-  `Projects::AttachmentsController#relocate` once shipped, now at library-sweep scale. A
+  `Projects::AttachmentRelocationsController#create` once shipped, now at library-sweep scale. A
   project with no folder is simply not swept (`status: :no_folder`).
 - **ASKS `Maker::AttachToProject#refusal_for` BEFORE EVERY MOVE — which is why that
   method is public.** Its three rules (`:not_a_file`, `:model_bundle`,
   `:attached_elsewhere`) are policy about where a file may go, not a suggestion; skipping
-  them is exactly how `#relocate` once silently pulled a file out of a model's bundle
+  them is exactly how the relocate door once silently pulled a file out of a model's bundle
   folder while reporting success. `ProjectIntake#place` is a third door onto that one
   policy, not a second copy of it.
 - **`:attached_elsewhere` IS THE ONE RULE THAT DOES NOT TRANSFER TO THE INTAKE, and it is
@@ -440,7 +440,7 @@
   the library. That is §12 item 11 in the wild. **Keep 409 and 422 distinct**: a bundle must be able
   to tell "never succeeds on retry" from "say yes and it will", or it offers an Overwrite button for
   a save that can never take one. `destination_for` **creates nothing** — looking up a category
-  folder must not mkdir it (`#relocate`'s recorded bug) — and takes its name from
+  folder must not mkdir it (the relocate door's recorded bug) — and takes its name from
   `Maker::ProjectFolders.folder_for(user, name)`, reading the SAME per-user filing rules `#place`'s
   own memoized lookup reads a moment later, so prediction and behaviour cannot disagree as long as
   the user's rules have not changed in between. **The 422 has ONE exemption, and only one:** an addon save carrying
@@ -542,7 +542,7 @@
 - **AN INTERACTIVE SCAN DOOR MUST NOT FILE ON A SCANNABLE BACKEND — IT ENQUEUES AND STOPS.**
   `Projects::ScansController` (the project page's "Rescan library" button — it read "Scan folder"
   until 2026-11-02, though it always scanned the whole library) is the SECOND door that
-  refreshes the store on a user's command — `FilesController#rescan`, the Files page's "Rescan
+  refreshes the store on a user's command — `Files::ScansController#create`, the Files page's "Rescan
   library" button, predates it and is `require_scannable!`-gated, so it never reaches this rule's
   chunk_remote half. On share/s3 this one calls `Library::ScanJob.enqueue_for` and
   files NOTHING itself: a move started from the request races the Scanner's own observations, and
@@ -584,7 +584,7 @@
   file had stayed at the project root. `ProjectFolderIntake#left_unfiled_by_conflict?` /
   `#project_intake_notice` read the `:conflict` Filing out of the Result for exactly this, and
   every door that runs the nudge reads it: `FilesController#create` (the HTML flash and, since stage
-  4 S4-3, the JSON `notice`), `#finalize_upload`'s JSON `notice` (S4-3), and the addon save door.
+  4 S4-3, the JSON `notice`), `Files::UploadsController#update`'s JSON `notice` (S4-3), and the addon save door.
   Save-to-library (`measure_controller.js`) reads `notice` off both upload doors through
   `lib/chunk_upload.js`. `Projects::UploadsController#create` was a reader too until F-S21-1. Its
   build-log photos land at the library root, which no project owns, so it no longer runs the nudge.

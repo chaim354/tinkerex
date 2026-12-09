@@ -6,7 +6,7 @@ module Web
   # chunk_remote is the one real adapter that answers a Stream, and its leg needs a running sync
   # server, so the controller's half of the rule is driven here through the real route with a port
   # that answers nothing but `download` — the seam addons_controller_test.rb's doubles use, and all
-  # FilesController#blob asks of the port. Which chunks a slice FETCHES is
+  # Files::BlobsController#show asks of the port. Which chunks a slice FETCHES is
   # FileLayer::ChunkRemote::ContractTest's half; this file holds the status, the headers, and that a
   # partial body IS the slice rather than the whole stream with a 206 on it.
   class StreamRangeDeliveryTest < ActionDispatch::IntegrationTest

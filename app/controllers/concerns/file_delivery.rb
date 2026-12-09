@@ -1,4 +1,4 @@
-# The port's Delivery consumed in ONE place: FilesController#blob (session, any live node of the
+# The port's Delivery consumed in ONE place: Files::BlobsController#show (session, any live node of the
 # user) and Public::FilesController#show (no session, a node Maker::PublicProject permits). Three
 # mechanisms, never a constructed path (CLAUDE.md §14a); inline only for the browser-safe image
 # and video types and PDF, attachment for everything else and for ?download=1.

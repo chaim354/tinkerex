@@ -320,7 +320,7 @@
 - **A CONSUMER THAT CANNOT TOLERATE AN OLDER BUILD'S OUTPUT SAYS SO ITSELF, BY ASKING THE ROW.** The
   classes are named once on `Maker::Preview`: a surface that SHOWS an artifact asks `showable?`
   (`ready`, or `rebuilding` with its old asset — a picture of this content, any build); a surface
-  that MEASURES from one asks `current_build?` (`ready` only). `FilesController#geometry` and the
+  that MEASURES from one asks `current_build?` (`ready` only). `Files::GeometriesController#show` and the
   public poll ask `current_build?`, so they answer `pending` through a rebuild — geometry is DATA,
   an older build's payload is wrong rather than merely old, and its client polls, so pending
   resolves itself. The thumbnail is a picture: a showable row renders no poll cell at all, and
@@ -354,7 +354,7 @@
   are precisely what this class computes and does not expose, and because a sixth caller must get it
   without knowing to ask. Two consequences to keep: **`from_info`'s `backfill:` is REQUIRED, not
   defaulted**, because its two callers disagree and both wrong answers are silent (`#index` must
-  self-heal; `#thumbnails` is polled every 2 s for 40 ticks and must not write) — guarded by driving
+  self-heal; `Files::ThumbnailsController#index` is polled every 2 s for 40 ticks and must not write) — guarded by driving
   the real endpoint, since no unit test of the map can see which flag an action passes; and the
   **renderable-only check earns its place at the BUDGET, not at correctness** — `Enqueue` already
   refuses a name no renderer handles, so deleting the check creates no rows and enqueues no jobs and
@@ -373,12 +373,12 @@
   a row that was, `MissingBackfill` compared a status-blind triple, and the scan enqueues nothing
   for an unchanged file — so every stall test passed by calling `call` directly while nothing a user
   opens reached it. Now `ThumbnailMap`'s backfill, `#current_thumbnail` (file page and inspector),
-  `#geometry`'s poll and `MissingBackfill` ask the predicate of the row they hold, and
-  `Public::FilesController#enqueue_geometry` asks it through `call` — every one with `retry_failed:
+  `Files::GeometriesController`'s poll and `MissingBackfill` ask the predicate of the row they hold, and
+  `Public::Files::ViewState#enqueue_geometry` asks it through `call` — every one with `retry_failed:
   false`, the read doors' policy, which `needs_job?` REQUIRES rather than defaults (a door that
   forgets to choose raises). The scan still does not ask, and does not need to. **The window is what
   keeps the escape from becoming a stampede** (the backfill asks per row on every Files render, and
-  `#geometry` is polled every 2 s), and **the explicit `updated_at` restamp is what keeps the heal
+  `Files::GeometriesController` is polled every 2 s), and **the explicit `updated_at` restamp is what keeps the heal
   from repeating** — healing changes no other attribute and `save!` on an unchanged record is a
   NO-OP that leaves the timestamp alone, so without it every page load adds another duplicate job.
   All three halves are mutation-checked AT THE DOORS (`maker_page_thumbnails_test.rb`,
@@ -450,7 +450,7 @@
     opposite (`object.rotation.set(-Math.PI/2, 0, 0)`). Equivalent on screen, wrong for `showDims`: the
     bounding box is read AFTER parse, so a rotated 10×20×30 model reports "10 × 30 × 20 mm" — a
     measurement contradicting the user's own slicer.
-- **`FilesController#geometry` READS THE EXISTING PREVIEW ROW BEFORE CALLING `Enqueue`.** `Enqueue`
+- **`Files::GeometriesController#show` READS THE EXISTING PREVIEW ROW BEFORE CALLING `Enqueue`.** `Enqueue`
   resets a `failed` row to `pending` and re-enqueues *whenever called* — right for a one-shot nudge
   at upload time, wrong for a poll. Unconditional, it makes the action's own `"failed"` branch
   **dead code** and re-enqueues a doomed render on every poll of a broken file. Accepted: a `failed`
@@ -459,9 +459,9 @@
   `Enqueue.needs_job?`, which the poll asks of the row it read once that row is past
   `STALLED_AFTER` (the `IN_FLIGHT` bullet above). Until 2026-10-19 the poll enqueued only on a
   MISSING row, so nothing healed it and this sentence was false.
-- **`#geometry` RESCUES `RecordNotFound` LOCALLY**, because the class-level `rescue_from` branches
+- **`Files::GeometriesController#show` RESCUES `RecordNotFound` LOCALLY**, because the class-level `rescue_from` branches
   on format and answers a plain `get` — html, the default with no Accept header — with a **302 to
-  `files_path`**. Right for `#show`/`#blob`, which render a page; wrong for a JSON poller, which
+  `files_path`**. Right for `FilesController#show`/`Files::BlobsController`, which render a page; wrong for a JSON poller, which
   would read a redirect body carrying neither a status key nor a 404.
 - **The Measure view builds its SVG with `createElementNS`, never `innerHTML`.**
   `Maker::Previews::Svg` rasterizes precisely because the web layer refuses to inline SVG;

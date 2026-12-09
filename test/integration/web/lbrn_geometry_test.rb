@@ -33,7 +33,7 @@ module Web
 
     def upload(name, bytes) = port_upload(name, bytes)
 
-    # THE REAL ROW #geometry WOULD LOOK UP — same node_id, same version_id (content_token) the
+    # THE REAL ROW Files::GeometriesController#show WOULD LOOK UP — same node_id, same version_id (content_token) the
     # action resolves via FileLayer.current.stat. find_or_create_by!, not create!: the row may
     # already exist (e.g. a prior GET in the same test), and a plain create! would then hit the
     # (user, node, kind) uniqueness index instead of handing back the row a test wants to mutate.

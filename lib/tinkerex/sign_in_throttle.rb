@@ -4,7 +4,7 @@ require "ipaddr"
 
 module Tinkerex
   # THE NUMBERS BOTH HUMAN-CREDENTIAL DOORS THROTTLE BY: the web sign-in (Users::SessionsController)
-  # and the desktop app's device login (V1::DevicesController#login). One definition, so the two doors
+  # and the desktop app's device login (V1::Devices::LoginsController#create). One definition, so the two doors
   # cannot drift apart; each controller passes them to Rails' own `rate_limit`.
   #
   # THIS REPLACES DEVISE :lockable's LOCK, WHICH WAS A WEAPON (pentest M4b, tinkerex#466). Lockable

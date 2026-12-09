@@ -68,7 +68,7 @@ module Maker
       # second `stat_all` per request: on share that is a filesystem stat per node, doubled.
       #
       # `backfill:` IS REQUIRED, NOT DEFAULTED, because this door's two callers disagree and the
-      # wrong answer is silent either way. `#index` must self-heal; `#thumbnails` must not — it is
+      # wrong answer is silent either way. `FilesController#index` must self-heal; `Files::ThumbnailsController#index` must not — it is
       # polled every 2 seconds for up to 40 tries, so enqueueing there would be a per-node write on
       # every tick for work the page render that produced those spinners has already done.
       #

@@ -60,5 +60,20 @@ module Projects
     end
 
     def kind_label = Maker::ProjectKind.label(@project.kind)
+
+    # The draft the drawer's two conversions read (Projects::LayoutTextsController,
+    # Projects::LayoutDraftsController).
+    # `params[:draft]` IS A STRING FROM A FORM FIELD AND Parameters FROM A JSON POST, and both must
+    # work: the editor posts JSON, the integration test posts a form field.
+    # A MISSING `draft` ANSWERS nil RATHER THAN RAISING: `nil.to_unsafe_h` is a 500 on a request a
+    # browser of ours never sends, and #from_draft already answers "not a layout draft" for nil.
+    def parsed_draft
+      raw = params[:draft]
+      return JSON.parse(raw) if raw.is_a?(String)
+
+      raw.respond_to?(:to_unsafe_h) ? raw.to_unsafe_h : nil
+    rescue JSON::ParserError
+      nil
+    end
   end
 end

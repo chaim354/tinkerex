@@ -6,7 +6,7 @@ module Web
   # STAGE 3, S3-4: /u/:handle/:slug/files/:id — the bytes of a file a published project shows.
   #
   # TWO THINGS ARE ON TRIAL HERE AND THEY ARE DIFFERENT. The DELIVERY is FileDelivery's, shared
-  # verbatim with FilesController#blob, so what is new about it is only that a sessionless route
+  # verbatim with Files::BlobsController#show, so what is new about it is only that a sessionless route
   # reaches it — asserted through a helper that branches on `FileLayer.current.capabilities`, never
   # on an adapter class (§14a), with both arms genuinely taken: the bulk of the suite runs on a
   # pinned share library and the redirect test pins S3 with FakeS3, mirroring s3_delivery_test.rb.
@@ -39,7 +39,7 @@ module Web
     # headers. HONESTLY: the in-band arm is exercised by SHARE only. chunk_remote's `Stream`
     # mechanism is not reachable from a fixture here (`create_node!` has bytes only on share),
     # so on this ROUTE no leg runs it; the same `FileDelivery#deliver_file` is what
-    # `FilesController#blob` runs, and the chunk_remote leg covers the Stream arm there.
+    # `Files::BlobsController#show` runs, and the chunk_remote leg covers the Stream arm there.
     def assert_delivered(disposition, filename)
       caps = FileLayer.current.capabilities
       if caps.presignable?

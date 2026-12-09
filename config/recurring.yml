@@ -150,7 +150,7 @@ production:
   #
   #   - THE EAGER PER-UPLOAD NUDGE calls Maker::ProjectIntake.for_node INLINE, through
   #     ProjectFolderIntake#intake_project_folder. Three call sites: the two web upload doors
-  #     (FilesController#create, FilesController#finalize_upload) and the addon save
+  #     (FilesController#create, Files::UploadsController#update) and the addon save
   #     (Tools::AddonsController, via Tools::BaseController's include), which can write into a
   #     project's folder (it starts where the tool last saved, mapped up to that project's folder)
   #     and needed the same treatment. The build-log photo door (Projects::UploadsController) writes
@@ -170,7 +170,7 @@ production:
   #     per-project button) files SYNCHRONOUSLY via Maker::ProjectIntake.for_project on
   #     chunk_remote and, on share/s3, enqueues Library::ScanJob and files nothing itself — the
   #     asymmetry is a rule, not an inconsistency (docs/invariants/project-intake.md). The Files
-  #     page's FilesController#rescan is require_scannable!-gated, so it reaches only the second
+  #     page's Files::ScansController#create is require_scannable!-gated, so it reaches only the second
   #     half, where ScanJob#perform runs the intake inline after the reconcile.
   #
   # NONE OF THAT RETIRES THIS SWEEP, AND THE NUDGE'S OWN NARROWNESS IS WHY. It fires for LIVE FILE
@@ -224,7 +224,7 @@ production:
   #
   # ON SHARE/S3 -- WHERE THIS SCHEDULE DECLINES -- THE CATALOG HAS TWO ON-DEMAND TRIGGERS, named
   # here so "nothing in a web request sweeps" is not read as a repo-wide claim it no longer
-  # supports. FilesController#rescan (require_scannable!-gated, so it refuses on chunk_remote) and
+  # supports. Files::ScansController#create (require_scannable!-gated, so it refuses on chunk_remote) and
   # Projects::ScansController#create both reach Library::ScanJob.enqueue_for, and #perform runs
   # intake_models inline at the end of its sequence -- a user can catalogue on demand there instead
   # of waiting out library_scan. Both ENQUEUE rather than sweeping in-request, so MAX_MODELS'

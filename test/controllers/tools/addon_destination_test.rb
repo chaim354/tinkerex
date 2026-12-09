@@ -330,7 +330,7 @@ module Tools
     end
 
     # THE SOURCE MUST READ AS CONFIGURED, OR THE MENU LISTS NOTHING AND BOTH ASSERTIONS FIND NO LINK.
-    # Tools::HomeController#new_menu asks Source.configured?, which reads ENV alone — the stub decides
+    # Tools::NewMenusController#show asks Source.configured?, which reads ENV alone — the stub decides
     # what Source.current answers, not whether a source exists. Any non-blank value will do while the
     # stub is in place, since the stub wins over it in Source.current.
     test "the New menu's tool links carry the folder they were opened from" do

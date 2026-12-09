@@ -83,4 +83,6 @@ module UploadBatch
 
     [ written, refused, errors ]
   end
+  # Private, or Rails counts it as an action on every controller that includes this concern.
+  private :write_batch
 end

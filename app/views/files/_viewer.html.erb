@@ -13,7 +13,7 @@
     a file gets or what it is handed. IT LIVES OUTSIDE files/viewers/ ON PURPOSE: it calls private
     route helpers (blob_file_path, geometry_file_path, …), which architecture_invariants_test.rb's
     Public scan forbids inside that directory. A visitor's page keeps its own chain
-    (public/files/view.html.erb) over the same eight partials. `editable:` and `save:` are the two
+    (public/files/views/show.html.erb) over the same eight partials. `editable:` and `save:` are the two
     facts about the OWNER's page the model pane switches off: the file page passes its own editable
     answer and true; the pane passes false for both.
 

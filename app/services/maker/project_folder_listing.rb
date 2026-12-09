@@ -3,7 +3,7 @@ module Maker
   # S2-2; the tree, stage 3, S3-1).
   #
   # RESOLVES THE FOLDER FROM `folder_node_id` AND NOTHING ELSE. It never calls
-  # Project#ensure_library_folder!: looking at a folder must not mkdir one (the #relocate bug
+  # Project#ensure_library_folder!: looking at a folder must not mkdir one (the relocate door's bug
   # docs/invariants/project-intake.md records), so a project with no live folder simply lists
   # nothing and answers `available? == false`. Liveness is answered by the LibraryTree, which holds
   # LIVE dirs only — no extra query.

@@ -37,7 +37,7 @@ module FileViewer
                # read this can make, beside the zip one `viewer_for` makes: ONE port read, bounded on
                # the catalog's size column and cached by content token, so it is one query per view of
                # one file and nothing after the first. A read with no decision in it, so it stays a
-               # line here (and one in Public::FilesController#view) rather than joining `viewer_for`.
+               # line here (and one in Public::Files::ViewState) rather than joining `viewer_for`.
                manifest: Maker::ThreeMfManifest.for(user: current_user, node:))
   end
 

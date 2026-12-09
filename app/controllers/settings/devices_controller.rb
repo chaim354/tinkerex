@@ -3,7 +3,7 @@
 # Each row is one holder of a device token: a desktop app signed in to this account, or an AI
 # assistant connected here. Signing one out deletes the row, which refuses that token at its next
 # request. An admin does the same for another account on Settings → Users
-# (Settings::UsersController#revoke_device).
+# (Settings::UserDevicesController#destroy).
 #
 # SESSION-AUTHED, NEVER THE DEVICE API (§14d). A stolen token must not be able to list the account's
 # other devices, keep itself alive by signing the real one out, or mint a sibling for itself.
@@ -21,7 +21,7 @@ module Settings
 
     # POST /settings/devices {device: {name}} -- CONNECT AN AI ASSISTANT. Mints a Device with NO sync
     # grant: an MCP client never syncs, and a dead sync server must not block connecting one
-    # (V1::DevicesController's 503 rule is for devices that will sync). The token is RENDERED ONCE,
+    # (V1::DeviceEnrolment's 503 rule is for devices that will sync). The token is RENDERED ONCE,
     # on this response, never through a redirect: a flash lives in the session cookie, and the
     # plaintext must not. The demo is refused before anything is minted, as both v1 doors refuse it.
     def create

@@ -1,5 +1,5 @@
 // The folder/file chooser itself — a native-OS-style Miller-columns modal, built on demand and
-// appended to <body>. Data comes from a session-authed JSON endpoint (LibraryBrowseController).
+// appended to <body>. Data comes from a session-authed JSON endpoint (LibraryChildrenController).
 //
 // PLAIN MODULE, NOT A STIMULUS CONTROLLER, AND THAT IS THE WHOLE POINT OF THE SPLIT. This has two
 // callers that cannot share a base class: filechooser_controller.js (a form field on a
@@ -372,7 +372,7 @@ export class FileChooser {
   // rendered by the server with FilesHelper#file_menu_data in their `data-` attributes, and
   // filemenu_controller.js builds the menu from those and nothing else. A row here is built in the
   // browser, so it carried none of them and a right-click raised the browser's own menu. The
-  // listing now hands each entry that same hash (LibraryBrowseController#row_menus) and this sets
+  // listing now hands each entry that same hash (LibraryChildrenController#row_menus) and this sets
   // it on the row.
   //
   // EVERY PAIR IS SET AS IT ARRIVES, so this module learns no route and no entry: the server

@@ -136,7 +136,7 @@ app's.
   share/s3 the scan populates it; **on `chunk_remote` it is a MIRROR of the sync server's tree**
   and `remote_manifest_chunks` holds the manifests `FileLayer::ChunkRemote` reads.
 - **`users.head_seq`** survives and is still written by `User#next_seq!` (and read by
-  `V1::DevicesController`).
+  `V1::Devices::LoginsController`).
 
 **THE EIGHT SYNC-ENGINE TABLES ARE GONE** — `versions`, `manifest_chunks`, `chunks`,
 `changelog_entries`, `pending_commits`, `conflicts`, `file_locks`, `share_links` were dropped on
@@ -500,7 +500,7 @@ area belongs there too, with a stub here.
   folder first"), not just the failure. Pinned by the shared mutation contract
   (`adapter_mutation_contract.rb`), UNCONDITIONAL since 2026-09-10 — it was gated on
   `dir_deletable?` and skipped where neither backend could reach the state at all. The device-facing half — why the sync server's trash controller keeps a
-  caller-supplied `to_root:` — is that repo's rule. **The web `TrashController` chooses the refusal
+  caller-supplied `to_root:` — is that repo's rule. **The web `Trash::RestoresController` chooses the refusal
   on the user's behalf** because a browser Restore click has no prompt to offer.
 - **THE LOCAL MIRROR IS DELIBERATELY STALE BETWEEN PULLS, AND ONLY THE RECURRING JOB MAY CLOSE
   THAT GAP — NEVER A READ PATH.** `FileLayer::ChunkRemote#refresh!` has five TRIGGERING operations,
@@ -614,7 +614,7 @@ area belongs there too, with a stub here.
   pairing rescues the children — that qualifier is load-bearing (see §14b).
 - **An unmounted share must never read as "your file is permanently gone":** `undelete` and
   `read` raise **`FetchError`** (retryable → 503), not `NotFound` (terminal → 404).
-  `FetchError` → 503 and `UnsupportedOperation` → 422 are mapped once at `FilesController`.
+  `FetchError` → 503 and `UnsupportedOperation` → 422 are mapped once, in `FileLayerRescues`.
 - **A clobber is `UnsupportedOperation`, and ALL THREE VERBS moved together.** Both adapters once
   raised `NotFound`, so a duplicate-name upload said "File not found." about a file in the list
   behind the alert. "The destination is taken" is ONE condition that `write`/`move`/`undelete` all
@@ -743,8 +743,8 @@ area belongs there too, with a stub here.
   share/s3** — §14a's one-condition-two-answers, with the main deployment on the wrong side.
   **SIX web doors mint a leaf name and all six ask two questions in the same breath**:
   `Maker::MoveNode.valid_leaf_name?` (syntax) then `ReservedNames.reserved?` (the library's own
-  namespace) — `Tools::AddonsController#parse_files`, `LibraryBrowseController#create_folder`,
-  `FilesController#begin_upload`, `Files::TextFilesController#create` (2026-09-10), `FilesController#rename` (F, 2026-10-13), `Files::UnpacksController#create` (a model zip's folder, 2026-10-21). `begin_upload` had **neither** and was the weakest door in the app
+  namespace) — `Tools::AddonsController#parse_files`, `LibraryFoldersController#create`,
+  `Files::UploadsController#create`, `Files::TextFilesController#create` (2026-09-10), `Files::RenamesController#update` (F, 2026-10-13), `Files::UnpacksController#create` (a model zip's folder, 2026-10-21). `begin_upload` had **neither** and was the weakest door in the app
   (`begin=200, finalize=200`, a live node named `"../../escape.txt"` in the changelog); it is
   `syncable`-gated, so **no cross-backend leg could ever have caught it**. Three things not to
   undo: the predicate is the **UNION** of the two adapters' guards, because a door cannot know
@@ -827,7 +827,7 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
   needs its token, and `Maker::PublicProject#permits?` is the ONE answer to "is this file public".
 - **The `port_writable?` two-door branch is now written out ONCE** (`Maker::Addons::LibraryOutput`)
   — it was five until Stage 2 gave the chunk family its four metadata verbs and the other four
-  callers (`Maker::LibraryFolder#mkdir`, `FilesController#destroy`, `TrashController#restore`,
+  callers (`Maker::LibraryFolder#mkdir`, `FilesController#destroy`, `Trash::RestoresController#create`,
   `Maker::MoveNode`) stopped branching, because the port started answering instead of refusing.
   **`LibraryOutput` keeps its branch, and it has the argument the other four lacked**: the
   two-phase presigned upload genuinely IS a different flow from POSTing bytes, not the same verb
@@ -848,7 +848,7 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
   one sanctioned door); Arc D Part 2 removed the engine from this process entirely, so the
   allowlist went with it and the assertion is now unconditional — **stronger than what it
   replaced, and it must stay that way.** Before Stage 2 the controllers reached into `Sync::`
-  wherever the port refused an operation (`FilesController#destroy`, `TrashController#restore`,
+  wherever the port refused an operation (`FilesController#destroy`, `Trash::RestoresController#create`,
   `FilesController`'s own upload flow); the arc that closed it is in the record (§11). The tripwire
   is about **new** work: **if a maker-layer change needs to touch sync, the changelog, conflicts,
   locks, or the mounts, the boundary is wrong — stop** (§14j). A violation fails `bin/ci`.
@@ -864,7 +864,7 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
 
 - **The file-type vocabulary and the preview surfaces → `docs/invariants/files-preview.md`.**
   Read it before touching `Maker::FileAttachment`'s tables, `app/services/maker/previews/`,
-  `FilesController#preview_kind`/`#index`/`#thumbnails`/`#embed`, `app/views/files/`, `thumbs_controller.js`,
+  `FilesController#preview_kind`/`#index`, `Files::{Thumbnails,Embeds}Controller`, `app/views/files/`, `thumbs_controller.js`,
   `modelviewer_controller.js`, `bin/build-o3dv`, `Node`'s display scopes or `SandboxController`/`Maker::HtmlSandbox`.
   **Add an extension in `ROLE_BY_EXT` only.** It holds `EXT_RE`, the `role` column, extensionless text, the poll,
   dot-files, the 3D engine (LGPL wasm §9, no CDN, the named route, `three`, the up-axis), the sandbox (no `allow-same-origin`).
@@ -958,7 +958,7 @@ every session and needed on few. Nothing was dropped; this anchor stays because 
 - **DB: Postgres managed, SQLite self-host, one adapter-agnostic codebase.** No PG-only SQL in
   the hot path.
   **`User#next_seq!` SURVIVES HERE WITH NO CALLER IN THIS APP, AND THAT IS NOT DEAD CODE TO
-  SWEEP.** `users.head_seq` is still served to a joining device by `V1::DevicesController` as
+  SWEEP.** `users.head_seq` is still served to a joining device by `V1::Devices::LoginsController` as
   its starting changelog cursor. The method's lock-ordering rule — take `FOR UPDATE` on the user
   row FIRST, before any FK insert takes `FOR KEY SHARE`, or two concurrent commits deadlock on
   the upgrade — governs the sync server's commit path and lives in **that repo's** CLAUDE.md now.
@@ -1168,7 +1168,7 @@ Four rules survive on **this** side of the boundary:
   class and could not eager-load. It deliberately does **not** include a capability gate: checked,
   not assumed — no controller under `app/controllers/v1/` calls `require_capability!`.
 - **`Device` IS HOST-OWNED AND STAYS HERE.** Its token is the ONLY credential the whole v1 API
-  accepts, including all fourteen `v1/maker/*` controllers, so an app that did not own it could not
+  accepts, including all nineteen `v1/maker/*` controllers, so an app that did not own it could not
   authenticate its own API without the sync server reachable. The sync server carries its own
   `devices` table; the two are separate populations joined only by the per-user
   `users.sync_device_token` (§8).
@@ -1190,8 +1190,8 @@ Item are TWO catalogs; which files a model claims and which model a folder shows
 ### 14l. Editing, committing and history in a repository → **`docs/invariants/git-editing.md`**
 
 **Read that file before touching** `app/services/maker/git/`, `app/services/library/working_tree.rb`,
-`app/controllers/repo_{commits,histories}_controller.rb`, `FilesController#update`/`#history`/
-`#restore`, the `editor`/`diffview`/`history` Stimulus controllers, or `test/support/git_repo_fixture.rb`.
+`app/controllers/repo_{commits,histories}_controller.rb`, `FilesController#update`, `Files::{Histories,Revisions,`
+`Restores}Controller`, the `editor`/`diffview`/`history` Stimulus controllers, or `test/support/git_repo_fixture.rb`.
 Eighteen rules there; the ones most often undone: bytes the catalog tracks go through the port and
 bytes git owns never do; ask `local_worktree?`, never an adapter class; `index.clear` is never
 written; content against HEAD's blob, never a stat; a `.lock` is refused, never deleted; the history

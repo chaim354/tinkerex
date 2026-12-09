@@ -70,7 +70,7 @@ module ActiveSupport
     #
     # BOTH STORES, NOT ONE. `config.action_controller.cache_store` is applied to ActionController::Base
     # AND to ActionController::API, and each `cache_store=` call builds its OWN MemoryStore — so the
-    # v1 API's throttle (V1::DevicesController#login) counts in a store that clearing Base's never
+    # v1 API's throttle (V1::Devices::LoginsController#create) counts in a store that clearing Base's never
     # touches. Measured: with Base alone cleared, device_login_test's third test answered 429.
     setup do
       ActionController::Base.cache_store.clear

@@ -3,8 +3,9 @@
 # quantity_cached is never assigned here. The ledger is immutable — this controller has no
 # transaction update or destroy, and config/routes.rb draws none.
 class InventoryItemsController < ApplicationController
+  include InventoryLedger
+
   QUERY_MAX = 80
-  LEDGER_CAP = 200
   SORTS = {
     "name" => "LOWER(maker_inventory_items.name)",
     "quantity" => "maker_inventory_items.quantity_cached",
@@ -12,12 +13,7 @@ class InventoryItemsController < ApplicationController
     "updated" => "maker_inventory_items.updated_at"
   }.freeze
 
-  before_action :find_item, only: %i[show edit update destroy adjust]
-
-  # The "−8" / "+50" sign used both in the flash and in the ledger's Change column — a real minus
-  # sign (U+2212), matching the ledger, not a hyphen. helper_method so the view can call it too:
-  # ONE place decides the glyph, not one in the controller's flash string and a second in the view.
-  helper_method :signed
+  before_action :find_item, only: %i[show edit update destroy]
 
   def index
     items = current_user.maker_inventory_items.includes(:location, :supplier)
@@ -112,67 +108,7 @@ class InventoryItemsController < ApplicationController
     redirect_to inventory_items_path, notice: "Deleted #{name}."
   end
 
-  # POST /inventory/:id/adjust — the ledger's one door from the web. WHAT A POSTABLE ROW IS (a
-  # finite, non-zero amount that fits the column, a known reason, a project of the item owner's own
-  # or none) is Maker::InventoryTransaction's to decide, for this door, the initial quantity below,
-  # v1's adjust and BOM consume alike.
-  #
-  # THE REASON GIVES THE DIRECTION (UX audit 2026-11-01, E4): the composer sends how many and why,
-  # and Maker::InventoryTransaction.delta_for signs it, so "Consumed 3" takes three away where it
-  # used to add them. Only ADJUST_REASONS come through here; "initial" belongs to creation.
-  #
-  # A REFUSAL RE-RENDERS THE PAGE (422) WITH THE COMPOSER'S ERRORS AND WHAT WAS TYPED, never a
-  # redirect with an alert that drops it (B3). @adjust carries the typed values to the view, which
-  # sets each one explicitly: a scoped form_with would otherwise read them from an ivar of its own name.
-  def adjust
-    form = params.require(:transaction)
-    @adjust = { amount: form[:amount].to_s, reason: form[:reason].to_s.presence || "adjusted",
-                project_id: form[:project_id].to_s, note: form[:note].to_s }
-    unless Maker::InventoryTransaction::ADJUST_REASONS.include?(@adjust[:reason])
-      @adjust_errors = [ "Choose a reason: Consumed, Restocked or Adjusted." ]
-      return refuse_adjust
-    end
-
-    delta = Maker::InventoryTransaction.delta_for(reason: @adjust[:reason], amount: @adjust[:amount])
-    txn = Maker::InventoryTransaction.apply!(item: @item, user: current_user, delta:, reason: @adjust[:reason],
-                                             project_id: @adjust[:project_id], note: @adjust[:note])
-    redirect_to inventory_item_path(@item), notice: adjust_notice(txn)
-  rescue ActiveRecord::RecordInvalid => e
-    # The model names its column; the composer names its field. Same message, the word the maker
-    # typed into ("Amount must be a non-zero number…"), never "Delta".
-    @adjust_errors = e.record.errors.map { |err| err.attribute == :delta ? "Amount #{err.message}" : err.full_message }
-    refuse_adjust
-  end
-
   private
-
-  def refuse_adjust
-    load_ledger
-    render :show, status: :unprocessable_entity
-  end
-
-  # Verb first, the reason's own word, and the balance it left: "Consumed 3 each. 7 each on hand."
-  def adjust_notice(txn)
-    what = if txn.reason == "adjusted"
-      "Adjusted by #{signed(txn.delta)} #{@item.unit}."
-    else
-      "#{txn.reason_label} #{quantity(txn.delta.abs)} #{@item.unit}."
-    end
-    "#{what} #{quantity(@item.quantity_cached)} #{@item.unit} on hand."
-  end
-
-  # The item page's ledger: newest first, capped, with the balance after each row.
-  def load_ledger
-    ledger_scope = @item.transactions.reorder(created_at: :desc, id: :desc)
-    @ledger_total = ledger_scope.count
-    @ledger = ledger_scope.includes(:project).limit(LEDGER_CAP).to_a
-    # THE BALANCE AFTER EACH ROW, walking back from the cached balance: the newest row's balance is
-    # the balance now; each older row's is the next-newer's minus that newer delta. In Ruby, no
-    # per-row query — @ledger is already loaded above.
-    running = @item.quantity_cached
-    @balances = @ledger.each_with_object({}) { |t, h| h[t.id] = running; running -= t.delta }
-    @projects = current_user.maker_projects.where.not(status: "archived").order(:name).pluck(:name, :id)
-  end
 
   # An amount the ledger refuses (zero, not a number, non-finite, out of range) posts nothing and the
   # item stands, exactly as a blank one does: the field is optional, and the create already succeeded.
@@ -185,12 +121,6 @@ class InventoryItemsController < ApplicationController
     nil
   end
 
-  # 404 for a foreign or nonexistent id, never another user's data — current_user-scoped find,
-  # the same pattern every other web controller in this app uses (§14d).
-  def find_item
-    @item = current_user.maker_inventory_items.find(params[:id])
-  end
-
   # The v1 API's own permit list (V1::Maker::InventoryItemsController#item_params) is the web
   # form's field list too — one vocabulary for what an inventory item's facts are.
   # `quantity_cached` is deliberately ABSENT: the balance is never assigned directly, only ever
@@ -201,10 +131,4 @@ class InventoryItemsController < ApplicationController
       :location_id, :supplier_id, :notes, :tag_list
     )
   end
-
-  def signed(delta)
-    (delta.negative? ? "−" : "+") + quantity(delta.abs)
-  end
-
-  def quantity(value) = helpers.inventory_quantity(value)
 end

@@ -13,7 +13,7 @@ module ShellHelper
   SECTIONS = {
     # The onboarding wizard (2026-11-09) is Recent's own flow — the page it opens from — so it lights Recent.
     "home" => %w[home welcome],
-    "files" => %w[files library_browse notes repo_commits repo_histories],
+    "files" => %w[files library_children library_folders notes repo_commits repo_head_blobs repo_histories],
     "models" => %w[models],
     "projects" => %w[projects],
     "inventory" => %w[inventory_items suppliers locations],
@@ -222,7 +222,7 @@ module ShellHelper
         # calculator never lights: it is a modal over the page, not a page. The Material estimate is
         # a page and lights the same way.
         key = params[:key].to_s if controller_path == "tools/addons"
-        key = Maker::ToolPins::MATERIAL if controller_path == "tools/materials"
+        key = Maker::ToolPins::MATERIAL if %w[tools/materials tools/material_measurements].include?(controller_path)
         key && key != Maker::ToolPins::CALCULATOR && current_user.tool_pins.pinned?(key) ? [ :tool, key ] : [ :tools ]
       when "trash" then [ :trash ]
       when "settings" then [ :settings ]

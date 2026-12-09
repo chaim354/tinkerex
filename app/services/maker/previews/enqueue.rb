@@ -62,8 +62,8 @@ module Maker
       # unchanged file is skipped before anything is enqueued. The API's preview POST was the one
       # door that healed a stalled row. Every door that already holds a row now asks `needs_job?`
       # itself: `ThumbnailMap`'s backfill (every Files, Models and Projects render),
-      # `FilesController#current_thumbnail` (the file page and the inspector), `#geometry`'s poll
-      # and `MissingBackfill`; `Public::FilesController#enqueue_geometry` (a visitor's render) asks
+      # `FileViewer#current_thumbnail` (the file page and the inspector), `Files::GeometriesController`'s poll
+      # and `MissingBackfill`; `Public::Files::ViewState#enqueue_geometry` (a visitor's render) asks
       # through `call`. The scan still does not, and does not need to.
       #
       # A WINDOW, NOT A BARE "in flight → re-enqueue", because `ThumbnailMap`'s backfill asks this of
@@ -79,10 +79,10 @@ module Maker
       STALLED_AFTER = 15.minutes
 
       # BOTH POLICY KWARGS DEFAULT SO EVERY EAGER CALLER IS BYTE-IDENTICAL, and there are eight
-      # callers: two in `FilesController` (`#current_thumbnail`, `#geometry`), `Library::Reconciler`,
+      # callers: `FileViewer#current_thumbnail`, `Files::GeometriesController#show`, `Library::Reconciler`,
       # `Addons::LibraryOutput` (whose `.enqueue_preview` every upload door has called since
       # F-S21-2, in place of a private copy per controller), `ThumbnailMap` and `MissingBackfill`
-      # pass neither; `Public::FilesController#enqueue_geometry` passes `retry_failed: false` (a read
+      # pass neither; `Public::Files::ViewState#enqueue_geometry` passes `retry_failed: false` (a read
       # door holding no row); `V1::Maker::PreviewsController#create` passes `skip_unrenderable: false`.
       #
       # `skip_unrenderable:` is the ONE branch the comment above calls a deliberately different
@@ -160,7 +160,7 @@ module Maker
 
       # DOES THIS ROW NEED A JOB? THE ONE TRANSITION TABLE — `call` answers by it, and so does every
       # door that already holds a row (`ThumbnailMap`'s backfill, `MissingBackfill`,
-      # `FilesController#current_thumbnail` and `#geometry`), instead of the coordinates-only copy
+      # `FileViewer#current_thumbnail` and `Files::GeometriesController`), instead of the coordinates-only copy
       # each used to keep and the stalled arm each lost with it:
       #
       #   no row, or one never saved                       -> true  (there is nothing to show)
@@ -267,7 +267,7 @@ module Maker
       # DO NOT FOLD `status` INTO EITHER OF THESE. It is the obvious next thought — "current" sounds
       # like it should mean servable — and it is wrong in both directions at once: `#current_thumbnail`
       # deliberately serves a `rebuilding` artifact straight through a renderer rebuild (`showable?`:
-      # the picture is still of this file), while `#geometry` serves only `current_build?` and
+      # the picture is still of this file), while `Files::GeometriesController` serves only `current_build?` and
       # answers `pending` otherwise (an older build's payload is DATA that is wrong, not merely
       # old). §14h states the rule outright — "Same mechanism, opposite right answers; do not unify
       # them." What is shared is only WHICH ROW IS CURRENT; what each door does with the answer is
