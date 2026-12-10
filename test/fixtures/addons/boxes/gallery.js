@@ -166,7 +166,7 @@ function createSavedMenu({ onEditState, onShowState }) {
     // THE FIRST OUTPUT FILE — a cut sheet for every box this bundle saves, since the states endpoint
     // orders `files` by save position and the sheet is written before the plan. NOT NECESSARILY THE
     // CURRENT ONE: a revision saved under a NEW name leaves the previous file's row in place, and
-    // Maker::AddonState's ordering breaks the position tie by id, oldest first — so after a rename
+    // AddonState's ordering breaks the position tie by id, oldest first — so after a rename
     // this can be the drawing from an earlier name. Still that box's drawing, which is what this
     // entry offers; the whole list is one click further on, under Details.
     //

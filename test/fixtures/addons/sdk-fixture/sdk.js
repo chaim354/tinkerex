@@ -120,7 +120,7 @@ export default {
     // and the SDK reports `ServiceError:service_error` — a DIFFERENT string rather than a missing
     // one, so the test fails on its own assertion and not merely on a console check.
     //
-    // Depends on the host answering `service: true` (Maker::Addons::Host::CAPABILITIES). If that is
+    // Depends on the host answering `service: true` (Addons::Host::CAPABILITIES). If that is
     // ever flipped off, `_require("service")` throws first and this reads
     // `UnsupportedCapabilityError:unsupported_capability` — loudly wrong, which is the right way to
     // find out.

@@ -47,11 +47,11 @@ export function mountShow(root, { state, onBack, onDuplicate }) {
 
   $("title").textContent = state.name
   $("generator").textContent = generatorKey
-  // The states endpoint (Tools::AddonsController#states) returns `updated_at`, not `created_at` —
-  // the original ERB page showed the state's creation time; this is its LAST-saved time. Those were
-  // the same moment for as long as every save minted a new box; now that a save appends a revision
-  // they genuinely differ, and last-saved is the more useful of the two here — when the box was
-  // first created is a fact the History panel's oldest entry carries.
+  // The states endpoint (Tools::AddonStatesController#index) returns `updated_at`, not
+  // `created_at` — the original ERB page showed the state's creation time; this is its LAST-saved
+  // time. Those were the same moment for as long as every save minted a new box; now that a save
+  // appends a revision they genuinely differ, and last-saved is the more useful of the two here —
+  // when the box was first created is a fact the History panel's oldest entry carries.
   $("saved-at").textContent = formatDateTime(state.updated_at)
 
   const filesList = $("files")
