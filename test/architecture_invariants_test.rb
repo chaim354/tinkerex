@@ -1132,8 +1132,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
                     "the Public scan matched #{files.size} file(s), below the plausibility floor " \
                     "of 18 — so `assert_empty` below cannot fail for the reason it exists " \
                     "(CLAUDE.md §14e). A renamed or moved directory is the usual cause, and the " \
-                    "eight shared viewer partials (files/viewers/_image _pdf _kicanvas _gerber " \
-                    "_code _model3d _measure _static) are half of what the floor now counts"
+                    "twelve shared viewer partials under files/viewers/ are most of what the floor counts"
 
     offenders = files.flat_map do |file|
       erb_open = false
@@ -1187,7 +1186,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
     # page with `preview_src` and by a visitor's with `Project::Publication#preview_url_for` — so
     # the check is simply that neither kind of partial builds one at all.
     #
-    # `files/_thumb.html.erb` JOINS THE EIGHT even though it is not a viewer: it is rendered by
+    # `files/_thumb.html.erb` JOINS THE VIEWER PARTIALS even though it is not a viewer: it is rendered by
     # eleven private surfaces AND by three public ones, which is the same sharing for the same
     # reason, and it was the emitter that shipped the never-expiring cover.
     #

@@ -19,11 +19,11 @@ test spans the two layers and each table looks right alone.
 **`ROLE_BY_EXT` is the SEED of the filing map, not the filing map itself.**
 `Project::Folders.folder_for(user, name)` reads `FilingRule::Lookup.for(user)`, a per-user table
 seeded once, on the user's first read, from `ROLE_BY_EXT` (extension → role) and `ROLE_FOLDERS`
-(role → folder), then edited on the Shelves page (`/settings/shelves`). An extension still needs a
-`ROLE_BY_EXT` entry to be seeded with any folder at all (without one it answers only `"other"`), so
-`ROLE_BY_EXT` is still where a new extension's file-type identity is decided; only the filing
-destination is the user's to override afterwards. `default_folder_for(name)` is the pure function
-(no user, no override), kept for the seed and for a caller with no user in hand.
+(role → folder), then edited on the Shelves page (`/settings/shelves`). An extension with no
+`ROLE_BY_EXT` entry is seeded with no folder (it answers only `"other"`), so `ROLE_BY_EXT` still
+decides a new extension's identity; only the filing destination is the user's to override.
+`default_folder_for(name)` is the pure function (no user, no override), for the seed and for a
+caller with no user in hand.
 
 **`cnc_design` and `gcode` are two ROLES sharing one folder (`cnc/`)**, as `instructions` and
 `document` share `docs/`. `mage` (MillMage) is `cnc_design`, `lbrn` (LightBurn v1) is `laser` beside
@@ -63,42 +63,38 @@ Three consequences of the one table:
   its own. The server still re-derives the stored role.
 - **Stored roles follow the table by one rule, not by a migration per widening.** `role` is written
   with the row, so a row attached before `ROLE_BY_EXT` learned its extension says `other`.
-  `User#classify_unclassified_attachments!` re-reads a user's `other` rows against today's table
+  `User#classify_unclassified_attachments!` re-reads a user's `other` rows against the current table
   and rewrites the ones it now names: daily for every user (`ClassifyAttachmentRolesJob`,
   `config/recurring.yml`) and on demand with `rake maker:classify_roles` right after a widening
-  deploy. So the ROLE half of a widening is the table edit alone — no re-derive migration. **`other`
-  is the only value it rewrites**: every other value is a decision (a photo door's `image`, a v1
-  client's post) and is never rewritten. Still needing a migration: a RE-classification (a role
-  changing from one non-`other` value to another), an extension removed from the table, and the
-  per-user FILING map, whose existing users need a top-up migration per widening because
-  `FilingRule::Lookup.seed!` is guarded by `exists?`.
+  deploy. So the ROLE half of a widening is the table edit alone. **`other` is the only value it
+  rewrites**: every other value is a decision (a photo door's `image`, a v1 client's post). Still
+  needing a migration: a RE-classification (one non-`other` role to another), an extension removed
+  from the table, and the per-user FILING map ("A ROLE IS WHERE A FILE FILES" under `:model3d`).
 
 ## `:kicanvas` is a preview kind with NO `ROLE_BY_EXT` entry behind it, on purpose
 
 `FilesController::KICANVAS_EXTS` (`kicad_sch`, `kicad_pcb`, defined in `FilePreview` beside
 `preview_kind`, as `MEASURABLE_EXTS` is) is written out because neither extension can earn a
-`ROLE_BY_EXT` entry: both fail `EXT_RE` (an underscore, and nine characters against eight). Adding
-one anyway would render a filter chip that links and does nothing.
+`ROLE_BY_EXT` entry: both fail `EXT_RE` (an underscore, and nine characters against eight), the dead
+filter chip above.
 
 **The filing map has its own, wider key rule, and the split is the point.** `FilingRule::KEY_RE`
 (`/\A[a-z0-9_]{1,12}\z/`) admits `kicad_sch`/`kicad_pcb`, so both carry a FILING destination (`pcb`,
-seeded from `FilingRule::Lookup::BEYOND_ROLE_BY_EXT`) and still no ROLE. `EXT_RE` is untouched and
-`ROLE_BY_EXT` must still meet it. A filing rule renders no chip and grants no role — it answers only
-"which subfolder" — which is what lets it carry a key the vocabulary cannot. `KEY_RE` is not a
-drifting copy of `EXT_RE` but a different question with a different bound; `filing_rule_test.rb`
-asserts both directions in one test.
+seeded from `FilingRule::Lookup::BEYOND_ROLE_BY_EXT`) and still no ROLE; `ROLE_BY_EXT` must still
+meet `EXT_RE`. A filing rule renders no chip and grants no role — it answers only "which subfolder" —
+which is what lets it carry a key the vocabulary cannot. `KEY_RE` is a different question with a
+different bound, not a drifting copy of `EXT_RE`; `filing_rule_test.rb` asserts both directions in
+one test.
 
-That absence also keeps a `.kicad_sch`/`.kicad_pcb` file off the thumbnail poll for free:
-`Previews::Registry.for_filename` (what `_grid.html.erb`/`_list.html.erb` check before wiring
-`thumb_cell_data`) has no renderer for either, so both render as a plain name/badge. The type
-filter's chips exclude them independently: `Library::Listing#ext_facets` drops anything failing
-`EXT_RE`.
+With no renderer in `Previews::Registry.for_filename` (what `_grid.html.erb`/`_list.html.erb` check
+before wiring `thumb_cell_data`), both stay off the thumbnail poll and render as a plain name/badge;
+the type filter's chips exclude them independently (`Library::Listing#ext_facets` drops anything
+failing `EXT_RE`).
 
 The renderer is KiCanvas in the browser (vendored, `vendor/javascript/kicanvas.js`) — the one preview
 kind with no `Previews` renderer behind it, by design (KiCad rendering on the server is out of
-scope). `FilesHelper#kicad?` reads `FilesController::KICANVAS_EXTS` rather than a second copy, so
-`projects/_schematics.html.erb` and `preview_kind`'s `:kicanvas` branch can never name different
-formats.
+scope). `FilesHelper#kicad?` reads `FilesController::KICANVAS_EXTS`, never a second copy, so
+`projects/_schematics.html.erb` and `preview_kind`'s `:kicanvas` branch name the same formats.
 
 **A `controls="basic"` embed makes Chrome fetch `<page dir>/$$:0:$$` once, and that is upstream's
 bug, not the page's** (`tinkerex#252`). KiCanvas's `html` tagged template puts a `$$:<i>:$$`
@@ -132,13 +128,12 @@ word. Three things not to undo:
 
 `FilesController::GERBER_EXTS` is **derived** from `FileAttachment::ROLE_BY_EXT`'s `pcb` role, where
 `KICANVAS_EXTS` is written out, because every Gerber extension **passes** `EXT_RE` and the KiCad two
-cannot. (They can carry a FILING rule through `FilingRule::KEY_RE`, never a role.) **Add a Gerber
-extension in `ROLE_BY_EXT` only** — the filing rules, the type-filter chips, the thumbnail renderer
-and this branch all follow from it, and a second literal list in the controller is the drift §14d
-exists to stop. So Gerbers get a type-filter chip, a `Type` column value and `role_for` → `pcb`,
-which files a board's layer set into `pcb/` instead of scattering it through `other`. The interactive
-render is `vendor/javascript/tracespace.js`, offered by the file page's `:gerber` branch and nowhere
-else; the server thumbnail is the same tracespace build (below).
+cannot. **Add a Gerber extension in `ROLE_BY_EXT` only** — the filing rules, the type-filter chips,
+the thumbnail renderer and this branch all follow from it, and a second literal list in the
+controller is the drift §14d exists to stop. So Gerbers get a type-filter chip, a `Type` column value
+and `role_for` → `pcb`, which files a board's layer set into `pcb/` instead of scattering it through
+`other`. The interactive render is `vendor/javascript/tracespace.js`, offered by the file page's
+`:gerber` branch and nowhere else; the server thumbnail is the same tracespace build (below).
 
 **The `pcb` role is deliberately NOT in `TEXT_ROLES`, and `preview_kind` returns `:gerber` BEFORE
 the text branch.** A Gerber layer is plain ASCII and a `.gbrjob` is JSON, so either mistake alone
@@ -165,10 +160,9 @@ known-not-a-board until its content changes) — **and a nil from the PORT never
 `FetchError`/`NotFound` are rescued OUTSIDE the fetch block, because activesupport writes a nil
 block result unless `skip_nil`: rescued inside, an unmounted share is cached as "not a board" for 30
 days under a key that does not move when the share returns, and `Project::Intake` files the zip as
-source. Changing what is cached means bumping the cache namespace (`GerberArchive::CACHE_NAMESPACE`,
-now `-v2`) so stale entries are retired. The token
-is `content_hash` or `current_version_id`, read off the catalog's two columns rather than a second
-`stat`.
+source. Changing what is cached means bumping `GerberArchive::CACHE_NAMESPACE` so stale entries are
+retired. The token is `content_hash` or `current_version_id`, read off the catalog's two columns
+rather than a second `stat`.
 
 **rubyzip LISTS and never extracts; JSZip in the BROWSER does** (§15 — Rails serving extracted
 layers would put bytes through the control plane, and the browser must fetch the zip to render it
@@ -203,10 +197,9 @@ grouped loose sets is gone and is not to be rebuilt. What remains of `GerberSets
 **A public project gets the board on the same terms**: the layer's, the job file's or the zip's own
 page, at `/u/:handle/:slug/files/:id/view`.
 
-**A `.gbrjob`'s SIBLING WALK IS ONE ANSWER AND THE URL IS THE CALLING PAGE'S.**
-`FilePreview#viewer_for` takes a `url:` lambda and hands it to every arm, `gerber_layers_for`'s
-sibling walk among them, so the two pages cannot disagree about which layers a board HAS — only about
-how to address one. The private lambda never refuses; the public one is
+**A `.gbrjob`'s SIBLING WALK IS ONE ANSWER AND THE URL IS THE CALLING PAGE'S.** `viewer_for`'s
+`url:` lambda reaches every arm, `gerber_layers_for`'s sibling walk among them, so the pages differ
+only in how to address a layer. The private lambda never refuses; the public one is
 `Project::Publication#layer_url_for`, which asks the same `permits?` that `deliverable!` asks and
 answers **nil** for a node this project does not publish. **ALL THREE arms drop the refusal** — the
 job arm `filter_map`s, the single-layer arm and the zip's archive arm `.compact` — so a board renders
@@ -252,11 +245,11 @@ hidden is not the board.
 
 **THE VIEWER WEARS THE 3D VIEWER'S CHROME AND FETCHES NOTHING UNTIL LAUNCHED.** The `:gerber` branch
 is a `.model-viewer.gerber-viewer`: at rest the server-rendered thumbnail, a sentence and the Download
-button with a `View layer` / `View board` button, then the same stage and bar as `:model3d` — dims,
-Fit, Fullscreen, ✕ Image — plus Top/Bottom and one toggle per layer for a stackup. The
-`.model-viewer*` classes are defined once in `pages/preview.css`; `.gerber-viewer` adds only what an
-`<svg>` stage needs (`color`, the grab cursor, `touch-action: none`, a wrapping bar).
-`model-viewer--ready` goes on BEFORE the fetch (the stage must have a size when the SVG lands).
+button with a `View layer` / `View board` button, then `:model3d`'s stage and bar plus Top/Bottom
+and one toggle per layer for a stackup. The `.model-viewer*` classes are defined once in
+`pages/preview.css`; `.gerber-viewer` adds only what an `<svg>` stage needs (`color`, the grab
+cursor, `touch-action: none`, a wrapping bar). `model-viewer--ready` goes on BEFORE the fetch (the
+stage must have a size when the SVG lands).
 
 - **✕ Image KEEPS the parsed render**, so re-opening is a re-compose and no fetch — pinned by the
   resource timeline in `test/system/gerber_test.rb`.
@@ -276,11 +269,10 @@ Fit, Fullscreen, ✕ Image — plus Top/Bottom and one toggle per layer for a st
 **THE THUMBNAIL IS TRACESPACE TOO, UNDER NODE, FROM THE SAME BUILD.** `bin/build-tracespace` runs
 esbuild twice over ONE pinned `node_modules` — `vendor/javascript/tracespace.js` for the browser,
 `tools/gerber-svg/tracespace.mjs` for node — so the tile, the poster and the viewer are one picture
-and **there is no second Gerber parser anywhere in this app**. The two artifacts being
-byte-identical is a coincidence of the build flags, not a reason to ship one: do not merge the two
-outputs. `tools/gerber-svg/render.mjs` takes
-`layer <file>` or `board <file>…` and writes SVG on stdout; it is **exec'd as a subprocess exactly
-like resvg, pdfium, f3d and stl-thumbnailer**, and nothing links node into Rails.
+and **there is no second Gerber parser anywhere in this app**. Do not merge the two outputs: their
+being byte-identical is a coincidence of the build flags. `tools/gerber-svg/render.mjs` (`layer
+<file>` or `board <file>…`, SVG on stdout) is **exec'd as a subprocess exactly like resvg, pdfium,
+f3d and stl-thumbnailer**, and nothing links node into Rails.
 **`Previews::Gerber` claims every `pcb` extension but `.gbrjob`**, derived from `ROLE_BY_EXT`, never
 a second list: a job file names its siblings, and a renderer is handed ONE file's bytes and can reach
 no directory, so `.gbrjob` stays the one `pcb` extension with no renderer (`registry_test.rb` pins the
@@ -299,12 +291,12 @@ answers `unsupported`. Bounded again by `MAX_MEMBERS` (64) and `MAX_EXTRACTED_BY
 refused as `unsupported`.
 
 **THE BYTE BOUND IS TWO CHECKS AND NEEDS BOTH — the declared sizes are the PRE-CHECK, the capped read
-is the BOUND.** Summing the central directory's declared sizes before inflating is cheap and catches
-the ordinary oversized export, but a declared size is the archive's claim: `Zip::Inflater#read`
-(rubyzip 3.6.0) never consults `decompressed_size` (only `PassThruDecompressor`, for STORED entries,
-does), so a zip that lies about its sizes inflates without limit. Each member is therefore READ under
-a cap against a running total — `read(remaining + 1)`, refused before it is written when it comes
-back longer than the budget. Neither check replaces the other.
+is the BOUND.** Summing the central directory's declared sizes before inflating catches the ordinary
+oversized export, but a declared size is the archive's claim: `Zip::Inflater#read` (rubyzip 3.7.0)
+never consults `decompressed_size` (only `PassThruDecompressor`, for STORED entries, does), so a zip
+that lies about its sizes inflates without limit. Each member is therefore READ under a cap against a
+running total — `read(remaining + 1)`, refused before it is written when it comes back longer than
+the budget.
 
 **BOTH STEPS OF A GERBER RENDER RUN UNDER A WALL-CLOCK LIMIT, AND NO OTHER RENDERER DOES**
 (`GERBER_RENDER_TIMEOUT`, default 60 s, for each step; `Previews::Subprocess` kills the process group
@@ -325,10 +317,9 @@ LightBurn file, a DXF). A tracespace render carries the aperture's own diameter 
 so applying it would paint a 0.5 mm signal trace and a 2 mm power trace as one line, and put a 1.5 px
 border around the substrate, mask and drill `<rect>`s. `stylesheet: nil` passes NO `--stylesheet`
 flag; the default is unchanged for every other caller. **A layer that plots nothing is
-`unsupported`, not `failed`** — an empty `.gbo` is what a board with no bottom silkscreen exports,
-resvg refuses its `viewBox="0 0 0 0"`, and `failed` is what `Enqueue` retries (an error badge,
-re-rendered forever, on a file nothing is wrong with). `render.mjs` answers exit 4 for it and
-`Gerber#run_node` maps that one code.
+`unsupported`, not `failed`** (the `.ai` rule above: `failed` re-renders forever under an error
+badge) — an empty `.gbo` is what a board with no bottom silkscreen exports, and resvg refuses its
+`viewBox="0 0 0 0"`. `render.mjs` answers exit 4 for it and `Gerber#run_node` maps that one code.
 
 **`available?` GATES ON NODE AND THE VENDORED BUNDLE**, and a box missing either degrades every Gerber
 to `unsupported` — the graceful path `Stl`/`Mesh`/`Pdf` take without their binaries. Both halves are
@@ -395,10 +386,11 @@ route's optional glob for this rule's sake and KiCanvas's (which is also why tha
 `format: false`). Both pages hand the result to `files/viewers/_model3d.html.erb` as the strict local
 `named_url:`, so the partial cannot pick a builder: there is ONE place the rule can be broken.
 
-**THE EIGHT VIEWER PARTIALS ARE SHARED BY A SESSION-AUTHED PAGE AND A SESSIONLESS ONE, SO EVERY URL
-AND EVERY USER-SCOPED OBJECT ARRIVES AS A STRICT LOCAL** (`app/views/files/viewers/_image _pdf
-_kicanvas _gerber _code _model3d _measure _static`, rendered by the maker's `files/_viewer.html.erb`
-— which `files/show.html.erb` renders, fed by `FileViewer#viewer_state_for` — and by
+**THE VIEWER PARTIALS ARE SHARED BY A SESSION-AUTHED PAGE AND A SESSIONLESS ONE, SO EVERY URL AND
+EVERY USER-SCOPED OBJECT ARRIVES AS A STRICT LOCAL** (every partial under `app/views/files/viewers/`:
+`_code _gerber _html _image _kicanvas _measure _model3d _pdf _spreadsheet _static _video _zoomable`,
+rendered by the maker's `files/_viewer.html.erb` — which `files/show.html.erb` renders, fed by
+`FileViewer#viewer_state_for` — and by
 `public/files/views/show.html.erb`; the branch that picks one is `FilePreview#preview_kind`, a
 CONCERN rather than a shared superclass because the two controllers deliberately have none — §14d).
 **No route helper and no `current_user`/`capabilities` call is permitted inside one.** A partial
@@ -471,11 +463,11 @@ rule files into `other`, so the migration tops up only users who already hold ru
 none is seeded in full on first read). Its `down` takes only its own extensions, because the folder
 column is free-form and a hand-made rule filing something else into `models` must survive a
 rollback. The ROLE half is `User#classify_unclassified_attachments!`'s job (the third consequence of
-the one table, above), so a widening's migration carries the filing top-up alone.
+the one table), so a widening's migration carries the filing top-up alone.
 
 **THE ENGINE NORMALISES UP-AXIS AT IMPORT, SO THE CONTROLLER MUST NOT.** Each importer declares its
 format's up direction and `ThreeModelLoader` rotates the object -90° about X wherever that is Z, so
-the scene is always Y-up; a per-format camera table would now lay every STL on its side. The trap is
+the scene is always Y-up; a per-format camera table would lay every STL on its side. The trap is
 the DIMENSIONS: `Viewer#GetBoundingBox` reads the ROTATED scene and reports a Z-up file's height as
 its depth. `OV.GetBoundingBox(model)` walks the imported model's own vertices, through mesh
 INSTANCES so an assembly's node transforms apply, and is the only honest source.
@@ -484,9 +476,9 @@ INSTANCES so an assembly's node transforms apply, and is the only honest source.
 three.js's `3MFLoader` **ignores `<model unit>`** (a 3MF in metres reads 1000x short), so
 `showDims()` multiplies by a factor the server read; and it cannot see a slicer's **filament
 colours**, which Bambu Studio and PrusaSlicer keep in their own `Metadata/*.config`.
-`ThreeMfManifest` reads both — **one bounded port read, judged on the catalog's `size` column first
-and cached in `Rails.cache` by content token with the bytes' nil cached and a port failure never,
-`GerberArchive`'s shape exactly** — and `FileViewer#viewer_state_for` / `Models::Page`
+`ThreeMfManifest` reads both — **`GerberArchive`'s shape exactly: one bounded port read judged on
+the catalog's `size` first, cached by content token, the bytes' nil cached and a port failure
+never** — and `FileViewer#viewer_state_for` / `Models::Page`
 (`ModelsController#show`) hand it over as data attributes (per `<option>` on the model page: the
 manifest is a fact about one FILE and the switcher swaps files). A file opened in the model page's
 pane goes through `files/_viewer`, the file page's own chain, so the manifest reaches the viewer the
@@ -517,8 +509,9 @@ poster back.
 **THE 3D VIEWER'S LIFECYCLE IS THE BOARD'S, PLUS ONE RULE THE ENGINE ADDS.** Four rules, each driven
 by `test/system/o3dv_test.rb`:
 
-- **Connect rests the element**, as the board's does (under `:gerber` above). The clone carries `--ready`, the state and the dims over a blank cloned
-  canvas, and the fresh controller has no engine.
+- **Connect rests the element**, as the board's does (under `:gerber` above). The clone carries
+  `--ready`, the state and the dims over a blank cloned canvas, and the fresh controller has no
+  engine.
 - **One staleness token.** `generation` is set in `initialize` and bumped by ✕ Image and by a
   disconnect, and only the latest load may act.
 - **The engine is ONE record.** Its callbacks close over that record, never over a controller field.
@@ -764,8 +757,8 @@ and Rendered is `files/viewers/_html` — the page itself in a frame served by `
   stamped HTML rows with all three, and a row is current when its revision EQUALS the renderer's, so
   any of them would serve a source picture forever (§14h). Pinned by `thumbnail_map_test.rb` (each
   stamp must turn its row `rebuilding`) and `thumbnail_revision_test.rb`'s BURNED table. It
-  rasterises with **`stylesheet: nil`** (Gerber's opt-out: the default pins every stroke to 1.5px and
-  makes the window a hairline) and draws `</>` in strokes, never a `<text>` whose face the box picks.
+  rasterises with **`stylesheet: nil`** (Gerber's opt-out; the default would make the window a
+  hairline) and draws `</>` in strokes, never a `<text>` whose face the box picks.
 
 ## A File block frames a file's preview area, never a second viewer
 
@@ -860,8 +853,8 @@ rather than a column, and a LightBurn file's text strings are a `<details>` that
 
 ## A file's connections are rows, not a computation
 
-**A FILE'S CONNECTIONS ARE ROWS, NOT A COMPUTATION.** `file_links` holds two kinds — `derived_from`
-(from the derived file to its source) and `photo_of` (from the picture to the file it shows) — as
+`file_links` holds two kinds — `derived_from` (from the derived file to its source) and `photo_of`
+(from the picture to the file it shows) — as
 **bare node-id strings with no foreign key**, and **liveness is answered at read time by
 `nodes.present`, never by the row**: `FilesController#show` drops a link whose partner is a
 tombstone, and `FileAttachment::Reaper` destroys it once that node's undo window closes, from

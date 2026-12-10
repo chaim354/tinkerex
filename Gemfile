@@ -29,8 +29,7 @@ gem "turbo-rails"
 # Hotwire's modest JavaScript framework [https://stimulus.hotwired.dev]
 gem "stimulus-rails"
 
-# Use Active Model has_secure_password [https://guides.rubyonrails.org/active_model_basics.html#securepassword]
-# Powers the real web auth (User#password digest + Session model). bcrypt is MIT (CLAUDE.md §9).
+# Devise hashes passwords with it (User#encrypted_password). bcrypt is MIT (CLAUDE.md §9).
 gem "bcrypt", "~> 3.1.7"
 
 # Human-identity authentication (web login + device-login enrollment). Devise is MIT

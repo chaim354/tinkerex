@@ -25,9 +25,8 @@
   `discovered_at.present?` as "the app made this, I did not", and it is half of the **New** badge
   (`discovered_at` set, `opened_at` still nil, and the status still the column's `planning`; "New"
   is then the card's one status badge, in place of "Planning", never beside a later status).
-  `adoptable` still asks `nodes` and the claim and nothing else, so statelessness is untouched: a
-  mark the sweep writes for a page is not the seen-column the bullet above forbids; a mark it read
-  to skip work would be.
+  Statelessness is untouched: a mark the sweep writes for a page is not the seen-column the bullet
+  above forbids; a mark `adoptable` read to skip work would be.
 
 - **The claim lookup is unscoped, and that is the entire dismissal mechanism.** `adoptable` reads
   `user.projects.where.not(folder_node_id: nil)` with no `archived_at` filter, so an archived
@@ -92,17 +91,17 @@
   it is a door, never a sweep.** It writes one `projects` row whose `folder_node_id` points at a
   live directory node, and nothing else: no mkdir, no move, no rename, and `Projects/` is never
   minted as a side effect. It shares this sweep's name rule (`adoptable_name?`) and its can't-fail
-  slug (`User#available_project_slug`) rather than spelling either, and **it never calls the port** (nor
-  `ensure_library_folder!`, as stated above) — which is what makes its whole test file rows-only and
-  identical on all three CI legs. It refuses eight ways, cheapest first, each naming the action
+  slug (`User#available_project_slug`) rather than spelling either, and **it never calls the port**
+  (nor `ensure_library_folder!`) — which is what makes its whole test file rows-only and identical
+  on all three CI legs. It refuses eight ways, cheapest first, each naming the action
   that would work instead of merely the failure: no `node_id`; a node that is not a live directory
   of this maker's (a file, a tombstone, another user's row and a typo are one answer, deliberately —
   telling them apart discloses that an id exists); a dot or blank name; the `Projects/` root itself
   (adopting it would make one project holding every other project's folder, and would claim the
   root against discovery, which reads the same column — silently switching this whole feature off);
-  a folder any project already claims — **unscoped on status, so archiving still dismisses**, and
-  filtering archived rows out here is how a dismissed folder comes back, with a button on it; a
-  folder inside another project's folder; and a folder **strictly** inside a git working tree. An
+  a folder any project already claims — **unscoped on status, like the sweep's claim lookup
+  above**, or a dismissed folder comes back here with a button on it; a folder inside another
+  project's folder; and a folder **strictly** inside a git working tree. An
   ancestor chain that cannot be resolved is refused as well, rather than adopted into a tree the app
   cannot describe. **The strictness matters in both directions:** `Library::WorkingTree#root_for`
   starts its walk at the node's parent, so a repository root answers nil and is adoptable, while
@@ -120,8 +119,8 @@
   fight-the-user failure this file forbids one directory level down, arriving through a new door.
   The adoption flash says so in the same breath ("its files stay where they are, and automatic
   filing is off, so nothing moves"); the edit form's switch is where a maker turns it on.
-  **`discovered_at` stays nil on an adopted project on purpose**: the maker made this one, so it is
-  never "new to you" and never wears the badge.
+  **`discovered_at` stays nil on an adopted project on purpose** (the `discovered_at` bullet above):
+  the maker made this one, so it never wears the New badge.
 
 - **Discovery runs strictly before the filing sweep, so a discovered project's loose files are
   filed in the same pass rather than the next — the order changes the timing, not the answer.**
@@ -140,8 +139,7 @@
   (`PROJECT_DISCOVERY_MAX=1`) must leave no auto model over the folder it has not reached. There is
   no scan to sequence inside on `chunk_remote`, so `ProjectDiscoveryJob#chain_intake` enqueues the
   intake itself once a run has created something — **gated off scannable backends**, because a
-  second, unsequenced filer there is the scan-overlap race the Filing section records (a move
-  racing the Scanner's own observations).
+  second, unsequenced filer there is the scan-overlap race the Filing section records.
 
 - **The scan button is a second synchronous caller of discovery, on `chunk_remote` only, and it
   sits between the pull and the intake** (`Projects::ScansController#pull_and_file`). The pull comes
@@ -151,12 +149,11 @@
   job with `perform_now`, not `Project::Discovery` directly** — the idiom `Library::ScanJob` uses,
   for the same two reasons: the job is the only place a run is logged, and `#chain_intake` is what
   sweeps a project this call has just created (`Project#intake` below it sweeps that project only).
-  **`perform_now` creates no job row, so `limits_concurrency` does not engage here** (the last
-  bullet of this section); what bounds the door is its own
-  `rate_limit to: 3, within: 1.minute, by: -> { current_user.id }`. **On share/s3 the door enqueues
-  and stops** — the scan-overlap race the Filing section records — so what discovery created is not
-  knowable in-request there and **the New badge is the surface instead**, which is also how the
-  unattended 15-minute sweep reports on every backend. A capped run says so in the same sentence
+  **`perform_now` bypasses `limits_concurrency`**; what bounds this door instead is the last bullet
+  of this section. **On share/s3 the door enqueues and stops** — the scan-overlap race the Filing
+  section records — so what discovery created is not knowable in-request there and **the New badge
+  is the surface instead**, which is also how the unattended 15-minute sweep reports on every
+  backend. A capped run says so in the same sentence
   ("N of M folders under `Projects/`; the rest on the next scan") rather than letting `created` read
   as "that was all of them" and sending a maker looking for folders the cap deferred.
 
@@ -176,10 +173,9 @@
 - **The cap is absolute, not a percentage — and the one entry point inside a request has a second,
   smaller cap.** `MAX_PROJECTS` (50) bounds an unattended run's churn: the intended first run adopts
   100% of what is sitting under `Projects/`, so a percentage would be guarding against success.
-  `Projects::ScansController#pull_and_file` runs a sweep synchronously inside a POST on
-  `chunk_remote`, and caps it with `Project::Discovery::EAGER_MAX_PROJECTS`: what bounds an
-  unattended run is the wrong number for one between a click and a redirect, and fifty adoptions
-  plus fifty chained intakes is not a request. A nonsense `PROJECT_DISCOVERY_MAX` override (the
+  The scan button's synchronous sweep (`Projects::ScansController#pull_and_file`, above) is capped
+  by `Project::Discovery::EAGER_MAX_PROJECTS` instead: fifty adoptions plus fifty chained intakes
+  is not a request between a click and a redirect. A nonsense `PROJECT_DISCOVERY_MAX` override (the
   knob for `MAX_PROJECTS`, not the eager cap) falls back to `MAX_PROJECTS` rather than crashing
   the job: `Integer("-5")` succeeds, so an unguarded rescue never sees a negative — it reaches
   `candidates.first(-5)` and raises "negative array size" from inside a recurring job, far from the
@@ -215,8 +211,9 @@
   cover disjoint paths, and removing either reopens the duplicate-adoption race it alone prevents.
   **A third path is outside both semaphores:** `Projects::ScansController#pull_and_file` calls this
   job with `perform_now` on `chunk_remote`, so it can race the recurring `sweep_all!` tick and mint
-  two projects for one folder. What bounds it is that controller's `rate_limit`, which is not a
-  semaphore and does not pretend to be. **Extend this bullet rather than adding a fourth beside
+  two projects for one folder. What bounds it is that controller's
+  `rate_limit to: 3, within: 1.minute, by: -> { current_user.id }`, which is not a semaphore and
+  does not pretend to be. **Extend this bullet rather than adding a fourth beside
   it.** The durable fix is a partial unique index on `(user_id, folder_node_id)`, filed as open
   work: a `unique:` migration over an existing duplicate raises and takes the deploy down, so it
   needs a read-only probe of the three live databases before it is written.
@@ -304,10 +301,9 @@
 - **`:in_working_tree` is unscoped, unlike `:attached_elsewhere` — do not add a kwarg to it.** A
   refusal from `#refusal_for` does not mean "refuse the attachment": `#call` returns
   `relocation: (move(node) if refusal.nil?)`, so it means **attach the row, leave the bytes**,
-  which is the right answer at all four callers. `:attached_elsewhere` needed `within_own_folder:`
-  because its stated reason is positional and stopped applying to one caller; "do not move a file
-  out from under git" has no such exception. **The detection itself is not here** — the ancestor
-  walk lives in `Library::WorkingTree`, which the git editing surface asks for the repository root
+  which is the right answer at all four callers. `:attached_elsewhere` is scoped (below) because
+  its reason is positional; "do not move a file out from under git" has no such exception.
+  **The detection itself is not here** — the ancestor walk lives in `Library::WorkingTree`, which the git editing surface asks for the repository root
   node while this asks only whether one exists; a boolean copy here would be one question with two
   implementations, the drift §14d names a service to end. `#refusal_for` memoizes that service per
   instance, because its memo is per parent, not per node — a sweep files N nodes under one parent
@@ -397,9 +393,9 @@
   one drawing in the library (§12 item 11). **Keep 409 and 422 distinct**: a bundle must be able to
   tell "never succeeds on retry" from "say yes and it will", or it offers an Overwrite button for a
   save that can never take one. `destination_for` **creates nothing** — looking up a category folder
-  must not mkdir it — and takes its name from `Project::Folders.folder_for(user, name)`, reading the
-  same per-user filing rules `#place`'s own memoized lookup reads a moment later, so prediction and
-  behaviour cannot disagree as long as the user's rules have not changed in between. **The 422 has
+  must not mkdir it — and reads the same per-user filing rules `#place`'s memo reads a moment later
+  (first Filing bullet), so prediction and behaviour cannot disagree as long as the user's rules
+  have not changed in between. **The 422 has
   one exemption, and only one:** an addon save carrying `state_id` may land on a node that saved item
   itself produced, in either check (§14c's own-file rule). Naming the state is the consent; "the
   destination is taken" is still terminal for every collision with a file this save did not write.
@@ -418,8 +414,8 @@
   in the library, no node to read them from — so it must never grow a `node:` kwarg no caller can
   fill. Its one caller (`Tools::AddonsController#resolve_placements`) writes SVG and 3MF, so no
   bundle here or in `chaim354/tinkerex-addons` reaches the divergence. What keeps the user-facing
-  sentence true anyway is the conflict's own row: the flash names the folder `#place` **actually
-  tried**, recorded as it tried it, never re-derived from a name.
+  sentence true anyway is that the flash names the folder `#place` **actually tried**, read off the
+  conflict's own row (below).
   **`Project::Intake::Result` holds `attached`, `status` and one `Filing` per inbox file — `name`,
   `folder`, `skip` — and no count or list beside them.** `plan`, `skips`, `moved` and `skipped` are
   readers over those rows, so no count can disagree with its list; `#place` answers a `Filing` on
@@ -446,11 +442,11 @@
   finished once**; nil and 0 are different facts (§15's timestamp-at-`.to_i` warning is why the
   column has no `default: 0`).
 - **No door here makes an addon's output name unique, so the collision above is reachable for every
-  addon, openscad included.** openscad has no door of its own; it saves through `Tools::AddonsController#create` like every other addon,
-  where the name is whatever the bundle sends, and the 409 `would_replace` / 422 `name_taken`
-  distinction above is what covers it. A bundle that embeds a unique token in its
-  output name gets distinct filenames per save — but that is the bundle's choice, made in another
-  repo, and nothing in this one can assert it.
+  addon, openscad included.** openscad has no door of its own; it saves through
+  `Tools::AddonsController#create`, where the name is whatever the bundle sends, and the 409 / 422
+  distinction above is what covers it. A bundle that embeds a
+  unique token in its output name gets distinct filenames per save — the bundle's choice, made in
+  another repo, which nothing in this one can assert.
 - **Every addon save door fires the eager nudge — there is exactly one**
   (`Tools::AddonsController#create`), and the concern is included on `Tools::BaseController` so a
   second inherits it. Without it the save redirect lands on a file that visibly does not sort: 15
@@ -481,18 +477,18 @@
   still reads true): `Share#download`'s `ENOENT` maps to `NotFound`, and `FilesController`
   renders that as a terminal 404. Running the intake inline in `Library::ScanJob`, right
   after `observer.call`, makes the overlap impossible instead of merely unlikely — the
-  reason `ProjectIntakeJob`'s own schedule declines on scannable backends (next
-  bullet).
+  reason `ProjectIntakeJob`'s own schedule declines on scannable backends, and the reason for
+  the next bullet.
 - **An interactive scan door must not file on a scannable backend — it enqueues and stops.**
   `Projects::ScansController` (the project page's "Rescan library" button, which scans the whole
   library) is the second door that refreshes the store on a user's command —
   `Files::ScansController#create`, the Files page's "Rescan library" button, is
   `require_scannable!`-gated, so it never reaches this rule's chunk_remote half. On share/s3 this
   one calls `Library::ScanJob.enqueue_for` and files nothing itself: a move started from the request
-  races the Scanner's own observations, and the bullet above is what that costs — a terminal 404 for
-  a file that is not gone. The filing is already inside `ScanJob#perform`, after `observer.call`,
-  and that is the only place it may be. Pinned by `project_scan_button_test.rb`'s "a scannable
-  backend does NOT file synchronously", mutation-checked by adding the forbidden call.
+  races the Scanner's own observations — the terminal 404 the bullet above describes; the filing's
+  only place is inside `ScanJob#perform`, after `observer.call`. Pinned by
+  `project_scan_button_test.rb`'s "a scannable backend does NOT file synchronously",
+  mutation-checked by adding the forbidden call.
   **On `chunk_remote` the same door does file synchronously, and the asymmetry is the rule, not an
   inconsistency**: there is no scan there, so there is no race, and the pull's own nudge
   (`ChangelogSync#nudge_project_intake`) covers live arrivals only — a file already in the mirror
@@ -500,9 +496,9 @@
   The synchronous pull is **not** the one §14a forbids: that bars a pull in a read path, and this
   is a POST.
 - **Two caps, deliberately not one.** `MAX_MOVES` (500) bounds an unattended run's churn
-  and is absolute, not a percentage — the only honest denominator is "files currently at
-  project roots," of which the intended first run files 100%, so a percentage would be
-  guarding against success. `EAGER_MAX_MOVES` (25) bounds request latency for `.for_node`,
+  and is absolute, for the reason Discovery's `MAX_PROJECTS` is: the intended first run files 100%
+  of "files currently at project roots," so a percentage would guard against success.
+  `EAGER_MAX_MOVES` (25) bounds request latency for `.for_node`,
   the one entry point that runs inside a browser-facing request (the eager nudge) rather
   than an unattended job. Collapsing them would let one upload's response wait on the cost
   `MAX_MOVES` is willing to accept for a background job.
@@ -510,9 +506,8 @@
   `FileLayer::S3#move` is three sequential, unbatched network calls per file (a HEAD, a COPY, a
   DELETE), so 25 eager moves is 75 sequential S3 round-trips inside one browser-facing request; at
   roughly 85 to 205 ms a call, that is six to fifteen seconds an upload's response sits waiting.
-  5 keeps the same promise (a handful of files dropped in
-  a folder file themselves immediately) at roughly a second. `PROJECT_ORGANIZE_EAGER_MAX_MOVES` still
-  overrides on every backend.
+  5 keeps the same promise (a handful of files dropped in a folder file themselves immediately) at
+  roughly a second. `PROJECT_ORGANIZE_EAGER_MAX_MOVES` still overrides on every backend.
   - **`eager_max_moves` asks the adapter's class (`is_a?(FileLayer::S3)`), and that is not §14b's
     recorded trap.** That trap was a **gate** — `is_a?(Share)` decided *whether* to index, so an
     unrecognised backend was silently skipped and an S3 library never got indexed. This is a

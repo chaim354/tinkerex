@@ -14,10 +14,10 @@
 
 > **FOUR FORMATS, ONE PAYLOAD.** `.lbrn/.lbrn2`, `.mage`, `.dxf` and `.svg` all measure, through
 > `Previews::Geometry` — which owns the wire shape, the thinning, the circularity test and
-> the job box. A format supplies **a traversal and a colour policy, nothing else**. Most rules
-> below were written for LightBurn and now bind on all four; the ones that are format-specific say
-> so. `measure_controller.js` branches on NO file type — a fifth format is a server-side traversal
-> and not a line of JavaScript, and it should stay that way.
+> the job box. A format supplies **a traversal and a colour policy, nothing else**. Rules below
+> bind on all four unless they name a format. `measure_controller.js` branches on NO file type —
+> a fifth format is a server-side traversal and not a line of JavaScript, and it should stay that
+> way.
 
 - **A revision number once deployed is spent, even when the change is reverted.** A stored row
   keeps the revision it was drawn at and is current when that EQUALS the renderer's, so a renderer
@@ -46,9 +46,9 @@
 - **`available?` asks whether this box has *any* path to a thumbnail — not whether it has the
   rasterizer.** `Svg` and `Dxf` gate on **resvg**, because a rasterized SVG is their only path.
   **`Lbrn2` and `Mage` are unconditionally `true`**, because both formats carry the authoring
-  app's own render in `<Thumbnail Source="base64png">` and extracting it is pure Ruby. That split
-  is the rule; it is not two conventions. Getting it wrong is silent and terminal: gating `Lbrn2` on
-  resvg marks a file whose PNG is sitting right there `unsupported` on any box without the binary,
+  app's own render in `<Thumbnail Source="base64png">` and extracting it is pure Ruby. Getting it
+  wrong is silent and terminal: gating `Lbrn2` on resvg marks a file whose PNG is sitting right
+  there `unsupported` on any box without the binary,
   while the byte-identical `.mage` renders. **A renderer with an embedded-raster path therefore also
   owns the toolchain check in its fallback** (`#outline_thumbnail`, raising `NoThumbnail` — the same
   class `Mage` and `ThreeMf` use), or a resvg-less box gets an ENOENT from inside the rasterizer
@@ -68,14 +68,14 @@
   puts every `.mage` contour in one nameless layer; the thumbnail cannot show it (both indices fall
   through to `DEFAULT_STROKE`), only the payload, where the layer key groups shapes and keys the
   colour map.
-- **MillMage layers get no colours, and that is a refusal rather than an absence.** `LAYER_PALETTE`
-  is defensible only because its values were recovered from real LightBurn exports; MillMage is a
-  different application with its own layer bar and no colour field in `<Operation>`. Reusing
-  LightBurn's palette would be the mistake the file-supplied-colour rule below names in the other
+- **MillMage layers get no colours, and that is a refusal rather than an absence.** `LAYER_PALETTE`'s
+  values were measured from LightBurn (the layer-palette bullet below); MillMage is a different
+  application with its own layer bar and no colour field in `<Operation>`. Reusing LightBurn's
+  palette would be the mistake the file-supplied-colour rule below names in the other
   direction. Detected by ROOT ELEMENT, not extension, so a future MillMage emitting
   `<CutSetting>`-shaped elements cannot silently acquire the palette.
 - **`Dxf.to_svg` and the DXF payload share `each_geometry`; the SVG leg cannot and says so.** For
-  the three formats OUR parser draws, a second parse for measuring is §14b's `LbrnMetadata` bug, so
+  the three formats OUR parser draws, a second parse for measuring is the `LbrnMetadata` second-copy bug, so
   drawing and measuring use one traversal. An SVG thumbnail is rasterized by **resvg**, which we do
   not reimplement, so `SvgGeometry` is necessarily an independent second reading: resvg understands
   the whole format, this parser its geometry subset, and a file using something outside it measures
@@ -192,7 +192,7 @@
   - `bezier-circle.lbrn2` (`B0 1B1 2B2 3B3 0`) is an all-bezier contour, so a property proved on it
     alone says nothing about a contour with an `L` op; check it on one of those too.
 - **The payload's bboxes must union to `Lbrn2.job_size`** — one traversal, so the Measure view and
-  the Laser Settings panel cannot disagree; §14b's `LbrnMetadata` second-copy bug is the precedent.
+  the Laser Settings panel cannot disagree; the `LbrnMetadata` second-copy bug is the precedent.
   But **a union is the weakest possible form of that assertion** and cannot catch a
   measure-after-thinning bug: any per-shape error some other shape already bounds disappears into
   it. The guard with teeth is **per-shape**, on a fixture whose ellipse is not shadowed by a larger
@@ -232,7 +232,7 @@
   `SPLINE_FLATNESS_RATIO` stays at 0.01: its median deviation is `Geometry::SIMPLIFY_TOLERANCE`
   almost exactly and its ~4.6°/segment matches `arc_samples`' ~5.0°, so a spline and an arc in one
   file agree about how round a curve is. A descriptor is exact at ANY flatness, so coarsening the
-  sampling now only shrinks the points beside a curve the client no longer draws from them. **The
+  sampling only shrinks the points beside a curve the client does not draw from them. **The
   lever that would claw size back is known and deliberately unused:** where a shape carries a
   descriptor the client draws THAT, so `p` is only a hit target and could be thinned harder there.
   Do not take it without a reason better than the number being large, and measure the hit-test cost
@@ -378,9 +378,8 @@
   one-shot nudge at upload time, wrong for a poll. Unconditional, it makes the action's own
   `"failed"` branch dead code and re-enqueues a doomed render on every poll of a broken file.
   Accepted: a `failed` geometry preview is terminal until the content changes, which is honest
-  because a transient byte-store failure is a `FetchError` that leaves the row in flight and
-  self-heals through `Enqueue.needs_job?`, which the poll asks of the row it read once that row is
-  past `STALLED_AFTER` (the `IN_FLIGHT` bullet above).
+  because a transient byte-store failure is a `FetchError` that leaves the row in flight, and an
+  in-flight row self-heals (the `IN_FLIGHT` bullet above).
 - **`Files::GeometriesController#show` rescues `RecordNotFound` locally**, because the class-level
   `rescue_from` branches on format and answers a plain `get` — html, the default with no Accept
   header — with a **302 to `files_path`**. Right for `FilesController#show`/`Files::BlobsController`,
@@ -464,10 +463,9 @@
 
   `rest()` is the ONE LIFECYCLE reset of the selection, and `draw()` does not repeat it. A drawing
   can start only from a rest, so a second copy of that reset in `draw()` would be a guard no
-  gesture can reach. It is NOT the only place the set is emptied. `clearMarks()` empties it too,
-  on Reset and on a click on empty space. The two must stay separate: `clearMarks()` drops the
-  marks and keeps the drawing, while `rest()` takes the drawing down with them. Routing a Reset
-  through `rest()` would wipe the stage.
+  gesture can reach. `clearMarks()` (above) also empties the set, and the two must stay separate:
+  `clearMarks()` drops the marks and keeps the drawing, while `rest()` takes the drawing down with
+  them. Routing a Reset through `rest()` would wipe the stage.
 
 - **The drawing opens on arrival, and the poster is what shows when it does not.** A poster alone
   does not fill the stage: a LightBurn page would rest on LightBurn's thumbnail of the whole bed
@@ -487,7 +485,7 @@
     arrival's draw replaces a Turbo-restored stage whether or not it was rested, so the Back test
     holds the geometry poll to see the restored page in between — the state a page whose drawing
     is still generating, failed, or is all bitmaps stays in.
-  - **The paper is read on the first draw, which now follows the visit at once.** A test that
+  - **The paper is read on the first draw, which follows the visit at once.** A test that
     sets or clears `measure.paper` does it before `visit`, not after; `populatePaper` never
     re-reads it on a later draw.
 
@@ -532,15 +530,14 @@
   element **referencing** the clip, not the page — so one group carrying both makes the window
   travel with the geometry. For an ordinary file whose parts sit at POSITIVE coordinates the
   translate is negative, the window lands off-paper, and the whole sheet prints **blank** — no
-  error, nothing logged, on a document that is otherwise perfectly formed. The clip must be
-  asserted directly: deleting the `<clipPath>` element and the `clip-path` attribute outright is a
-  mutation only a clip assertion catches.
+  error, nothing logged, on a document that is otherwise perfectly formed. Deleting the
+  `<clipPath>` element and the `clip-path` attribute outright is a mutation only the painted-point
+  clip assertion above catches.
 - **The printed size label comes from `sizeLabel()`, injected from the controller, never
-  re-derived from `shape.p`.** Those are the THINNED drawing points: measuring from them
-  under-reports every curve, and a re-derivation loses the ⌀ ENTIRELY, printing a bounding box where
-  a diameter belongs — because the CLIENT HAS NO CIRCULARITY TEST AT ALL; `d` is decided server-side
-  from full-resolution points. The same trap as measuring before thinning, one surface further out,
-  and on the one surface a maker may read INSTEAD of measuring. Mutation-checked.
+  re-derived from `shape.p`.** Those are the THINNED drawing points (the full-resolution rule
+  above), so a re-derivation under-reports every curve and loses the ⌀ ENTIRELY, printing a
+  bounding box where a diameter belongs — the CLIENT HAS NO CIRCULARITY TEST AT ALL; `d` is decided
+  server-side. This is the one surface a maker may read INSTEAD of measuring. Mutation-checked.
 - **The print iframe is built as nodes, not `doc.write` on a markup string**, because the header
   carries a library FILENAME — user-controlled, and legitimately able to contain `<` on a
   NAS-scanned share. The `boxes` sibling can use `doc.write` because its plan carries no user text;
@@ -593,13 +590,12 @@
     alone draws the complementary arc — same endpoints, wrong side — and `arc_svg` writes it as-is.
   - **And `transform_curve`'s `:path` arm never drops, where its two neighbours must — the arm most
     likely to be "fixed" into a refusal by analogy with them.** An `e` or an `a` names a CIRCLE,
-    which only a similarity preserves, while a cubic Bézier is a convex combination of its own four
-    control points, so ANY affine — non-uniform scale, shear, mirror, all at once — maps the curve
-    by mapping the points and the image is still EXACTLY a cubic. Load-bearing rather than
-    theoretical: real files' splines commonly live in BLOCK definitions and reach the drawing
-    through an INSERT, so a refusal copied from the neighbours would coarsen every placed spline for
-    no defect at all. Mutation-checked — making it drop under a non-similarity turns the
-    placed-spline test RED.
+    which only a similarity preserves, while ANY affine — non-uniform scale, shear, mirror, all at
+    once — maps a cubic EXACTLY by mapping its control points (the cubics-only bullet below).
+    Load-bearing rather than theoretical: real files' splines commonly live in BLOCK definitions
+    and reach the drawing through an INSERT, so a refusal copied from the neighbours would coarsen
+    every placed spline for no defect at all. Mutation-checked — making it drop under a
+    non-similarity turns the placed-spline test RED.
 - **A 360° DXF `ARC` is encoded as an ellipse, never as an arc.** `Dxf.arc_points` turns
   `a0 == a1` into a 360° sweep whose start and end points are IDENTICAL, and SVG's rule for an arc
   whose endpoints coincide is to omit the segment ENTIRELY. An `A` command there exports a path that
@@ -633,10 +629,9 @@
   into one; `Q` converts EXACTLY by degree elevation (`c1 = p0 + ⅔(c − p0)`, `c2 = p + ⅔(c − p)`);
   and an `A` becomes cubics. **One segment kind is what makes an affine placement a transform of
   CONTROL POINTS and nothing else** — a Bézier is a convex combination of its own four points, so
-  an affine map commutes with it. That is also why **the axis-aligned gate binds on `"e"` and NOT
-  on `"p"`**: the `"e"` form carries rx and ry with no rotation term, so under a rotation or a skew
-  it would export an upright ellipse the file does not contain, while a cubic path under the same
-  matrix is still exactly itself. A rotated or skewed `<path>` therefore KEEPS its descriptor.
+  an affine map commutes with it. That is also why **the axis-aligned gate (above) binds on `"e"`
+  and NOT on `"p"`**: a cubic path under a rotation or skew is still exactly itself, so a rotated or
+  skewed `<path>` KEEPS its descriptor.
   Extending the gate to `"p"` is a needless refusal with no defect behind it; both arms are pinned
   in one test, since gating neither and gating both each pass half a pair.
   - **And the same property is why this form may round at `PRECISION` where the arc above could
@@ -668,15 +663,15 @@
   a `.map` at the call site rather than a flag on `parse`, because the decision belongs to the
   caller.
 - **`SvgPath.arc_params` is shared by the sampler and the cubic emitter, so the measured points and
-  the drawn curve cannot disagree about the same arc.** A second copy of SVG F.6.5/F.6.6 is §14b's
-  `LbrnMetadata` bug in the densest part of the format: `b`, `d` and the job box come from the
-  points while the client DRAWS the cubics, so a divergence surfaces as a picture contradicting the
-  readout beside it.
+  the drawn curve cannot disagree about the same arc.** A second copy of SVG F.6.5/F.6.6 is
+  the `LbrnMetadata` second-copy bug in the densest part of the format: `b`, `d` and the job box
+  come from the points while the client DRAWS the cubics, so a divergence surfaces as a picture
+  contradicting the readout beside it.
 - **`Dxf.de_boor` is the repeated-parameter case of `Dxf.blossom`, not a second copy of the
   recurrence.** De Boor's algorithm is the polar form with every level handed the same `u`, so
   `de_boor` calls into `blossom`: the flattened points and the extracted cubics come out of ONE
   evaluation and cannot describe different curves on the same spline. A second copy would be
-  §14b's `LbrnMetadata` bug where it is hardest to notice — both copies draw a plausible spline.
+  the `LbrnMetadata` second-copy bug where it is hardest to notice — both copies draw a plausible spline.
   **The evaluation path is bit-identical, same operations in the same order**, which is why the
   spline-free fixtures' digests (`sample.dxf`, `plate.dxf`) did not move with it.
 - **The `d` string is built from parsed numbers, never from the author's markup, and that is what
@@ -702,9 +697,9 @@
     The payload pays for a descriptor riding BESIDE the thinned points it improves on, while the
     thumbnail leg has no thinning stage and no points to keep, so the descriptor REPLACES every
     sample of a span. Do not carry the payload's arithmetic across.
-- **Counting a file's text is not counting what a traversal yields.** A line-grep misses every CRLF
-  DXF; counting LightBurn `B<a> <b>` ops misses that instances share geometry by `VertID`/`PrimID`,
-  so the emitted cubics are several times the op count; grepping `d` attributes for curve command
+- **Counting a file's text is not counting what a traversal yields.** A DXF line-grep reads
+  half-records (above); counting LightBurn `B<a> <b>` ops misses that instances share geometry by
+  `VertID`/`PrimID`, so the emitted cubics are several times the op count; grepping `d` attributes for curve command
   letters over-counts badly against lexing them. **Count through the parser**, on the same
   traversal the renderer uses; a text-level count is a different question wearing the same units.
 - **A DXF spline's Bézier extraction is exact for degree 3 with unit weights, and refused
@@ -715,8 +710,8 @@
   spline is refused** — a rational cubic is a RATIO of polynomials and an SVG `C` is a polynomial,
   so no cubic draws one, and emitting the projected control points anyway would put a curve that is
   not the file's into a picture the thumbnail draws INSTEAD of the points. **The refusal is
-  TALLIED, as `SPLINE(rational)`**: `SPLINE` is in `ENTITY_TYPES`, so the type-based tally no longer
-  fires for it and a silent drop would leave the status line stating that nothing was skipped.
+  TALLIED, as `SPLINE(rational)`** — `SPLINE` is in `ENTITY_TYPES` (the promotion rule under the
+  unreadable-entity bullet above).
   Rational splines are rare in real files, so the fixture has to MAKE one rather than find one.
   - **The rational test reads the homogeneous control points, not the file's code 41 or its
     rational flag.** `Dxf.homogeneous` IGNORES a weight run that does not match the control points
@@ -739,8 +734,8 @@
   before deciding a bump was missed. (A deployed number is still spent — the first bullet above.)
 - **Both DXF revisions move together whenever `each_geometry` changes**, because that one traversal
   feeds the thumbnail AND the payload: `Dxf::THUMBNAIL_REVISION` and `DxfGeometry::FORMAT_REVISION`
-  both, and **never `Geometry::SHARED_REVISION`**, which would re-render every `.lbrn2`, `.mage` and
-  `.svg` payload for a DXF-only change. **A revision tracks what the renderer does to REAL files,
+  both, and **never `Geometry::SHARED_REVISION`** (the shared-term rule above: a DXF-only change
+  must not re-measure the other formats). **A revision tracks what the renderer does to REAL files,
   not what the fixtures happen to hold**: `sample.dxf` and `plate.dxf` hold no spline, no BLOCKS
   section and no non-zero bulge, so their digests stay still across changes that redraw many real
   DXFs. `entities.dxf` is what makes the digest guard able to fail: one two-span degree-3 SPLINE, a
@@ -749,9 +744,8 @@
   entity `entities.dxf` contains should move its digests while the two narrow fixtures' stay still
   — a move there means the change reached geometry it has no business touching; a change to an
   entity it does not contain will not move them, which is the signal to add that entity to the
-  fixture. A fifth entity type gets a fifth part of
-  that fixture, not a fourth fixture; add a fixture the moment a guard's subject is not represented
-  in what it scans.
+  fixture — as a new part of `entities.dxf`, not a fourth fixture. A guard's subject must be
+  represented in what it scans.
 - **The element a shape draws as has one definition, `lib/shape_svg.js`, and it writes no
   presentation.** Three callers want three presentations of one shape — the Measure view's class +
   layer colour under a transparent hit twin, the print sheet's black 0.2 mm, the exporter's layer
@@ -785,13 +779,12 @@
     needs, and exact wherever the leftmost point is a node. **It returns nil for any command outside
     `M`/`L`/`C`/`Z`**: an arc's flags sit among its numbers and would be averaged into a coordinate.
     A print-sheet assertion that counts `g polygon` reads a printed curve as a MISSING PART.
-- **The export is normalized to the origin and its canvas size is the part size.** `width="{w}mm"`
-  plus a viewBox spanning the same `w` is the ENTIRE scale mechanism — the same pair the print
-  sheet uses, no transform and no dpi constant — so a px width draws an identical-looking file that
-  is silently the wrong size in an application that will cut it. ONE translate for the whole
-  selection, so several selected parts keep their relative positions; and normalizing at all is
-  what stops a part pulled out of a 1200 mm sheet importing as a speck in an empty canvas. The root
-  is created IN the SVG namespace so the serialiser writes `xmlns` itself; never ALSO
+- **The export is normalized to the origin and its canvas size is the part size.** Its scale is
+  the print sheet's mechanism (`width="{w}mm"` over a viewBox spanning `w`, above), so a px width
+  draws an identical-looking file that is silently the wrong size in an application that will cut
+  it. ONE translate for the whole selection, so several selected parts keep their relative
+  positions; and normalizing at all is what stops a part pulled out of a 1200 mm sheet importing as
+  a speck in an empty canvas. The root is created IN the SVG namespace so the serialiser writes `xmlns` itself; never ALSO
   `setAttribute("xmlns", …)`: the XML serialization algorithm would declare it twice, which is
   also why `print_sheet.js#sheetDocuments` strips the attribute.
 - **The export uses the layer colour where the print sheet uses black, and that divergence is
@@ -827,9 +820,9 @@
 - **The mm/in toggle changes words, never geometry.** The payload is millimetres and stays so;
   `measure_controller.js#length` is the ONE place a payload number becomes text, and it converts
   there and nowhere earlier. The **SVG export and the print sheet's scale do not read the unit** —
-  `width="{w}mm"` over a viewBox is the whole scale mechanism of both, so routing the toggle into
-  either changes the physical size of a file somebody cuts. The sheet's size LABELS do follow it,
-  through the injected `sizeLabel` (the paper and the readout must not disagree — the printed size
+  both scale by the `mm` width over a viewBox (above), so routing the toggle into either changes
+  the physical size of a file somebody cuts. The sheet's size LABELS do follow it, through the
+  injected `sizeLabel` (the paper and the readout must not disagree — the printed size
   label bullet above); the calibration ruler's "100 mm" does not, because it certifies the scale
   rather than reporting a part. A measurement line is kept as the CLOSURE that wrote it
   (`setReadout`), so a flip rewrites the line on screen; every plain `setStatus` drops it, so a flip
