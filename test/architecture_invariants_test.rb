@@ -1435,4 +1435,53 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
                  "older build while it rebuilds), `current_build?` to MEASURE from it, `in_flight?` " \
                  "for a job believed coming, `failed?` for the retryable terminal state."
   end
+
+  # AN ENUM KEEPS A VALUE OUTSIDE ITS LIST AND REPORTS IT; IT NEVER RAISES ON ONE. Declared without
+  # `validate: true`, an enum raises ArgumentError at the assignment, before any validation runs,
+  # and no controller answers a bare ArgumentError (this file's rescue_from guard): a v1 client
+  # that posts a status off the list gets a 500, where a validation error is a 422. Declared with
+  # it, the value is kept and `valid?` adds the "is not included in the list" every door reports.
+  #
+  # ASKED OF THE LOADED CLASSES, NOT THE SOURCE: `defined_enums` sees an enum declared in a concern
+  # or through a helper, where a pattern over `enum :` lines sees one spelling. The exact set is
+  # asserted first, so the loop cannot pass over nothing (§14e) and a new enum is an edit here. An
+  # enum is not free: each value becomes a predicate, a bang writer and a scope on the model, which
+  # is why Node.kind, Preview.status, Project.kind, FileAttachment.role and the two `unit`s stay
+  # plain lists (each says why beside its validation).
+  ENUM_ATTRIBUTES = [
+    %w[BuildLogEntry entry_type], %w[FileLink kind], %w[Item item_type], %w[Item origin],
+    %w[Model origin], %w[Model print_status], %w[Preview kind], %w[Preview source],
+    %w[PrintRun outcome], %w[Project status], %w[Project visibility], %w[ProjectBlock kind],
+    %w[Task status]
+  ].freeze
+  OFF_LIST = "not-in-the-list".freeze
+
+  test "every enum keeps a value outside its list and reports it as an inclusion error" do
+    Rails.application.eager_load!
+    # Named classes, and the enums each declares itself: a subclass inherits `defined_enums`, and
+    # another test's anonymous subclass would otherwise be found here in whichever order it ran.
+    found = ApplicationRecord.descendants.select(&:name).flat_map do |model|
+      inherited = model.superclass.respond_to?(:defined_enums) ? model.superclass.defined_enums.keys : []
+      (model.defined_enums.keys - inherited).map { |attribute| [ model.name, attribute ] }
+    end.sort
+    assert_equal ENUM_ATTRIBUTES, found,
+                 "The enums the models declare are not the ones this guard lists. Before adding a " \
+                 "pair here, check that none of the predicates, bang writers and scopes the new enum " \
+                 "generates collides with a method the model or Ruby already has"
+
+    found.each do |model, attribute|
+      record = model.constantize.new
+      begin
+        record.public_send("#{attribute}=", OFF_LIST)
+      rescue ArgumentError => e
+        flunk "#{model}.#{attribute} raised on a value outside its list (#{e.message}). Add " \
+              "`validate: true` to the enum: without it the assignment raises before validation " \
+              "runs, and the v1 API answers an ArgumentError with a 500, not a 422"
+      end
+      record.valid?
+      assert record.errors.of_kind?(attribute, :inclusion),
+             "#{model}.#{attribute} accepted #{OFF_LIST.inspect} with no inclusion error: " \
+             "#{record.errors.full_messages.to_sentence.presence || 'no errors at all'}"
+    end
+  end
 end

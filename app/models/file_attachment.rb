@@ -305,6 +305,8 @@ class FileAttachment < ApplicationRecord
   end
 
   validates :node_id, presence: true
+  # Not an enum: it would define a scope named `model`, and a per-row `image?` that asks the role
+  # beside class-level predicates (`inline_image?`, `photo?`) that ask the filename.
   validates :role, inclusion: { in: ROLES }
   validate :node_belongs_to_user, if: :will_save_change_to_node_id?
 

@@ -17,7 +17,7 @@ module FileDetails
                               .where(node_id: node.node_id, attachable_type: "Project")
                               .includes(:attachable).to_a
     attached = attachments.filter_map { |a|
-      [ a.attachable, a ] if a.attachable && a.attachable.status != "archived"
+      [ a.attachable, a ] if a.attachable && !a.attachable.archived?
     }.sort_by { |project, _| name_key(project) }
     scope = current_user.projects.where.not(status: "archived")
     attached_ids = attachments.map(&:attachable_id)

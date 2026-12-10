@@ -43,16 +43,14 @@ class Model < ApplicationRecord
 
   validates :title, presence: true
   validates :slug, presence: true, uniqueness: { scope: :user_id }
-  validates :print_status, inclusion: { in: PRINT_STATUSES }
-  validates :origin, inclusion: { in: ROW_ORIGINS }
+  enum :print_status, PRINT_STATUSES.index_with(&:itself), validate: true
+  enum :origin, ROW_ORIGINS.index_with(&:itself), validate: true
 
   scope :by_status, ->(s) { where(print_status: s) if s.present? }
 
   # What the 3D models view and a folder's model strip show. A dismissed auto model is the user's
   # permanent "I do not want this"; the row survives only so the next sweep does not recreate it.
   scope :catalogued, -> { where(dismissed_at: nil) }
-
-  def auto? = origin == "auto"
 
   # A sweep-made model whose files are all gone. The catalog hides it rather than dismissing or
   # destroying it (the row returns the moment a file does; docs/invariants/model-intake.md), and

@@ -54,6 +54,13 @@ class ProjectTest < ActiveSupport::TestCase
     assert_not @user.projects.build(name: "x", status: "bogus").valid?
   end
 
+  test "active lists the projects whose status is active and no others" do
+    active = @user.projects.create!(name: "on the bench", status: "active")
+    Project::STATUSES.without("active").each { |status| @user.projects.create!(name: status, status:) }
+
+    assert_equal [ active.id ], @user.projects.active.pluck(:id)
+  end
+
   test "defaults status to planning" do
     project = @user.projects.create!(name: "x")
     assert_equal "planning", project.status

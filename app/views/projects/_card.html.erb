@@ -35,7 +35,7 @@
     three columns come off the row this card already holds, so the badge costs no query on the
     index or on Recent.
   %>
-  <% if project.status == "planning" && project.discovered_at.present? && project.opened_at.nil? %>
+  <% if project.planning? && project.discovered_at.present? && project.opened_at.nil? %>
     <span class="badge project-new status-planning">New</span>
   <% else %>
     <span class="badge status-<%= project.status %>"><%= project.status.humanize %></span>
@@ -50,7 +50,7 @@
   <% unless project.kind == Project::Kind::DEFAULT %>
     <span class="badge project-kind"><%= project.kind_label %></span>
   <% end %>
-  <% if project.status == "archived" %>
+  <% if project.archived? %>
     <%= button_to "Unarchive", unarchive_project_path(project), method: :patch, class: "linkbtn" %>
   <% end %>
 </div>

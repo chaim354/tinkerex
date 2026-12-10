@@ -8,8 +8,8 @@ class Readme
         return Live.note("No tasks yet.") if tasks.empty?
 
         tasks.map do |task|
-          box = task.status == "done" ? "x" : " "
-          "- [#{box}] #{Live.cell(task.title)}#{' *(doing)*' if task.status == 'doing'}"
+          box = task.done? ? "x" : " "
+          "- [#{box}] #{Live.cell(task.title)}#{' *(doing)*' if task.doing?}"
         end.join("\n")
       end
     end

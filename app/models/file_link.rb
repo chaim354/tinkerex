@@ -20,8 +20,8 @@ class FileLink < ApplicationRecord
   belongs_to :user
 
   validates :from_node_id, :to_node_id, presence: true
-  validates :kind, inclusion: { in: KINDS }
-  validate  :not_a_self_link
+  enum :kind, KINDS.index_with(&:itself), validate: true
+  validate :not_a_self_link
 
   # Both directions in one predicate: the file page needs both, in one query. Both halves are
   # indexed.

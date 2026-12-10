@@ -40,7 +40,7 @@
     first option, and saving any other field would silently unarchive the project. See
     ProjectsController#project_params, which drops the value even if one is hand-posted.
   %>
-  <% unless project.status == "archived" %>
+  <% unless project.archived? %>
     <label class="field">
       <span>Status</span>
       <%= f.select :status,

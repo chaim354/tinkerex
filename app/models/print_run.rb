@@ -11,7 +11,7 @@ class PrintRun < ApplicationRecord
   before_validation { self.user ||= model&.user }
 
   validates :printed_on, presence: true
-  validates :outcome, inclusion: { in: OUTCOMES }
+  enum :outcome, OUTCOMES.index_with(&:itself), validate: true
 
   after_save    :sync_model_status
   after_destroy :sync_model_status
@@ -29,6 +29,6 @@ class PrintRun < ApplicationRecord
   def sync_model_status
     latest = PrintRun.where(model_id: model_id).order(:printed_on, :id).last
     return unless latest
-    model.update_column(:print_status, latest.outcome == "success" ? "printed" : "failed")
+    model.update_column(:print_status, latest.success? ? "printed" : "failed")
   end
 end

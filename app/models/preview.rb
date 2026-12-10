@@ -28,9 +28,11 @@ class Preview < ApplicationRecord
   SOURCES = %w[renderer viewer].freeze
 
   validates :node_id, presence: true
-  validates :kind,    inclusion: { in: KINDS }
+  enum :kind, KINDS.index_with(&:itself), validate: true
+  # Not an enum: a generated `ready?` or `Preview.ready` is the bare comparison the predicates below
+  # keep out of consumers, in a spelling test/architecture_invariants_test.rb's sweep cannot see.
   validates :status,  inclusion: { in: STATUSES }
-  validates :source,  inclusion: { in: SOURCES }
+  enum :source, SOURCES.index_with(&:itself), validate: true
   # One row per (user, node, kind). `version_id` is a mutable column recording which content the
   # asset was rendered from, repointed by Enqueue; keying on it would mint a row on every save.
   validates :node_id, uniqueness: { scope: %i[user_id kind] }
@@ -57,10 +59,6 @@ class Preview < ApplicationRecord
 
   # A real render or fetch error — the one terminal state an eager seam retries.
   def failed? = status == "failed"
-
-  # The maker chose this picture in the 3D viewer (`SOURCES`): no renderer may replace it while
-  # the content it shows is still the file's.
-  def viewer? = source == "viewer"
 
   # This row's artifact is data a surface measures from (`MEASURED_KINDS`), not a picture.
   def measured? = MEASURED_KINDS.include?(kind)

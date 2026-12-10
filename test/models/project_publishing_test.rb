@@ -24,6 +24,16 @@ class ProjectPublishingTest < ActiveSupport::TestCase
     assert_includes @project.errors[:visibility], "is not included in the list"
   end
 
+  # One row per visibility, every predicate asked of each: a predicate answered from the wrong
+  # value is right for two of the three, so a test of one visibility cannot see it.
+  test "each visibility answers published, unlisted and publicly listed its own way" do
+    { "private" => [ false, false, false ], "unlisted" => [ true, true, false ],
+      "public" => [ true, false, true ] }.each do |visibility, expected|
+      @project.visibility = visibility
+      assert_equal expected, [ @project.published?, @project.unlisted?, @project.publicly_listed? ], visibility
+    end
+  end
+
   # --- the token -----------------------------------------------------------------------------
 
   test "leaving private mints 32 hex characters" do
@@ -106,5 +116,17 @@ class ProjectPublishingTest < ActiveSupport::TestCase
 
     assert_equal [ public_p, unlisted ].map(&:id).sort, @user.projects.published.pluck(:id).sort
     assert_equal [ public_p.id ], @user.projects.publicly_listed.pluck(:id)
+  end
+
+  # The visibility enum is declared `scopes: false`. A scope is a class method named after its
+  # value, and on a class `private` and `public` are Ruby's own: the ones that say which methods
+  # of Project can be called from outside it.
+  test "the visibility enum defines no scopes, so private and public on the class stay Ruby's" do
+    assert_equal [ Module, Module ], [ Project.method(:private).owner, Project.method(:public).owner ]
+    %i[unlisted not_private not_unlisted not_public].each { |scope| assert_not_respond_to Project, scope }
+
+    @user.projects.create!(name: "Lathe", visibility: "unlisted")
+    public_p = @user.projects.create!(name: "Kiln", visibility: "public")
+    assert_equal [ public_p.id ], Project.publicly_listed.where(user: @user).pluck(:id)
   end
 end

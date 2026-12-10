@@ -30,7 +30,7 @@ class ProjectBlock < ApplicationRecord
 
   before_validation { self.key = self.class.new_key if key.blank? }
 
-  validates :kind, inclusion: { in: KINDS }
+  enum :kind, KINDS.index_with(&:itself), validate: true
   validates :key, presence: true, format: { with: KEY_FORMAT }, uniqueness: { scope: :project_id }
   validates :heading, length: { maximum: HEADING_MAX }
   # Unconditional, like every other bound on this row: `url` is storable on any kind through a
