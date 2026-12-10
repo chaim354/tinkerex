@@ -201,7 +201,7 @@ ssh -o BatchMode=yes kamal1@192.168.1.95 'docker exec -e DRY_RUN=1 $(docker ps -
 Read its count against what this deploy shipped, from the baseline SHA you took in §1:
 
 ```bash
-git diff <baseline-sha>..<new-sha> -- app/services/maker/previews/ \
+git diff <baseline-sha>..<new-sha> -- app/models/previews/ \
   | grep -E '^[-+].*(THUMBNAIL_REVISION|PAPER|INK|MATERIAL|ACCENT) =|^[-+][[:space:]]+"[a-z0-9]+"[[:space:]]+=>'
 ```
 
@@ -217,7 +217,7 @@ The sweep writes only preview rows and jobs, and a row keeps its current picture
 
 ```bash
 ssh -o BatchMode=yes kamal1@192.168.1.95 'docker exec -i $(docker ps -qf name=^tinkerex-web-share-) bin/docker-entrypoint bin/rails runner -' \
-  <<< 'puts SolidQueue::ReadyExecution.joins(:job).where(solid_queue_jobs: { class_name: "Maker::GeneratePreviewJob" }).count'
+  <<< 'puts SolidQueue::ReadyExecution.joins(:job).where(solid_queue_jobs: { class_name: "GeneratePreviewJob" }).count'
 ```
 
 — then dry-run again: it must read **0**. Failed renders are not retried by the sweep and do not
