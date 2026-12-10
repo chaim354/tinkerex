@@ -30,7 +30,7 @@ const SSAA: u32 = 3;
 /// every thumbnail MULTIPLIED onto a themed card, so white becomes the card and the model stays the
 /// model in both themes; a ground even a shade off white survives that as a tinted square. (It was
 /// a dark `#202228`, which made every STL a dark tile among white ones.) The Rails side's
-/// `Maker::Previews::Palette::PAPER` is the same value, and `palette_test.rb` parses this line to
+/// `Previews::Palette::PAPER` is the same value, and `palette_test.rb` parses this line to
 /// hold them equal — keep it a literal array of three hex bytes.
 const BG: [u8; 3] = [0xff, 0xff, 0xff];
 /// Base material colour: `#7f7b73`, the palette's warm mid grey (`Palette::MATERIAL` and the CSS

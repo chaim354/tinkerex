@@ -62,7 +62,7 @@
 # down to tens of MB.
 #
 # tools/stl-thumbnailer is deliberately NOT excluded by this: the image DOES compile it
-# (see the Dockerfile's stl-thumbnailer stage), because Maker::Previews::Stl execs the
+# (see the Dockerfile's stl-thumbnailer stage), because Previews::Stl execs the
 # resulting binary server-side. It used to live under client/stl-thumbnailer, which is why
 # this file once carried a re-include exception (`!/client/stl-thumbnailer`) — that crate
 # is a server-side tool that was misfiled under client/, not a client dependency, so it

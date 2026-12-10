@@ -46,7 +46,7 @@ FROM base AS build
 # `cmake` IS HERE FOR rugged, which compiles libgit2 from source at gem-install time.
 #
 # AND libgit2 IS BUILT WITHOUT HTTPS OR SSH, WHICH IS THE CORRECT MINIMAL BUILD RATHER THAN A
-# WORKAROUND -- nothing in this app talks to a git REMOTE. Maker::Git::LocalRepo does local object,
+# WORKAROUND -- nothing in this app talks to a git REMOTE. Git::LocalRepo does local object,
 # tree and ref work against a directory. Turning both off drops the OpenSSL dependency entirely.
 #
 # IT IS ALSO WHAT MAKES THE BUILD WORK AT ALL, and finding that out needed a real image build --
@@ -106,7 +106,7 @@ RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile
 # (tools/stl-thumbnailer, euc Apache/MIT). Built here and copied into the runtime image so the
 # preview pipeline renders STL thumbnails server-side with zero graphics-stack dependencies.
 # Independent of `base`, so it builds in parallel. It lives under tools/, not client/, because
-# it is a SERVER-side binary the Rails process execs (Maker::Previews::Stl) — despite the Rust
+# it is a SERVER-side binary the Rails process execs (Previews::Stl) — despite the Rust
 # source, it is not part of the client/ desktop app and has no path dependency from anything
 # there. That is also why .dockerignore needs no re-include exception for it: tools/ is never
 # excluded in the first place.
@@ -120,7 +120,7 @@ RUN cargo build --release && strip target/release/stl-thumbnailer
 
 # ---- resvg: SVG→PNG rasterizer (Rust, MPL-2.0/Apache — permissive, CLAUDE.md §9). A single
 # static binary, NO GPU/OpenGL/Mesa. Powers the SVG/DXF/LightBurn thumbnail path
-# (Maker::Previews::SvgRasterizer). Built here, copied to PATH in the final stage. Independent of
+# (Previews::SvgRasterizer). Built here, copied to PATH in the final stage. Independent of
 # `base`, so it builds in parallel. Arch-neutral for the same reason as stl-thumbnailer: cargo
 # builds it from source for the stage's own platform.
 FROM docker.io/library/rust:1-slim AS resvg
@@ -144,7 +144,7 @@ RUN curl -fsSL "https://github.com/klippa-app/pdfium-cli/releases/download/${PDF
 # small static binary: the tarball carries its own VTK, OCCT, GDAL, USD etc. in lib/, and through the
 # OCCT plugin it is what gives STEP/IGES a preview at all. OCCT is LGPL and stays process-isolated in
 # the f3d subprocess — the same posture §9 takes for the GPL sidecars and the FUSE drivers, and the
-# reason Maker::Previews::Mesh shells out rather than linking. (The tarball ships OCCT's own LGPL
+# reason Previews::Mesh shells out rather than linking. (The tarball ships OCCT's own LGPL
 # licence text at share/licenses/occt/, which the COPY below carries into the image with it.)
 #
 # xz-utils IS required: ruby:slim has GNU tar but no `xz`, and `tar -J` shells out to it, so the
@@ -157,7 +157,7 @@ RUN curl -fsSL "https://github.com/klippa-app/pdfium-cli/releases/download/${PDF
 # (config/deploy.yml `builder.arch`); the amd64 half takes the tarball as before. An arm64 build --
 # a stranger's Pi, an Apple-silicon `docker build` -- gets an EMPTY /opt/f3d holding only a README
 # that says why, instead of a failed build. The final stage's COPY and F3D_BIN stay the same on
-# both: Maker::Previews::Mesh#available? rescues ENOENT on the absent binary and answers false, so
+# both: Previews::Mesh#available? rescues ENOENT on the absent binary and answers false, so
 # on arm64 .obj/.step/.iges and the other F3D formats show the generic icon where amd64 shows a
 # thumbnail. That is the whole cost -- STL, SVG/DXF/LightBurn, PDF and Gerber are rendered by the
 # arch-neutral binaries above and are unaffected. Building F3D from source for arm64 means building
@@ -184,7 +184,7 @@ RUN if [ "${TARGETARCH}" = "amd64" ]; then \
         "linux/${TARGETARCH} ($(uname -m)), so the Dockerfile's f3d stage left this directory empty" \
         "on purpose rather than fail the build." \
         "" \
-        "What that costs: Maker::Previews::Mesh#available? answers false when /opt/f3d/bin/f3d is" \
+        "What that costs: Previews::Mesh#available? answers false when /opt/f3d/bin/f3d is" \
         "absent, so STEP/IGES/OBJ (and gltf/glb/ply/off/dae/wrl/3ds/fbx) files show the generic" \
         "icon instead of a rendered thumbnail. STL, SVG/DXF/LightBurn, PDF and Gerber thumbnails" \
         "are unaffected: those renderers are built for every architecture." \
@@ -202,7 +202,7 @@ FROM base
 # The list is DERIVED, not guessed: `readelf -d` across the f3d binary and every bundled .so shows
 # libX11 as the only external NEEDED beyond glibc/libstdc++/libcrypto (all already in base). The
 # rest is the GL stack, which VTK dlopens — invisible to ldd, so it was settled by running a real
-# render. F3D renders OFFSCREEN (Maker::Previews::Mesh always passes --output): no X server, no GPU,
+# render. F3D renders OFFSCREEN (Previews::Mesh always passes --output): no X server, no GPU,
 # so Mesa's software EGL is what actually draws.
 #   libegl1        the vendor-neutral GLVND loader — DISPATCH ONLY, it draws nothing on its own
 #   libegl-mesa0   the Mesa EGL driver the loader dlopens; WITHOUT IT EGL finds no device and the
@@ -213,7 +213,7 @@ FROM base
 # derived list kept unconditional beats a TARGETARCH-gated second copy of it that must stay derived.
 #
 # `nodejs` IS THE GERBER THUMBNAILER'S RUNTIME AND NOTHING ELSE'S. tools/gerber-svg is the pinned
-# tracespace bundle (MIT) under node; Maker::Previews::Gerber exec's it as a SUBPROCESS exactly the
+# tracespace bundle (MIT) under node; Previews::Gerber exec's it as a SUBPROCESS exactly the
 # way this image's resvg, pdfium, f3d and stl-thumbnailer are exec'd — nothing is linked into Rails
 # and no npm package is installed at runtime, because the bundle is built at development time by
 # bin/build-tracespace and committed. Without it every Gerber layer, drill file and zipped export
@@ -257,19 +257,19 @@ RUN apt-get update -qq && \
     apt-get upgrade -y --no-install-recommends && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
-# The STL thumbnailer binary on PATH → Maker::Previews::Stl#available? is true on the server,
+# The STL thumbnailer binary on PATH → Previews::Stl#available? is true on the server,
 # so STL uploads get a real thumbnail (no F3D/Mesa). root:root 0755 → runnable by the rails user.
 COPY --from=stl-thumbnailer /build/target/release/stl-thumbnailer /usr/local/bin/stl-thumbnailer
 
-# The resvg binary on PATH → Maker::Previews::SvgRasterizer#available? is true on the server,
+# The resvg binary on PATH → Previews::SvgRasterizer#available? is true on the server,
 # so SVG/DXF/LightBurn uploads get a PNG thumbnail.
 COPY --from=resvg /out/bin/resvg /usr/local/bin/resvg
 
-# The pdfium binary on PATH → Maker::Previews::Pdf#available? is true, so PDF uploads get a page-1
+# The pdfium binary on PATH → Previews::Pdf#available? is true, so PDF uploads get a page-1
 # PNG grid thumbnail. (The detail view embeds the whole PDF via the browser's own viewer — no tool.)
 COPY --from=pdfium /tmp/pdfium /usr/local/bin/pdfium
 
-# F3D → Maker::Previews::Mesh#available? is true, so .obj/.step/.stp/.iges/.igs/.brep and the mesh
+# F3D → Previews::Mesh#available? is true, so .obj/.step/.stp/.iges/.igs/.brep and the mesh
 # formats gltf/glb/ply/off/dae/wrl/3ds/fbx get a thumbnail
 # instead of falling through to `unsupported`.
 #

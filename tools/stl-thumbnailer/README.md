@@ -32,8 +32,8 @@ anti-aliasing → encode PNG with [`image`].
 The picture is **ink on paper**: a warm mid-grey material (`#7f7b73`, reached
 exactly by a face square-on to the key light) on a **pure-white** ground. The
 Tinkerex web app multiplies every thumbnail onto a themed card, so the ground
-must be exactly white; both values mirror `Maker::Previews::Palette` and the
-CSS tokens, and `test/services/maker/previews/palette_test.rb` (in the Rails
+must be exactly white; both values mirror `Previews::Palette` and the
+CSS tokens, and `test/models/previews/palette_test.rb` (in the Rails
 app) parses `src/lib.rs` to hold them equal. A colour change needs the Rails
 side's `Stl::THUMBNAIL_REVISION` bumped too, or nothing re-renders.
 
