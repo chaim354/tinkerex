@@ -1,12 +1,12 @@
 <%#
   Filter the library by file type. Choosing a type switches to a FLAT, whole-library list of it;
   types compose, so "all my STLs and 3MFs" is two choices. Rendered in both modes, so a filter can
-  be started from inside a folder (and immediately leaves it — see #index).
+  be started from inside a folder (and immediately leaves it — see Library::Listing).
 
   A DROPDOWN OF WHAT THE LIBRARY ACTUALLY HOLDS, NOT A WALL OF WHAT THE VOCABULARY KNOWS. The chip
   row this replaces rendered every extension in `ROLE_BY_EXT` — ~35 chips, most of them types the
   user has never owned — plus a free-text box for the ones it had never heard of. The options here
-  come from `FilesController#ext_facets`, so everything offered exists and everything that exists is
+  come from `Library::Listing#ext_facets`, so everything offered exists and everything that exists is
   offered, counts included. The free-text box is gone with the wall it stood beside: there is
   nothing left for it to reach.
 
@@ -15,8 +15,8 @@
   be an option whose selection changes nothing, since `add_ext` unions into `ext`.
 %>
 <div class="ext-filter">
-  <% slots_left = ext_slots_left?(@exts) %>
-  <% groups = ext_facet_groups(@ext_facets, @exts) %>
+  <% slots_left = ext_slots_left?(@listing.exts) %>
+  <% groups = ext_facet_groups(@listing.ext_facets, @listing.exts) %>
 
   <%#
     A plain GET form with an inline `onchange`, exactly like the grid's sort form above — no
@@ -34,8 +34,8 @@
     condition, not to a control.
   %>
   <form method="get" action="<%= files_path %>" class="ext-picker">
-    <% if @exts.any? %><input type="hidden" name="ext" value="<%= @exts.join(',') %>"><% end %>
-    <% if @q %><input type="hidden" name="q" value="<%= @q %>"><% end %>
+    <% if @listing.exts.any? %><input type="hidden" name="ext" value="<%= @listing.exts.join(',') %>"><% end %>
+    <% if @listing.query %><input type="hidden" name="q" value="<%= @listing.query %>"><% end %>
     <label class="muted" for="ext-add">Type</label>
     <% if groups.any? %>
       <%# The bare word or nothing, NEVER an interpolated true/false. `disabled` is a BOOLEAN
@@ -47,7 +47,7 @@
           opened the page.) %>
       <select name="add_ext" id="ext-add" onchange="this.form.requestSubmit()"
               <%= "disabled" unless slots_left %> title="<%= ext_limit_title unless slots_left %>">
-        <option value="" disabled selected><%= @exts.any? ? "Add a type…" : "All types" %></option>
+        <option value="" disabled selected><%= @listing.exts.any? ? "Add a type…" : "All types" %></option>
         <% groups.each do |label, entries| %>
           <optgroup label="<%= label %>">
             <% entries.each do |ext, count| %>
@@ -63,11 +63,11 @@
     <% else %>
       <%# Not "no types" — an empty library, or one whose every remaining type is already active.
           A select with only a disabled placeholder in it is a control that cannot be used. %>
-      <span class="muted" id="ext-add"><%= @exts.any? ? "no other types" : "no files yet" %></span>
+      <span class="muted" id="ext-add"><%= @listing.exts.any? ? "no other types" : "no files yet" %></span>
     <% end %>
   </form>
 
-  <% if @exts.any? %>
+  <% if @listing.exts.any? %>
     <%# The active set. aria-current, NOT aria-pressed: these are LINKS (a GET, a shareable URL),
         and aria-pressed is only supported on role=button — on a link it is invalid ARIA a screen
         reader is free to ignore, which would leave the active state announced by nothing but a
@@ -76,13 +76,13 @@
         No sort params, for the reason ext_toggle_path gives: the sort lives in a cookie, so pinning
         it here only bakes a stale choice into a URL someone copies. %>
     <span class="ext-active">
-      <% @exts.each do |ext| %>
-        <%= link_to ext_toggle_path(ext, @exts, q: @q), class: "chip active", "aria-current": "true",
+      <% @listing.exts.each do |ext| %>
+        <%= link_to ext_toggle_path(ext, @listing.exts, q: @listing.query), class: "chip active", "aria-current": "true",
                     title: "Remove .#{ext} from the filter" do %>
           .<%= ext %><span class="chip-x" aria-hidden="true">×</span>
         <% end %>
       <% end %>
-      <%= link_to "Clear filter", files_path({ q: @q }.compact), class: "muted clear-filter" %>
+      <%= link_to "Clear filter", files_path({ q: @listing.query }.compact), class: "muted clear-filter" %>
     </span>
   <% end %>
 </div>

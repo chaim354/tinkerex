@@ -10,7 +10,7 @@ class SearchController < ApplicationController
   PER_GROUP = 5
   # The Files group's stacks are built among the first STACK_SCAN matches by name. A stack's members
   # share a folder and a name, so they sort together; past the bound each file counts as one figure.
-  STACK_SCAN = FilesController::FLAT_LIMIT
+  STACK_SCAN = Library::Listing::FLAT_LIMIT
 
   # A Files-group row standing for a version stack: the stack, and its latest member's node, which
   # the row links to. `id` is the node's, as a file row's is (the `folders` map is keyed by it).

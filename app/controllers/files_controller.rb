@@ -65,126 +65,25 @@ class FilesController < ApplicationController
   # The type filter's whitelist (#index). EXT_RE and MAX_EXTS live there.
   include FileTypeFilter
 
-  # GET /files: one folder's children, scoped by `parent_node_id` (a node_id string, not the integer
-  # `id`), so it works on every backend. `params[:folder]` absent or invalid is the library root.
-  #
-  # A type filter (`?ext=`) or a search (`?q=`) is a question about the whole library, so that mode
-  # is flat, ignores ?folder= rather than intersecting with it, and is capped at FLAT_LIMIT.
-  #
-  # Size and mtime come from the port's `stat_all`, never a loop over `stat` (one query per row).
-  # A node tombstoned between the two reads has no key in the answer and is dropped by `select!`,
-  # so one vanished row never 404s the page and `info` is never nil in the view.
+  # GET /files: one folder's children, or, with a type filter (`?ext=`) or a search (`?q=`), every
+  # match in the library. Library::Listing holds what is listed and the rules for it; this action
+  # reads the request (the cookies for view, sort and hidden files included) and adds what only the
+  # page has: the breadcrumb, the upload destination, the addon links and the model strip.
   def index
     @view = resolve_view
-    @sort, @dir = resolve_sort
-    # Read before the two scopes, which both use it, so flat and folder mode cannot answer the
-    # question differently (§14a).
-    @show_hidden = resolve_hidden
-    # Version stacks follow the account setting; the page has no switch of its own. Read before
-    # either scope, because a paged stacked folder pages its figures, which changes the query.
-    @stacking = current_user.stack_versions
-    @stacks = Node::VersionStacks::EMPTY
-    @exts = resolve_exts
-    @q = resolve_query
-    # With no types active the base scope includes folders: finding a folder by name is useful too.
-    @flat = @exts.any? || @q.present?
-    if @flat
-      @folder = nil
-      @crumbs = []
-      # Set so the view never reads an undefined ivar: no folder, so nothing to adopt and no model strip.
-      @folder_project = nil
-      @folder_model = nil
-      # Filters go on the scope, not on the `.order` below, so @match_count counts the rows shown.
-      scope = (@exts.any? ? flat_ext_scope(@exts) : current_user.nodes.present).visible_entries(@show_hidden)
-      # LOWER on both sides: LIKE is case-insensitive on SQLite and not on Postgres (§14e).
-      # `ESCAPE '\'` is load-bearing: SQLite has no default escape character, so without it the
-      # backslashes sanitize_sql_like inserts match literally and a search for "%" finds nothing.
-      scope = scope.where("LOWER(name) LIKE ? ESCAPE '\\'",
-                          "%#{Node.sanitize_sql_like(@q.downcase)}%") if @q
-      @match_count = scope.count
-      # Ordered by the user's sort in SQL, because under a LIMIT the order selects the rows (see
-      # flat_order). The "type" ranking needs active extensions, so a search without types sorts by name.
-      sort_key = (@exts.empty? && @sort == "type") ? "name" : @sort
-      @nodes = scope.order(flat_order(@exts, sort_key, @dir)).limit(FLAT_LIMIT).to_a
-      @truncated = @match_count > FLAT_LIMIT
-      # A stack never crosses a folder, so a flat view's stacks are built from the rows this page
-      # holds. Past FLAT_LIMIT a stack may be missing members, which the truncation banner owns up to.
-      @stacks = Node::VersionStacks.for_nodes(current_user, @nodes.select(&:file?).map(&:node_id)) if @stacking
-    else
-      @folder = current_folder
-      @crumbs = folder_crumbs(@folder)
-      # The project that claims this folder, if any, so the menu offers "Open project" instead of a
-      # verb that would be refused. Unscoped on status: an archived project still owns its folder.
-      # One query, constant in N (page_query_budget_test.rb).
-      @folder_project = @folder && current_user.projects.find_by(folder_node_id: @folder.node_id)
-      # The folder's 3D model, for the model strip. A project's claim wins.
-      @folder_model = (@folder && @folder_project.nil?) ? Model.shown_in_folder(current_user, @folder.node_id) : nil
-      load_model_strip(@folder_model) if @folder_model
-      # The display filter goes on the scope, not on the `.order` chain, so @child_count and the
-      # pages count what is shown.
-      scope = current_user.nodes.present.where(parent_node_id: @folder&.node_id)
-                          .visible_entries(@show_hidden)
-      @paged = paged_folder?
-      # The whole folder's stacks, never one page's, or a stack straddling a page edge would be two.
-      @stacks = Node::VersionStacks.in_folder(current_user, @folder&.node_id, show_hidden: @show_hidden) if @stacking
-      # A paged folder pages figures: every stack member but its first (by the name order) leaves
-      # the query, so the count and OFFSET count what the page draws and no page shifts.
-      if @paged && @stacks.stacks.any?
-        scope = scope.where.not(node_id: @stacks.stacks.flat_map { |s| s.node_ids - [ stack_anchor(s, @dir) ] })
-      end
-      if @paged
-        @child_count = scope.count
-        @pages = [ (@child_count / FOLDER_PAGE.to_f).ceil, 1 ].max
-        @page = resolve_page(@pages)
-        @nodes = scope.order(folder_page_order(@dir))
-                      .offset((@page - 1) * FOLDER_PAGE).limit(FOLDER_PAGE).to_a
-      else
-        @nodes = scope.order(kind: :desc, name: :asc).to_a
-        @pages = 1
-        @page = 1
-      end
-      @truncated = false
-    end
+    sort, dir = resolve_sort
+    show_hidden = resolve_hidden
+    @listing = current_user.library_listing(
+      folder_id: params[:folder], exts: resolve_exts, query: resolve_query, sort:, dir:, show_hidden:,
+      page: params[:page], selected: params[:selected]
+    )
+    @crumbs = folder_crumbs(@listing.folder)
+    load_model_strip(@listing.folder_model) if @listing.folder_model
     # The top bar's Upload and New target the validated folder: a stale ?folder= renders the root
     # and must upload to the root it shows.
-    use_folder_destination(@folder&.node_id, path: Array(@crumbs).map(&:name).join("/"), primary: true)
-    @stack_extra = stack_members_beyond_page
-    @info_by_node = FileLayer.current.stat_all(current_user, node_ids: (@nodes + @stack_extra).map(&:node_id))
-    @nodes.select! { |node| @info_by_node.key?(node.node_id) }
-    @stack_extra.select! { |node| @info_by_node.key?(node.node_id) }
-    # After select!, so a vanished node is never asked for an mtime it does not have. Flat mode and
-    # paged folders are already ordered by SQL; one order, expressed once, so they are not re-sorted.
-    @nodes = sort_nodes(@nodes, @info_by_node, @sort, @dir) unless @flat || @paged
-    # What the page draws, in order: a node id, or a Stack where its first member stood. After the
-    # sort. A stack missing a member (vanished between reads) is drawn as its surviving files.
-    @node_by_id = (@nodes + @stack_extra).index_by(&:node_id)
-    @figures = @stacks.collapse(@nodes.map(&:node_id)).flat_map do |figure|
-      next [ figure ] unless figure.is_a?(Node::VersionStacks::Stack)
-
-      live = figure.node_ids.select { |id| @node_by_id.key?(id) }
-      live.size == figure.size ? [ figure ] : live
-    end
-    @figure_count, @item_count =
-      if @flat then [ @match_count - @stacks.folded, @match_count ]
-      elsif @paged then [ @child_count, @child_count + @stacks.folded ]
-      else [ @figures.size, @nodes.size ]
-      end
-    # The selection: a file in this listing, or nothing. A stale, foreign or off-page id is ignored,
-    # since a shared link outlives its file. Checked against rows in hand, so it never names a node
-    # the page does not render.
-    requested = params[:selected].presence
-    @selected = requested if requested && @node_by_id[requested]&.file?
-    @folder_paths = @flat ? folder_paths_for(@nodes) : {}
-    # Note counts, addon origins and thumbnails are each one call per page, never per row.
-    shown_ids = @node_by_id.keys
-    @note_counts = current_user.notes.where(node_id: shown_ids).group(:node_id).count
-    @addon_origins = addon_origins_for(shown_ids)
-    # `@info_by_node` is passed in rather than re-stat'd: on share a second stat_all is a filesystem
-    # stat per node.
-    @thumb_by_node = Previews::ThumbnailMap.from_info(current_user, shown_ids,
-                                                            @info_by_node, backfill: true)
-    # Library-wide in both modes on purpose: it is the control for choosing a whole-library view.
-    @ext_facets = ext_facets
+    use_folder_destination(@listing.folder&.node_id, path: @crumbs.map(&:name).join("/"), primary: true)
+    # One call per page, never per row, like the listing's own notes and thumbnails.
+    @addon_origins = addon_origins_for(@listing.shown_ids)
   end
 
   # GET /files/:node_id: view a single file. Size and content come from the port's FileInfo, which
@@ -386,182 +285,45 @@ class FilesController < ApplicationController
     cookies[:files_hidden] == "1"
   end
 
-  # The stack member that stays in a paged folder's query: the one folder_page_order puts first, by
-  # the same two keys, so the stack takes its first member's place.
-  def stack_anchor(stack, dir)
-    names = stack.members.sort_by { |m| [ m.name.downcase, m.name ] }
-    (dir == "desc" ? names.last : names.first).node_id
-  end
-
-  # Members of stacks on this page that a paged folder's query left out. One query; none without a stack.
-  def stack_members_beyond_page
-    on_page = @nodes.to_set(&:node_id)
-    missing = @stacks.stacks.select { |s| s.node_ids.any? { |id| on_page.include?(id) } }
-                     .flat_map(&:node_ids).reject { |id| on_page.include?(id) }
-    missing.empty? ? [] : current_user.nodes.present.where(node_id: missing).to_a
-  end
-
-  # Sort key and direction, whitelisted like resolve_view and stored as one "key:dir" cookie.
-  # `?dir=` without `?sort=` is ignored.
-  SORTS = %w[name type modified].freeze
-  DEFAULT_SORT = "name".freeze
-  DIRS = %w[asc desc].freeze
-
-  # Rows per folder page. The cost of a big folder is per-row rendering, so the fix is fewer rows.
-  # Paged, not capped: a capped folder would hide children with no way to reach them.
-  FOLDER_PAGE = 250
-  DEFAULT_DIR = "asc".freeze
-
+  # Sort key and direction, whitelisted against the orders Library::Listing can produce and stored
+  # as one "key:dir" cookie. `?dir=` without `?sort=` is ignored.
   def resolve_sort
+    listing = Library::Listing
     requested = params[:sort].presence
-    if SORTS.include?(requested)
-      dir = DIRS.include?(params[:dir]) ? params[:dir] : DEFAULT_DIR
+    if listing::SORTS.include?(requested)
+      dir = listing::DIRS.include?(params[:dir]) ? params[:dir] : listing::DEFAULT_DIR
       cookies[:files_sort] = { value: "#{requested}:#{dir}", expires: 1.year }
       return [ requested, dir ]
     end
     key, dir = cookies[:files_sort].to_s.split(":")
-    return [ key, dir ] if SORTS.include?(key) && DIRS.include?(dir)
+    return [ key, dir ] if listing::SORTS.include?(key) && listing::DIRS.include?(dir)
 
-    [ DEFAULT_SORT, DEFAULT_DIR ]
-  end
-
-  # The unpaged folder view sorts in Ruby: "type" is the extension, and there is no portable SQL
-  # expression for it across SQLite and Postgres.
-  #
-  # Ruby's sort is not stable, so the input index breaks ties (the query's name order, so ties stay
-  # alphabetical). Direction negates the comparison rather than reversing the result, so ties stay
-  # ascending either way, matching flat_order's SQL.
-  #
-  # Directories go after files; a symlink is not a directory, so it groups with files.
-  def sort_nodes(nodes, info, key, dir)
-    sign = (dir == "desc") ? -1 : 1
-    ordered = nodes.each_with_index.sort { |(a, ai), (b, bi)|
-      ((sort_key(a, info, key) <=> sort_key(b, info, key)) * sign).nonzero? || (ai <=> bi)
-    }.map(&:first)
-    files, dirs = ordered.partition { |node| !node.dir? }
-    files + dirs
-  end
-
-  # Only the name sort pages, because paging needs SQL to express the display order:
-  #   - `type` is computed (see sort_key), and reproducing it in SQL means two dialects kept in step
-  #     with FilesHelper#file_type_label forever.
-  #   - `modified` reads the port's mtime, not `nodes.mtime`; swapping one for the other in an
-  #     ORDER BY would silently change what "Modified" means per backend.
-  # So a folder sorted by Type or Modified still loads whole.
-  def paged_folder? = @sort == DEFAULT_SORT
-
-  # The name sort in SQL. It must match sort_nodes exactly or paging drops and duplicates rows across
-  # page edges: directories last (`kind = 'dir'`, since a symlink counts as a file), then LOWER(name),
-  # then `name` as a deterministic tie-break. Arel, not interpolation: `dir` comes from the query string.
-  def folder_page_order(dir)
-    nodes = Node.arel_table
-    descending = dir == "desc"
-    name_key = Arel::Nodes::NamedFunction.new("LOWER", [ nodes[:name] ])
-    [
-      Arel::Nodes::Grouping.new(nodes[:kind].eq("dir")).asc,
-      descending ? name_key.desc : name_key.asc,
-      descending ? nodes[:name].desc : nodes[:name].asc
-    ]
-  end
-
-  # Clamped to a real page, so an out-of-range page never renders blank. `to_s` first: Rack hands
-  # `?page[]=2` over as an Array, and `to_i` on it would 500.
-  def resolve_page(pages)
-    params[:page].to_s.to_i.clamp(1, pages)
-  end
-
-  # Every branch must answer the same Ruby type for a key, or the comparison raises: a nil mtime is 0.
-  # "type" must match the Type column's label (FilesHelper#file_type_label): the extension, or the
-  # literal "symlink" for a symlink, so a symlink sorts as its own type and not inside the block of
-  # the extension it ends in.
-  def sort_key(node, info, key)
-    case key
-    when "type"     then node.symlink? ? "symlink" : File.extname(node.name).downcase.delete(".")
-    when "modified" then info[node.node_id]&.mtime || 0
-    else                 node.name.downcase
-    end
+    [ listing::DEFAULT_SORT, listing::DEFAULT_DIR ]
   end
 
   # Query params every in-page link must carry. `view`, `sort` and `dir` are absent because they are
-  # cookies (only the controls that set them carry them). `selected` is the validated @selected,
-  # never params[:selected], so an ignored id is not echoed into every link.
+  # cookies (only the controls that set them carry them). `selected` is the listing's validated
+  # selection, never params[:selected], so an ignored id is not echoed into every link.
   helper_method :files_query_base
   def files_query_base
-    { folder: @folder&.node_id, ext: @exts.presence&.join(","), q: @q, selected: @selected }.compact
+    { folder: @listing.folder&.node_id, ext: @listing.exts.presence&.join(","), q: @listing.query,
+      selected: @listing.selected }.compact
   end
 
   # A row's "Details": this listing with that file selected, so the panel opens without JavaScript.
-  # `page` rides along on a paged folder, because @selected is honoured only for a row on the page.
+  # `page` rides along on a paged folder, because a selection is honoured only for a row on the page.
   helper_method :details_path_for
   def details_path_for(node_id)
-    files_path(files_query_base.merge(selected: node_id, page: (@page if @paged && @page > 1)).compact)
+    page = (@listing.page if @listing.paged? && @listing.page > 1)
+    files_path(files_query_base.merge(selected: node_id, page:).compact)
   end
 
-  # The flat view's cap. The truncation is announced: a silent cut would read as "that's all your STLs".
-  FLAT_LIMIT = 2000
-
-  # The library search: stripped, bounded, and nil when blank so `if @q` means a search is active.
+  # The library search: stripped, bounded, and nil when blank so a non-nil query means a search is
+  # active.
   QUERY_MAX = 80
 
   def resolve_query
     params[:q].to_s.strip.first(QUERY_MAX).presence
-  end
-
-  # Every extension the user's library holds, with its file count: { "stl" => 42, ... }. The type
-  # filter offers exactly these, not the whole vocabulary. Tallied in Ruby, since there is no
-  # portable SQL for "the extension"; it is one query whatever N is (page_query_budget_test.rb).
-  # Filtered by EXT_RE, so it never offers an option #resolve_exts would ignore.
-  def ext_facets
-    current_user.nodes.present.where(kind: "file").pluck(:name)
-                .each_with_object(Hash.new(0)) do |name, tally|
-      ext = File.extname(name.to_s).downcase.delete(".")
-      tally[ext] += 1 if ext.match?(EXT_RE)
-    end
-  end
-
-  # Every live file whose name ends in one of `exts`. The match is Node.with_extension's, shared
-  # with Files::PlacesController, so the filter and a place cannot disagree.
-  def flat_ext_scope(exts) = current_user.nodes.present.with_extension(exts)
-
-  # The WHERE and the ORDER BY must agree about what "ends in .stl" means, so both read Node's one
-  # clause and pattern.
-  LIKE_EXT = Node::LIKE_EXT
-
-  def like_pattern(ext) = Node.like_ext_pattern(ext)
-
-  # The flat view's ORDER BY. Under a LIMIT the order selects which rows appear, so it must be the
-  # user's sort in SQL, never a name order re-sorted in Ruby. "type" ranks with a CASE over the
-  # active extensions, which flat mode knows; the folder view does not, so it sorts in Ruby.
-  def flat_order(exts, key, dir)
-    direction = (dir == "desc") ? "DESC" : "ASC"
-    # Ties: bare `name` ascending, matching the folder view's `order(name: :asc)` so the two views
-    # agree (change both together), then `node_id` to make the order total (names repeat across folders).
-    tail = "name ASC, node_id ASC"
-    sql, *args =
-      case key
-      when "modified"
-        # A NULL sorts first on SQLite and last on Postgres; sort_key reads nil as 0 too.
-        [ "COALESCE(mtime, 0) #{direction}, #{tail}" ]
-      when "type"
-        ranked = exts.sort
-        whens = ranked.each_with_index.map { |_, i| "WHEN #{LIKE_EXT} THEN #{i}" }
-        # The ELSE is unreachable but required: a CASE without one yields NULL, which sorts
-        # differently on SQLite and Postgres.
-        [ "CASE #{whens.join(' ')} ELSE #{ranked.size} END #{direction}, #{tail}",
-          *ranked.map { |e| like_pattern(e) } ]
-      else
-        # LOWER, because sort_key downcases.
-        [ "LOWER(name) #{direction}, #{tail}" ]
-      end
-    Arel.sql(ActiveRecord::Base.sanitize_sql_array([ sql, *args ]))
-  end
-
-  # node_id -> "cad/sub" for the flat view's Folder column. One query for the user's dirs, never a
-  # parent walk per row. `path_for` answers nil for an unresolvable chain, which the view renders as
-  # "Library" rather than a made-up path.
-  def folder_paths_for(nodes)
-    tree = current_user.library_tree
-    nodes.to_h { |n| [ n.node_id, tree.path_for(n.parent_node_id) ] }
   end
 
   # The model strip's extras, none growing with the folder. The cover is checked for liveness
@@ -573,16 +335,6 @@ class FilesController < ApplicationController
     @strip_print_runs = model.print_runs.reorder(printed_on: :desc, id: :desc).to_a
     @strip_printers, @strip_materials = PrintRun.composer_choices(current_user)
     @strip_projects = model.project_choices_for(current_user)
-  end
-
-  # `params[:folder]` is user input. Accepted only when it names a live `dir` the current user owns;
-  # anything else is the root (nil). The `current_user.nodes` scope is what makes a foreign id
-  # unfindable rather than a leak.
-  def current_folder
-    id = params[:folder].presence
-    return nil if id.nil?
-
-    current_user.nodes.present.find_by(node_id: id, kind: "dir")
   end
 
   # Root-most first, for the breadcrumb. Every hop is scoped to current_user, so a foreign or broken

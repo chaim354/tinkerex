@@ -1,6 +1,6 @@
 # What a user does to and asks of their own library's catalog. Each method delegates to the object
-# that implements it (Library::Tree, Library::Folder, Node::TextSave); arguments, return values
-# and the rules are theirs.
+# that implements it (Library::Tree, Library::Listing, Library::Folder, Node::TextSave); arguments,
+# return values and the rules are theirs.
 #
 # Not named `User::Library`: inside User's class body that constant would win the lookup of every
 # bare `Library::...` written there.
@@ -10,6 +10,10 @@ module User::LibraryAccess
   # A fresh in-memory index of this user's live directories, one pluck. Not memoised on the user:
   # a tree built before a mkdir in the same request must not answer for after it.
   def library_tree = Library::Tree.new(self)
+
+  # What the Files page lists for this request: one folder's children, or every match for a type
+  # filter or a search (Library::Listing.for). `options` are the listing's own.
+  def library_listing(**options) = Library::Listing.for(self, **options)
 
   # Find-or-create every segment of a folder path from the library root; returns the leaf dir Node
   # (Library::Folder.ensure_path!).

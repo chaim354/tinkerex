@@ -3,6 +3,7 @@
 §14d/§14b material for the Files pages, the preview renderers and the thumbnail poll. Read this
 before touching `app/models/file_attachment.rb`, `app/models/previews/`,
 `app/controllers/concerns/file_preview.rb` (`preview_kind`, `viewer_for`), `FilesController#index`,
+`app/models/library/listing*` (`Library::Listing`, what the Files page lists),
 `Files::ThumbnailsController`, `app/views/files/`, `app/javascript/controllers/thumbs_controller.js`,
 or `Node`'s display scopes.
 
@@ -90,7 +91,8 @@ asserts both directions in one test.
 That absence also keeps a `.kicad_sch`/`.kicad_pcb` file off the thumbnail poll for free:
 `Previews::Registry.for_filename` (what `_grid.html.erb`/`_list.html.erb` check before wiring
 `thumb_cell_data`) has no renderer for either, so both render as a plain name/badge. The type
-filter's chips exclude them independently: `ext_facets` drops anything failing `EXT_RE`.
+filter's chips exclude them independently: `Library::Listing#ext_facets` drops anything failing
+`EXT_RE`.
 
 The renderer is KiCanvas in the browser (vendored, `vendor/javascript/kicanvas.js`) — the one preview
 kind with no `Previews` renderer behind it, by design (KiCad rendering on the server is out of
@@ -895,9 +897,9 @@ control to get it back with. Like every rule in this section it is a display fil
 observer skip and never a write guard — and it hides the **entry**, not its descendants, the same
 limit `.git` carries on chunk_remote.
 
-Both scopes go on `FilesController#index`'s `scope =` assignment, **not** the `.order` chain —
-`@match_count`/`@child_count` read the same object, so one line lower the truncation banner and the
-pager count rows the page never renders.
+Both scopes go on `Library::Listing`'s `#scope` (`Flat`'s and `InFolder`'s), **not** the `.order`
+chain in `#page_rows` — `match_count`/`child_count` read the same object, so on the order chain the
+truncation banner and the pager count rows the page never renders.
 
 ## Version stacks are a DISPLAY grouping, computed on every read
 
@@ -908,13 +910,13 @@ Files and folder panels, and Search's Files group draw it. Six things not to und
 - **Nothing about a stack is stored but a pull-out.** A stack is recomputed from `nodes` on every
   read, so a rename regroups at once and `nodes` gains no column; `StackExclusion` is keyed by
   `node_id` so a pulled-out file stays out through a move (§14b). Never cache a stack on a row.
-- **A paged folder pages FIGURES.** `FilesController#index` groups the WHOLE folder (`in_folder`, two
-  queries), then drops every member but one from the paged query: the one `folder_page_order` puts
+- **A paged folder pages FIGURES.** `Library::Listing::InFolder` groups the WHOLE folder (`in_folder`,
+  two queries), then drops every member but one from the paged query: the one `#page_order` puts
   first (`#stack_anchor`), so the stack stands where its first member would and no page shifts. The
   count, the page count and the OFFSET then all count what the page draws. Grouping one page's rows
   instead splits a stack that straddles a page edge into two.
 - **Constant in N, on all three pages** (`page_query_budget_test.rb`'s three stacked probes): the
-  members a paged folder left out are ONE query (`#stack_members_beyond_page`), and every per-row read
+  members a paged folder left out are ONE query (`Library::Listing#rows_beyond_page`), and every per-row read
   (stat_all, thumbnails, notes, addon origins) is asked about the page's rows and those members in the
   same one call. The project page groups the listing's rows in memory and asks one query for the
   pull-outs (`Node::VersionStacks.for_records`); Search's Files group is five queries.

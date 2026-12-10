@@ -131,9 +131,9 @@ module FilesHelper
   end
 
   # What the Type column shows, which must agree with what the Type header sorts by
-  # (FilesController#sort_key): the extension, "Folder" for a directory, "Symlink" for a symlink
-  # (a first-class Node kind git-on-mount depends on, which sort_key groups as "symlink" too). An
-  # extension-less file gets the table's em-dash.
+  # (Library::Listing::InFolder#sort_key): the extension, "Folder" for a directory, "Symlink" for a
+  # symlink (a first-class Node kind git-on-mount depends on, which sort_key groups as "symlink"
+  # too). An extension-less file gets the table's em-dash.
   #
   # It reads `kind` and `name` and nothing else, so a Node, a FileLayer::FileInfo and a
   # FileLayer::TrashEntry all take it as they are: one label for one question on every surface.
@@ -154,7 +154,7 @@ module FilesHelper
 
   # The type dropdown's `<optgroup>`s: [[family label, [[ext, count], ...]], ...].
   #
-  # `facets` is what the library holds (FilesController#ext_facets); EXT_FAMILIES decides only
+  # `facets` is what the library holds (Library::Listing#ext_facets); EXT_FAMILIES decides only
   # grouping and order, never membership, so nobody is offered a type they have never owned.
   # Anything the vocabulary does not know lands in "Other" rather than being dropped.
   #

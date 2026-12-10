@@ -6,7 +6,7 @@ module FileTypeFilter
 
   # A file extension is 1-8 lowercase alphanumerics. Anything else is dropped, not escaped or
   # rejected: it arrives in a hand-editable URL, and the plain folder view is the honest fallback.
-  # The whitelist also bounds FilesController#index's LIKE, which sanitize_sql_like alone would not:
+  # The whitelist also bounds Library::Listing::Flat's LIKE, which sanitize_sql_like alone would not:
   # a huge `ext` would build hundreds of OR clauses.
   EXT_RE = /\A[a-z0-9]{1,8}\z/
   MAX_EXTS = 8

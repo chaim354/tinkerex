@@ -82,7 +82,7 @@ module Web
     # THE CHOOSER HIDES WHAT THE FILES PAGE HIDES, and until 2026-09-07 it did not — it offered
     # `.git` as a destination folder, which every write guard then refuses (Library::ReservedNames),
     # so the one thing a user could do with that row was earn a refusal. `*.ptr` stubs and dot-files
-    # went the same way. Node.visible_entries is the SAME scope FilesController#index filters by, so
+    # went the same way. Node.visible_entries is the SAME scope Library::Listing filters by, so
     # there is one definition of "clutter" and not a second one here (§14d).
     #
     # BOTH ARMS, because they are different scopes: `files=1` widens what is listed and must not

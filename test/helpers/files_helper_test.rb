@@ -198,7 +198,7 @@ class FilesHelperTest < ActiveSupport::TestCase
 
   # DETAILS IS THE LIBRARY WITH THIS FILE SELECTED (2026-10-21), built here like every other entry so
   # filemenu_controller.js never assembles a URL. The FOLDER is the file's parent, because
-  # FilesController#index honours `selected` only for a file in the listing it renders; a file at
+  # Library::Listing#selected honours an id only for a file in the listing it draws; a file at
   # the library root has no parent, and its URL carries no folder.
   test "file_menu_data's details url opens the Library on the file's own folder with it selected" do
     assert_equal files_path(folder: "d-1", selected: "n-1"), file_menu_data(menu_node, nil)[:details_url]

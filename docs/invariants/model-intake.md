@@ -137,15 +137,15 @@
   `model_url` lands on the new model's page.
 - **`Model::Folder` IS THE ONE ANSWER TO "WHICH MODEL DOES THIS FOLDER SHOW?", AND IT KEYS ON
   `folder_node_id`, NEVER `auto_node_id`.** `model_in` (asked as `Model.shown_in_folder`) feeds
-  `FilesController#index`'s strip. `folder_node_id` is the column every folder model sets: an
+  `Library::Listing::InFolder#folder_model`. `folder_node_id` is the column every folder model sets: an
   IMPORT's `Models/<slug>` sets only it, an auto FOLDER model sets both to the folder, and a
   one-file auto model's `auto_node_id` is a FILE on a shelf. Keyed on `auto_node_id`, every import
   loses its strip (a mutation `test/models/model/folder_test.rb` catches). `model_in` reads
   `catalogued`, hides an emptied auto model off the eager-loaded association (the rule above that
   hides rather than dismisses it), and lets the OLDEST VISIBLE row win — several rows can name one
   folder until `rake models:prune` runs, and a stale emptied auto row must not hide a live import
-  beside it. It does not check a project's claim, because `FilesController` asks only when
-  `@folder_project` is nil. **It calls neither the port nor `ensure_library_folder!`** — rendering a
+  beside it. It does not check a project's claim, because `InFolder#folder_model` asks only when
+  `folder_project` is nil. **It calls neither the port nor `ensure_library_folder!`** — rendering a
   folder must not mint one, the sweep's own rule below. Pinned by `test/models/model/folder_test.rb`.
 - **THE 3D MODELS VIEW IS GROUPED BY PROJECT (`Model::Projects`), AND A MODEL'S PROJECT IS THE
   NEAREST PROJECT-CLAIMED FOLDER AT-OR-ABOVE ITS KEY — WALKED FROM THE KEY'S PARENT WHEN THE KEY IS
@@ -258,7 +258,7 @@
   furthest-first); on `:broken` every id the walk touched is cached `nil`, which is sound because
   they all share the broken suffix. Mutation-checked by two tests that go red on a per-hop write.
 - **`path_for` IS THE ONE ANCESTRY DEFINITION, AND THE WEB LAYER ASKS IT TOO** — among its callers
-  outside this sweep are `FilesController#folder_paths_for` (the flat view's Folder column) and
+  outside this sweep are `Library::Listing::Flat#folder_paths` (the flat view's Folder column) and
   `Tools::LibraryFolders` (the addon save-folder picker). Separate walks disagree on a parent cycle —
   `nil`, a literal `"…"` spliced into the rendered path, or unbounded recursion
   (`SystemStackError`, a 500 on every `/tools/:addon` page for that user). **Do not re-inline

@@ -1003,9 +1003,9 @@ module Web
     end
 
     # A REAL FOLDER, NOT THE ROOT. This test has always been named for the folder view and has
-    # always measured the root, where `@folder` is nil — so the folder branch's own reads (the
+    # always measured the root, where `@listing.folder` is nil — so a folder's own reads (the
     # breadcrumb walk, and since S4-6 the project-claim lookup) were never under measurement at
-    # all. The root's flat branch is still covered by "files#index does not grow with the number of
+    # all. The root is still covered by "files#index does not grow with the number of
     # addon-produced files" below.
     test "files#index folder view does not grow with the number of nodes" do
       folder = @user.nodes.create!(node_id: "budget-dir", name: "cad", kind: "dir",
@@ -1027,7 +1027,7 @@ module Web
     # three pages that draw them. Each step adds whole stacks — two versions and a backup of one part,
     # and one of them pulled out — so the stacks, their members and the pull-outs all grow together.
     # The Library is measured in both views and PAGED (the default name sort), which is the shape
-    # that loads a stack's other members in a query of its own (FilesController#stack_members_beyond_page):
+    # that loads a stack's other members in a query of its own (Library::Listing#rows_beyond_page):
     # one for the page, never one per stack.
     def add_stacks!(prefix, count, parent:)
       count.times do |i|

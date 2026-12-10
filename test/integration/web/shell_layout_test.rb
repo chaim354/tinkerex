@@ -141,7 +141,7 @@ module Web
       get projects_path
       assert_select "header.topbar form.topbar-search[action=?][method='get'] " \
                     "input[type='search'][name='q'][placeholder='Search everything']", search_path
-      # AND IT RENDERS BLANK on a page that has its own `q` — @q means the Files search on /files,
+      # AND IT RENDERS BLANK on a page that has its own `q` — it means the Files search on /files,
       # the inventory search on /inventory — so echoing it would put the wrong term in a box that
       # now means "search everything" (review, S2-5).
       get files_path(q: "widget")

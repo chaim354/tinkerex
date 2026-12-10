@@ -240,10 +240,11 @@ stylesheet or script tag goes in `_head`, never in either layout, or the two hea
 `title` (a Date has no more to show); no template calls `strftime`, `to_fs(` or `time_ago_in_words`,
 and the History panel prints the server's `at_label`, never `toLocaleString()` (`time_format_test.rb`).
 
-The library search that the top bar drives (`FilesController#index`, `?q=`) is flat, whole-library
-and case-insensitive; its `LIKE` carries `ESCAPE '\'` because SQLite has no default escape character
-and `sanitize_sql_like` alone is inert there — the same rule `LIKE_EXT` records. Guards:
-`files_search_test.rb`, `page_query_budget_test.rb`.
+The library search that the top bar drives (`FilesController#index`, `?q=`, listed by
+`Library::Listing::Flat`) is flat, whole-library and case-insensitive; its `LIKE` carries
+`ESCAPE '\'` because SQLite has no default escape character and `sanitize_sql_like` alone is inert
+there — the same rule `LIKE_EXT` records. Guards: `files_search_test.rb`,
+`page_query_budget_test.rb`.
 
 ## The project hub
 

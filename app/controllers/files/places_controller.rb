@@ -12,7 +12,7 @@ module Files
   class PlacesController < ApplicationController
     # The Library's own bound, and announced the same way: a silent cut would read as "that's all
     # your laser files".
-    LIMIT = FilesController::FLAT_LIMIT
+    LIMIT = Library::Listing::FLAT_LIMIT
 
     # `name` then `node_id` last, so the order is total and the file on the truncation boundary is
     # never the planner's choice. COALESCE because NULL sorts first on SQLite and last on Postgres

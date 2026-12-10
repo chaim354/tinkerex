@@ -59,7 +59,7 @@
     (<%= @place.exts.map { |ext| ".#{ext}" }.to_sentence(two_words_connector: " or ", last_word_connector: " or ") %>)
     anywhere in your library show up here.</p>
 <% else %>
-  <%# THE CUT IS ANNOUNCED (FilesController::FLAT_LIMIT's rule): a silent one reads as "that's all of them". %>
+  <%# THE CUT IS ANNOUNCED (Library::Listing::FLAT_LIMIT's rule): a silent one reads as "that's all of them". %>
   <% if @match_count > @files.size %>
     <p class="muted place-truncated">Showing the first <%= number_with_delimiter(@files.size) %> of
       <%= number_with_delimiter(@match_count) %>. Search or pick a type to narrow it.</p>

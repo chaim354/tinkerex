@@ -742,9 +742,9 @@ on only one area belongs there too, with a stub here.
   `ReservedNames` refuses minting it at the doors — `OsClutter`'s law, which is why the write
   guards' contract needs a NEGATIVE case: with only refusals asserted, `rel.include?(".git")`
   passes every test while making `.gitignore` and `.github/**` unwritable.
-- **`Node.outside_repo_metadata` hides the marker in BOTH `FilesController#index` scopes**, and it
-  goes on the `scope =` assignment, not the `.order` chain — `@match_count`/`@child_count` read the
-  same object, so one line lower the truncation banner counts rows the page never renders.
+- **`Node.outside_repo_metadata` hides the marker in BOTH `Library::Listing` scopes**, and it goes
+  on `Flat#scope` and `InFolder#scope`, not the `.order` chain in `#page_rows` — `match_count` and
+  `child_count` read the scope, so on the order chain the truncation banner counts rows never rendered.
 
 ### 14c. Addons and GPL sidecars → **`docs/invariants/addons.md`**
 
@@ -799,7 +799,7 @@ rules. This anchor stays because code cites `§14c`.
   over that happily, because the registry does not move in two minutes.
 
 - **The file-type vocabulary and the preview surfaces → `docs/invariants/files-preview.md`.**
-  Read it before touching `FileAttachment`'s tables, `app/models/previews/`,
+  Read it before touching `FileAttachment`'s tables, `app/models/previews/`, `app/models/library/listing*`,
   `FilesController#preview_kind`/`#index`, `Files::{Thumbnails,Embeds}Controller`, `app/views/files/`, `thumbs_controller.js`,
   `modelviewer_controller.js`, `bin/build-o3dv`, `Node`'s display scopes or `SandboxController`/`HtmlSandbox`.
   **Add an extension in `ROLE_BY_EXT` only.** It holds `EXT_RE`, the `role` column, extensionless text, the poll,

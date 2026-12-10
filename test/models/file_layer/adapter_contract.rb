@@ -79,7 +79,7 @@ module FileLayerAdapterContract
   end
 
   # stat_all IS stat, in bulk — so it must not become a SECOND answer to the same question.
-  # FilesController#index calls stat_all and #show calls stat, and a user who clicks a row must
+  # Library::Listing calls stat_all and FilesController#show calls stat, and a user who clicks a row must
   # not watch the size change: two views disagreeing about one file is §9a-1's bug wearing the
   # port's own clothes, and it is the exact failure `file_info` exists as one copy to prevent.
   #

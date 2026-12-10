@@ -75,11 +75,9 @@ module FilePreview
     return [ gerber_layer_for(node, url) ].compact unless gerber_job?(node.name)
 
     listed = GerberSets.job_layer_names(user:, node:)
-    # Bounded by FLAT_LIMIT like every directory read on the file controller. Read through
-    # `FilesController::` at call time, never aliased at load time: FLAT_LIMIT is declared below
-    # `include FilePreview`, so a load-time alias raises NameError when the controller loads first.
+    # Bounded by Library::Listing::FLAT_LIMIT, the cap on the Files page's flat listing.
     siblings = user.nodes.present.where(parent_node_id: node.parent_node_id, kind: "file")
-                   .order(:name).limit(FilesController::FLAT_LIMIT).to_a
+                   .order(:name).limit(Library::Listing::FLAT_LIMIT).to_a
                    .select { |n| GERBER_EXTS.include?(File.extname(n.name).downcase.delete(".")) }
                    .reject { |n| gerber_job?(n.name) }
     named = listed ? siblings.select { |n| listed.include?(n.name) } : siblings

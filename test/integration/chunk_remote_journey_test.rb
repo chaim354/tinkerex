@@ -110,14 +110,13 @@ class ChunkRemoteJourneyTest < ActionDispatch::IntegrationTest
 
   # A DEDICATED FOLDER, NOT THE LIBRARY ROOT. This suite is explicitly designed to be re-run
   # against one long-lived sync server that never rolls back (see journey_prefix's own comment), so
-  # every prior run's uploads accumulate at the root forever. `FilesController::FOLDER_PAGE` is 250
-  # (files_controller.rb:741) and the index defaults to name-ascending, so once accumulated runs
-  # push root children past 250, a randomly-named file no longer lands on the first page and
-  # `assert_includes` starts failing -- with nothing wrong in the app. A folder scopes
-  # `FilesController#index`'s query (`where(parent_node_id: @folder&.node_id)`,
-  # files_controller.rb:192), so a per-run folder holding exactly one file can never be pushed past
-  # the first page, however many runs came before it. `params[:folder]` is a parent node_id
-  # (files_controller.rb:141).
+  # every prior run's uploads accumulate at the root forever. `Library::Listing::FOLDER_PAGE` is 250
+  # and the index defaults to name-ascending, so once accumulated runs push root children past 250,
+  # a randomly-named file no longer lands on the first page and `assert_includes` starts failing --
+  # with nothing wrong in the app. A folder scopes `Library::Listing::InFolder`'s query
+  # (`where(parent_node_id: folder&.node_id)`), so a per-run folder holding exactly one file can
+  # never be pushed past the first page, however many runs came before it. `params[:folder]` is a
+  # parent node_id (`Library::Listing::InFolder#folder`).
   test "an uploaded file appears on the files page" do
     skip_unless_remote_server
     user = sign_in

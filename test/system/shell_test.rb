@@ -624,7 +624,7 @@ class ShellTest < ApplicationSystemTestCase
       # a failure.
       opened_panels = false
       # THE SAME GATE-ON-A-PATH ARGUMENT ONCE MORE (stage 4, S4-6). The Files page's overflow menu
-      # renders on the FOLDER view and nowhere else once `@folder` is what opens it, so a renamed
+      # renders on the FOLDER view and nowhere else once `@listing.folder` is what opens it, so a renamed
       # helper or a fixture whose folder stopped resolving would leave this sweep measuring the
       # flat view a third time and saying nothing about the menu at 375px.
       visited_folder_view = false
@@ -648,7 +648,7 @@ class ShellTest < ApplicationSystemTestCase
       saw_publishing = false
       [ root_path, files_path(view: "list"), files_path(view: "grid"),
         # STAGE 4, S4-6: THE FOLDER VIEW, which the two `view:` entries above are not — they are the
-        # flat library, where `@folder` is nil and the overflow menu's project items never render.
+        # flat library, where `@listing.folder` is nil and the overflow menu's project items never render.
         files_path(folder: folder.node_id),
         project_path(project),
         # STAGE 4, S4-4: the owner's preview, which is the one page in this sweep that renders the

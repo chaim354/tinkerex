@@ -124,8 +124,8 @@ module Web
                                      kind: "dir")
       dot = @user.nodes.create!(node_id: "dir-dot", name: ".hidden", kind: "dir")
 
-      # `?hidden=` is not needed: it filters which CHILDREN are listed, and FilesController
-      # #current_folder resolves params[:folder] by node_id regardless of the dot rule.
+      # `?hidden=` is not needed: it filters which CHILDREN are listed, and
+      # Library::Listing::InFolder#folder resolves params[:folder] by node_id regardless of the dot rule.
       [ projects, dot ].each do |folder|
         get files_path(folder: folder.node_id)
         # BRACES ON THE EQUALITY HASH. `assert_select sel, arg, count: 0, "msg"` is a Ruby SYNTAX

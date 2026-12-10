@@ -13,6 +13,7 @@ class ModelMethodsTest < ActiveSupport::TestCase
     "Node::TextSave" => %w[call],
     "Library::Tree" => %w[new],
     "Library::Folder" => %w[new ensure_path! create_child!],
+    "Library::Listing" => %w[for],
     "Project::Attacher" => %w[new owners_by_node],
     "Project::Creation" => %w[call],
     "Project::Intake" => %w[for_user for_node for_project destination_for],

@@ -4,7 +4,7 @@
 # A missing node is an absent key, never a raise and never a nil value, as the port's `stat_all`
 # (CLAUDE.md §14a): the caller holds a list, and a raise would 404 a page over one ordinary file.
 #
-# The query count must be constant in N: FilesController#index can list thousands of nodes, and
+# The query count must be constant in N: Library::Listing can list thousands of nodes, and
 # page_query_budget_test.rb asserts constancy (growth is the defect). This never touches the port,
 # so its cost is the same on every backend.
 #
