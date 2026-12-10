@@ -255,7 +255,7 @@ class AttachmentReaperTest < ActiveSupport::TestCase
     ids = %w[out-gone out-old out-fresh out-live]
     ids.each do |id|
       @user.nodes.create!(node_id: id, name: "#{id} v1.svg", kind: "file")
-      StackExclusion.pull_out!(@user, id)
+      @user.pull_out_of_stack!(id)
     end
     @user.nodes.find_by!(node_id: "out-gone").destroy!
     @user.nodes.find_by!(node_id: "out-old").update_columns(deleted: true, updated_at: 31.days.ago)

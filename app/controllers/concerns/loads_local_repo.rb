@@ -11,7 +11,7 @@ module LoadsLocalRepo
 
   def load_repo
     @root = current_user.nodes.present.find_by!(node_id: params[:root_id], kind: "dir")
-    @local = Git::LocalRepo.open(current_user, @root)
+    @local = Git::LocalRepo.open(@root)
     return if @local.committable?
 
     redirect_to files_path, alert: @local.refusal

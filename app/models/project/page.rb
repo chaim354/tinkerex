@@ -1,5 +1,6 @@
-# What a project's pages ask of it. Each method hands this project (and its owner, the only user a
-# project page acts as) to the object that does the work, and returns that answer unchanged.
+# What a project's pages ask of it. Each method hands this project to the object that does the
+# work, and returns that answer unchanged. An object built from the project reads the owner off
+# it, the only user a project page acts as; one that is not is handed the owner beside it.
 module Project::Page
   extend ActiveSupport::Concern
 
@@ -17,7 +18,7 @@ module Project::Page
   # raises Release::Snapshot::TagNotFound for a tag that is not there and RecordInvalid for a
   # version already taken.
   def release!(version:, notes: nil, git_tag: nil, repo_node_id: nil)
-    Release::Snapshot.call(user:, project: self, version:, notes:, git_tag:, repo_node_id:)
+    Release::Snapshot.new(self).take(version:, notes:, git_tag:, repo_node_id:)
   end
 
   # The release composer's tag picker for this project's folder (Release::Tags).
@@ -28,7 +29,7 @@ module Project::Page
 
   # The Models panel: the models in this project's folder and those attached from elsewhere
   # (Project::Models).
-  def models_panel(attached_node_ids:) = Project::Models.for(user, self, attached_node_ids:)
+  def models_panel(attached_node_ids:) = Project::Models.for(self, attached_node_ids:)
 
   # The type's label, "Laser project" and the like — never `kind.humanize` (Project::Kind).
   def kind_label = Project::Kind.label(kind)

@@ -9,10 +9,9 @@ class Readme
     # link form. Paths are string arithmetic over the listing's tree; the disk is never touched, so
     # `..` climbs to nothing rather than out of the folder.
     class Context
-      attr_reader :user, :project, :listing
+      attr_reader :project, :listing
 
-      def initialize(user:, project:, listing:, bom_lines: nil, tasks: nil, entries: nil, thumbs: nil)
-        @user = user
+      def initialize(project:, listing:, bom_lines: nil, tasks: nil, entries: nil, thumbs: nil)
         @project = project
         @listing = listing
         @bom_lines = bom_lines
@@ -20,6 +19,10 @@ class Readme
         @entries = entries
         @thumbs = thumbs
       end
+
+      # The project's owner. The library #node_name reads is theirs, whoever is looking at the page:
+      # a visitor's README is rendered in the owner's name.
+      def user = project.user
 
       def bom_lines
         @bom_lines ||= (bom = project.current_bom) ? bom.lines.includes(:inventory_item, :supplier).to_a : []

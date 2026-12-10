@@ -1,18 +1,19 @@
 require "test_helper"
 
-# The schedule half of F-S33-1: FileAttachment.classify_unclassified! is the rule, and this
+# The schedule half of F-S33-1: User#classify_unclassified_attachments! is the rule, and this
 # job is what runs it for every user without anyone having to remember a migration.
 class ClassifyAttachmentRolesJobTest < ActiveJob::TestCase
-  # The house stub helper (new_menu_test.rb carries the same body; Minitest 6 has no Object#stub).
-  # Replaces a SINGLETON method for the block, removing an inherited one after.
+  # The house stub helper on the INSTANCE side (base_controller_errors_test.rb carries the same
+  # body; Minitest 6 has no Object#stub), because the sweep is an instance method of User and the
+  # job loads its own rows. A method inherited from a concern is removed afterwards rather than
+  # left shadowed.
   def replacing(owner, name, replacement)
-    mod = owner.singleton_class
-    own = mod.instance_methods(false).include?(name)
-    original = mod.instance_method(name)
-    mod.define_method(name, &replacement)
+    own = owner.instance_methods(false).include?(name)
+    original = owner.instance_method(name)
+    owner.define_method(name, &replacement)
     yield
   ensure
-    own ? mod.define_method(name, original) : mod.remove_method(name)
+    own ? owner.define_method(name, original) : owner.remove_method(name)
   end
 
   def user!(tag)
@@ -42,10 +43,11 @@ class ClassifyAttachmentRolesJobTest < ActiveJob::TestCase
     broken = user!("broken")
     broken_row = stale_gerber!(broken)
     fine_row = stale_gerber!(user!("fine"))
-    real = FileAttachment.method(:classify_unclassified!)
-    failing = ->(user) { user.id == broken.id ? raise(ActiveRecord::StatementInvalid, "induced") : real.call(user) }
+    real = User.instance_method(:classify_unclassified_attachments!)
+    # `self` is the user the job is sweeping: the replacement becomes the method's body.
+    failing = -> { id == broken.id ? raise(ActiveRecord::StatementInvalid, "induced") : real.bind_call(self) }
 
-    classified = replacing(FileAttachment, :classify_unclassified!, failing) do
+    classified = replacing(User, :classify_unclassified_attachments!, failing) do
       ClassifyAttachmentRolesJob.perform_now
     end
 

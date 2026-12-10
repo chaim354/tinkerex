@@ -298,16 +298,16 @@ class VersionStacksTest < ActiveSupport::TestCase
     b = file!("hex tiles_backup.lbrn2")
     other = User.create!(email: "o-#{SecureRandom.hex(4)}@example.com")
     other.nodes.create!(node_id: b.node_id, name: "theirs.svg", kind: "file")
-    StackExclusion.pull_out!(other, b.node_id)
+    other.pull_out_of_stack!(b.node_id)
 
     assert_equal 1, Node::VersionStacks.in_folder(@user, @folder.node_id).stacks.size, "their pull-out is not mine"
     assert_equal 1, Node::VersionStacks.for_nodes(@user, [ a.node_id, b.node_id ]).stacks.size
 
-    StackExclusion.pull_out!(@user, b.node_id)
+    @user.pull_out_of_stack!(b.node_id)
     assert_empty Node::VersionStacks.in_folder(@user, @folder.node_id).stacks
     assert_empty Node::VersionStacks.for_nodes(@user, [ a.node_id, b.node_id ]).stacks
 
-    StackExclusion.put_back!(@user, b.node_id)
+    @user.put_back_in_stack!(b.node_id)
     assert_equal 1, Node::VersionStacks.in_folder(@user, @folder.node_id).stacks.size
   end
 
@@ -328,7 +328,7 @@ class VersionStacksTest < ActiveSupport::TestCase
     costs = [ 2, 12 ].map do |n|
       folder = @user.nodes.create!(node_id: SecureRandom.uuid, name: "f#{n}", kind: "dir")
       ids = (1..n).map { |i| file!("part #{(i + 1) / 2} v#{i}.svg", parent: folder).node_id }
-      ids.each_slice(3) { |slice| StackExclusion.pull_out!(@user, slice.first) }
+      ids.each_slice(3) { |slice| @user.pull_out_of_stack!(slice.first) }
       [ count_queries { Node::VersionStacks.in_folder(@user, folder.node_id).stacks },
         count_queries { Node::VersionStacks.for_nodes(@user, ids).stacks } ]
     end

@@ -28,9 +28,9 @@ class AttachToProjectTest < ActiveSupport::TestCase
     FileUtils.remove_entry(@root) if @root&.exist?
   end
 
-  def service(project = @lamp) = Project::Attacher.new(user: @user, project:)
+  def service(project = @lamp) = Project::Attacher.new(project)
 
-  def lamp_folder = @lamp.ensure_library_folder!(@user)
+  def lamp_folder = @lamp.ensure_library_folder!
 
   # Real SQL round-trips inside the block. Same shape as project_intake_test.rb's helper of the
   # same name: `uncached` so the AR query cache cannot make a repeat measurement read
@@ -76,7 +76,7 @@ class AttachToProjectTest < ActiveSupport::TestCase
   # first half and fail the second.
   test "model membership is the attachment row, not where the bytes sit" do
     model = @user.models.create!(title: "Widget")
-    folder = model.ensure_library_folder!(@user)
+    folder = model.ensure_library_folder!
 
     stray = create_node!(@user, node_id: "f-stray", name: "stray.stl", kind: "file",
                                 parent_node_id: folder.node_id)
@@ -380,7 +380,7 @@ class AttachToProjectTest < ActiveSupport::TestCase
 
   test "attaching a model's file brings the whole bundle and moves nothing" do
     model = @user.models.create!(title: "Widget")
-    folder = model.ensure_library_folder!(@user)
+    folder = model.ensure_library_folder!
     %w[widget.stl instructions.pdf cover.png].each_with_index do |name, i|
       create_node!(@user, node_id: "m-#{i}", name:, kind: "file", parent_node_id: folder.node_id)
       model.file_attachments.create!(user: @user, node_id: "m-#{i}", role: "other")

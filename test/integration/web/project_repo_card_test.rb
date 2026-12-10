@@ -30,7 +30,7 @@ module Web
     # helper every other git test also uses (`library_root` and `Library::ScanJob` come from
     # GitRepoFixture, included above).
     def make_project_repo!(user, project, name: "firmware", files: { "README.md" => "# Firmware\n" }, tags: [], annotated_tags: [])
-      folder = project.ensure_library_folder!(user)
+      folder = project.ensure_library_folder!
       dir = File.join(library_root, "Projects", project.slug, name)
       FileUtils.mkdir_p(dir)
       repo = Rugged::Repository.init_at(dir)
@@ -58,7 +58,7 @@ module Web
     # answered repo? nowhere). No FileUtils.mkdir_p: ensure_library_folder! already made the
     # directory, and init_at is happy to be handed an existing one.
     def make_root_repo!(user, project, files: { "README.md" => "# Lamp\n\nA lamp.\n" })
-      folder = project.ensure_library_folder!(user)
+      folder = project.ensure_library_folder!
       dir = File.join(library_root, "Projects", project.slug)
       repo = Rugged::Repository.init_at(dir)
       files.each do |rel, body|
@@ -234,7 +234,7 @@ module Web
     test "a plain folder's README renders on the private page, with no git facts and no Commits link" do
       user = sign_in
       project = user.projects.create!(name: "Tray")
-      project.ensure_library_folder!(user)
+      project.ensure_library_folder!
       File.write(File.join(library_root, "Projects", project.slug, "README.md"), "# Tray\n\nWalnut.\n")
       Library::ScanJob.new.perform(user_id: user.id)
       # A LOOSE FILE THE SCAN HAS NOT FILED YET, as a row: the scan files whatever is at the root, so

@@ -58,12 +58,14 @@ class Project::Intake
   # rather than letting a partial sweep read as complete.
   MAX_DEPTH = 32
 
-  # The project whose library folder is an ancestor of `node`, or nil.
+  # The project whose library folder is an ancestor of `node`, or nil. Asked of the node's own
+  # user: the walk climbs that user's tree and only their projects can claim a folder in it.
   #
   # Walks up, one query per level. MAX_DEPTH is what guarantees termination; the visited set only
   # makes a cycle cheaper to give up on and cannot change the answer, since a cycle only re-presents
   # nodes already checked. One pluck up front means each level compares against a hash.
-  def self.owning_project(user, node)
+  def self.owning_project(node)
+    user = node.user
     by_folder = user.projects.where.not(folder_node_id: nil)
                     .pluck(:folder_node_id, :id).to_h
     return nil if by_folder.empty?
@@ -80,9 +82,12 @@ class Project::Intake
     nil
   end
 
-  def initialize(user:, project:, dry_run: false, move: true)
-    @user = user
+  # Built from the project, and it sweeps as the project's owner. The user is kept on the instance
+  # rather than read off each node: the walk's rows are partial selects (WALK_COLUMNS) that carry
+  # no `user_id`, so `node.user` raises on them.
+  def initialize(project, dry_run: false, move: true)
     @project = project
+    @user = project.user
     @dry_run = dry_run
     @move = move
   end
@@ -335,8 +340,8 @@ class Project::Intake
       return Filing.new(name: node.name, folder: dest, skip: :already_filed)
     end
 
-    # Before create_child! and Node::Move.call, so a dry run creates no folder and writes nothing.
-    # It therefore cannot see a `:conflict` (detected inside Node::Move.call), so its answer is
+    # Before create_child! and Node::Move#to, so a dry run creates no folder and writes nothing.
+    # It therefore cannot see a `:conflict` (detected inside Node::Move#to), so its answer is
     # optimistic where the destination already holds a same-named file. That is the price of
     # writing nothing, not a gap to close.
     return Filing.new(name: node.name, folder: dest) if @dry_run
@@ -347,7 +352,7 @@ class Project::Intake
     # It is also what keeps #place agreeing with .destination_for (§14f).
     target = Library::Folder.create_child!(@user, parent_node_id: live_folder.node_id,
                                                 name: dest)
-    Node::Move.call(@user, node:, new_parent_node_id: target.node_id)
+    Node::Move.new(node).to(parent_node_id: target.node_id)
     Filing.new(name: node.name, folder: dest)
   rescue Node::Move::Collision => e
     # :conflict, the same name Project::Attacher#move uses for the same condition.
@@ -390,6 +395,6 @@ class Project::Intake
 
   # Memoized: #refusal_for runs per file and the object holds no per-file state.
   def attach_policy
-    @attach_policy ||= Project::Attacher.new(user: @user, project: @project)
+    @attach_policy ||= Project::Attacher.new(@project)
   end
 end

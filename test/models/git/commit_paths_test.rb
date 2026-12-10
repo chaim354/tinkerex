@@ -6,7 +6,7 @@ class Git::CommitPathsTest < ActiveSupport::TestCase
 
   setup { @user = User.create!(email: "rt-#{SecureRandom.hex(4)}@example.com") }
 
-  def local(root) = Git::LocalRepo.open(@user, root)
+  def local(root) = Git::LocalRepo.open(root)
   def rugged_at   = Rugged::Repository.new(File.join(library_root, "demo"))
 
   # THE ONE THAT MATTERS MOST. index.clear + add_all passes every bytes-oriented test while
@@ -75,15 +75,24 @@ class Git::CommitPathsTest < ActiveSupport::TestCase
   # identity reader may not ask `repo.config`: that is the whole config STACK (system, global,
   # local), so this case would read the developer's own name here and the fallback would never run
   # in the one environment that has to exercise it. The reader opens .git/config directly.
-  test "the author falls back to the account email with its local-part as the name" do
+  #
+  # THE ACCOUNT IS THE REPOSITORY ROOT'S OWNER, read off the node, and the owner here is
+  # deliberately not the first row in `users`: with a lone account "the owner" and "any account"
+  # are the same row, and a repository opened for the wrong one would commit under its address
+  # with this test green.
+  test "the author falls back to the root's owner's email with its local-part as the name" do
+    earlier = @user
+    @user = User.create!(email: "owner-#{SecureRandom.hex(4)}@example.com")
     root = make_repo!(files: { "a.txt" => "one\n" })
     File.write(File.join(library_root, "demo", "a.txt"), "two\n")
 
     Git::CommitPaths.new(local(root)).call(paths: [ "a.txt" ], message: "m")
 
     author = rugged_at.head.target.author
+    assert_equal root.user, @user
     assert_equal @user.email, author[:email]
     assert_equal @user.email.split("@").first, author[:name]
+    refute_equal earlier.email, author[:email]
   end
 
   test "repo-local identity wins when it is set" do

@@ -1,4 +1,4 @@
-# The daily run of FileAttachment.classify_unclassified! for every user: keeps stored attachment
+# The daily run of User#classify_unclassified_attachments! for every user: keeps stored attachment
 # roles following ROLE_BY_EXT as it widens, without a data migration each time. Scheduled from
 # config/recurring.yml; `rake maker:classify_roles` is the same run on demand.
 #
@@ -11,7 +11,7 @@ class ClassifyAttachmentRolesJob < ApplicationJob
 
   def perform
     classified = User.find_each.sum do |user|
-      FileAttachment.classify_unclassified!(user)
+      user.classify_unclassified_attachments!
     rescue StandardError => e
       # One user's failure must not stop the sweep for everyone else.
       Rails.logger.error("ClassifyAttachmentRolesJob: user #{user.id} failed: " \

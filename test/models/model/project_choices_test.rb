@@ -28,7 +28,7 @@ class ModelProjectChoicesTest < ActiveSupport::TestCase
 
   def link(project) = project.file_attachments.create!(user: @user, node_id: "n-shade", role: "model")
 
-  def choices = Model::ProjectChoices.for(@user, @shade)
+  def choices = Model::ProjectChoices.for(@shade)
 
   test "the folder's project is located, attached ones are linked, the rest are offered by name" do
     link(@desk)
@@ -56,7 +56,7 @@ class ModelProjectChoicesTest < ActiveSupport::TestCase
     loose = @user.models.create!(title: "loose", origin: "auto", auto_node_id: "n-loose")
     loose.file_attachments.create!(user: @user, node_id: "n-loose", role: "model")
 
-    c = Model::ProjectChoices.for(@user, loose)
+    c = Model::ProjectChoices.for(loose)
 
     assert_nil c.located
     assert_equal [ @bench, @desk, @lamp ], c.available
@@ -74,8 +74,8 @@ class ModelProjectChoicesTest < ActiveSupport::TestCase
     %w[n-shared n-arm].each { |id| newer.file_attachments.create!(user: @user, node_id: id, role: "model") }
     @desk.file_attachments.create!(user: @user, node_id: "n-shared", role: "model")
 
-    assert_equal [ @desk ], Model::ProjectChoices.for(@user, older).linked
-    newer_choices = Model::ProjectChoices.for(@user, newer)
+    assert_equal [ @desk ], Model::ProjectChoices.for(older).linked
+    newer_choices = Model::ProjectChoices.for(newer)
     assert_empty newer_choices.linked
     assert_equal [ @bench, @desk, @lamp ], newer_choices.available
   end
@@ -116,7 +116,7 @@ class ModelProjectChoicesTest < ActiveSupport::TestCase
     hollow = @user.models.create!(title: "empty", origin: "auto", auto_node_id: "d-empty", folder_node_id: "d-empty")
     assert hollow.hollow?
 
-    c = Model::ProjectChoices.for(@user, hollow)
+    c = Model::ProjectChoices.for(hollow)
 
     assert_empty c.linked
     assert_empty c.available

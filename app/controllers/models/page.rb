@@ -80,9 +80,9 @@ module Models
       end
       @viewable_3d_default = @viewable_3d.find { |f| f[:node_id] == @model.cover_node_id } || @viewable_3d.first
       @print_runs = @model.print_runs.reorder(printed_on: :desc, id: :desc).to_a
-      @printers, @materials = PrintRun.composer_choices(current_user)
+      @printers, @materials = current_user.print_run_choices
       # The same object the folder strip renders, so the two offer the same projects.
-      @project_choices = @model.project_choices_for(current_user)
+      @project_choices = @model.project_choices
     end
 
     # The model's folder subtree, or, when it has no folder, its live attachments flat. A one-file

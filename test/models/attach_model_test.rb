@@ -17,7 +17,7 @@ class AttachModelTest < ActiveSupport::TestCase
 
   def member(model, node_id) = model.file_attachments.create!(user: @user, node_id:, role: "other")
 
-  def service = Project::Attacher.new(user: @user, project: @project)
+  def service = Project::Attacher.new(@project)
 
   test "every live file of the model is attached once, each with its own role, and nothing moves" do
     file("n-stl", "shade.stl")

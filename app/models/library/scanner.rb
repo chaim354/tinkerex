@@ -32,6 +32,7 @@ module Library
 
     # Returns the scanner, not the reconcile's result, so a caller can ask #unreadable_dirs: the
     # operator signal for a half-mounted NAS when the guard does not trip.
+    # Spelled `call`: it is #call with the build in front. Library::ScanJob builds with `.new` instead.
     def self.call(user, root:, max_delete_pct: nil) = new(user, root:, max_delete_pct:).tap(&:call)
 
     # `max_delete_pct` overrides the mass-deletion threshold for this scan; nil (production) means

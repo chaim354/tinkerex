@@ -40,7 +40,7 @@ require "application_system_test_case"
 #     happens once the FIRST assert_eventually (the attachment row) has already returned
 #     successfully — the row exists, the node just never moved.
 #   - Disabling Node::Move#collision!'s guard (`return` unconditionally instead of `return unless
-#     collision?`) goes RED on test 3 -- but at the FIRST assertion (the dialog never renders),
+#     @user.library_name_taken?`) goes RED on test 3 -- but at the FIRST assertion (the dialog never renders),
 #     not the bytes assertion, and ROOT-CAUSED rather than accepted at face value: on this
 #     backend, `chunk_move` (Sync::Mutation.apply) reassigns columns ONLY on the node object it is
 #     handed, so it can never reach or alter a sibling's row by name lookup. Disabling the
@@ -332,7 +332,7 @@ class FileMenuTest < ApplicationSystemTestCase
 
   test "a name collision on attach prompts a rename instead of clobbering" do
     project = @user.projects.create!(name: "Lamp")
-    project_folder = project.ensure_library_folder!(@user)
+    project_folder = project.ensure_library_folder!
 
     # Real, byte-readable content on the SIBLING (not a bare Node) — needed so "the original is
     # untouched" below is a check on actual bytes, not on two nil content_tokens agreeing.

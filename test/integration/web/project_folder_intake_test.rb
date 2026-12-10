@@ -26,7 +26,7 @@ module Web
                              password: PASSWORD, confirmed_at: Time.current)
         sign_in_web!(@user, password: PASSWORD)
         @project = @user.projects.create!(name: "Desk Lamp")
-        @folder = @project.ensure_library_folder!(@user)
+        @folder = @project.ensure_library_folder!
       end
 
       teardown do
@@ -154,7 +154,7 @@ module Web
       # this process.
       test "an intake failure does not fail the upload, and the flash stays clean" do
         original = Project::Intake.method(:for_node)
-        Project::Intake.define_singleton_method(:for_node) { |**| raise "intake exploded" }
+        Project::Intake.define_singleton_method(:for_node) { |_node| raise "intake exploded" }
         begin
           upload("panel.svg", "<svg/>")
           assert_response :redirect

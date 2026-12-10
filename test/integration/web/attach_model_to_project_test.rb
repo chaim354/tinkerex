@@ -88,8 +88,8 @@ module Web
       file("n-own", "own.txt")
       @project.file_attachments.create!(user: @user, node_id: "n-own", role: "other")
       other = @user.projects.create!(name: "Other")
-      Project::Attacher.new(user: @user, project: @project).attach_model(@model)
-      Project::Attacher.new(user: @user, project: other).attach_model(@model)
+      Project::Attacher.new(@project).attach_model(@model)
+      Project::Attacher.new(other).attach_model(@model)
 
       delete model_project_path(@model, @project)
 
@@ -109,7 +109,7 @@ module Web
       model = @user.models.create!(title: "Twin Shade", origin: "import").tap { |m| m.update_column(:id, twin_id) }
       file("n-twin", "twin.stl")
       model.file_attachments.create!(user: @user, node_id: "n-twin", role: "model")
-      Project::Attacher.new(user: @user, project: twin).attach_model(model)
+      Project::Attacher.new(twin).attach_model(model)
       assert_equal twin.id, model.id
 
       delete model_project_path(model, twin)
@@ -126,8 +126,8 @@ module Web
       file("n-arm", "arm.stl")
       newer = @user.models.create!(title: "Arm", origin: "import")
       %w[n-stl n-arm].each { |id| newer.file_attachments.create!(user: @user, node_id: id, role: "model") }
-      Project::Attacher.new(user: @user, project: @project).attach_model(@model)
-      Project::Attacher.new(user: @user, project: @project).attach_model(newer)
+      Project::Attacher.new(@project).attach_model(@model)
+      Project::Attacher.new(@project).attach_model(newer)
       assert_equal %w[n-arm n-pdf n-stl], node_ids
 
       delete model_project_path(newer, @project)

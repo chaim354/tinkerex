@@ -20,7 +20,7 @@ module Library
   # it (Library::RepoMetadata).
   #
   # Not folded into Node::Move.valid_leaf_name?, the syntax check every door pairs with this.
-  # Node::Move#call also validates names that already exist, and a macOS device legitimately syncs
+  # Node::Move#to also validates names that already exist, and a macOS device legitimately syncs
   # `.DS_Store` nodes into a chunk_remote library; folding would make those permanently unmovable.
   #
   # This governs the web doors that mint a name, not a device push, which is the sync server's.

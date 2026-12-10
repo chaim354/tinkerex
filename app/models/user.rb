@@ -1,4 +1,5 @@
 class User < ApplicationRecord
+  include User::Attachments
   include User::LibraryAccess
   include User::ProjectFiling
 
@@ -143,11 +144,33 @@ class User < ApplicationRecord
 
   def catalogue_models(cap: nil) = Model::Intake.for_user(user: self, cap:)
 
+  # The catalogued model whose strip the Library shows in this folder, or nil (Model::Folder).
+  def model_shown_in_folder(folder_node_id) = Model::Folder.model_in(self, folder_node_id)
+
   # A dry run unless `apply:`.
   def prune_models(apply: false) = Model::Intake::Prune.for_user(user: self, apply:)
 
   # extension => the Projects/<slug>/ subfolder it files into, seeded on first read. Not memoised.
   def filing_rule_lookup = FilingRule::Lookup.for(self)
+
+  # The Settings page's read: a shelf row for every folder a filing rule names, made on the way in
+  # (Shelf::Catalog.ensure!).
+  def ensure_default_shelves! = Shelf::Catalog.ensure!(self)
+
+  # The Settings hub's count of shelves, without writing (Shelf::Catalog.count_for).
+  def shelf_count = Shelf::Catalog.count_for(self)
+
+  # The print composer's datalists: every printer and material this user has logged, for "Log a
+  # print" on the model page and the Library's model strip alike. Two distinct plucks, constant in N.
+  #
+  # `unscope(:order)`: the association comes through Model#print_runs, which orders by
+  # `printed_on, id`, and Postgres refuses a SELECT DISTINCT ordered by a column it does not
+  # select. SQLite runs it, so only a Postgres deployment would see the page fail.
+  def print_run_choices
+    runs = print_runs.unscope(:order)
+    [ runs.where.not(printer: [ nil, "" ]).distinct.pluck(:printer),
+      runs.where.not(material: [ nil, "" ]).distinct.pluck(:material) ]
+  end
 
   # The one spelling of "when did a library scan last finish". scanreload_controller.js compares
   # the poll's answer to the rendered value as a string, so both sides must format identically or

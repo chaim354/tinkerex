@@ -29,7 +29,7 @@ module Library
       user = User.find(user_id)
       return unless Tinkerex::LibraryRoot.share?
 
-      Library::Reset.call(user) if start_over
+      user.reset_library_catalog! if start_over
       Library::ScanJob.perform_now(user_id: user.id, root: FileLayer.current.root.to_s)
     end
   end

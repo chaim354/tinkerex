@@ -40,7 +40,7 @@ module Web
       end
     end
 
-    def attach(model) = Project::Attacher.new(user: @user, project: @project).attach_model(model)
+    def attach(model) = Project::Attacher.new(@project).attach_model(model)
 
     test "the panel shows the folder's models and the linked ones; only linked ones carry Detach" do
       attach(@knob)

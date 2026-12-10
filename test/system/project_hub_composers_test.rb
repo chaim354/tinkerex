@@ -61,7 +61,7 @@ class ProjectHubComposersTest < ApplicationSystemTestCase
   end
 
   test "a README refused as stale keeps the draft in the editor" do
-    @project.ensure_library_folder!(@user)
+    @project.ensure_library_folder!
     path = File.join(library_root, "Projects", @project.slug, "README.md")
     File.write(path, "# Lamp\n")
     Library::ScanJob.new.perform(user_id: @user.id)

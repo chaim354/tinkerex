@@ -63,7 +63,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   test "files.save writes through the real save door" do
     user = User.find_by!(email: "sdk@example.com")
     project = user.projects.create!(name: "SDK Harbor")
-    folder = project.ensure_library_folder!(user)
+    folder = project.ensure_library_folder!
 
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&fname=sdk-one.svg"
     click_button "Save"
@@ -79,7 +79,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   test "files.save asks onReplace on a 409 and replaces when it answers true" do
     user = User.find_by!(email: "sdk@example.com")
     project = user.projects.create!(name: "SDK Harbor")
-    folder = project.ensure_library_folder!(user)
+    folder = project.ensure_library_folder!
 
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&fname=sdk-dup.svg"
     click_button "Save"
@@ -121,7 +121,7 @@ class AddonSdkTest < ApplicationSystemTestCase
     name = "sdk-decline.svg"
     user = User.find_by!(email: "sdk@example.com")
     project = user.projects.create!(name: "SDK Decline")
-    folder = project.ensure_library_folder!(user)
+    folder = project.ensure_library_folder!
     state = user.addon_states.create!(addon_key: "sdk-fixture", name: "seed", data: {})
     Addons::LibraryOutput.write(
       user:, state:, parent_node_id: folder.node_id,
@@ -161,7 +161,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   test "files.save throws the typed 409 when the bundle passed no onReplace" do
     user = User.find_by!(email: "sdk@example.com")
     project = user.projects.create!(name: "SDK No Ask")
-    folder = project.ensure_library_folder!(user)
+    folder = project.ensure_library_folder!
     page_url = "/tools/sdk-fixture?parent=#{folder.node_id}&bname=noask-part.3mf&tname=noask-notes.txt"
 
     visit page_url
@@ -319,7 +319,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   test "files.save carries binary and text through a real browser, and files.read brings them back" do
     user = User.find_by!(email: "sdk@example.com")
     project = user.projects.create!(name: "SDK Roundtrip")
-    folder = project.ensure_library_folder!(user)
+    folder = project.ensure_library_folder!
 
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&bname=rt-part.3mf&tname=rt-notes.txt"
     click_button "Save and read back"
@@ -340,7 +340,7 @@ class AddonSdkTest < ApplicationSystemTestCase
   test "the read endpoint refuses an addon whose manifest does not declare library:read" do
     user = User.find_by!(email: "sdk@example.com")
     project = user.projects.create!(name: "SDK Gate")
-    folder = project.ensure_library_folder!(user)
+    folder = project.ensure_library_folder!
 
     visit "/tools/sdk-fixture?parent=#{folder.node_id}&bname=gate-part.3mf&tname=gate-notes.txt"
     click_button "Save and read back"

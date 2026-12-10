@@ -29,10 +29,6 @@ module Material
       def bottom = y + h
     end
 
-    def self.call(items, sheet_width:, sheet_height:, gap:, rotate:)
-      new(items, sheet_width:, sheet_height:, gap:, rotate:).call
-    end
-
     def initialize(items, sheet_width:, sheet_height:, gap:, rotate:)
       @items = items
       @gap = gap.to_f
@@ -41,7 +37,7 @@ module Material
       @rotate = rotate
     end
 
-    def call
+    def pack
       sheets = []
       unplaced = []
       ordered.each do |item|

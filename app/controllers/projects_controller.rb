@@ -79,7 +79,7 @@ class ProjectsController < ApplicationController
     # writes; looking at a folder must never be what mints it (docs/invariants/project-intake.md).
     # A folder in the trash answers nil on purpose; the rescue is for port failures only.
     begin
-      @project.ensure_library_folder!(current_user)
+      @project.ensure_library_folder!
     rescue StandardError
       nil
     end
@@ -258,7 +258,7 @@ class ProjectsController < ApplicationController
     # Rendered after @page_thumbs and @tasks, which its live regions read. `bom_lines` is nil when
     # the BOM panel is hidden, so a `bom` region loads the lines itself.
     @readme = if @readme_source
-      context = Readme::Live::Context.new(user: current_user, project: @project, listing: @listing,
+      context = Readme::Live::Context.new(project: @project, listing: @listing,
                                                  bom_lines: (bom_shown ? @bom_lines : nil), tasks: @tasks,
                                                  entries: @entries, thumbs: @page_thumbs)
       Readme.render(@readme_source, base_path: @listing.path, index: @listing.path_index,
@@ -495,7 +495,7 @@ class ProjectsController < ApplicationController
       next if root.nil?
 
       tags = begin
-        local = Git::LocalRepo.open(current_user, root)
+        local = Git::LocalRepo.open(root)
         local.refusal ? [] : local.tags.map(&:name)
       rescue StandardError => e
         Rails.logger.warn("[releases] tags unreadable for #{dir.name}: #{e.class} #{e.message}")

@@ -107,7 +107,7 @@ class ModelsController < ApplicationController
 
   # { "" => <Models/slug node>, "sub/dir" => <node>, ... }. Always includes the model root.
   def ensure_folders(model, dirs)
-    root = model.ensure_library_folder!(current_user)
+    root = model.ensure_library_folder!
     map = { "" => root.node_id }
     dirs.select { |d| d.is_a?(String) }.reject(&:blank?).uniq.each do |rel|
       segs = rel.split("/").reject(&:blank?)

@@ -67,7 +67,7 @@ class Project::Discovery
       user.projects.create!(
         name:,
         # Not #ensure_slug's derivation: a collision or a blank would raise in a recurring job.
-        slug: Project.available_slug(user, from: name),
+        slug: user.available_project_slug(from: name),
         # The folder already exists; this claims it. Never call #ensure_library_folder! here, which
         # would mint `Projects/<slug>` as a side effect of looking.
         folder_node_id: node_id,

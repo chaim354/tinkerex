@@ -34,19 +34,19 @@ class ProjectDiscoveryTest < ActiveSupport::TestCase
   test "a folder claimed during the run is skipped, and the run still adopts the others" do
     dir("d-alpha", "Alpha", "d-projects")
     dir("d-beta", "Beta", "d-projects")
-    real = Project.method(:available_slug)
+    real = @user.method(:available_project_slug)
     raced = false
-    Project.define_singleton_method(:available_slug) do |user, from:|
+    @user.define_singleton_method(:available_project_slug) do |from:|
       unless raced
         raced = true
-        user.projects.create!(name: "Alpha by hand", slug: "alpha-by-hand", folder_node_id: "d-alpha")
+        projects.create!(name: "Alpha by hand", slug: "alpha-by-hand", folder_node_id: "d-alpha")
       end
-      real.call(user, from:)
+      real.call(from:)
     end
     begin
       result = Project::Discovery.for_user(user: @user)
     ensure
-      Project.define_singleton_method(:available_slug, real)
+      @user.singleton_class.remove_method(:available_project_slug)
     end
 
     assert_equal 1, result.created, "only Beta was adopted by the sweep"

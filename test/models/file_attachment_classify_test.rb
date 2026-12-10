@@ -6,7 +6,7 @@ require "test_helper"
 # an eighth role migration that RE-classified `lbrn2` — and two widenings never got one:
 # `nc`/`tap`/`ngc` (2026-07-31) and the 24 Gerber extensions (2026-09-06, whose SeedPcbFilingRules
 # seeds filing rules only), which is how an electronics project came to show a photo where its
-# board should be. `FileAttachment.classify_unclassified!` is the one owner now: it
+# board should be. `User#classify_unclassified_attachments!` is the one owner now: it
 # re-reads a user's `other` rows against TODAY's table, so the next widening's row half is the
 # table edit and nothing else.
 class FileAttachmentClassifyTest < ActiveSupport::TestCase
@@ -15,7 +15,7 @@ class FileAttachmentClassifyTest < ActiveSupport::TestCase
     @project = @user.projects.create!(name: "Board")
   end
 
-  def classify(user = @user) = FileAttachment.classify_unclassified!(user)
+  def classify(user = @user) = user.classify_unclassified_attachments!
 
   # A file named `name` in `user`'s library, and `project`'s attachment to it, stored as `role`.
   def attach(name, role, user: @user, project: @project)

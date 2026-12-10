@@ -1,6 +1,9 @@
 # Move a library node to a new parent (optionally under a new name) through FileLayer.current.move,
 # on every backend. Controllers call this and never reach into the port themselves.
 #
+# Built from the node, and it acts as the node's own user: the node already names one, and a user
+# passed beside it could only disagree with it.
+#
 # The node_id never changes: that is what makes a move safe on the user's behalf, since every
 # attachment, BOM link and tag keeps pointing at the same file.
 #
@@ -26,32 +29,13 @@ class Node::Move
   # programming error (a bare ArgumentError) 500.
   InvalidName = Class.new(ArgumentError)
 
-  # The highest suffix tried, not a count: "(2)" through "(9)".
+  # The highest suffix tried, not a count: "(2)" through "(9)". User#available_library_name reads it.
   HIGHEST_SUFFIX = 9
 
   # Bytes, not characters: 255 is what ext4, APFS and NTFS enforce for one component (NTFS counts
   # UTF-16 units, so bytes is the conservative floor). A name syncs to every device, so a length
   # no client can create is a file that cannot be written down. Nothing else bounds it.
   MAX_NAME_BYTES = 255
-
-  def self.call(user, node:, new_parent_node_id:, new_name: nil)
-    new(user).call(node:, new_parent_node_id:, new_name:)
-  end
-
-  # The first free "<base> (n)<ext>" under `parent_node_id`, or nil if every suffix up to
-  # HIGHEST_SUFFIX is taken. A candidate over MAX_NAME_BYTES is not free, it is unusable, so a long
-  # base answers nil rather than offering a button that cannot work.
-  def self.available_name(user, parent_node_id:, name:)
-    ext  = File.extname(name)
-    base = File.basename(name, ext)
-    taken = user.nodes.present.where(parent_node_id:).pluck(:name).to_set
-    (2..HIGHEST_SUFFIX).each do |i|
-      candidate = "#{base} (#{i})#{ext}"
-      next if candidate.bytesize > MAX_NAME_BYTES
-      return candidate unless taken.include?(candidate)
-    end
-    nil
-  end
 
   # The one definition of "a single, storable path segment". Every door that mints a leaf name
   # must ask this (CLAUDE.md §14b); a second private copy is how the doors drift. #leaf! is the
@@ -62,43 +46,38 @@ class Node::Move
       name != "." && name != ".." && name.bytesize <= MAX_NAME_BYTES
   end
 
-  # The exact predicate #call raises Collision on, shared so the conflict prompt cannot claim a
-  # collision #call would not.
-  def self.collision?(user, parent_node_id:, name:, except_node_id:)
-    user.nodes.present.where(parent_node_id:, name:)
-        .where.not(node_id: except_node_id).exists?
+  def initialize(node)
+    @node = node
+    @user = node.user
   end
 
-  def initialize(user)
-    @user = user
-  end
-
-  def call(node:, new_parent_node_id:, new_name: nil)
-    name = new_name.presence || node.name
-    own_live_node!(node)
-    live_dir!(new_parent_node_id)
+  # Move the node under `parent_node_id` (nil = the library root); a blank `name` keeps its own.
+  # Returns the node, reloaded.
+  def to(parent_node_id:, name: nil)
+    name = name.presence || @node.name
+    live_node!
+    live_dir!(parent_node_id)
     leaf!(name)
-    collision!(node, new_parent_node_id, name)
+    collision!(parent_node_id, name)
 
-    apply_move(node, new_parent_node_id, name)
-    node
+    apply_move(parent_node_id, name)
+    @node
   end
 
   private
 
-  # The source must be this user's, and live. `call` takes a loaded node object, so no user scope
-  # is consulted unless this one is: handed another tenant's node, a move would change their row
-  # without their devices being told. NotFound (a 404), the same answer the port gives a foreign id.
-  def own_live_node!(node)
-    unless node.user_id == @user.id
-      raise FileLayer::NotFound, "node #{node.node_id.inspect} does not belong to this user"
-    end
-    return unless node.deleted?
-    raise FileLayer::NotFound, "node #{node.node_id.inspect} is deleted"
+  # The source must be live. Whose it is is not asked: a move acts as the node's own user, so a
+  # caller must have loaded the node through the acting user's scope (`current_user.nodes`), which
+  # every door does. NotFound (a 404), the same answer the port gives a deleted id.
+  def live_node!
+    return unless @node.deleted?
+    raise FileLayer::NotFound, "node #{@node.node_id.inspect} is deleted"
   end
 
   # nil means the library root. Anything else must be a live directory of this user's; otherwise a
-  # stale id or a file's id reparents the node under something no device has.
+  # stale id or a file's id reparents the node under something no device has. Looked up through
+  # the user's own nodes, which is what keeps a move inside the node's library: another user's
+  # directory id is not found.
   def live_dir!(parent_node_id)
     return if parent_node_id.blank?
     return if @user.nodes.present.exists?(node_id: parent_node_id, kind: "dir")
@@ -117,9 +96,10 @@ class Node::Move
 
   # `except_node_id` makes a no-op move legal rather than a collision with itself. The port refuses
   # a taken name too; this check exists for the domain-specific Collision the rename prompt is built
-  # around, and saves a port round trip.
-  def collision!(node, parent_node_id, name)
-    return unless self.class.collision?(@user, parent_node_id:, name:, except_node_id: node.node_id)
+  # around, and saves a port round trip. User#library_name_taken? is the predicate, shared with the
+  # conflict prompt so it cannot claim a collision a move would not raise.
+  def collision!(parent_node_id, name)
+    return unless @user.library_name_taken?(parent_node_id:, name:, except_node_id: @node.node_id)
 
     raise Collision, name
   end
@@ -127,9 +107,9 @@ class Node::Move
   # The reload is the return value. The port updates its own instance, so without it the caller's
   # object keeps the pre-move name, parent and storage_path. ChunkRemote#move's deferred pull relies
   # on callers reading the reload rather than what `move` returns (CLAUDE.md §14a).
-  def apply_move(node, new_parent_node_id, name)
-    FileLayer.current.move(@user, node_id: node.node_id,
-                           new_parent_node_id:, new_name: name)
-    node.reload
+  def apply_move(parent_node_id, name)
+    FileLayer.current.move(@user, node_id: @node.node_id,
+                           new_parent_node_id: parent_node_id, new_name: name)
+    @node.reload
   end
 end

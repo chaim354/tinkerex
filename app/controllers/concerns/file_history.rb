@@ -28,7 +28,7 @@ module FileHistory
       return [ nil, "no_worktree", "History needs a library on a local filesystem." ]
     end
 
-    local = Git::LocalRepo.open(current_user, root)
+    local = Git::LocalRepo.open(root)
     return [ nil, "unavailable", local.refusal ] if local.refusal
 
     [ Git::History.new(local), nil, nil ]

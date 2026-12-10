@@ -41,7 +41,7 @@ class ReleaseSnapshotTest < ActiveSupport::TestCase
   # a real mkdir through the port — safe here because the backend is pinned share, and it is what
   # gives the two dir rows their storage_path so the scan pairs rather than duplicates them.
   def seed_folder!(files)
-    @project.ensure_library_folder!(@user)
+    @project.ensure_library_folder!
     files.each do |rel, body|
       path = File.join(folder_path, rel)
       FileUtils.mkdir_p(File.dirname(path))
@@ -54,7 +54,7 @@ class ReleaseSnapshotTest < ActiveSupport::TestCase
   # GitRepoFixture#make_repo!, which resolves its return node with a bare `name:` lookup and no
   # parent (project_repo_card_test.rb makes the same choice for the same reason).
   def seed_repo!(name: "firmware", tags: [], annotated_tags: [])
-    folder = @project.ensure_library_folder!(@user)
+    folder = @project.ensure_library_folder!
     dir = File.join(folder_path, name)
     FileUtils.mkdir_p(dir)
     repo = Rugged::Repository.init_at(dir)
@@ -74,7 +74,7 @@ class ReleaseSnapshotTest < ActiveSupport::TestCase
   end
 
   def snapshot(**kwargs)
-    Release::Snapshot.call(user: @user, project: @project, version: "v0.1.0", **kwargs)
+    Release::Snapshot.new(@project).take(version: "v0.1.0", **kwargs)
   end
 
   test "every non-backup file in the folder is captured with the port's token and size" do
@@ -160,7 +160,7 @@ class ReleaseSnapshotTest < ActiveSupport::TestCase
   end
 
   test "a folder with no files still produces a release, and asks the port nothing" do
-    @project.ensure_library_folder!(@user)
+    @project.ensure_library_folder!
     adapter = FileLayer.current
     calls = 0
 
@@ -198,8 +198,7 @@ class ReleaseSnapshotTest < ActiveSupport::TestCase
   test "a folder past the snapshot's cap records the first files and reports truncation" do
     seed_folder!("a.stl" => "a\n", "b.stl" => "b\n")
 
-    capped = Release::Snapshot.new(user: @user, project: @project, file_cap: 1)
-                                   .call(version: "v0.1.0", notes: nil, git_tag: nil, repo_node_id: nil)
+    capped = Release::Snapshot.new(@project, file_cap: 1).take(version: "v0.1.0")
 
     assert_equal true, capped.truncated
     assert_equal true, capped.release.reload.files_truncated, "the flash is gone in a second; the row is what the panel reads back"

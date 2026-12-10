@@ -40,7 +40,7 @@ class ProjectModelsTest < ActiveSupport::TestCase
   def link(project, node_id) = project.file_attachments.create!(user: @user, node_id:, role: "model")
 
   def for_lamp
-    Project::Models.for(@user, @lamp, attached_node_ids: @lamp.file_attachments.pluck(:node_id))
+    Project::Models.for(@lamp, attached_node_ids: @lamp.file_attachments.pluck(:node_id))
   end
 
   # "apple" before "Banana": a case-sensitive sort would put the capital first.
@@ -136,7 +136,7 @@ class ProjectModelsTest < ActiveSupport::TestCase
     benchy = auto_model("Benchy", "n-benchy")
     link(bare, "n-benchy")
 
-    r = Project::Models.for(@user, bare, attached_node_ids: [ "n-benchy" ])
+    r = Project::Models.for(bare, attached_node_ids: [ "n-benchy" ])
 
     assert_equal [ benchy ], r.models
   end

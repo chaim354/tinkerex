@@ -111,7 +111,7 @@ class Project::Publication
     @readme = source && Readme.render(
       source, base_path: listing.path, index: listing.path_index,
       link: ->(id) { file_url_for(id) }, image_link: ->(id) { image_url_for(id) },
-      context: Readme::Live::Context.new(user: owner, project:, listing:, bom_lines:, tasks:, entries:, thumbs:)
+      context: Readme::Live::Context.new(project:, listing:, bom_lines:, tasks:, entries:, thumbs:)
     )
   end
 

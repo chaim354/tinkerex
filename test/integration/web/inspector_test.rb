@@ -157,7 +157,7 @@ module Web
     test "an attach from the inspector that collides falls back to the file page's prompt" do
       project = @user.projects.create!(name: "Shop Stool")
       create_node!(@user, node_id: "n-real", name: "seat.lbrn2", kind: "file", mtime: 1, size: 1)
-      folder = project.ensure_library_folder!(@user)
+      folder = project.ensure_library_folder!
       create_node!(@user, node_id: "n-taken", name: "seat.lbrn2", kind: "file", mtime: 1, size: 1,
                           parent_node_id: folder.node_id)
 

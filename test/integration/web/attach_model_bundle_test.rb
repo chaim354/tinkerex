@@ -27,7 +27,7 @@ module Web
 
       # A model as the importer leaves it: a folder, three files in it, all three attached.
       @model = @user.models.create!(title: "Benchy")
-      @folder = @model.ensure_library_folder!(@user)
+      @folder = @model.ensure_library_folder!
       @hull  = model_file("hull.stl")
       @docs  = model_file("instructions.pdf")
       @cover = model_file("cover.png")
@@ -237,7 +237,7 @@ module Web
     # A second model with `n` files of its own, in its own folder: k-0 … k-<n-1>.
     def many_file_model(n)
       model = @user.models.create!(title: "Kraken")
-      folder = model.ensure_library_folder!(@user)
+      folder = model.ensure_library_folder!
       n.times do |i|
         create_node!(@user, node_id: "k-#{i}", name: "part-#{i}.stl", kind: "file",
                             parent_node_id: folder.node_id)

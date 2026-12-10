@@ -443,7 +443,7 @@ module Library
       FileLayer.current = FileLayer::Share.new(root: @root)
 
       @project = @user.projects.create!(name: "Desk Lamp")
-      @folder = @project.ensure_library_folder!(@user)
+      @folder = @project.ensure_library_folder!
       # A file that exists on disk and in NO node row — "someone drops a file on the NAS in
       # Finder". Path must match the folder's storage_path. The mkdir_p is usually a no-op (the
       # port_mkdir above already created the directory); it is here so this setup does not depend

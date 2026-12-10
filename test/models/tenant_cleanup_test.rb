@@ -152,7 +152,7 @@ class TenantCleanupTest < ActiveSupport::TestCase
 
     "stack_exclusions" => ->(u) {
       file = u.nodes.create!(node_id: SecureRandom.uuid, name: "box v1.svg", kind: "file")
-      StackExclusion.pull_out!(u, file.node_id)
+      u.pull_out_of_stack!(file.node_id)
     }
   }.freeze
 

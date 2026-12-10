@@ -3,15 +3,16 @@ module Projects
   # row whose folder_node_id points at that node, and nothing else: no mkdir, no move, no rename.
   #
   # A second door onto Project::Discovery's concept, not a sweep, so it shares discovery's name rule
-  # (.adoptable_name?) and its can't-fail slug (Project.available_slug): an unusual or colliding
-  # folder name must not raise at the user. Everything downstream resolves the folder from
-  # folder_node_id, never from a path rebuilt from the slug (§14f), so nothing else needs to know.
+  # (.adoptable_name?) and its can't-fail slug (User#available_project_slug): an unusual or
+  # colliding folder name must not raise at the user. Everything downstream resolves the folder
+  # from folder_node_id, never from a path rebuilt from the slug (§14f), so nothing else needs to
+  # know.
   #
   # Refusals run cheapest first, create nothing, and each names the action that would work instead.
   #
   # Known gap: two adoptions at once of folders with the same name can both pass
-  # Project.available_slug, and the loser raises RecordNotUnique on (user_id, slug), a 500. The fix
-  # is a bounded retry around the create. The same race on one folder is handled in #create.
+  # User#available_project_slug, and the loser raises RecordNotUnique on (user_id, slug), a 500. The
+  # fix is a bounded retry around the create. The same race on one folder is handled in #create.
   class AdoptionsController < ApplicationController
     def create
       node_id = params[:node_id].to_s.presence
@@ -120,7 +121,7 @@ module Projects
           # Named for the folder, verbatim, as discovery names one. The slug may diverge from the
           # name forever (§14f).
           name: node.name,
-          slug: Project.available_slug(current_user, from: node.name),
+          slug: current_user.available_project_slug(from: node.name),
           status: "planning",
           folder_node_id: node.node_id,
           # nil on purpose: the maker made this, so it is never "new to you".

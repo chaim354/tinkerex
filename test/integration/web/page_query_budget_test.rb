@@ -1035,7 +1035,7 @@ module Web
         [ "part#{id} v1.stl", "part#{id} v2.stl", "part#{id}_backup.stl" ].each_with_index do |name, j|
           node!("#{id}-#{j}", name).update!(parent_node_id: parent.node_id)
         end
-        StackExclusion.pull_out!(@user, "#{id}-2") if i.zero?
+        @user.pull_out_of_stack!("#{id}-2") if i.zero?
       end
     end
 

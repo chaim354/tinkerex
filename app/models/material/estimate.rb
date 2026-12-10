@@ -116,9 +116,9 @@ module Material
     def pack
       return nil if errors.any? || measured_parts.empty?
 
-      @pack ||= SheetPack.call(measured_parts.flat_map { |part| Array.new(part.qty, part) },
-                               sheet_width: stock.width_mm, sheet_height: stock.height_mm,
-                               gap: stock.gap_mm, rotate: stock.rotate)
+      @pack ||= SheetPack.new(measured_parts.flat_map { |part| Array.new(part.qty, part) },
+                              sheet_width: stock.width_mm, sheet_height: stock.height_mm,
+                              gap: stock.gap_mm, rotate: stock.rotate).pack
     end
 
     def sheets = pack&.sheets || []

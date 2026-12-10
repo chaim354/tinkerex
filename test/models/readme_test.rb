@@ -244,7 +244,7 @@ class ReadmeTest < ActiveSupport::TestCase
 
     assert_equal [ "files" ], source.regions.map(&:directive)
     assert_equal [], source.image_node_ids
-    context = Readme::Live::Context.new(user: @user, project: @project, listing: list)
+    context = Readme::Live::Context.new(project: @project, listing: list)
     readme = Readme.render(source, base_path: list.path, index: list.path_index, link: LINK, context:)
 
     box = @user.nodes.present.find_by!(name: "box.lbrn2")

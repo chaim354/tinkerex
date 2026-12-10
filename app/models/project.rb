@@ -191,34 +191,20 @@ class Project < ApplicationRecord
   # second folder where the maker never chose.
   #
   # Nil is part of the contract: every caller reads it as "no folder yet".
-  def ensure_library_folder!(acting_user)
-    return acting_user.nodes.present.find_by(node_id: folder_node_id, kind: "dir") if folder_node_id.present?
+  #
+  # The lookup and the mkdir are both in the owner's library. `folder_node_id` is a bare id, unique
+  # only within one user's nodes, so it is read through `user.nodes` and never through Node.
+  def ensure_library_folder!
+    return user.nodes.present.find_by(node_id: folder_node_id, kind: "dir") if folder_node_id.present?
 
-    folder = Library::Folder.ensure_path!(acting_user, [ Project::Folders::ROOT, slug ])
+    folder = Library::Folder.ensure_path!(user, [ Project::Folders::ROOT, slug ])
     update_column(:folder_node_id, folder.node_id)
     folder
   end
 
-  # The one slug normalization, shared with Project::Discovery.
+  # The one slug normalization, shared with User#available_project_slug.
   def self.slugify(str)
     str.to_s.strip.downcase.gsub(/[^a-z0-9]+/, "-").gsub(/\A-+|-+\z/, "")
-  end
-
-  # A slug an unattended run cannot fail on: nobody is there to read a validation error. Covers a
-  # collision (`Projects/desk-lamp` beside `Projects/Desk Lamp`) and a blank slug (a purely
-  # non-Latin name slugifies to "").
-  #
-  # #ensure_slug is deliberately left alone: a human typing a duplicate name should be told.
-  def self.available_slug(user, from:)
-    base = slugify(from)
-    base = "project" if base.blank?
-    candidate = base
-    n = 2
-    while user.projects.exists?(slug: candidate)
-      candidate = "#{base}-#{n}"
-      n += 1
-    end
-    candidate
   end
 
   private

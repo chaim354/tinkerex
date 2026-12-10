@@ -37,7 +37,7 @@ module Web
 
     def project_with_folder!(user, name: "Desk Lamp", readme: nil)
       project = user.projects.create!(name:)
-      project.ensure_library_folder!(user)
+      project.ensure_library_folder!
       File.write(File.join(library_root, "Projects", project.slug, "README.md"), readme) if readme
       Library::ScanJob.new.perform(user_id: user.id)
       project
@@ -298,7 +298,7 @@ module Web
     test "a root working tree gets the editor in the README panel, and the save records a pending edit" do
       user = sign_in
       project = user.projects.create!(name: "Firmware")
-      project.ensure_library_folder!(user)
+      project.ensure_library_folder!
       dir = File.join(library_root, "Projects", project.slug)
       repo = Rugged::Repository.init_at(dir)
       File.write(File.join(dir, "README.md"), "# Firmware\n")
@@ -327,7 +327,7 @@ module Web
 
     def project_with_files!(user, readme:, files:)
       project = user.projects.create!(name: "Desk Lamp")
-      project.ensure_library_folder!(user)
+      project.ensure_library_folder!
       dir = Pathname.new(library_root).join("Projects", project.slug)
       files.each { |rel, body| dir.join(rel).dirname.mkpath; dir.join(rel).write(body) }
       dir.join("README.md").write(readme)

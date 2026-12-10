@@ -20,7 +20,7 @@ module Files
         return render_save_error(:unprocessable_entity, "Restoring needs a library on a local filesystem.")
       end
 
-      local = Git::LocalRepo.open(current_user, root)
+      local = Git::LocalRepo.open(root)
       return render_save_error(:unprocessable_entity, local.refusal) if local.refusal
 
       rel = repo_relative_path(node, root)

@@ -111,11 +111,29 @@ class ModelTest < ActiveSupport::TestCase
 
   test "ensure_library_folder! creates Models/<slug> and stores its node_id" do
     m = @user.models.create!(title: "Desk Dragon")
-    folder = m.ensure_library_folder!(@user)
+    folder = m.ensure_library_folder!
     assert_equal m.folder_node_id, folder.node_id
     assert_equal "dir", folder.kind
     assert_equal "desk-dragon", folder.name
     assert_equal "Models", @user.nodes.find_by!(node_id: folder.parent_node_id).name
+  end
+
+  # THE FOLDER IS LOOKED UP IN THE OWNER'S LIBRARY, AND ONLY THERE (project_test.rb says why of the
+  # same method on Project, and why the second half is the one with teeth). With the owner's folder
+  # in the trash, theirs is the only live row under that id and is not an answer, so the model's
+  # own `Models/<slug>` is made instead.
+  test "ensure_library_folder! answers the owner's folder, never another user's directory under the same id" do
+    other = User.create!(email: "model-other-#{SecureRandom.hex(4)}@example.com")
+    other.nodes.create!(node_id: "d-shared", name: "theirs", kind: "dir")
+    mine = @user.nodes.create!(node_id: "d-shared", name: "mine", kind: "dir")
+    model = @user.models.create!(title: "Dragon", folder_node_id: "d-shared")
+
+    assert_equal mine, model.ensure_library_folder!
+
+    mine.update!(deleted: true)
+    remade = model.ensure_library_folder!
+    assert_equal [ @user.id, "dragon" ], [ remade.user_id, remade.name ]
+    assert_equal remade.node_id, model.reload.folder_node_id
   end
 
   test "print_settings stores and returns a Hash, nil by default" do
@@ -166,16 +184,7 @@ class ModelTest < ActiveSupport::TestCase
     own ? mod.define_method(name, original) : mod.remove_method(name)
   end
 
-  # The three methods below only reach their nested object; that object's own test is the rule.
-  test "shown_in_folder asks Model::Folder.model_in about this user's folder and answers it" do
-    answer = Object.new
-    seen = nil
-    replacing(Model::Folder, :model_in, ->(user, folder) { seen = [ user, folder ]; answer }) do
-      assert_same answer, Model.shown_in_folder(@user, "d-folder")
-    end
-    assert_equal [ @user, "d-folder" ], seen
-  end
-
+  # The two methods below only reach their nested object; that object's own test is the rule.
   test "group_by_project hands every argument to Model::Projects.group and answers its groups" do
     answer = Object.new
     seen = nil
@@ -185,13 +194,13 @@ class ModelTest < ActiveSupport::TestCase
     assert_equal [ @user, [ :m ], { tree: :t, places: :p, order: :listed } ], seen
   end
 
-  test "project_choices_for asks Model::ProjectChoices.for about this model and answers its Choices" do
+  test "project_choices asks Model::ProjectChoices.for about this model and answers its Choices" do
     model = @user.models.create!(title: "Choices")
     answer = Object.new
     seen = nil
-    replacing(Model::ProjectChoices, :for, ->(user, m) { seen = [ user, m ]; answer }) do
-      assert_same answer, model.project_choices_for(@user)
+    replacing(Model::ProjectChoices, :for, ->(*args) { seen = args; answer }) do
+      assert_same answer, model.project_choices
     end
-    assert_equal [ @user, model ], seen
+    assert_equal [ model ], seen
   end
 end

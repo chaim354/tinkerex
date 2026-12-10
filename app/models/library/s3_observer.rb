@@ -28,6 +28,7 @@ module Library
 
     # Mirrors Scanner.call, including returning the observer so Library::ScanJob can ask
     # #unreadable_dirs.
+    # Spelled `call` so the two observers are run by one name, whichever a caller holds.
     def self.call(user, adapter:, max_delete_pct: nil)
       new(user, adapter:, max_delete_pct:).tap(&:call)
     end

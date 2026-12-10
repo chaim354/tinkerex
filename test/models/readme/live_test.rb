@@ -41,7 +41,7 @@ class Readme
     def listing = Project::FolderListing.new(@user, @project)
 
     def context(**kw)
-      Readme::Live::Context.new(user: @user, project: @project, listing:, **kw)
+      Readme::Live::Context.new(project: @project, listing:, **kw)
     end
 
     def expand(text, mode:, **kw) = Readme::Live.expand(text, context: context(**kw), mode:)

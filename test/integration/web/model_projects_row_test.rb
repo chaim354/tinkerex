@@ -26,7 +26,7 @@ module Web
     test "a model's folder strip lists its projects with Detach and offers the rest" do
       @user.nodes.create!(node_id: "d-shade", name: "shade", kind: "dir", mtime: 1, size: 0)
       shade = model_with_file("Shade", parent: "d-shade", folder: "d-shade")
-      Project::Attacher.new(user: @user, project: @lamp).attach_model(shade)
+      Project::Attacher.new(@lamp).attach_model(shade)
 
       get files_path(folder: "d-shade")
 

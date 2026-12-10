@@ -26,7 +26,7 @@ class ReadmeEditorTest < ApplicationSystemTestCase
     @library = use_fresh_share_library!
     @user = sign_in_as("readme-editor@example.com")
     @project = @user.projects.create!(name: "Desk Lamp")
-    @project.ensure_library_folder!(@user)
+    @project.ensure_library_folder!
     @path = File.join(library_root, "Projects", @project.slug, "README.md")
     File.write(@path, BODY)
     Library::ScanJob.new.perform(user_id: @user.id)

@@ -683,7 +683,7 @@ module Web
     test "a port upload's JSON answer carries the same notice its HTML answer would" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
-      folder = project.ensure_library_folder!(user)
+      folder = project.ensure_library_folder!
 
       # StringIO, not fixture_file_upload: this suite's sibling (project_folder_intake_test.rb)
       # records a real parallel-worker race on a shared tmpdir path, and there is no `sample.svg`

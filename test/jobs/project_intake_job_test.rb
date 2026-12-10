@@ -10,7 +10,7 @@ class ProjectIntakeJobTest < ActiveSupport::TestCase
     @user = User.create!(email: "pij-#{SecureRandom.hex(4)}@example.com",
                          confirmed_at: Time.current, omniauth_signup: true)
     @project = @user.projects.create!(name: "Desk Lamp")
-    @folder = @project.ensure_library_folder!(@user)
+    @folder = @project.ensure_library_folder!
   end
 
   teardown do

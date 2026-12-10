@@ -466,7 +466,7 @@ class RepoEditFlowTest < ActionDispatch::IntegrationTest
     root = make_repo_with_every_state!
     kept = @user.nodes.present.find_by!(name: "kept.txt")
     patch file_path(kept.node_id), params: { content: "via tinkerex\n", base_token: token_for(kept) }
-    workdir = Git::LocalRepo.open(@user, root).workdir
+    workdir = Git::LocalRepo.open(root).workdir
 
     shown = reads_under(workdir) { get repo_commit_path(root.node_id) }
 

@@ -32,7 +32,7 @@ class TextSaveTest < ActiveSupport::TestCase
     node = write!("README.md", "# Old\n")
     before = node.node_id
 
-    result = Node::TextSave.call(user: @user, node:, parent_node_id: @folder.node_id,
+    result = Node::TextSave.save(user: @user, node:, parent_node_id: @folder.node_id,
                                   name: node.name, body: "# New\n", base_token: token_for(node))
 
     assert result.ok, result.error
@@ -44,7 +44,7 @@ class TextSaveTest < ActiveSupport::TestCase
   test "a stale base_token is a conflict and writes nothing" do
     node = write!("README.md", "# Old\n")
 
-    result = Node::TextSave.call(user: @user, node:, parent_node_id: @folder.node_id,
+    result = Node::TextSave.save(user: @user, node:, parent_node_id: @folder.node_id,
                                   name: node.name, body: "# New\n", base_token: "stale")
 
     refute result.ok
@@ -68,7 +68,7 @@ class TextSaveTest < ActiveSupport::TestCase
     on_disk = @library.join(node.storage_path)
     File.binwrite(on_disk, "# From the desktop\n")
 
-    result = Node::TextSave.call(user: @user, node:, parent_node_id: @folder.node_id,
+    result = Node::TextSave.save(user: @user, node:, parent_node_id: @folder.node_id,
                                   name: node.name, body: "# From the browser\n", base_token: rendered)
 
     refute result.ok
@@ -79,7 +79,7 @@ class TextSaveTest < ActiveSupport::TestCase
   end
 
   test "no node creates the file at the folder root" do
-    result = Node::TextSave.call(user: @user, node: nil, parent_node_id: @folder.node_id,
+    result = Node::TextSave.save(user: @user, node: nil, parent_node_id: @folder.node_id,
                                   name: "README.md", body: "# Fresh\n", base_token: nil)
 
     assert result.ok, result.error
@@ -90,7 +90,7 @@ class TextSaveTest < ActiveSupport::TestCase
     write!("README.md", "# Old\n")
 
     assert_raises(FileLayer::UnsupportedOperation) do
-      Node::TextSave.call(user: @user, node: nil, parent_node_id: @folder.node_id,
+      Node::TextSave.save(user: @user, node: nil, parent_node_id: @folder.node_id,
                            name: "README.md", body: "# New\n", base_token: nil)
     end
   end
@@ -98,11 +98,11 @@ class TextSaveTest < ActiveSupport::TestCase
   test "a repo root records a pending edit; no repo root records none" do
     node = write!("README.md", "# Old\n")
 
-    Node::TextSave.call(user: @user, node:, parent_node_id: @folder.node_id, name: node.name,
+    Node::TextSave.save(user: @user, node:, parent_node_id: @folder.node_id, name: node.name,
                          body: "# A\n", base_token: token_for(node))
     assert_equal 0, RepoEdit.where(user: @user).count
 
-    Node::TextSave.call(user: @user, node:, parent_node_id: @folder.node_id, name: node.name,
+    Node::TextSave.save(user: @user, node:, parent_node_id: @folder.node_id, name: node.name,
                          body: "# B\n", base_token: token_for(node), repo_root_node_id: @folder.node_id)
     assert_equal [ node.node_id ], RepoEdit.where(user: @user).pluck(:node_id)
   end
@@ -123,7 +123,7 @@ class TextSaveTest < ActiveSupport::TestCase
                     renderer_revision: Previews::Enqueue.revision_for_name("README.md", "thumbnail"))
 
     assert_enqueued_with(job: GeneratePreviewJob) do
-      Node::TextSave.call(user: @user, node:, parent_node_id: @folder.node_id,
+      Node::TextSave.save(user: @user, node:, parent_node_id: @folder.node_id,
                            name: node.name, body: "# New\n", base_token: before_token)
     end
 
@@ -139,7 +139,7 @@ class TextSaveTest < ActiveSupport::TestCase
     node = write!("README.md", "# Old\n")
 
     assert_no_enqueued_jobs only: GeneratePreviewJob do
-      Node::TextSave.call(user: @user, node:, parent_node_id: @folder.node_id,
+      Node::TextSave.save(user: @user, node:, parent_node_id: @folder.node_id,
                            name: node.name, body: "# New\n", base_token: "stale")
     end
   end

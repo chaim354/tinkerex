@@ -29,7 +29,7 @@ module Web
     # A scanned project folder holding a README and a laser/ subfolder with two files.
     def project!(readme:, files: { "laser/box.lbrn2" => "x", "laser/tokens.lbrn2" => "yy" })
       project = @user.projects.create!(name: "Lamp")
-      project.ensure_library_folder!(@user)
+      project.ensure_library_folder!
       dir = @root.join("Projects", project.slug)
       # `binwrite`: a PNG body is binary, and `write` would transcode it to UTF-8 and raise.
       files.each { |rel, body| dir.join(rel).dirname.mkpath; dir.join(rel).binwrite(body) }

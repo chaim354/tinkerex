@@ -39,7 +39,7 @@ class RepoHistoryTest < ApplicationSystemTestCase
   # characters, so `find(".history-row", text: "c0")` can match the OTHER row whenever its abbrev
   # happens to contain "c0" — a test that fails once a month for a reason nobody can reproduce.
   def history_oids(root, rel)
-    Git::History.new(Git::LocalRepo.open(@user, root)).for_path(rel).entries.map(&:oid)
+    Git::History.new(Git::LocalRepo.open(root)).for_path(rel).entries.map(&:oid)
   end
 
   # Feeds `history_controller#render` a response directly. THE STATES BELOW ARE ONES THIS

@@ -2,7 +2,8 @@
 # files whatever FilingRule rows name it. Its `name` is that folder name and joins the rules by
 # string. `default_view` is how the folder's panel opens on a project page (nil = automatic), and
 # a group puts its shelves' panels under one heading. Rows are made on read by
-# Shelf::Catalog.ensure!. Not the model catalog's shelves (Model::Intake::SHELVES).
+# Shelf::Catalog.ensure! (User#ensure_default_shelves!). Not the model catalog's shelves
+# (Model::Intake::SHELVES).
 class Shelf < ApplicationRecord
   belongs_to :user
   belongs_to :shelf_group, optional: true
@@ -19,13 +20,6 @@ class Shelf < ApplicationRecord
 
   # `other` is where an extension with no shelf files, so it cannot be removed.
   def fallback? = name == Shelf::Catalog::FALLBACK
-
-  # The Settings page's read: a shelf row for every folder a filing rule names, made on the way in
-  # (Shelf::Catalog.ensure!).
-  def self.ensure_defaults!(user) = Catalog.ensure!(user)
-
-  # The Settings hub's count of shelves, without writing (Shelf::Catalog.count_for).
-  def self.count_for(user) = Catalog.count_for(user)
 
   private
 

@@ -115,7 +115,7 @@ module Web
     # found 0.`
     test "a README picture loads from the blob route, and its link still opens the file page" do
       project = @user.projects.create!(name: "Desk Lamp")
-      project.ensure_library_folder!(@user)
+      project.ensure_library_folder!
       dir = @root.join("Projects", project.slug)
       FileUtils.mkdir_p(dir.join("docs"))
       FileUtils.mkdir_p(dir.join("models"))

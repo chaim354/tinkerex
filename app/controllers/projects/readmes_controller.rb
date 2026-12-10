@@ -36,7 +36,7 @@ module Projects
       # Every live region is regenerated from current data before the bytes go down. The cap is
       # checked on the expanded text, because that is what lands; a refusal hands back what the
       # maker typed, never the expansion.
-      context = Readme::Live::Context.new(user: current_user, project:, listing:)
+      context = Readme::Live::Context.new(project:, listing:)
       body = Readme::Live.expand(draft, context:, mode: :file)
       return refuse(project, row, draft, "This README is too large to edit here once its live tables are filled in.", listing:) if
         body.bytesize > FilesController::EDITABLE_MAX_BYTES

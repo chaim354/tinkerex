@@ -17,17 +17,14 @@ class Release::Snapshot
   # Not the listing's render budget: a release is a record. Bounds one stat_all and one insert_all.
   FILE_CAP = 5000
 
-  def self.call(user:, project:, version:, notes: nil, git_tag: nil, repo_node_id: nil)
-    new(user:, project:).call(version:, notes:, git_tag:, repo_node_id:)
-  end
-
-  def initialize(user:, project:, file_cap: FILE_CAP)
-    @user = user
+  # Built from the project; every read and write below is the owner's.
+  def initialize(project, file_cap: FILE_CAP)
     @project = project
-    @listing = Project::FolderListing.new(user, project, file_cap: file_cap)
+    @user = project.user
+    @listing = Project::FolderListing.new(@user, project, file_cap: file_cap)
   end
 
-  def call(version:, notes:, git_tag:, repo_node_id:)
+  def take(version:, notes: nil, git_tag: nil, repo_node_id: nil)
     git_oid, verified = resolve_tag(git_tag, repo_node_id)
     bom = @project.current_bom
     # Backups are the folder's rescue copies (LightBurn/MillMage), diverted out of the tree by
@@ -75,7 +72,7 @@ class Release::Snapshot
     root = @user.nodes.present.find_by(node_id: repo_node_id, kind: "dir")
     raise TagNotFound, "no repository at #{repo_node_id}" if root.nil?
 
-    local = Git::LocalRepo.open(@user, root)
+    local = Git::LocalRepo.open(root)
     # `refusal` first, then rugged: anything past it dereferences the port's workdir on the way to
     # libgit2. A locked repository is refused, never unlocked (git-editing.md).
     raise TagNotFound, local.refusal if local.refusal

@@ -61,4 +61,50 @@ class PrintRunTest < ActiveSupport::TestCase
     @model.print_runs.create!(printed_on: Date.new(2026, 7, 20), outcome: "failed")
     assert_equal "printed", @model.reload.print_status
   end
+
+  # --- User#print_run_choices: the "Log a print" datalists --------------------------------------
+
+  # Across every model of the user's, each name once, and a run logged with no printer or no
+  # material offers nothing. Sorted here: the order is the database's.
+  test "print_run_choices offers each printer and material the user has logged, once, and no blank" do
+    benchy = @user.models.create!(title: "Benchy")
+    @model.print_runs.create!(printed_on: Date.today, outcome: "success", printer: "MK4", material: "PLA")
+    @model.print_runs.create!(printed_on: Date.today, outcome: "failed", printer: "MK4", material: "PETG")
+    benchy.print_runs.create!(printed_on: Date.today, outcome: "success", printer: "Voron", material: "")
+    @model.print_runs.create!(printed_on: Date.today, outcome: "success")
+
+    printers, materials = @user.print_run_choices
+
+    assert_equal %w[MK4 Voron], printers.sort
+    assert_equal %w[PETG PLA], materials.sort
+  end
+
+  # The datalists are the user's own vocabulary. Another account's printer and material names are
+  # theirs, and offering them here would disclose what someone else owns and prints with.
+  test "print_run_choices never offers what another user logged" do
+    other = User.create!(email: "pr-other-#{SecureRandom.hex(4)}@example.com")
+    other.models.create!(title: "Theirs").print_runs.create!(printed_on: Date.today, outcome: "success",
+                                                             printer: "Their Bambu", material: "Their ABS")
+    @model.print_runs.create!(printed_on: Date.today, outcome: "success", printer: "MK4", material: "PLA")
+
+    assert_equal [ %w[MK4], %w[PLA] ], @user.print_run_choices
+    assert_equal [ [ "Their Bambu" ], [ "Their ABS" ] ], other.print_run_choices
+  end
+
+  # The suite runs on SQLite, which accepts a SELECT DISTINCT ordered by a column outside its
+  # select list; Postgres raises on it. So the statement is asserted, not its result.
+  test "print_run_choices issues no ordered SELECT DISTINCT, which Postgres would refuse" do
+    statements = []
+    subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") do |*, payload|
+      statements << payload[:sql] if payload[:sql].include?("DISTINCT")
+    end
+    begin
+      @user.print_run_choices
+    ensure
+      ActiveSupport::Notifications.unsubscribe(subscriber)
+    end
+
+    assert_equal 2, statements.size, "expected the two datalist queries, got: #{statements.inspect}"
+    statements.each { |sql| assert_no_match(/ORDER BY/i, sql) }
+  end
 end

@@ -31,9 +31,18 @@ module Web
       own ? mod.define_method(name, original) : mod.remove_method(name)
     end
 
+    # What `Node::Move.new` answers while the port is refusing: a move whose `to` raises the
+    # port's own UnsupportedOperation, worded as `message`. The door under test is the
+    # controller's rescue, so the refusal is raised where the real one surfaces.
+    def move_the_port_refuses(message)
+      move = Object.new
+      move.define_singleton_method(:to) { |**| raise FileLayer::UnsupportedOperation, message }
+      ->(_node) { move }
+    end
+
     test "the editor's save over an unreachable library answers the app's one sentence for it" do
       node = create_node!(@user, node_id: "n-notes", name: "notes.txt", kind: "file", size: 1, content_hash: "h1")
-      replacing(Node::TextSave, :call, ->(**) { raise FileLayer::FetchError, "\"n-notes\": ENOENT and the library root looks unmounted" }) do
+      replacing(Node::TextSave, :save, ->(**) { raise FileLayer::FetchError, "\"n-notes\": ENOENT and the library root looks unmounted" }) do
         patch file_path(node.node_id), params: { content: "x", base_token: "h1" }, as: :json
       end
       assert_response :service_unavailable
@@ -56,7 +65,7 @@ module Web
     # maker is answered on the page the rename came from rather than dropped at the library root.
     test "a rename the port refuses lands on the page it came from, in words" do
       node = create_node!(@user, node_id: "n-plate", name: "plate.svg", kind: "file", parent_node_id: @dir.node_id)
-      replacing(Node::Move, :call, ->(*, **) { raise FileLayer::UnsupportedOperation, "\"laser/lid.svg\" already exists" }) do
+      replacing(Node::Move, :new, move_the_port_refuses("\"laser/lid.svg\" already exists")) do
         patch rename_file_path(node.node_id), params: { name: "lid.svg" }
       end
       assert_redirected_to file_path(node.node_id)
@@ -67,7 +76,7 @@ module Web
 
     test "a move the port refuses lands on the page it came from, in words" do
       node = create_node!(@user, node_id: "n-plate", name: "plate.svg", kind: "file")
-      replacing(Node::Move, :call, ->(*, **) { raise FileLayer::UnsupportedOperation, "\"n-plate\" is 6000000000 bytes: over S3's 5GiB copy cap" }) do
+      replacing(Node::Move, :new, move_the_port_refuses("\"n-plate\" is 6000000000 bytes: over S3's 5GiB copy cap")) do
         patch move_file_path(node.node_id), params: { parent_node_id: @dir.node_id, return_to: "library" }
       end
       assert_redirected_to files_path(selected: node.node_id)
@@ -87,7 +96,7 @@ module Web
     # THE SWEEP: no flash any of these doors set carries the port's vocabulary.
     test "none of the refusals above carries the port's own words" do
       node = create_node!(@user, node_id: "n-plate", name: "plate.svg", kind: "file")
-      replacing(Node::Move, :call, ->(*, **) { raise FileLayer::UnsupportedOperation, "\"n-plate\": parent_deleted" }) do
+      replacing(Node::Move, :new, move_the_port_refuses("\"n-plate\": parent_deleted")) do
         patch move_file_path(node.node_id), params: { parent_node_id: @dir.node_id }
       end
       refute_match INTERNALS, flash[:alert].to_s

@@ -28,8 +28,9 @@ class Node::TextSave
   STALE = "This file changed since you opened it. Reload to see the current version.".freeze
   REMOVED = "This file was removed since you opened it. Reload to see the current state.".freeze
 
-  # node: the live Node being rewritten, or nil to CREATE `name` under `parent_node_id`.
-  def self.call(user:, node:, parent_node_id:, name:, body:, base_token:, repo_root_node_id: nil)
+  # node: the live Node being rewritten, or nil to CREATE `name` under `parent_node_id`. `user:`
+  # is named beside it because a create has no node to read one from.
+  def self.save(user:, node:, parent_node_id:, name:, body:, base_token:, repo_root_node_id: nil)
     if node
       info = FileLayer.current.stat(user, node_id: node.node_id)
       return refusal(STALE) if info&.content_token.to_s != base_token.to_s

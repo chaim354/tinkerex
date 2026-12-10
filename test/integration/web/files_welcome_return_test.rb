@@ -16,7 +16,7 @@ module Web
       @user = User.create!(email: "return-#{SecureRandom.hex(4)}@example.com", password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
       @project = @user.projects.create!(name: "Lamp")
-      @project.ensure_library_folder!(@user)
+      @project.ensure_library_folder!
     end
 
     def upload(files, parent_node_id: @project.folder_node_id, **extra)
