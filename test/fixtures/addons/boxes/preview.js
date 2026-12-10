@@ -2,7 +2,7 @@
 // drop the returned SVG straight into the preview <img> as a data URL. Ported from the tinkerex
 // repo's boxpreview_controller.js (a Stimulus controller) to a plain mount/destroy function, with
 // one deliberate change: the SHIPPED version rasterized the sidecar's SVG to PNG server-side
-// (Tools::BoxesController#preview -> Maker::Previews::SvgRasterizer), but its own rescue clause
+// (Tools::BoxesController#preview -> Previews::SvgRasterizer), but its own rescue clause
 // already handed back RAW SVG when resvg was absent, and the shipped JS already assigned whatever
 // came back straight to an <img src> — so SVG-in-<img> was already proven to work on that path. This
 // bundle always takes that path: render the SVG as a data URL, exactly as addons/generators/
@@ -54,7 +54,7 @@ export async function generateSvg({ generator, params, signal }) {
 //
 //   - 503, or a 404 carrying no words of the sidecar's own: the service is not there. The host's
 //     proxy answers a BODY-LESS 404 for a sidecar it has no URL for, one it cannot reach and one
-//     that timed out (Tools::AddonsController#service), so a bare 404 means "not configured or not
+//     that timed out (Tools::AddonServicesController), so a bare 404 means "not configured or not
 //     running", never "no such thing".
 //   - any other 4xx, or a 404 the sidecar wrote words into: it answered and named the problem.
 //     boxes.py's {"error": "traylayout requires --layout, …"} names the param to fix, which a status
