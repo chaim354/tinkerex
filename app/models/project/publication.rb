@@ -240,7 +240,7 @@ class Project::Publication
       owner,
       [ cover_node&.node_id ] + shown_rows.map(&:node_id) +
         entries.flat_map(&:file_attachments).map(&:node_id).select { |id| page_nodes.key?(id) } +
-        blocks.select { |block| block.kind == "image" }.filter_map { |block| block_image_node(block)&.node_id } +
+        blocks.select(&:image?).filter_map { |block| block_image_node(block)&.node_id } +
         # The README's live pictures, only when its panel shows.
         (panel_visible?("readme") ? Array(readme_source&.image_node_ids) : [])
     )

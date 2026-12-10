@@ -131,6 +131,11 @@ class ModelTest < ActiveSupport::TestCase
     assert_nil model.dismissed_at
   end
 
+  test "auto? is true of a swept model and false of an imported one" do
+    assert_predicate @user.models.create!(title: "Swept", origin: "auto", auto_node_id: "n-0"), :auto?
+    assert_not_predicate @user.models.create!(title: "Imported"), :auto?
+  end
+
   test "two auto models cannot claim one node" do
     @user.models.create!(title: "A", origin: "auto", auto_node_id: "n-1")
     assert_raises(ActiveRecord::RecordNotUnique) do

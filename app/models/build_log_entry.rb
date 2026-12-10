@@ -13,7 +13,7 @@ class BuildLogEntry < ApplicationRecord
   before_validation :ensure_logged_at, on: :create
 
   validates :body, presence: true
-  validates :entry_type, inclusion: { in: ENTRY_TYPES }
+  enum :entry_type, ENTRY_TYPES.index_with(&:itself), validate: true
   validates :logged_at, presence: true
 
   private

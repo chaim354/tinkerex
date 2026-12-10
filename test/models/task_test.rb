@@ -96,6 +96,14 @@ class TaskTest < ActiveSupport::TestCase
     assert_not @user.tasks.build(title: "x", status: "bogus").valid?
   end
 
+  test "open is every task that is not done" do
+    todo = @user.tasks.create!(title: "todo")
+    doing = @user.tasks.create!(title: "doing", status: "doing")
+    @user.tasks.create!(title: "done", status: "done")
+
+    assert_equal [ todo.id, doing.id ].sort, @user.tasks.open.pluck(:id).sort
+  end
+
   test "complete! stamps completed_at and sets status done" do
     task = @user.tasks.create!(title: "x")
     task.complete!

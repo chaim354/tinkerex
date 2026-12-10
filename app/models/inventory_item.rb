@@ -1,4 +1,5 @@
 class InventoryItem < ApplicationRecord
+  # Not an enum, here or on BomLine: a unit is a label, not a state, and its scope would be `each`.
   UNITS = %w[each g kg m mm cm ml l pack roll sheet other].freeze
 
   belongs_to :user

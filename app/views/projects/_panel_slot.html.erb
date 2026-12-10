@@ -45,7 +45,7 @@
            `data-link-title`, its own content rather than a panel heading. %>
        <% if (b = @panel_layout.block?(key) && @blocks_by_key[key]) %>
          data-kind="<%= b.kind %>" data-heading="<%= b.heading %>" data-body="<%= b.body %>"
-         data-url="<%= b.url %>" data-link-title="<%= b.kind == "link" ? b.heading : "" %>"
+         data-url="<%= b.url %>" data-link-title="<%= b.link? ? b.heading : "" %>"
          data-line="<%= b.line %>" data-file="<%= b.node_id %>" data-caption="<%= b.caption %>"
        <% end %>
        data-title="<%= @panel_layout.titles[key] %>" data-intro="<%= @panel_layout.intros[key] %>"

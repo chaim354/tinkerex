@@ -26,6 +26,11 @@ class PreviewTest < ActiveSupport::TestCase
     assert_not @user.previews.build(node_id: "n", source: "other").valid?
   end
 
+  test "viewer? is true of the maker's own picture and false of a render" do
+    assert_predicate @user.previews.build(node_id: "n", source: "viewer"), :viewer?
+    assert_not_predicate @user.previews.build(node_id: "n"), :viewer?
+  end
+
   test "unsupported is a valid status" do
     assert @user.previews.build(node_id: "n", status: "unsupported").valid?
   end

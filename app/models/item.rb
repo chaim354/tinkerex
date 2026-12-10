@@ -26,8 +26,8 @@ class Item < ApplicationRecord
   has_many :tasks, as: :taskable, dependent: :nullify
 
   validates :title, presence: true
-  validates :item_type, inclusion: { in: ITEM_TYPES }
-  validates :origin, inclusion: { in: ACQUISITION_ORIGINS }
+  enum :item_type, ITEM_TYPES.index_with(&:itself), validate: true
+  enum :origin, ACQUISITION_ORIGINS.index_with(&:itself), validate: true
 
   scope :of_type, ->(t) { where(item_type: t) if t.present? }
   scope :favorited, -> { where(favorited: true) }

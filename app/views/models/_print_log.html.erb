@@ -52,7 +52,7 @@
   <%# A RUN'S OUTCOME CARRIES ITS WORD (design-system rule 13): the badge the model page uses for the
       same state, "Printed" or "Failed", where a bare check or cross stood alone. %>
   <% print_runs.each do |run| %>
-    <% status = run.outcome == "success" ? "printed" : "failed" %>
+    <% status = run.success? ? "printed" : "failed" %>
     <div class="print-run">
       <span class="badge mstatus-<%= status %>"><%= Model.print_status_label(status) %></span>
       <strong><%= time_at(run.printed_on, style: :date) %></strong>

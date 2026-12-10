@@ -21,21 +21,19 @@ class Task < ApplicationRecord
   TASKABLE_TYPES = TASKABLE_OWNERS.keys.freeze
 
   validates :title, presence: true
-  validates :status, inclusion: { in: STATUSES }
+  enum :status, STATUSES.index_with(&:itself), validate: true
   validates :taskable_type, inclusion: { in: TASKABLE_TYPES }, allow_nil: true
   validate  :taskable_belongs_to_owner, if: -> { taskable_id.present? }
 
-  scope :open, -> { where.not(status: "done") }
+  scope :open, -> { not_done }
 
   # `completed_at` is derived from `status`, here and nowhere else: a done task carries the moment
   # it became done (kept through later saves, or as handed in by a caller that knows it), and any
   # other status carries none. Every writer just sets the status. Do not derive the stamp in a
   # controller or a tool.
-  before_save { self.completed_at = (status == "done" ? completed_at || Time.current : nil) }
+  before_save { self.completed_at = (done? ? completed_at || Time.current : nil) }
 
-  def complete!
-    update!(status: "done")
-  end
+  def complete! = done!
 
   private
 

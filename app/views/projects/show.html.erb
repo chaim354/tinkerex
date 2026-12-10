@@ -40,7 +40,7 @@
     <div class="project-head-text">
       <span class="eyebrow">Project</span>
       <h1><%= @project.name %></h1>
-      <% if @project.status == "archived" %>
+      <% if @project.archived? %>
         <span class="badge status-archived">Archived</span>
       <% end %>
       <%#
@@ -106,7 +106,7 @@
     nothing here; one the project's type hid while it holds rows is named on the line below
     instead, with a way to it. %>
 <% hidden_rows = @editing ? [] : project_hidden_rows %>
-<% done = @tasks.count { |t| t.status == "done" } %>
+<% done = @tasks.count(&:done?) %>
 <p class="project-stats">
   <span><b><%= @listing.total %></b> <%= "file".pluralize(@listing.total) %></span>
   <% if panel_on_page?(@panel_layout, "tasks", @absent_panels) %>

@@ -55,7 +55,7 @@ class ProjectsController < ApplicationController
     end
     @sort = params[:sort].presence_in(SORTS.keys) || "recent"
     all = scope.order(SORTS.fetch(@sort)).to_a
-    archived, live = all.partition { |p| p.status == "archived" }
+    archived, live = all.partition(&:archived?)
     @projects = @archived_view ? archived : live
     @archived_count = archived.size
     @covers = Previews::ThumbnailMap.for(current_user, @projects.filter_map(&:cover_node_id))
@@ -242,7 +242,7 @@ class ProjectsController < ApplicationController
     @folder_images = @editing ? @listing.all_rows.select { |row| row.role == "image" } : []
     @folder_files = @editing ? @listing.folder_file_paths : {}
     # Only live block pictures: a dead id would spend a backfill slot on a block that renders nothing.
-    block_thumb_ids = @blocks.select { |b| b.kind == "image" }.filter_map(&:node_id).select { |id| @page_nodes.key?(id) }
+    block_thumb_ids = @blocks.select(&:image?).filter_map(&:node_id).select { |id| @page_nodes.key?(id) }
     # The recent row goes first in the union, because BACKFILL_LIMIT is spent in order and this row
     # tops the Files panel; a recent file past FILE_CAP is not in `tile_ids`. Model covers second.
     recent_ids = @recent_files.map(&:node_id)

@@ -45,6 +45,26 @@ module V1
       assert_not_nil JSON.parse(response.body)["completed_at"]
     end
 
+    # A status off the list is the client's mistake, so it is a 422 that names the field, at the
+    # create door and the update door alike, and the row is neither made nor changed. The whole
+    # message, not a part of it: the status is refused once, so it is named once.
+    test "an unknown status answers 422 naming the status, and writes nothing" do
+      refusal = "Validation failed: Status is not included in the list"
+
+      assert_no_difference -> { Task.count } do
+        post "/v1/tasks", params: { task: { title: "Odd", status: "bogus" } }, as: :json, headers: auth(@token)
+      end
+      assert_response :unprocessable_entity
+      assert_equal refusal, JSON.parse(response.body)["error"]
+
+      post "/v1/tasks", params: { task: { title: "Kept" } }, as: :json, headers: auth(@token)
+      id = JSON.parse(response.body)["id"]
+      patch "/v1/tasks/#{id}", params: { task: { title: "Renamed", status: "bogus" } }, as: :json, headers: auth(@token)
+      assert_response :unprocessable_entity
+      assert_equal refusal, JSON.parse(response.body)["error"]
+      assert_equal %w[Kept todo], Task.where(id: id).pick(:title, :status)
+    end
+
     test "destroy removes a task" do
       post "/v1/tasks", params: { task: { title: "Doomed" } }, as: :json, headers: auth(@token)
       id = JSON.parse(response.body)["id"]

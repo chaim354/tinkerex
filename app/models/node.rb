@@ -7,6 +7,7 @@ class Node < ApplicationRecord
 
   validates :node_id, presence: true, uniqueness: { scope: :user_id }
   validates :name, presence: true
+  # Not an enum: `file!`/`dir!` would change a node's kind in place, as Library::Reconciler never does.
   validates :kind, inclusion: { in: KINDS }
 
   scope :present, -> { where(deleted: false) }

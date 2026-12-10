@@ -52,7 +52,7 @@ module McpServer
           counts = BomLine.where(bom_id: boms.map(&:id)).group(:bom_id).count
           attachments = p.file_attachments.to_a
           nodes = user.nodes.present.where(node_id: attachments.map(&:node_id)).index_by(&:node_id)
-          Render.project(p, tree:, open_tasks: tasks.count { |t| t.status != "done" }).merge(
+          Render.project(p, tree:, open_tasks: tasks.count { |t| !t.done? }).merge(
             description: p.description,
             archived_at: Render.time(p.archived_at),
             tasks: tasks.map { |t| Render.task(t, project: p) },

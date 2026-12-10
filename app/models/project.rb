@@ -94,29 +94,30 @@ class Project < ApplicationRecord
   # `archived_at` is derived from `status` here and nowhere else: an archived project keeps the
   # moment it was archived (or the one a device handed in), any other status carries none. Do not
   # derive the stamp in a controller or tool.
-  before_save { self.archived_at = (status == "archived" ? archived_at || Time.current : nil) }
+  before_save { self.archived_at = (archived? ? archived_at || Time.current : nil) }
 
   normalizes :license, with: ->(l) { l.to_s.strip.presence }
 
   validates :name, presence: true
   validates :slug, presence: true, uniqueness: { scope: :user_id }
-  validates :status, inclusion: { in: STATUSES }
-  validates :visibility, inclusion: { in: VISIBILITIES }
+  enum :status, STATUSES.index_with(&:itself), validate: true
+  # `scopes: false`: an enum scope is a class method named after its value, and `private` and
+  # `public` are Ruby's own on every class, so the declaration raises with scopes on.
+  enum :visibility, VISIBILITIES.index_with(&:itself), validate: true, scopes: false
+  # Not an enum: `Project.print` would replace Kernel#print, and nothing asks a kind by predicate.
+  validates :kind, inclusion: { in: KINDS }
   # No validation on `panels`, on purpose: the read (Project::Kind.layout_for) is total, and a
   # write-time validation could be bypassed by the v1 API, a console or a migration.
-  validates :kind, inclusion: { in: KINDS }
   validates :license, inclusion: { in: LICENSES.keys }, allow_nil: true
   validate :publishing_needs_a_handle
 
   scope :by_status, ->(s) { where(status: s) if s.present? }
-  scope :active, -> { where(status: "active") }
   # What User#handle_locked? reads: anything with a public URL to break.
   scope :published,       -> { where.not(visibility: "private") }
   scope :publicly_listed, -> { where(visibility: "public") }
 
-  def published?       = visibility != "private"
-  def unlisted?        = visibility == "unlisted"
-  def publicly_listed? = visibility == "public"
+  def published?       = !private?
+  def publicly_listed? = public?
   def license_label    = LICENSES[license]
 
   # URLs use the slug, unique per user. JSON `id` is unchanged.

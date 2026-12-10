@@ -22,7 +22,7 @@ class Readme
 
       def self.gist(entry)
         text = Live.cell(entry.body.to_plain_text.squish.truncate(GIST))
-        entry.entry_type == "milestone" ? "**Milestone:** #{text}" : text
+        entry.milestone? ? "**Milestone:** #{text}" : text
       end
     end
   end

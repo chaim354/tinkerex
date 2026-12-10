@@ -22,7 +22,7 @@ module Models
       end
 
       project = current_user.projects.find_by!(slug: params.require(:project_id).to_s)
-      if project.status == "archived"
+      if project.archived?
         return redirect_back_or_to(model_path(@model),
                                    alert: "#{project.name} is archived — unarchive it to attach models.")
       end

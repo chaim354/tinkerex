@@ -11,7 +11,7 @@ module Projects
     # GET /projects/:project_id/models/new?q=
     def new
       @project = current_user.projects.find_by!(slug: params[:project_id].to_s)
-      @archived = @project.status == "archived"
+      @archived = @project.archived?
       @results = []
       return if @archived
 
