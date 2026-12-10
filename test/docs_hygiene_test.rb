@@ -29,67 +29,12 @@ class DocsHygieneTest < ActiveSupport::TestCase
   CLAUDE_MD = Rails.root.join("CLAUDE.md")
   INVARIANTS_DIR = Rails.root.join("docs/invariants")
 
-  # The ceiling is a RATCHET, not a target. It was 2,449 lines before the split. Lowering it as the
-  # file shrinks is welcome; raising it is the thing to argue about in review, because every line
-  # added here is paid on every session forever. If a rule genuinely needs the room, ask first
-  # whether it is an AREA rule that belongs in docs/invariants/ instead — that is what the split is
-  # for, and it costs the reader nothing.
-  #
-  # RATCHETED 1,350 -> 1,345 on 2026-08-26, when the file-type vocabulary rule moved to
-  # docs/invariants/files-preview.md and CLAUDE.md fell to 1,342. Lowered rather than banked,
-  # which is the whole point of calling it a ratchet: leaving the old number turns a real
-  # reduction into eight lines of silent headroom for the next unrelated addition.
-  #
-  # RAISED 1,345 -> 1,355 on 2026-08-28 for the §14l stub pointing at docs/invariants/git-editing.md
-  # (tinkerex#178) — the raise the paragraph above says to argue about in review, so here is the
-  # argument. A stub pointing at an area file is the sanctioned pattern this test exists to protect,
-  # not an exception to it: the 142 lines of git-editing invariants stayed OUT of CLAUDE.md, and what
-  # landed is the ten-line pointer that makes them findable by the same mechanism every other area
-  # file uses. The alternative — an invariants file with no §14 anchor — is one the two pointer tests
-  # below would refuse outright, and it would leave `§14l` citations resolving to nothing, which this
-  # file's own header calls worse than a long CLAUDE.md. Raised by EXACTLY what the stub cost.
-  #
-  # LOWERED 1,355 -> 1,354 ON 2026-08-31, WHICH IS THE RATCHET WORKING RATHER THAN A NEW RULE. The
-  # CI-to-Unraid arc rewrote §15's four CI bullets and §12.6; the first draft came in FOUR LINES
-  # OVER and the answer was to tighten that prose, not to raise this number. It landed one line
-  # under, and banking that line for the next unrelated addition is exactly what a ratchet exists to
-  # prevent. CLAUDE.md is 1,354 lines today.
-  #
-  # RAISED 1,354 -> 1,364 ON 2026-09-03 FOR THE §14m STUB pointing at docs/invariants/design-system.md
-  # (the web shell and design system arc). The same argument as 14l, and the same shape: the twelve
-  # rules of the design system stayed OUT of this file, and what landed is the ten-line pointer that
-  # makes them findable by the mechanism every other area file uses. The file sat at EXACTLY the
-  # ceiling when the arc began, so the raise is the stub's whole cost and not a line more — the
-  # preamble's "Seven subsections" became "Eight" on its own line without wrapping.
-  #
-  # LOWERED 1,364 -> 1,363 ON 2026-10-09 (redesign slice 7): dropping the retired current-project
-  # columns removed §14e's parenthetical about user.rb's stale comment, one line, and a ratchet banks
-  # nothing.
-  #
-  # LOWERED 1,362 -> 1,360 ON 2026-10-14 (Phase 6, the maker half): §14j's first bullet lost the
-  # bin/sync-server function it described, and §13 a sentence about a deploy.yml the sync repo deleted.
-  #
-  # LOWERED 1,360 -> 1,358 ON 2026-10-19 (audit slice S-1, suite honesty): §15's "bin/ci PRINTS the
-  # three counts and never COMPARES them" became "bin/ci compares them" (Ci::LegRuns), two lines fewer.
-  #
-  # LOWERED 1,358 -> 1,356 ON 2026-10-19 (audit slice F-S01-1, one reading of LIBRARY_BACKEND): §14a's
-  # two bullets about check!'s `chunk` default became one bullet about the reading that replaced it.
-  #
-  # LOWERED 1,356 -> 1,353 ON 2026-10-19 (audit slice F-X-1, the dead port kwargs): §14a's
-  # "finalize_upload broadcasts by DEFAULT, with exactly one explicit opt-out" described a keyword
-  # no adapter read; it became the rule that replaced it, 3 lines shorter.
-  #
-  # RAISED 1,353 -> 1,355 ON 2026-10-20 (K, the library chooser): §14a's new bullet first fitted in
-  # the ceiling by re-wrapping its neighbours, and then review found the invariant it most needed --
-  # the chosen folder is read per request and per job, NEVER memoised per process, because the
-  # in-Puma job supervisor forks (a per-process memo shipped in the branch and left every worker on
-  # the old folder). That is the line a future editor would "optimise" back, so it earns its two
-  # lines here rather than living only in app/models/setting.rb.
-  # LOWERED 1,355 -> 1,354 ON 2026-10-20 (shelves): the model catalog lost its Settings page, and
-  # §14k's stub its two paths with it.
-  # 2026-11-04: +5 for the MCP-door invariant (§14d).
-  # Lowered 1,359 -> 1,238 when each rule lost the story around it and kept its consequence.
-  MAX_LINES = 1_238
+  # The ceiling is a RATCHET, not a target. Lower it whenever the file shrinks, so a reduction is
+  # never banked as headroom for the next unrelated addition. Raising it is the thing to argue about
+  # in review, because every line added here is paid on every session forever: ask first whether
+  # the rule is an AREA rule that belongs in docs/invariants/ instead. A stub pointing at a new area
+  # file is the sanctioned cost of a new area; the rules themselves stay out of this file.
+  MAX_LINES = 968
 
   test "CLAUDE.md stays under its line ceiling" do
     lines = CLAUDE_MD.readlines.size

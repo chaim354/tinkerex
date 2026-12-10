@@ -51,20 +51,20 @@ file with no history, where reading is the common case.
 differ.** `text?` asks *"can this be displayed as text"* and governs the VIEWER, which is
 deliberately wide. The list asks *"is losing the previous contents of this acceptable"*. **The
 SERVER enforces it** (`#update`, not only `@editable`): hiding the control is the courteous half,
-and a door that only hid it would still take a hand-rolled PATCH — §14e's shape for the size cap,
-whose real half is also on the server.
+and a door that only hid it would still take a hand-rolled PATCH — the same split as the size cap
+("A truncated buffer is never editable", below).
 
 **The trade is named on the editor**, and the maker chooses with the cost in front of them: "This
 library keeps no history for this file; saving replaces it." on share and s3, nothing on
-chunk_remote, decided by `capabilities.versioned?`, and nothing inside a working tree either (git IS
-the history there — the partial takes `in_repo` and renders nothing when it is true). Without the
-exception the alternative is not "edit it somewhere safer" but no README at all.
+chunk_remote, and nothing inside a working tree either (git IS the history there — the partial takes
+`in_repo` and renders nothing when it is true). Without the exception the alternative is not "edit
+it somewhere safer" but no README at all.
 
-**One partial, `shared/_no_history_note`, rendered twice:** the README editor
-(`projects/_readme_editor`) and the file page's editable source view (`files/viewers/_code`, inside
-its `editable` branch only — the read-only `codeview` branch and the visitor's page have nothing to
-warn about). Keyed on the capability and never on an adapter class; one partial is what prevents a
-second definition that renders everywhere or nowhere.
+**One partial, `shared/_no_history_note`, keyed on `capabilities.versioned?` and never on an adapter
+class:** the README editor (`projects/_readme_editor`), the file page's editable source view
+(`files/viewers/_code`, inside its `editable` branch only — the read-only `codeview` branch and the
+visitor's page have nothing to warn about) and the workbook door below. One partial is what prevents
+a second definition that renders everywhere or nowhere.
 
 **On a `.md` file page the source view is behind a toggle.** The page opens on a Rendered view
 (`files/_markdown_view`, `MarkdownFile`) and the editor, its note and its Save bar are the Source
@@ -74,11 +74,10 @@ view is never of bytes the save replaced.
 
 **What still holds on every one of these doors, and what breaks if you undo it.**
 
-- **The bytes go through the port**, `Node::TextSave` → `Addons::LibraryOutput.write_bytes!`
-  → `FileLayer#write` / the two-phase upload. Never `File.write`, never a delete-then-create: both
-  orphan every attachment, BOM line and tag on the node, silently (§14a).
-- **`replace: true`, so the node survives.** A README is attachable, taggable and BOM-linkable like
-  any other file, and so is anything else the editor reaches.
+- **The bytes go through the port**, `user.save_library_file` → `Node::TextSave` →
+  `Addons::LibraryOutput.write_bytes!(..., replace: true)` → `FileLayer#write` / the two-phase
+  upload, so the node survives — the first section's rule. A README is attachable, taggable and
+  BOM-linkable like any other file, and so is anything else the editor reaches.
 - **The `base_token` stale check** — a 409 on the file page, an alert on the project page, one
   `Node::TextSave` result underneath. If the port's content token moved under the editor, the save is
   refused rather than discarding whatever moved it. It is only as fresh as the catalog's last
@@ -86,23 +85,18 @@ view is never of bytes the save replaced.
   after the last scan and before Save is overwritten. That window is §14b's bounded staleness, the
   no-history note names it to the maker, and closing it is a port question — do not "fix" it with a
   disk read in the door.
-- **A `.lock` is still refused and never deleted**, and a detached HEAD or a half-finished
-  operation still refuses — these doors do not touch `Git::LocalRepo` at all, so they inherit
-  those refusals by not having a git path to skip.
-- **Restore is still git-only** and still writes a pending edit rather than committing.
+- **The `.lock`, detached-HEAD and half-finished-operation refusals still hold**: these doors never
+  touch `Git::LocalRepo`, so there is no git path to skip them on.
+- **Restore is still git-only** ("Restore writes a pending edit and never commits", below).
   `Files::RestoresController#create` keeps its own `root.nil?` refusal, which `FilesController#update`
-  does not have, and that asymmetry is deliberate: a restore is undone by committing or reverting it,
-  so a restore where there is no repository is a trap rather than a feature. There is no "undo" on
-  the editor door, which is exactly what the note on it says.
+  does not have, and that asymmetry is deliberate: there is no "undo" on the editor door, which is
+  exactly what the note on it says.
 - **A pending `RepoEdit` is recorded when the folder IS a working tree**, so a file saved in a
   repository shows up in the commit box like any other edit. **The doors stay branchless about
   this** because `Node::TextSave` records one only when a repo root is `present?` AND
   `local_worktree?` — a file outside a repository arrives with a nil root and gets no row. Drop that
   `present?` term and `repo_edits.repo_root_node_id`'s NOT NULL turns an ordinary save into a 500.
-- **The 200,000-byte cap is the SERVER's**, read from `FilesController::EDITABLE_MAX_BYTES` rather
-  than copied — and it is the only term left in `@editable` besides "is this text", so it is the only
-  thing keeping `codeview` reachable on a signed-in file page at all. Raising `EDITABLE_MAX_BYTES`
-  retires the read-only mount from the signed-in app for every file under the new cap.
+- **The 200,000-byte cap is the SERVER's** ("A truncated buffer is never editable", below).
 
 **The README door is confined structurally, not by a name check.** It takes **no node id from the
 client**: it resolves the file through `Readme.row_in(listing.loose)` — the same call the README
@@ -115,12 +109,12 @@ edit in Finder keeps the old snapshot until the next Save there.
 
 **The workbook door.** `PATCH /files/:file_id/spreadsheet` (`Files::SpreadsheetsController#update`)
 rewrites an `.xlsx` on every backend, repository or not; `EDITABLE_WITHOUT_HISTORY` is the TEXT
-door's answer and does not govern it. The trade is named the same way, `shared/_no_history_note`
-above the grid, keyed on `versioned?`. Everything in the list above holds because the save IS
-`Node::TextSave` with the rebuilt bytes: the port (never a `File.write`), `replace: true`, the stale
-check, a pending `RepoEdit` inside a working tree and nothing outside one. Do not give this door its
-own write — a fourth copy is the drift §14d's named-service rule exists to stop. The workbook's own
-rules are in `docs/invariants/files-preview.md`, "The workbook viewer".
+door's answer and does not govern it. The trade is named the same way, the note above the grid.
+Everything in the list above holds because the save IS
+`Node::TextSave` with the rebuilt bytes. Do not give this door its own write — a fourth copy is the
+drift §14d's named-service rule exists to stop. The workbook's own rules are in
+`docs/invariants/files-preview.md`, "The workbook viewer".
+
 ## Ask `local_worktree?`, never `is_a?(FileLayer::Share)`
 
 `local_worktree?` and `is_a?(FileLayer::Share)` give the SAME answer on all three backends today —
@@ -189,11 +183,16 @@ re-raised, and §14a maps it to 503.
 
 ## A truncated buffer is never editable, and the SERVER is what enforces it
 
-`FilesController::EDITABLE_MAX_BYTES` (200,000) gates both `#show`'s `@editable` and `#update`.
+`FilesController::EDITABLE_MAX_BYTES` (200,000, defined in the `FileEditing` concern) gates both
+`#show`'s `@editable` and `#update`; the other doors read it rather than copy it.
 `editor_controller.js`'s `MAX_BYTES` is the courteous half of the same rule, not the enforcing half:
 a refusal that lives only in JavaScript is one `curl` walks straight past, and saving a truncated
 buffer **truncates the file**. Keep the two numbers equal; if they ever drift, the server's is the
 one that decides.
+
+The cap is the only term left in `@editable` besides "is this text", so it is the only thing keeping
+the read-only `codeview` reachable on a signed-in file page at all. Raising `EDITABLE_MAX_BYTES`
+retires that mount from the signed-in app for every file under the new cap.
 
 ## `Library::WorkingTree` is the one definition of the ancestor walk
 
@@ -246,8 +245,8 @@ whenever the chunks change.
 ## The history walk is always capped, and the cap is correctness rather than tuning
 
 Over CIFS a cold walk costs roughly a network round trip per commit, so an uncapped walk is
-unbounded in the size of the repository. So `Git::History` has no "all history"
-call and must never grow one: both entry points take `walk_limit`, `MAX_WALK_LIMIT` (2,000) is the
+unbounded in the size of the repository. `Git::History` has no "all history" call and must never
+grow one: both entry points take `walk_limit`, `MAX_WALK_LIMIT` (2,000) is the
 ceiling "look deeper" cannot pass, and `Files::HistoriesController#history_walk_limit` clamps
 whatever the query string asks for, so a caller cannot spell an unbounded walk however it tries.
 
@@ -262,13 +261,12 @@ Two things keep the guard from going vacuous, and both are easy to undo while th
 ## History arrives by fetch after the render, and nothing waits on it
 
 `files#show` renders the panel's mount point and no rows; the rows come from
-`GET /files/:id/history` as JSON, driven by `history_controller.js` — the same shape
-`codeview_controller` already uses for file bytes.
+`GET /files/:id/history` as JSON, driven by `history_controller.js`.
 
-A walk costs a round trip per commit, and a "look deeper" walk at the ceiling is thousands of them,
-so computing the list inside the render puts that in front of **every** file page in a repository, including the ones where
-nobody opens the panel, and makes the ceiling unusable: the deep walk is affordable only because no
-page is waiting behind it.
+A "look deeper" walk at the ceiling is thousands of round trips (above), so computing the list
+inside the render puts that in front of **every** file page in a repository, including the ones
+where nobody opens the panel, and makes the ceiling unusable: the deep walk is affordable only
+because no page is waiting behind it.
 
 Moving it back into the render errors nothing and logs nothing — the JSON and the panel look
 identical, and a request test cannot tell because the rows were never in the HTML. Only a clock sees
@@ -313,18 +311,18 @@ gives `[m, c1]`. A merge fixture without that asymmetry makes the check unfalsif
 ## Restore writes a pending edit and never commits
 
 `POST /files/:id/restore/:oid` reads the old bytes with `blob_at`, writes them through
-`Addons::LibraryOutput.write_bytes!(..., replace: true)` — the same door the editor's Save
-uses, the one surviving `port_writable?` branch (§14d), and `replace: true` because reusing the node
-is what keeps every attachment, BOM line and tag pointing at it (§14a) — and records a
-`RepoEdit`. The maker then reviews it in the commit box like any other change.
+`Addons::LibraryOutput.write_bytes!(..., replace: true)` — the editor Save's door and the one
+surviving `port_writable?` branch (§14d), reusing the node as the first section requires — and
+records a `RepoEdit`. The maker then reviews it in the commit box like any other change.
 
 A restore that committed directly would need its own message, its own refusals and its own undo, and
 would put a version into history before anyone had looked at it. As a pending edit it is one click
 from undone and rides a path that is already built, already tested, and already has a review step.
 
-It is gated on `local_worktree?` even though the port writes on every backend, because a restore the
-maker cannot then commit is a trap rather than a feature — and `chunk_remote` mirrors a repository's
-`.git` into the catalog (§14b), so that is a state a real deployment reaches.
+It is gated on `local_worktree?` (and on `root.nil?`) even though the port writes on every backend,
+because a restore is undone by committing or reverting it, and a restore the maker cannot then
+commit is a trap rather than a feature — and `chunk_remote` mirrors a repository's `.git` into the
+catalog (§14b), so that is a state a real deployment reaches.
 
 ## A no-op restore is refused rather than performed
 
@@ -580,8 +578,7 @@ no client can explain. Pinned by "a directory emptied by a deletion is pruned fr
 
 ## Known imprecision: the `:ignored` label is inherited, and it is slightly wrong about git
 
-**Not a rule — a recorded inaccuracy**, written down so the next reader recognises it instead of
-half-fixing it in the one place it is most visible.
+**Not a rule — a recorded inaccuracy** (see the opening paragraph).
 
 A TRACKED file that `.gitignore` also matches is a real state. git reports it modified (an ignore
 rule has no say over a file already in the index), so it survives `full_status`'s `:ignored` filter;
@@ -595,6 +592,6 @@ path the same way, so dropping it here would give one condition two answers depe
 it landed in (§14a). The imprecision belongs to `#row_for` and errs toward REFUSING, which is the
 safe direction. Correcting it means asking whether the path is TRACKED — a new question for
 `#row_for`, changing the pending group too. Do that deliberately, in that one place, or leave it
-alone; **do not fix it in the panel only**, which is how one condition acquires two answers.
+alone; **do not fix it in the panel only**.
 `repo_edit_flow_test.rb`'s "a tracked path .gitignore also covers is listed disabled rather than
 dropped" pins the behaviour, not its correctness.

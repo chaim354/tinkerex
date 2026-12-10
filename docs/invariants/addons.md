@@ -35,7 +35,7 @@
      EXACT text it inserted, so a hand-tidied insert is left behind.
   2. **A sidecar's URL stays explicit per deployment — no `http://tinkerex-<name>:8000` fallback when
      unset.** A convention would read every declared service as available before its accessory
-     exists, and on OVH (no accessories) every call would fail instead of greying out. The cost: a
+     exists, and on OVH (no accessories) fail every call as shipping rule 2 describes. The cost: a
      new sidecar needs the three app legs redeployed, which `bin/publish-sidecar` prints on a first
      boot.
   3. **`Sidecars.valid_name?` asks Psych whether YAML keeps the name as itself.** Every snippet makes
@@ -66,7 +66,7 @@
   the two asset paths ask. Over HTTP it is true, so republishing a bundle IS the deploy and takes up
   to the TTL to be noticed; `Source::Local` (dev/test) answers false and is re-read every time.
   Caching assets and manifest differently serves fresh bundle bytes against a stale manifest.
-  Three refusals:
+  The refusals:
   - A manifest missing a `REQUIRED` key, or declaring an `api_version` other than
     `Registry::API_VERSION`, is **skipped, not raised on** — one bad addon must never take `/tools`
     down.
@@ -107,15 +107,14 @@
   the card). Without this, a deployment lacking the accessory shows an enabled tile whose bundle
   404s on its first `host.service.*` call. It is the second arm of `Addon#unavailable_reason`, after
   `min_host`; the host level wins when both are wrong, because on a host that cannot run the addon
-  "set a sidecar URL" will not help. **`Addons::Services` owns the env-name derivation, once**,
-  because `Tools::AddonServicesController#sidecar_url_for` needs the same answer and a second
-  `"#{name.upcase}_SIDECAR_URL"` drifts silently — a wrong name returns nil, which reads as "not
-  deployed". The manifest-vs-ENV split (spec §4.1) holds: the **declaration** check stays in the
-  controller because it is the per-addon SSRF guard, and only the deployment-wide lookup is shared.
-  A **blank** counts as unconfigured, because Kamal's `env.clear` blanks rather than removes (the OVH
-  shape). This is cosmetic only: no addon door under `Tools::` gates on `available?`, so a greyed
-  addon is reachable by URL, where its page shows the card's sentence in place of the bundle while
-  every door behind it still answers. Do not read it as an access control.
+  "set a sidecar URL" will not help. **`Addons::Services` owns the env-name derivation, once**
+  (`Services.env_key_for`), because `Tools::AddonServicesController#sidecar_url_for` needs the same
+  answer and a second `"#{name.upcase}_SIDECAR_URL"` drifts silently — a wrong name returns nil,
+  which reads as "not deployed". The manifest-vs-ENV split (spec §4.1) holds: the **declaration**
+  check stays in the controller because it is the per-addon SSRF guard, and only the
+  deployment-wide lookup is shared. A **blank** counts as unconfigured, because Kamal's `env.clear`
+  blanks rather than removes (the OVH shape). Greying out is cosmetic, never an access control (see
+  the `states_key` skip-not-grey-out bullet below).
 - **Asset paths are REJECTED, never normalized** (§14a's `key_for` rule) — one guard,
   `Source.validate_asset_path!`, shared by the HTTP and `Source::Local` backends. A traversal test
   must plant a real file the traversal would reach, outside the source root, and prove it
@@ -131,8 +130,8 @@
 - **Each save writes ONE file — its output.** No `.params.json` is written beside it:
   `AddonState#data` records the params. They are served by `Tools::AddonParamsController` — one
   route for all addons, since `AddonState` is addon-agnostic — and the download serves the whole
-  `data` hash, not `data["params"]`. `.params.json` files written before this are ordinary library
-  files and must not be deleted by a migration.
+  `data` hash, not `data["params"]`. Existing `.params.json` files are ordinary library files and
+  must not be deleted by a migration.
 - **`Addons::LibraryOutput` is the ONE output path**, backend-neutral on `port_writable?`. It reaches
   chunk-family storage only through port verbs (`begin_upload`/`put_chunk`/`finalize_upload`), so
   the maker layer names **zero** chunk internals. `test/architecture_invariants_test.rb` enforces it,
@@ -154,10 +153,10 @@
     build-log photo uploader, `Projects::UploadsController#create`).
   - `Files::UploadsController#update`, the presigned door on chunk_remote.
 
-  It is still the one output path and §14d's count of the branch is still **exactly one**: `#write`
-  calls `write_bytes!` too. An addon save and an editor save are the same operation — server-side
-  bytes into a library file, replacing what is there, **reusing the node** — except that an addon
-  save also records an `addon_files` row, which is why `write_bytes!` takes no `state:` and returns a
+  `#write` calls `write_bytes!` too, so §14d's count of the branch stays **exactly one**. An addon
+  save and an editor save are the same operation — server-side bytes into a library file,
+  replacing what is there, **reusing the node** — except that an addon save also records an
+  `addon_files` row, which is why `write_bytes!` takes no `state:` and returns a
   bare `node_id`. **The rule for a future caller:** a door that writes bytes server-side calls
   `write_bytes!` and never spells the branch again; a door that only needs a preview re-enqueued
   calls `enqueue_preview`, which writes nothing and carries no branch; either kind is added to the
@@ -173,8 +172,8 @@
   `ADDON_SOURCE_PATH` only `if ADDON_SOURCE_URL.blank?`. Make that default unconditional and PATH
   wins in production too: the accessory runs while Rails silently never calls it.
 - **`ADDON_SOURCE_URL` must be blanked in `deploy.ovh.yml`** — same rule and reason as the sidecar
-  URLs: otherwise OVH inherits the Unraid-only `tinkerex-addons` hostname, `Source.configured?` reads
-  true, and every fetch fails instead of the gallery greying out. `test/deploy_hygiene_test.rb`
+  URLs (shipping rule 2 above), here through `Source.configured?` reading true for the inherited
+  `tinkerex-addons` hostname. `test/deploy_hygiene_test.rb`
   matches `/_SIDECAR_URL\z|\AADDON_SOURCE_URL\z|\ACHUNK_REMOTE_URL\z/`; **any future accessory URL
   needs the same manual addition**, because the guard covers a naming convention, not a category.
   With the URL blanked the gallery degrades through `Registry`'s rescue rather than answering 500.
@@ -390,12 +389,13 @@
   of this user's, and any miss answers nil — never an error** (host level 4,
   `Tools::AddonsController#launch_file`). A folder's id, a tombstone, a stranger's file and an
   unknown id each render the tool with `launch.fileId` null; `host.files.read`'s own 404 covers a
-  file that went between the page and the read. The `is_a?(String)` check matters: `?file[]=a&file[]=b`
-  is an IN lookup that resolves to a file nobody named, which the bundle would read and name its
-  output after. It is also step 2 of where a save starts: the file's folder, mapped up to its owning
-  project's folder as in step 4, and the ROOT is one of its answers (a file at the root starts its
-  tool at the root), which is why the step lives inside `#destination_from_file_or_outputs` and not
-  as a third `||` operand. The folder must be a live dir of the request's own `Library::Tree`, or
+  file that went between the page and the read. The `is_a?(String)` check matters as it does for
+  `?in=`: here the IN lookup resolves to a file nobody named, which the bundle would read and name
+  its output after. It is also step 2 of where a save starts: the file's folder, mapped up to its
+  owning project's folder as in step 4, and the ROOT is one of its answers (a file at the root
+  starts its tool at the root), which is why the step lives inside
+  `#destination_from_file_or_outputs` and not as a third `||` operand. The folder must be a live
+  dir of the request's own `Library::Tree`, or
   `owning_project_folder`'s nil for a broken chain would start the tool inside a tombstone.
   `Tools::OpenWithMenusController#show` reads the same hint the same way (a String, a live file,
   `kind: "file"`) and renders its frame empty for every miss.
@@ -405,17 +405,17 @@
   zero manifest fetches for a file no addon made). Listing tools reads the registry — a manifest
   fetch over HTTP behind a 5-minute cache — so an entry in the per-row Files menu would be that read
   on every Files render, and a slow Files page on an addon-source outage. Two things not to undo:
-  the route is TWO segments and sits ABOVE `tools/:key` (move it and the frame fills with a 404;
+  the route sits ABOVE `tools/:key` (route order, above: move it and the frame fills with a 404;
   `home_controller_test.rb`'s open_with tests catch it), and the frame carries `target="_top"`,
   because a link inside a frame navigates the frame and the tool page has no frame to answer with.
 - **`fileName` travels in `launch` because `files.read` answers bytes with no name.** A bundle needs
   the name to tell `.stl` from `.obj` and to name its output, and there is no node-name-by-id
   endpoint. All three keys are always present in `addon_ctx[:launch]`, null when empty, for
-  `stateId`'s reason: the SDK getter would quietly supply a dropped key's null, and only
-  `addon_sdk_test.rb`'s Open-with journey goes red. `Host::LEVEL` 4 flipped no capability (the
-  existing `library:read` door, pointed at a file by the host), and a tool must NOT require it
-  (spec §2): a level-3 host ignores `opens`, reads both as null, and the tool still works through
-  its own picker, so host and bundles can deploy in either order.
+  `stateId`'s reason (the `?state=` bullet); only `addon_sdk_test.rb`'s Open-with journey goes red.
+  `Host::LEVEL` 4 flipped no capability (the existing `library:read` door, pointed at a file by the
+  host), and a tool must NOT require it (spec §2): a level-3 host ignores `opens`, reads both as
+  null, and the tool still works through its own picker, so host and bundles can deploy in either
+  order.
 - **The file→state reverse lookup consults the registry only when the node query found a hit.**
   `AddonFile::Origin.for` makes no `Registry` call and `AddonOrigins#addon_origins_for` returns early
   when it is empty, so a library with no addon output never touches the addon source. Collapse the
@@ -474,8 +474,8 @@
   value returns as a form error with the user's entries kept; a broken source sends the user back to
   the catalog. The consumer of that distinction is a bundle, so **branch on the `code`, never on the
   prose** — the prose is a sentence a sidecar release can reword with nothing downstream rebuilt.
-  The SDK does not branch for you: `service.*` raises `ServiceError` from the status and raw text
-  (bullet above), so a bundle reads `code` out of the body itself.
+  The SDK does not branch for you (`ServiceError`, bullet above): a bundle reads `code` out of the
+  body itself.
 - **The SDK rejects a `.`, `..` or empty path segment rather than encoding it** —
   `encodeURIComponent("..")` is `".."`, so the browser normalizes the path before sending and the
   request misroutes silently past the route the server guards. Same rule as §14a's `key_for` and
@@ -505,8 +505,7 @@
   guard to inspect; a builder skipping `encodeServiceName` / `encodePathSegments` would reopen the
   traversal hole. Hence `_serviceUrl`, shared by all three. It exists because `get` performs the
   request and resolves a `Response`, which cannot feed an `<img src>`; fetch-and-objectURL defeats
-  `loading="lazy"` across a tile grid and leaks a blob per card. The proxy's `image/jpeg` entry is
-  for this call site.
+  `loading="lazy"` across a tile grid and leaks a blob per card.
 - **An abort is rethrown verbatim and must never become `ServiceUnavailableError`** — that class
   means "retry later", which is a lie about a request the bundle cancelled, and would make a
   superseded render paint an error banner. **The condition is `init.signal?.aborted`, NOT
@@ -528,12 +527,12 @@
   itself be a valid addon** (`build` succeeds on it), or a rejected entry confers a grant nobody can
   audit. Anything else is SKIPPED, **including a claim on an addon absent from the index** (otherwise
   a typo reserves a namespace that collides the day the real addon ships). The check lives in
-  `Registry.all`, **not `build`**, because it concerns a PAIR of manifests. The skip is reported via
-  `Registry.problems` like any other. **It is NOT recursive:** a target skipped by this same check
-  still confers a grant. That is intended — the target still wrote `shares_states_with` itself, and
-  **consent**, not gallery visibility, is what is enforced.
+  `Registry.all`, **not `build`**, because it concerns a PAIR of manifests. **It is NOT recursive:**
+  a target skipped by this same check still confers a grant. That is intended — the target still
+  wrote `shares_states_with` itself, and **consent**, not gallery visibility, is what is enforced.
 - **That refusal must SKIP, not grey out — the opposite choice from `min_host`.** No action in any
-  addon door (`AddonDoor`) gates on `available?`; every reader of it is cosmetic: the gallery card
+  addon door (`AddonDoor`) gates on `available?`, so a greyed addon is reachable by URL and every
+  door behind it still answers; every reader of it is cosmetic: the gallery card
   (`app/views/tools/home/index.html.erb`), the addon page, which draws `unavailable_reason` instead of
   mounting the bundle (`app/views/tools/addons/show.html.erb`), the New menu's list
   (`Tools::NewMenusController`) and the pin door's refusal (`Tools::PinsController`). A
@@ -573,15 +572,15 @@
   cause: the TOCTOU.** A stale or foreign `parent_node_id` resolves to `nil` = the library ROOT in
   `chosen_parent_node_id` before any port call, so that save answers 302 and succeeds
   (`docs/addon-api-v1.md` §5 carries the author-facing consequence). Output names the scan can never
-  observe (§14b's `observable!` set) are refused earlier, at the door, by
-  `Library::ReservedNames.reserved?` in `#parse_files`, on every backend. What remains is a
+  observe (§14b's `observable!` set) are refused earlier, by the door's
+  `Library::ReservedNames.reserved?` check (above). What remains is a
   destination folder tombstoned between `chosen_parent_node_id`'s lookup and the port write — a real
   window on share/s3, where `Library::ScanJob` tombstones a folder removed on the NAS. Its message
   still names the reserved-name cause too, deliberately: do not trim a user-facing sentence on an
   unreachability argument you have not probed.
 - **A file's content never crosses the wire as a bare multipart text field, and the save door's two
-  shapes are safe for two different reasons.** Multipart serialization rewrites every TEXT entry's
-  newlines to CRLF inside the browser (the `service.post` defect above, one door over). A string
+  shapes are safe for two different reasons.** Multipart rewrites every TEXT entry's newlines to
+  CRLF (the `service.post` defect above, one door over). A string
   `body` rides inside the JSON `files` field, where JSON escaping means the serializer never sees a
   newline; a binary body rides as a `parts[fN]` FILE part, which is transmitted verbatim because it
   is not text. Understand both before adding a third shape: "just append the body" is neither, and
@@ -612,8 +611,8 @@
   `host.files.read`, a `fetch` reading `.arrayBuffer()`, which neither header affects, so this
   removes the inline case entirely rather than re-deriving `FileDelivery::SAFE_INLINE_TYPES`.
   Serving Marcel's type breaks it: a `.js` comes back `text/javascript`, `verify_same_origin_request`
-  (an `append_after_action` on any non-XHR JavaScript response; `fetch` sets no `X-Requested-With`)
-  raises `InvalidCrossOriginRequest`, and the addon gets a 422 HTML page instead of its bytes.
+  (see the asset-door bullet; `fetch` sets no `X-Requested-With`) raises
+  `InvalidCrossOriginRequest`, and the addon gets a 422 HTML page instead of its bytes.
   **`skip_forgery_protection` is the WORSE fix**: the asset door can afford it because its body is
   the same static bundle for every viewer, but this body is a USER'S OWN FILE, and a third-party
   `<script src>` would execute it in the attacker's origin and read it out. Octet-stream + `nosniff`

@@ -144,8 +144,8 @@ because a `user.versions.find_by(...)` emits no constant token for a const-only 
 `file_attachments.version_id` hold a backend-polymorphic **`content_token`** — a version UUID on
 chunk_remote, a **content hash** on share/s3.
 
-Versioning is native only on `chunk_remote`, where it is the sync server's. **Share and s3 are
-current-state only** — a deliberate departure, §14a.
+Versioning and restore are native only on `chunk_remote`, where they are the sync server's. **Share
+and s3 are current-state only** — a deliberate departure, §14a. Do not add a version table here.
 
 ---
 
@@ -160,13 +160,9 @@ implements the CLIENT half and serves none of it** — `/v1/changes`, `/v1/tree`
 eight endpoints: `/v1/tree`, `/v1/changes`, `/v1/commit`, `/v1/commit/:id/finalize`,
 `/v1/chunks/download`, `/v1/nodes`, `/v1/trash/:id/restore`, and `/v1/admin/libraries`.
 
-Three things about that client are invariants, all in §14a:
-- **Reads answer from the local mirror**, refreshed by this app's own five write verbs plus
-  `FileLayer::RemoteChangelogPullJob` — **never** by a pull in a read path.
-- **The transport is per-user and holds no cache**, because `FileLayer.current` memoizes one
-  adapter for the whole process.
-- **`presignable` is FALSE** — this app cannot verify that a URL another server signed points
-  off-box, so it streams.
+Three things about that client are invariants: reads answer from the local mirror and never from
+a pull in a read path, and `presignable` is false (both §14a); the transport is per-user and holds
+no cache (`docs/invariants/file-layer.md`).
 
 What checks the wire is **`bin/ci test-chunk-remote`**, which boots the real `tinkerex-sync`
 binary and runs the full suite against it, plus that repo's own conformance corpus.
@@ -185,10 +181,9 @@ binary and runs the full suite against it, plus that repo's own conformance corp
 Same models, same API, same client — only the hosts/creds differ. Switching DB is config-only
 (the code is adapter-agnostic; tested on SQLite).
 
-**A share/s3 deployment sets NO `STORAGE_BACKEND` and NO `CHUNK_*`** (§14a). **No code in this
-repo reads `STORAGE_BACKEND` or any `CHUNK_*` storage knob**; those are the sync server's, set on
-the `sync` accessory or in that repo's env. The one `CHUNK_*`-looking variable this app *does*
-read is **`CHUNK_REMOTE_URL`**, which is just the sync server's address.
+**No code in this repo reads `STORAGE_BACKEND` or any `CHUNK_*` storage knob** (§14a); those are
+the sync server's, set on the `sync` accessory or in that repo's env. The one `CHUNK_*`-looking
+variable this app *does* read is **`CHUNK_REMOTE_URL`**, which is just the sync server's address.
 
 **Bare "deploy" means the three Unraid destinations — `chunk_remote` (the base), `share`, `s3`**;
 a destination left out of bare "deploy" drifts. Deploy OVH only on explicit request.
@@ -214,7 +209,7 @@ a destination left out of bare "deploy" drifts. Deploy OVH only on explicit requ
   (`lib/tinkerex/registration.rb`). Admins add accounts at Settings → Users; the demo never manages
   (`User#can_manage_accounts?`). A device joins via **`POST /v1/devices/login`** (email + password →
   a 256-bit device token) or `POST /v1/devices` from an authenticated device. There are no pairing
-  codes. Web auth is Rails 8 built-in with an OmniAuth seam; OIDC email verification is later.
+  codes. Web auth is Devise, with OmniAuth wired through it; OIDC email verification is later.
 - **Device tokens are 256-bit, SHA256-digested, expire after `DEVICE_IDLE_DAYS` (90) unused, and die
   on ANY password change** (one `User` callback on the column, so every door). The **only** v1 credential,
   so `devices` is ungated (§14a) and owned here. **No failed sign-in locks an account** (`Tinkerex::SignInThrottle`).
@@ -262,11 +257,6 @@ a destination left out of bare "deploy" drifts. Deploy OVH only on explicit requ
                  pointed at from a stub under its §14 anchor. NOT optional reading: read the file
                  before touching the paths its stub names. Guard: test/docs_hygiene_test.rb.
 ```
-
-**There is no `/engines` and no `/client` here.** The sync engine lives in
-`chaim354/tinkerex-sync` and the Rust crates in `chaim354/tinkerex-client`, and neither is a
-*dependency* of this repo (§12.12). Clone them as siblings (`../tinkerex-sync`,
-`../tinkerex-client`) when a §13 step needs them.
 
 **Migrations are history and are never rewritten.** `db/migrate/` still creates the eight engine
 tables, and a LATER migration drops them (`DropRetiredSyncEngineTables`): **adding a drop runs
@@ -383,20 +373,16 @@ bin/restore-db sync <archive> --into rehearsal --yes # throwaway volume, live un
 bin/backup-status                                    # all four destinations
 ```
 
-**Working on the sync engine or the desktop client?** You are in the wrong repo — there is
-nothing to edit here, and neither is a dependency of this one (no gem, no `Gemfile.lock` pin, no
-`bundle update` step, no cross-repo schema guard). What couples them is the **wire**, checked by
-`bin/ci test-chunk-remote` here and by each sibling's own suite.
+**Working on the sync engine or the desktop client?** You are in the wrong repo: neither is a
+dependency of this one (no gem, no `Gemfile.lock` pin, no cross-repo schema guard; §3, §14j).
 
 ```sh
 gh repo clone chaim354/tinkerex-sync   ../tinkerex-sync     # then: cargo test && bin/conformance
 gh repo clone chaim354/tinkerex-client ../tinkerex-client   # its CLAUDE.md has the cargo/mount cheatsheet
 ```
 
-**No CI leg here reaches into `tinkerex-client`**; sync↔client suites belong to the siblings
-(`nightly.yml` and `client-contract.yml` were deleted from this repo).
 **`ci.yml` is the only workflow**: `preflight` plus one job per gate, each invoking `bin/ci <gate>`.
-This repo's half of the wire contract is `bin/ci test-chunk-remote`.
+No CI leg here reaches into `tinkerex-client`; sync↔client suites belong to the siblings.
 
 **Env gotchas in this build box:** no local Postgres/libpq (dev and test run SQLite); macOS keeps
 making `" 2"`-suffixed duplicates in the repo, which can break a build: `find . -name '* 2.*' -not -path './db/seeds/*' -delete` (the demo seed holds real files named that way, e.g. `catan/laser/game box 2.lbrn2`).
@@ -411,11 +397,12 @@ making `" 2"`-suffixed duplicates in the repo, which can break a build: `find . 
 Each line below cost a real bug **in this repo**; the record (§11) has the full story. Invariants
 belonging to the sync engine or the desktop client live in those repos' own CLAUDE.md (§3, §14j).
 
-**Eight subsections live in `docs/invariants/` and are stubs here** — 14c (addons), 14f (project
-intake), 14g (deploy secrets), 14h (Measure), 14i (backup), 14k (the model catalog), 14l (git
-editing), 14m (the design system). Each binds hard inside its own subsystem and not at all
-outside it. **Read the file before touching the paths its stub names.** Anything below that binds
-on only one area belongs there too, with a stub here.
+**Nine subsections live in `docs/invariants/` and are stubs here** — 14b (the library scan), 14c
+(addons), 14f (project intake), 14g (deploy secrets), 14h (Measure), 14i (backup), 14k (the model
+catalog), 14l (git editing), 14m (the design system) — **and so does the inside of the port**: 14a
+keeps what a caller needs and points at the rest. Each binds hard inside its own subsystem and not
+at all outside it. **Read the file before touching the paths its stub names.** Anything below that
+binds on only one area belongs there too, with a stub here.
 
 ### 14a. The FileLayer port
 
@@ -434,45 +421,6 @@ on only one area belongs there too, with a stub here.
   a v1 request once made a share deployment's **entire v1 API answer 500** (`KeyError: CHUNK_BUCKET`),
   login included, and every gated endpoint answered 500 instead of 501, while the suite stayed green: the gating tests set `FileLayer.current` and never
   touched `STORAGE_BACKEND`.
-- **`ChunkRemote` ANSWERS the four metadata verbs over the wire and refuses only the BYTE write**,
-  so callers never branch around the port for them. **`delete` on a directory must reach the
-  server's CASCADING delete, never a per-node substitute** — the cascade's rules live in the sync
-  repo's CLAUDE.md. **`write` still refuses, and must**: it takes an IO, and a server-side byte write
-  would push bytes through Rails (§15).
-- **A DIRECTORY DELETE CASCADES ON EVERY BACKEND: the tombstone reaches the whole subtree or it
-  reaches nothing.** chunk_remote defers to the sync server's SubtreeDelete; **share** renames into
-  `.trash` in one atomic call; **s3** copies-then-deletes per object, capped at
-  `S3::DIR_DELETE_MAX_OBJECTS` and refusing above it, writing the catalog **only once the bucket
-  agrees** (a delete failing *after* a tombstone leaves an unclaimed key that mints a new `node_id`
-  and orphans every attachment, silently). Both writable adapters walk `FileLayer::Subtree` **by the
-  parent edge, never a `storage_path` prefix** (a moved child's path is stale until a scan pairs
-  it), and tombstone only its LIVE rows. `undelete`'s orphan refusal (below) discriminates on
-  **`trash_root_node_id`**, not on `deleted:`: a SCAN tombstone records no entry and restoring into
-  one is self-healing, so `parent&.deleted?` breaks it. **Do not bring back a `dir_deletable`
-  capability** — a capability earns its place by **varying** across backends, and this one does not.
-- **`begin_upload`/`put_chunk`/`finalize_upload` are port verbs, and NONE of the three is the
-  byte-taking `write` above.** The port never holds a byte: `begin_upload` returns presigned PUT
-  URLs for whichever chunks the store is missing, and the caller PUTs straight to object storage —
-  except `Addons::LibraryOutput`, which generates bytes server-side and has no client to presign
-  for, so it calls the port's own `put_chunk`; `finalize_upload` records the version. That keeps
-  §15 true for a chunk_remote upload. **`put_chunk` must stay a PORT VERB, never a shared call into
-  chunk-store internals**: only the adapter knows how to put a chunk, and a shared call is a
-  `NameError` on chunk_remote, where no engine is loaded — every addon save there raises. The maker
-  layer names **zero** chunk-internals references (§14c).
-- **No port verb takes `device:` or `broadcast:`, and no upload mints a `devices` row** (enrolment
-  alone does, §8). The sync server attributes a commit to the device its bearer token names and
-  nudges the user's devices on EVERY commit, mutation and restore — an addon save's included — so
-  no caller here can forget a nudge or opt out of one. The adapter contract refuses both keywords.
-- **AN ORPHANED RESTORE IS REFUSED ON EVERY BACKEND, NEVER REPARENTED TO THE LIBRARY ROOT.** Since
-  `delete` cascades a whole directory in one call, restoring a CHILD before its PARENT is the
-  **mainline** case, and reparenting permanently scatters that folder's contents to the root.
-  **A refusal is recoverable — restore the folder, then the file; a scatter is not.**
-  `FileLayer::ChunkRemote` posts no `to_root` and takes the sync server's strict default, so the
-  409 reaches `Transport#interpret` as `UnsupportedOperation` with a message naming the ACTION
-  ("restore the folder first"). Pinned unconditionally by the shared mutation contract
-  (`adapter_mutation_contract.rb`). Why the sync server's trash keeps a caller-supplied `to_root:`
-  is that repo's rule. **The web `Trash::RestoresController` chooses the refusal on the user's
-  behalf** because a browser Restore click has no prompt to offer.
 - **THE LOCAL MIRROR IS DELIBERATELY STALE BETWEEN PULLS, AND ONLY THE RECURRING JOB MAY CLOSE
   THAT GAP — NEVER A READ PATH.** `FileLayer::ChunkRemote#refresh!` fires on this app's own five
   writes — `mkdir`/`move`/`delete`/`undelete`/`finalize_upload` — and `ChangelogSync`'s only OTHER
@@ -485,31 +433,6 @@ on only one area belongs there too, with a stub here.
   read** — that is the WAN-in-the-metadata-path §2 forbids, paid per request, and the journey suite
   pins AGAINST it (a plain read asserted NOT to see a server-side node). Bounded staleness (~2 min)
   is the trade, the same one `Library::ScanJob`'s poll makes for share/s3.
-- **`Library::Broadcast.batch` HAS TWO ANSWERS, SPLIT ON "IS THERE A CHANGELOG TO COALESCE
-  AGAINST".** Share and s3 get a bare `yield` — no changelog, nothing to coalesce. `chunk_remote`
-  has a changelog over HTTP, and unbatched, an eager `Project::Intake` sweep pays one changelog PULL
-  per mutation. `FileLayer::ChunkRemote#batch` coalesces in a `Thread.current` frame, **never an
-  ivar on `self`**: one adapter instance is shared across every Puma thread, so per-batch state on
-  the object leaks one request's batch into another's unrelated mutation. Its `ensure` pulls
-  exactly once on ANY exit, because every move that ran before an exception has already committed
-  on the SERVER. **`mkdir` IS DELIBERATELY NOT DEFERRED and must not be made "uniform" with `move`**
-  — `Library::Folder#ensure_segment` reads the mirror row back in the SAME call that creates it, so
-  deferring turns an ordinary new category folder into `ActiveRecord::RecordNotFound`.
-  `delete`/`undelete`/`finalize_upload` keep their unconditional `refresh!` for the same reason.
-  **`move` alone has no such reader** — `Node::Move#apply_move` treats the RELOAD as the return
-  value — which is what makes deferring safe there and only there.
-- **`ChunkRemote#transport` IS PER-USER AND HOLDS NO CACHE AT ALL — NOT AN IVAR, AND NOT
-  `Thread.current` EITHER** (unlike `#batch` above). `FileLayer.current` memoizes ONE adapter for the
-  whole process, so an ivar memo is PROCESS-WIDE STATE: `@transport ||=` hands every other user the
-  first caller's token until restart, and `transport_isolation_test.rb` reproduces that leak.
-  `Thread.current` is worse, not merely unnecessary: **Puma REUSES threads across unrelated
-  requests**, so a thread-cached transport serves a LATER user the FIRST user's token, and a
-  since-rotated one forever — and `Transport.new` opens no connection, so there is nothing to save.
-  The ONE exception is the constructor-injected `transport:` (checked first, returned
-  unconditionally) — a test's explicit "give every caller this object", not a cache. **The
-  mutation-check is "put `@transport ||=` back", never "add a different kind of cache": anything
-  keyed on less than the user is the shape of the bug.** Lazy provisioning under concurrency: the
-  record (§11).
 - **`port_writable` IS NOT "accepts uploads"** — the single most-misread name here. It
   answers *which upload flow the UI drives*: true → POST bytes to the port (share, s3);
   false → drive the port's own `begin_upload`/`finalize_upload` presigned flow (chunk_remote).
@@ -527,45 +450,16 @@ on only one area belongs there too, with a stub here.
   so gating it makes a share deployment's whole v1 API unauthenticatable — and a test that mints
   the token in Ruby instead of calling the endpoint stays green over that. `begin_upload`/
   `finalize_upload` gate on `syncable`, not `!port_writable?`.
-- **`S3` is the one backend where `presignable` is TRUE and `versioned` is FALSE** — that
-  combination is its point. §15 (bytes out of Rails) **survives** there (a bucket has a URL
-  signer); §5 (keep versions) does **not**. The other two agree (chunk_remote true/true, share
-  false/false), so S3 is the counterexample that forbids collapsing one into the other.
 - **Two deliberate invariant departures, scoped to storage we don't own — do NOT "fix"
   these back.** §5 can't hold on a plain share (the user's overwrite in Finder destroys the
   old bytes) → share/s3 are **current-state only**, restore stays chunk_remote-only. §15 can't hold
   for a mounted directory, which has nothing to presign → share streams via **`send_file`**.
-- **`send_file` + `x_sendfile_header` is the whole X-Accel story — there is no nginx here.**
-  Deployment is kamal-proxy (Go) and `x_sendfile_header` is **nil**, so `Rack::Sendfile`
-  no-ops and `Rack::Files` is the only branch that runs. The knob stays **commented** in
-  `production.rb`: enabling it would **silently serve empty bodies** for every share download.
-- **`Delivery`'s three variants are three MECHANISMS** — `Redirect` (s3), `SendFile` (share),
-  `Stream` (chunk_remote) — consumed only in **`FileDelivery#deliver_file`**, never a built path.
-  `disposition:` is **required**: nil reads as **inline**, silently, on S3 only, signed into the URL.
 - **`stat_all(user, node_ids:) -> Hash keyed by node_id` is a port verb**, and **a missing
   node is an ABSENT KEY, not a raise** — `stat` is asked about one node so `NotFound` is its
   whole answer, but a bulk caller holds a **list**, and a row tombstoned mid-page must not
   404 the page. The shared contract pins three things, and **only the third fails for a
   loop** (`node_ids.map { stat }` is behaviorally identical): the query count must be
   **constant in N**, asserted as constant rather than a literal (chunk_remote needs 2, share/s3 1).
-- **THE TWO TOMBSTONE KINDS — the thing most likely to get "simplified" away.** A **scan**
-  tombstone **keeps** `storage_path`; a **trash** tombstone **NULLs it**, names its entry in
-  `trash_root_node_id` (the suites assert the two spellings agree on every row), and is revivable
-  only by `undelete`. Collapse them and `Reconciler#create_or_revive!` hands a **new, unrelated
-  file the trashed node's `node_id`** — with every attachment, BOM link and tag — while the old
-  bytes await an `undelete` that then collides. Silent.
-- **Trash layout `.trash/<root id>/<root name>/<path beneath>` on share and s3 alike** — keyed by
-  node_id, so same-named deletes never collide — and **MEMBERSHIP is `trash_root_node_id`, never
-  existence at a rebuilt key**: a restore revives only its own members, and re-roots any it leaves behind.
-- **`undelete` is a FOURTH port verb.** "Undelete is just a move back" is *precluded*:
-  `move` starts with `live_node!` (a tombstone isn't live) and resolves via `storage_path`,
-  which is NULL — it would rename the library root.
-- **Order is load-bearing both ways:** `delete` is **move-then-tombstone** (the reverse
-  fails *silently* — the next scan resurrects it); `undelete` is **move-then-revive**.
-  `EXDEV` → `FetchError`, **never** a copy+delete fallback.
-- **Share's `move` ALLOWS directories; s3's refuses them** (no directory, no rename: a dir node's
-  key doesn't exist). A moved dir leaves the bytes observable **at an observable destination**, so
-  pairing rescues the children — that qualifier is load-bearing (see §14b).
 - **An unmounted share must never read as "your file is permanently gone":** `undelete` and
   `read` raise **`FetchError`** (retryable → 503), not `NotFound` (terminal → 404).
   `FetchError` → 503 and `UnsupportedOperation` → 422 are mapped once, in `FileLayerRescues`.
@@ -575,176 +469,23 @@ on only one area belongs there too, with a stub here.
   not `FetchError` (the *retryable* answer; a clobber never succeeds on retry). If a caller must
   branch, the answer is a **subclass**. A controller that rescues `NotFound` but not
   `UnsupportedOperation` turns a clobber into an uncaught 500, which no adapter suite can see.
-- **`LIBRARY_TRASH_DAYS`** default **30**; **`0` = keep forever, NOT purge everything**
-  (`0.days.ago` is *now*, so the obvious implementation deletes the lot). Purges by
-  entry-dir mtime, never touches the row, and **empties `.trash` but never removes `.trash`
-  itself** (an empty root reads as unmounted → would flip `undelete`'s error class).
-- **The boot guard touch-probes for writability; `File.writable?` is NOT the check** — it tests POSIX
-  mode bits, not effective access, and is wrong under exactly the NFS/SMB ACLs this backend targets.
-  It must run in **`after_initialize`**: app constants aren't autoloadable while initializers run, so
-  earlier it raises `uninitialized constant Library` and **takes the boot down while every test stays
-  green** (test env skips it). **The S3 boot guard does NO NETWORK** — a boot depending on a
-  third party turns a blip into a crash loop. Config *presence* is what boot can honestly check.
-- **THE SHARE ROOT IS THE MOUNT PLUS A STORED RELATIVE CHOICE (`Tinkerex::LibraryRoot`).** The mount
-  is probed at boot, the choice at selection; changing the choice is a scan under the mass-deletion
-  guard, and only an explicit reset (`Library::Reset`) wipes the catalog, which never touches disk.
-  **The choice is read per request and per job (`Current`), NEVER memoised per process**: the in-Puma
-  job supervisor FORKS its workers, so a process-wide memo leaves every one on the old folder.
-- **ONE READING OF `LIBRARY_BACKEND`: `LibraryBackendCheck.configured` answers nil (unset or blank),
-  a `NAMES` member, or `UnknownBackend` (a typo, `S3`, a stray space, the retired `chunk`) — rejected,
-  never normalised.** The boot (`boot!`, the initializer's ONE call, pinned statically: the test env
-  skips it) and the factory (`configured || "share"`) both consume it, and `check!` takes the name
-  with NO default — a default lets an unknown value boot and then 500 EVERY response, `/up` included
-  (the CSP `connect_src` lambda resolves `FileLayer.current` each time). **Unset is a state, not a
-  default:** development boots (refusing it breaks an unconfigured dev box one step earlier),
-  production refuses (precompile's `SECRET_KEY_BASE_DUMMY` exempt). `UnknownBackend` is an
-  `ArgumentError`, never an `Error`: `Library::RepoMetadataPurge` declines with a `reason` on
-  `LibraryBackendCheck::Error` alone, never `KeyError`, never around the sweep.
-  `ACTIVE_RECORD_ENCRYPTION_*` ENV keys apply ONLY WHEN PRESENT (a nil splats over the credential).
-  `docs/INSTALL.md` is the env reference a stranger installs from, kept complete by
-  `test/install_docs_test.rb`; `RAILS_MASTER_KEY` is never theirs.
-- **`write(..., replace: true)` IS AN OPT-IN BESIDE THE CLOBBER REFUSAL, NOT A RELAXATION OF IT.** The
-  refusal stays the default on both writable adapters; `replace:` is for a door that has just asked a
-  user "this would replace `design/x.svg` — overwrite?" and been told yes. **It MUST reuse the
-  existing node**: a replace written as delete-then-create passes any bytes-oriented test while
-  orphaning every attachment, BOM link and tag, with nothing logged. Pinned in
-  `adapter_write_contract.rb`: **`node_id` survives**, not merely the content. **The two adapters
-  resolve "the file being replaced" DIFFERENTLY and must keep doing so** — the port asks by
-  `storage_path`, chunk_remote's `LibraryOutput#existing_at` asks by `(parent, name)` because
-  chunk_remote nodes have no `storage_path`. A test fixture built with `nodes.create!` has a NULL
-  `storage_path`, which cannot exist on share/s3: the lookup misses, a second node is created, and
-  the leg splits chunk-green / share-red. **A replace may also NAME what it replaces: `expect_token:`
-  is compared against the STORE (content AND existence), not the catalog, raising
-  `FileLayer::StaleContent < UnsupportedOperation` with nothing written**; nil means no check.
-- **THE IDENTITY LADDER** (`FileLayer::S3::ObjectIdentity`). One namespaced value answers two
-  questions: `content_token` need only be an opaque content-*state* token, but `content_hash` must
-  be content-*determined* for move-pairing — and **a multipart ETag is not**. Ladder: **`sha256:`**
-  (FULL_OBJECT only — a COMPOSITE sha256 is a checksum-of-checksums, so the *type* is required) →
-  **`md5:`** (a **32-hex** single-part ETag, not merely "dash-free") → **`etag:`** (moves degrade
-  to delete+create — a *missed* rename, never a *wrong* pairing). **TOTAL by construction, never
-  nil NOR BLANK**: `Reconciler#plan_moves` **drops** a nil-hash observation (never indexed, no log)
-  and one `etag: ` pairs strangers, so a blank ETag (quoted `""` or `" "` too) raises `BlankEtag`,
-  and **only `for_reported` maps it to nil**: `move`/`restored_stat` keep the old value (the bytes
-  already moved), `write` refuses (`FetchError`), the observer's raise refuses the scan (a dropped
-  key tombstones its row). **Quotes come off in exactly ONE place** (S3 quotes every ETag in list,
-  head *and* put). Blind spot: an **SSE-KMS** object's 32-hex ETag is *not* its md5, so the rung-3
-  warning reads **zero while no move pairs at all**.
-- **`LIBRARY_S3_HEAD_FOR_CHECKSUM` is NOT implemented — do not document it as working.** An observer
-  cannot know what is new (the Reconciler does), so a HEAD there is per-object-per-**scan** — billed
-  on every scan, not once. So the **`sha256:` rung is unreachable from any production path**.
-  Download-and-hash is rejected on §1's own terms: a full billed egress to index a library the user
-  already has.
-- **LANDMINE — copy → delete → TOMBSTONE.** "Tombstone only after the copy confirms" is
-  necessary but **not sufficient**: if the **delete** fails after a tombstone, the next scan
-  finds an unclaimed key with **no tombstone to revive by path** → a **new `node_id`** →
-  **every attachment orphaned**, by a scan that did nothing wrong, with no error anywhere.
-  (`undelete` is the same landmine: copy → revive → sweep the trash copy best-effort, last.)
-- **`key_for` REJECTS, never normalizes** — `expand_path` would turn `a/../b` into a *valid*
-  key and silently read the wrong object. We sign **path-style** URLs, so a `..` segment
-  lands in the URL path and any normalizing proxy resolves it out of our bucket.
-- **`S3#write` has NO temp-and-rename, and that ABSENCE is deliberate** — do not "restore" the step
-  from `Share#write`. Share renames because a half-written file is *visible* the whole time;
-  **put_object is atomic**, so a temp key would only add a second, unobservable ghost. Clobber is
-  refused, but it is a `head`-then-`put` **CHECK, NOT A LOCK** (TOCTOU; S3 has no portable
-  conditional put). `put_object`'s response carries no `last_modified` → **two billed HEADs per write**.
-- **`Share#write` stamps mtime from the file's own stat, not the clock** — the scan compares
-  against it.
+- **How each adapter deletes, restores, writes, identifies content and boots →
+  `docs/invariants/file-layer.md`.** Read it before touching `app/models/file_layer/`,
+  `Library::Broadcast`, `LibraryBackendCheck`, `lib/tinkerex/library_root.rb`, an upload door or
+  `Trash::RestoresController`. It holds the cascading directory delete, the two tombstone kinds and
+  the trash layout, `undelete` and its ordering, the orphaned-restore refusal, the upload verbs,
+  `ChunkRemote#transport`'s no-cache rule and `#batch`, `replace: true`, the S3 identity ladder
+  and its landmines, `Delivery`, the boot guards and the share root. Code cites them as `§14a`.
 
-### 14b. The library scan
+### 14b. The library scan → **`docs/invariants/library-scan.md`**
 
-- **`scannable` is not `!syncable?` and not `port_writable`.** It asks *"does this backend's
-  catalog come from polling the store?"* (chunk_remote false — its tree is the changelog; share/s3
-  true). `port_writable` asks which door *bytes* go in; the two agree on all three backends we
-  have, but a notification-driven backend splits them, so the distinction must be **argued, not
-  observed**. Both job gates (`ScanJob`, `TrashPurgeJob`) key on `scannable?` — keying on
-  `is_a?(FileLayer::Share)` would answer false for S3 and **silently never index the library**.
-- **The Reconciler is the reusable half; the Scanner is not.** A `Dir.children`/`lstat`/
-  symlink walk is irreducibly filesystem-shaped, so S3 gets its own `S3Observer` over
-  `list_objects_v2` and both feed the **same** `Reconciler` — the bugs live in the logic a second
-  copy would duplicate.
-- **The mass-deletion guard counts the POST-PAIRING tombstone set, never vanished paths** —
-  a rename vanishes its old path, so the naive guard refuses the very reorganization the
-  feature exists for. Pairing by `(content_hash, size)` is what makes **a rename keep its
-  `node_id`, so project attachments survive a NAS reorganization** — the headline promise.
-- **`Pathname#find` silently swallows `EACCES`** and drops the unreadable subtree — for a
-  tombstoner that is a mass-deletion bug wearing a clean scan. Hence the hand-rolled walk +
-  `unreadable_dirs`, which must be excluded from **both** sides of the guard's fraction *and*
-  from `vanished_paths`. (`ignore_error: false` aborts the whole walk, order-dependently.)
-- **THE SKIP-LIST BLIND SPOT.** Wherever the app moves bytes **into** a skipped region
-  (`TRASH_PREFIX` `.trash`, root-anchored; `TEMP_PREFIX` `.maker-tmp-`, skipped at **any depth**)
-  while leaving a live node pointing at the old path, it creates ghosts the Reconciler **can never
-  pair** — pairing needs an *observation* as the partner, and a skipped path produces none. The
-  tombstone then trips the mass-deletion guard, **refusing that scan and every scan after it,
-  permanently**. Known instances: `write`'s temp file; `delete` on a directory; `write`/`move`
-  accepting `.trash` as a destination (which also turns `.trash` into a file, breaking **every
-  delete in the library**); and `Share#undelete` reconstructing its destination from a poisoned
-  parent. A move is self-healing only when its **destination** is observable. **Assume every path
-  that writes is exposed until you have checked it** (`observable!`).
-- **`observable!` CANNOT COVER chunk_remote, SO THE DOOR DOES — `Library::ReservedNames.reserved?`.**
-  On chunk_remote there **is no path through an adapter** (not `port_writable`), so a reserved name
-  (`.DS_Store`, `.trash`, `.maker-tmp-x`) would become a live node there while share/s3 answer 422 —
-  §14a's one-condition-two-answers, with the main deployment on the wrong side. **Every web door
-  that mints a leaf name asks two questions in the same breath**: `Node.valid_leaf_name?` (syntax)
-  then `ReservedNames.reserved?` (the library's own namespace) — `Tools::AddonsController#parse_files`,
-  `LibraryFoldersController#create`, `Files::UploadsController#create`, `Files::TextFilesController#create`,
-  `Files::RenamesController#update`, `Files::UnpacksController#create` (a model zip's folder). The
-  upload door is `syncable`-gated, so **no cross-backend leg can catch a gap there** (a missing
-  check once let a live node named `"../../escape.txt"` into the changelog). Three things not to
-  undo: the predicate is the **UNION** of the two adapters' guards, because a door cannot know which
-  backend is deployed and the intersection is the same divergence sign-flipped; it is **composed
-  from `Scanner::TRASH_PREFIX`/`TEMP_PREFIX`/`OsClutter`, never a fourth copy of the strings**; and
-  it is **NOT folded into `valid_leaf_name?`**, which `Node::Move#to` also calls on names that
-  already exist — a macOS mount pushes `.DS_Store` nodes through finalize by design, so folding
-  would make a population the product creates permanently unmovable.
-- **A LISTING IS NOT A SNAPSHOT.** `list_objects_v2` paginates, and a failure on a late page is a
-  **well-formed lie** that reads exactly like the user deleting most of their library. Unlike
-  `unreadable_dirs`, which scopes a gap to a *subtree*, a page boundary is an arbitrary key range
-  that scopes to nothing. **Complete-or-abort is the only honest answer** (`Scanner::UnsafeScan`).
-  Two more it must not inherit by assumption: **dir-marker objects** (`cad/`, minted by the S3
-  console) would become a phantom *file* node beside the real dir node; and **`valid_encoding?`
-  does NOT transfer** — it asks about the string's *tag*, and an ASCII-8BIT string is always valid,
-  so the naive port waves a `\xFF` key straight into `storage_path`. Filenames on a real NAS
-  **are not guaranteed to be valid UTF-8**.
-- **`Share#absolute_path` must never resolve a NULL `storage_path` to the library root** —
-  `#download` would hand that **directory** to `send_file`, and `read`/`delete`/`move` escaped only
-  by accident (EISDIR, EINVAL). `allow_root:` is **gone**, not switched off.
-- **A `Preview` is ONE ROW PER `(user, node, kind)`, REPOINTED as content moves** (one per
-  *version* leaks a row + blob on every save). Two consequences that are easy to undo by accident:
-  **`GeneratePreviewJob` must compare-and-set** (`#commit_if_current`) — with one row, a slow render
-  of v1 finishing after v2 would attach v1's bytes to a row claiming v2 and mark it ready, a wrong
-  image shown as current; and **`POST /v1/previews` answers 422 for a superseded version** rather
-  than repointing the live row backwards.
-- **The scan must enqueue a thumbnail on BOTH the create/revive branch AND the in-place
-  content change.** Previews resolve by `[node_id, content_token]`, so without the second a file
-  re-saved in place (LightBurn, a slicer — the ordinary case on a NAS) strands its row on content
-  that no longer exists and goes blank on every surface. **A scan cannot repair that backlog and
-  should not try** (those nodes are `unchanged?` and correctly skipped); the sweep is
-  `Previews::MissingBackfill` (`rake previews:backfill_missing`).
-- **Reconciler cost stays linear in the library, apart from the one inherent case below.**
-  "It is dwarfed by the hashing" is not a reason to skip an index: hashing is linear and a nested
-  scan is quadratic, so it overtakes the hashing as the library grows. A no-op scan `pluck`s the compared columns instead of
-  instantiating a live node per file, and `best_pairing` buckets candidates by `[hash, size]`.
-  *Still inherent:* an all-byte-identical bucket costs O(N) per probe, because the deterministic
-  tie-break must compare the old path against every identical candidate — removing that trades
-  the no-lost-file guarantee for speed.
-- **`.git` IS THE ONE SKIP THAT KEEPS ITS ENTRY, AND THE INVERSION IS LOAD-BEARING.**
-  `Scanner::TRASH_PREFIX`, `TEMP_PREFIX` and `Library::OsClutter` skip the ENTRY, so no node ever
-  exists. A repo's `.git` **directory node is observed and indexed**; only its CONTENTS are
-  dropped. The marker is the evidence a directory IS a working tree — it is what
-  `Project::Attacher`'s `:in_working_tree` asks the database for — and it exists on all three
-  backends, since `chunk_remote` mirrors whatever the desktop client synced. Skip the marker too
-  and the intake sweep goes back to filing a repo's root files away by category. Not a fifth
-  skip-list wedge: a wedge needs a live node at a path no observation can pair, and the marker is
-  observed. `Library::RepoMetadata` owns the one definition — `marker?` (leaf), `marker_prefix`
-  (at-or-beneath, what the write guards refuse), `internal?` (strictly beneath, derived from
-  `marker_prefix` so the two can never drift about which paths have a marker at all). The port
-  refuses `.git` and everything under it as a write DESTINATION on both writable adapters, and
-  `ReservedNames` refuses minting it at the doors — `OsClutter`'s law, which is why the write
-  guards' contract needs a NEGATIVE case: with only refusals asserted, `rel.include?(".git")`
-  passes every test while making `.gitignore` and `.github/**` unwritable.
-- **`Node.outside_repo_metadata` hides the marker in BOTH `Library::Listing` scopes**, and it goes
-  on `Flat#scope` and `InFolder#scope`, not the `.order` chain in `#page_rows` — `match_count` and
-  `child_count` read the scope, so on the order chain the truncation banner counts rows never rendered.
+**Read that file before touching** `app/models/library/` (`Scanner`, `S3Observer`, `Reconciler`,
+`ReservedNames`, `RepoMetadata`), `Library::ScanJob`, a web door that mints a leaf name, `Node`'s
+tombstone and display scopes, `Preview`'s one-row rule or `GeneratePreviewJob`. It holds what
+`scannable` asks, the mass-deletion guard and what it counts, the skip-list blind spot and
+`observable!`, the reserved-names door check, complete-or-abort listings, the one-row preview and
+its compare-and-set, the scan's two thumbnail enqueues, and why `.git` keeps its entry. This
+anchor stays because code cites `§14b`.
 
 ### 14c. Addons and GPL sidecars → **`docs/invariants/addons.md`**
 
@@ -877,18 +618,11 @@ rules. This anchor stays because code cites `§14c`.
 
 ### 14e. Architecture and process
 
-- **A remote-mounted filesystem does NOT work over the WAN.** rclone/JuiceFS mount =
-  synchronous metadata round-trips → ~1 s/file. Every production system uses **local metadata +
-  async sync + on-demand hydration**. That is the whole reason this architecture exists, and why
-  `chunk_remote` mirrors rather than asks (§2). Do not go back to a remote mount.
-  (`docs/reference/roads-not-taken.md`; JuiceFS itself was abandoned for chatty WAN metadata, no
-  internal ACL, and FUSE-driver licensing.)
+- **A remote-mounted filesystem does NOT work over the WAN** (§2): do not go back to a remote
+  mount, rclone or JuiceFS. `docs/reference/roads-not-taken.md` holds what was tried and why it fell.
 - **Edge-SQLite (Cloudflare D1, Turso) can't back a mount** — no driver + chatty-metadata
   latency. They *would* fit the coarse-manifest model, but we use Rails + Postgres/SQLite to
   stay self-hostable (D1/DO are Cloudflare-locked → break self-host).
-- **The sync model makes multi-tenancy SIMPLE** (coarse API + `user_id` scoping) — the
-  opposite of the mount model's credential gymnastics. Tenant = user for v1.
-- **Permissive licensing is a hard constraint** (§9).
 - **DB: Postgres managed, SQLite self-host, one adapter-agnostic codebase.** No PG-only SQL in
   the hot path.
   **`User#next_seq!` HAS NO CALLER IN THIS APP AND IS NOT DEAD CODE TO SWEEP.** `users.head_seq`
@@ -1120,10 +854,8 @@ bundles build markup with keep their names through any restyle. Guard: `test/css
   served via `url_for`, so the blob routes are load-bearing. Verify by driving a real request:
   `recognize_path` reports the engine's route for a proc endpoint and is the wrong instrument.
   Rich text is text-only on the server too (`TextOnlyRichText`), not just in the editor.
-- **Local-first**: metadata reads hit local tables, never the WAN (§2, §14a).
-- Adapter-agnostic server code (SQLite + Postgres) without perf compromise.
-- **Versioning and restore are the sync server's** on `chunk_remote`; share and s3 are
-  current-state only, deliberately (§14a). Do not add a version table here.
+- **Local-first** (§2, §14a) **and adapter-agnostic** (SQLite and Postgres, §14e): no read
+  touches the WAN for metadata, and no SQL is one database's alone.
 - **MUTATION-CHECK EVERY GUARD YOU WRITE.** After a test that exists to *forbid* something goes
   green, break the thing it guards and confirm it goes **RED** — then restore. A guard that has
   never failed has not been shown to work. This is the cheapest defence against this repo's
@@ -1139,10 +871,8 @@ bundles build markup with keep their names through any restyle. Guard: `test/css
   orders of magnitude instead of by nothing), or assert a **content** column that is nil until
   something writes it rather than a timestamp at all.
 - Write tests; prefer a **probe over an argument** — §14e.
-- **Do not add sync-engine or desktop-client knowledge to this file.** If a change here needs to
-  reason about how the changelog is built, how commits are sequenced, how chunks are refcounted, or
-  how a mount adapter works, the boundary is wrong — stop, and check whether the work belongs in
-  `tinkerex-sync` or `tinkerex-client` instead (§3, §14j).
+- **Sync-engine and desktop-client knowledge stays out of this file and this repo**: a change that
+  needs it is on the wrong side of the boundary (§3, §14d, §14j).
 
 - **EXECUTING A PLAN WITH SUBAGENTS: `.claude/commands/execute-plan.md` IS THE DEFAULT AND
   OVERRIDES ANY GENERIC SUBAGENT-DRIVEN LOOP A SKILL OFFERS.** Read it before dispatching; you do
