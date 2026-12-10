@@ -25,15 +25,16 @@ module Git
     # is the one that bites during a concurrent commit.
     LOCK_FILES = %w[index.lock HEAD.lock].freeze
 
-    def self.open(user, root_node, adapter: FileLayer.current)
-      new(user, root_node, adapter:)
+    def self.open(root_node, adapter: FileLayer.current)
+      new(root_node, adapter:)
     end
 
     attr_reader :root_node
 
-    def initialize(user, root_node, adapter: FileLayer.current)
-      @user = user
+    # Built from the repository's root node; the account a commit falls back to is its owner.
+    def initialize(root_node, adapter: FileLayer.current)
       @root_node = root_node
+      @user = root_node.user
       @adapter = adapter
     end
 

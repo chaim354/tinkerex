@@ -693,7 +693,7 @@ on only one area belongs there too, with a stub here.
   undo: the predicate is the **UNION** of the two adapters' guards, because a door cannot know which
   backend is deployed and the intersection is the same divergence sign-flipped; it is **composed
   from `Scanner::TRASH_PREFIX`/`TEMP_PREFIX`/`OsClutter`, never a fourth copy of the strings**; and
-  it is **NOT folded into `valid_leaf_name?`**, which `Node::Move#call` also calls on names that
+  it is **NOT folded into `valid_leaf_name?`**, which `Node::Move#to` also calls on names that
   already exist — a macOS mount pushes `.DS_Store` nodes through finalize by design, so folding
   would make a population the product creates permanently unmovable.
 - **A LISTING IS NOT A SNAPSHOT.** `list_objects_v2` paginates, and a failure on a late page is a
@@ -776,12 +776,12 @@ rules. This anchor stays because code cites `§14c`.
   (which is zero) — two counts agreeing is coincidence, not identity, the same warning this file
   gives about `scannable`/`port_writable`.
 - **A verb more than one caller performs lives in `app/models`, never re-inlined per action — and
-  outside `app/models`, code calls it as a method on the record** (`node.move_to`, `project.attach`,
-  `user.library_tree`), **never as an operation on a nested object** (`Node::Move.call`). The nested
-  objects (`Node::Move`, `Project::Attacher`, `Library::Folder`) are the implementation behind the
-  record's method; a caller that reaches past the record binds itself to internals that are free to
-  change. Guard: `test/model_methods_test.rb`, which lists each implementation object's entry
-  points and fails when code outside `app/models` calls one.
+  outside `app/models`, code calls it as a method on the record** (`node.move_to`, `project.attach`),
+  **never on the nested object that implements it** (`Node::Move.new(node).to`); guard:
+  `test/model_methods_test.rb`, which lists each object's entry points. **A nested object is built
+  from its record and reads the user from it. `user` is named only as a receiver, as what a
+  library-wide object is built from, or first in a function handed bare ids (the port); an
+  operation handed two records refuses when their owners differ** (`Project::Attacher#same_owner!`).
 - **NOTHING HERE REACHES `Sync::` AT ALL — the seam guard asserts ZERO, WITH NO ALLOWLIST, and must
   stay that way.** `test/architecture_invariants_test.rb` is Ripper-token-checked rather than a
   `/Sync::/` regex, because a regex false-positives on `app/jobs/library/trash_purge_job.rb`'s own

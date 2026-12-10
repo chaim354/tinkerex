@@ -36,9 +36,6 @@ class FilingRule < ApplicationRecord
       !Library::ReservedNames.reserved?(name)
   end
 
-  # Seed a user's rules from the default map, once (FilingRule::Lookup.seed! says when it does not).
-  def self.seed!(user) = Lookup.seed!(user)
-
   private
 
   # The two questions every leaf-name door asks (CLAUDE.md §14b), plus a slash refusal: a folder

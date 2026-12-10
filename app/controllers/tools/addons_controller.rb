@@ -386,8 +386,8 @@ module Tools
     # #resolve_placements must mark the same file `replace: true` or the write lands as a create.
     def refuse_taken_names!(files, parent_node_id, owned)
       taken = files.map(&:name).select do |name|
-        Node.name_taken?(current_user, parent_node_id:, name:,
-                               except_node_id: owned[[ parent_node_id, name ]])
+        current_user.library_name_taken?(parent_node_id:, name:,
+                                         except_node_id: owned[[ parent_node_id, name ]])
       end
       return if taken.empty?
 

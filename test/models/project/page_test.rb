@@ -1,8 +1,8 @@
 require "test_helper"
 
-# Project::Page hands this project, and its owner, to the nested object that does the work and
-# returns that object's answer unchanged. Each test replaces the object's entry point for its block
-# and asserts what reached it and what came back.
+# Project::Page hands this project to the nested object that does the work (and its owner, where
+# the object is not built from a project) and returns that object's answer unchanged. Each test
+# replaces the object's entry point for its block and asserts what reached it and what came back.
 class Project::PageTest < ActiveSupport::TestCase
   setup do
     @user = User.create!(email: "page@example.com")
@@ -18,14 +18,17 @@ class Project::PageTest < ActiveSupport::TestCase
     refute_same pub, @project.publication, "the page object memoises its reads; the accessor must not hold one"
   end
 
-  test "release! hands the snapshot this project, its owner and the arguments, and returns its result" do
-    seen = nil
+  test "release! builds the snapshot from this project, takes it with the arguments, and returns its result" do
+    seen = {}
     answer = @answer # a local: define_method runs the lambda with the stubbed class as self
-    replacing(Release::Snapshot, :call, ->(**kw) { seen = kw; answer }) do
+    snapshot = Object.new
+    snapshot.define_singleton_method(:take) { |**kw| seen[:take] = kw; answer }
+    replacing(Release::Snapshot, :new, ->(*args, **kw) { seen[:new] = [ args, kw ]; snapshot }) do
       assert_same @answer, @project.release!(version: "v1", notes: "n", git_tag: "t", repo_node_id: "r")
     end
 
-    assert_equal({ user: @user, project: @project, version: "v1", notes: "n", git_tag: "t", repo_node_id: "r" }, seen)
+    assert_equal({ new: [ [ @project ], {} ],
+                   take: { version: "v1", notes: "n", git_tag: "t", repo_node_id: "r" } }, seen)
   end
 
   test "release_tags asks Release::Tags with the owner, the listing and the capabilities" do
@@ -48,14 +51,14 @@ class Project::PageTest < ActiveSupport::TestCase
     assert_equal({ project: @project, layout: :layout, sheets: :sheets }, seen)
   end
 
-  test "models_panel asks Project::Models with the owner, this project and the attached ids" do
+  test "models_panel asks Project::Models with this project and the attached ids" do
     seen = nil
     answer = @answer # a local: define_method runs the lambda with the stubbed class as self
     replacing(Project::Models, :for, ->(*args, **kw) { seen = [ args, kw ]; answer }) do
       assert_same @answer, @project.models_panel(attached_node_ids: %w[a b])
     end
 
-    assert_equal [ [ @user, @project ], { attached_node_ids: %w[a b] } ], seen
+    assert_equal [ [ @project ], { attached_node_ids: %w[a b] } ], seen
   end
 
   test "kind_label is Project::Kind's label for this project's kind" do

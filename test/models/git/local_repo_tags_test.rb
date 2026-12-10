@@ -17,7 +17,7 @@ class Git::LocalRepoTagsTest < ActiveSupport::TestCase
 
   def repo_at(name) = Rugged::Repository.new(File.join(library_root, name))
 
-  def local_for(root) = Git::LocalRepo.open(@user, root)
+  def local_for(root) = Git::LocalRepo.open(root)
 
   test "a lightweight tag resolves to the commit it names" do
     root = make_repo!

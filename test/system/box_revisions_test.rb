@@ -325,7 +325,7 @@ class BoxRevisionsTest < ApplicationSystemTestCase
   # that reaches a 409 rather than the terminal 422 (see the join test). Returns the folder's
   # node_id for `?in=`.
   def project_folder(name = "Lamp")
-    @user.projects.create!(name:).ensure_library_folder!(@user).node_id
+    @user.projects.create!(name:).ensure_library_folder!.node_id
   end
 
   # POLLS THE ROW, NOT THE STATUS LINE, and that is not fussiness: "Saved." is already on screen from

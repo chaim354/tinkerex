@@ -52,8 +52,8 @@ module Project::Intake::Run
       loose + names.count { |name| resortable?(rules, name) }
     end
 
-    def for_project(user:, project:, dry_run: false, move: true)
-      new(user:, project:, dry_run:, move:).call
+    def for_project(project, dry_run: false, move: true)
+      new(project, dry_run:, move:).call
     end
 
     # Sweep every one of this user's projects that has a folder, under one shared cap.
@@ -84,7 +84,7 @@ module Project::Intake::Run
       # One nudge for the whole user sweep: each project's batch joins this one.
       results = Library::Broadcast.batch(user) do
         projects.map do |project|
-          [ project, for_project(user:, project:, dry_run:, move: !refused) ]
+          [ project, for_project(project, dry_run:, move: !refused) ]
         end
       end
 
@@ -102,11 +102,14 @@ module Project::Intake::Run
     # project over the cap stays refused across repeated uploads. It says nothing about
     # .for_user's run total: the two caps guard different resources, and computing the run total
     # here would scan every project on every upload.
-    def for_node(user:, node:)
-      project = owning_project(user, node)
+    #
+    # It acts as the node's own user, so `node` must be a whole row: a partial select without
+    # `user_id` raises on `node.user`.
+    def for_node(node)
+      project = owning_project(node)
       return nil unless project
 
-      inbox = inbox_count(user, [ project.folder_node_id ])
+      inbox = inbox_count(node.user, [ project.folder_node_id ])
       cap = eager_max_moves
       if inbox > cap
         Rails.logger.warn("Project::Intake: attaching but NOT filing #{project.slug} — " \
@@ -114,7 +117,7 @@ module Project::Intake::Run
                           "sweep will file the rest on its own schedule; raise " \
                           "PROJECT_ORGANIZE_EAGER_MAX_MOVES to file more inline.")
       end
-      for_project(user:, project:, move: inbox <= cap)
+      for_project(project, move: inbox <= cap)
     end
 
     # Read per call, never frozen at boot: the refusal's log line names this variable as the way

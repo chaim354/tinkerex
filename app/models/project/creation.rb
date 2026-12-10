@@ -37,14 +37,14 @@ class Project::Creation
     end
   end
 
-  def self.call(user, project)
+  def self.save(project)
     return Result.new(project:, failure: nil) unless project.save
 
-    Result.new(project:, failure: ensure_folder(user, project))
+    Result.new(project:, failure: ensure_folder(project))
   end
 
-  def self.ensure_folder(user, project)
-    project.ensure_library_folder!(user)
+  def self.ensure_folder(project)
+    project.ensure_library_folder!
     nil
   rescue FileLayer::FetchError => e
     log_failure(project, e)

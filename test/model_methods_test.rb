@@ -1,21 +1,22 @@
 require "test_helper"
 
 # Outside app/models, an operation is asked of the record (`node.move_to`, `project.attach`,
-# `user.library_tree`), never of the nested object that implements it (`Node::Move.call`). The
-# nested objects are free to change shape; the record's method is the contract. CLAUDE.md §14d.
+# `user.library_tree`), never of the nested object that implements it (`Node::Move.new(node).to`).
+# The nested objects are free to change shape; the record's method is the contract. CLAUDE.md §14d.
 class ModelMethodsTest < ActiveSupport::TestCase
   ROOT = Rails.root
 
   # Each implementation object, and the entry points that only app/models may call on it. Constants
   # and value classes on these objects (`Node::Move::Collision`) may be named from anywhere.
   IMPLEMENTATIONS = {
-    "Node::Move" => %w[call valid_leaf_name? collision? available_name],
-    "Node::TextSave" => %w[call],
+    "Node::Move" => %w[new valid_leaf_name?],
+    "Node::TextSave" => %w[save],
     "Library::Tree" => %w[new],
     "Library::Folder" => %w[new ensure_path! create_child!],
     "Library::Listing" => %w[for],
+    "Library::Reset" => %w[new],
     "Project::Attacher" => %w[new owners_by_node],
-    "Project::Creation" => %w[call],
+    "Project::Creation" => %w[save],
     "Project::Intake" => %w[for_user for_node for_project destination_for],
     "Project::Discovery" => %w[for_user adoptable_name?],
     "Project::Publication" => %w[new permitted_cover_ids],
@@ -26,7 +27,7 @@ class ModelMethodsTest < ActiveSupport::TestCase
     "Project::HiddenRows" => %w[for],
     "Project::Models" => %w[for],
     "Project::LayoutDocument" => %w[new],
-    "Release::Snapshot" => %w[call],
+    "Release::Snapshot" => %w[new],
     "Release::Tags" => %w[for],
     "Bom::Csv" => %w[render],
     "Model::Intake" => %w[for_user],

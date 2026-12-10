@@ -11,8 +11,14 @@
 class Project::AttachPicker
   Row = Data.define(:node, :folder, :moves)
 
-  def self.rows(user:, project:, nodes:)
+  def self.rows(project:, nodes:)
     return [] if nodes.empty?
+
+    user = project.user
+    # Another user's node gets no row: its id means nothing in this project's library
+    # (Project::Attacher#same_owner! holds the argument).
+    stray = nodes.find { |node| node.user_id != user.id }
+    raise FileLayer::NotFound, "Node #{stray.id} is not in this project's library" if stray
 
     ids = nodes.map(&:node_id)
     tree = Library::Tree.new(user)

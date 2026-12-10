@@ -87,7 +87,7 @@ module Web
     test "a scannable backend does NOT file synchronously — that would race the Scanner" do
       use_share!
       called = false
-      replacing(Project::Intake, :for_project, ->(**) { called = true }) do
+      replacing(Project::Intake, :for_project, ->(_project, **) { called = true }) do
         post project_scan_path(@project)
       end
       assert_not called, "the scan door must not run the intake on a scannable backend"
@@ -122,7 +122,7 @@ module Web
         Project::Discovery::RunResult.new(created: 1, candidates: 1, status: :ok, cap: 50,
                                                names: [ "Tray" ])
       end
-      file = lambda do |**|
+      file = lambda do |_project, **|
         order << :file
         # THE STUB CARRIES THE ROW #place WOULD HAVE BUILT (stage 4, S4-2; F-S06-1): the notice
         # reads what was FILED off the Result's Filings, so a stub asserting "filed 1" has to carry
@@ -157,7 +157,7 @@ module Web
       quiet = Project::Intake::Result.new(attached: 0, status: :ok)
       replacing(FileLayer::RemoteChangelogPullJob, :perform_now, ->(**) { }) do
         replacing(ProjectDiscoveryJob, :perform_now, ->(**) { none }) do
-          replacing(Project::Intake, :for_project, ->(**) { quiet }) do
+          replacing(Project::Intake, :for_project, ->(_project, **) { quiet }) do
             post project_scan_path(@project)
           end
         end
@@ -177,7 +177,7 @@ module Web
       quiet = Project::Intake::Result.new(attached: 0, status: :ok)
       replacing(FileLayer::RemoteChangelogPullJob, :perform_now, ->(**) { }) do
         replacing(ProjectDiscoveryJob, :perform_now, ->(**) { capped }) do
-          replacing(Project::Intake, :for_project, ->(**) { quiet }) do
+          replacing(Project::Intake, :for_project, ->(_project, **) { quiet }) do
             post project_scan_path(@project)
           end
         end
@@ -200,7 +200,7 @@ module Web
       seen = :unset
       replacing(FileLayer::RemoteChangelogPullJob, :perform_now, ->(**) { }) do
         replacing(ProjectDiscoveryJob, :perform_now, ->(**kw) { seen = kw[:cap]; none }) do
-          replacing(Project::Intake, :for_project, ->(**) { quiet }) do
+          replacing(Project::Intake, :for_project, ->(_project, **) { quiet }) do
             post project_scan_path(@project)
           end
         end
@@ -229,7 +229,7 @@ module Web
                                                      names: [ "Alpha" ])
       replacing(FileLayer::RemoteChangelogPullJob, :perform_now, ->(**) { }) do
         replacing(ProjectDiscoveryJob, :perform_now, ->(**) { found }) do
-          replacing(Project::Intake, :for_project, ->(**) { none }) do
+          replacing(Project::Intake, :for_project, ->(_project, **) { none }) do
             post project_scan_path(@project)
           end
         end
@@ -248,7 +248,7 @@ module Web
       collided = Project::Intake::Filing.new(name: "panel.stl", folder: "models", skip: :conflict)
       clash = Project::Intake::Result.new(attached: 1, status: :ok, filings: [ collided ])
       replacing(FileLayer::RemoteChangelogPullJob, :perform_now, ->(**) { }) do
-        replacing(Project::Intake, :for_project, ->(**) { clash }) do
+        replacing(Project::Intake, :for_project, ->(_project, **) { clash }) do
           post project_scan_path(@project)
         end
       end
@@ -271,7 +271,7 @@ module Web
       board = Project::Intake::Filing.new(name: "Gerber_lamp.zip", folder: "pcb", skip: :conflict)
       clash = Project::Intake::Result.new(attached: 1, status: :ok, filings: [ board ])
       replacing(FileLayer::RemoteChangelogPullJob, :perform_now, ->(**) { }) do
-        replacing(Project::Intake, :for_project, ->(**) { clash }) do
+        replacing(Project::Intake, :for_project, ->(_project, **) { clash }) do
           post project_scan_path(@project)
         end
       end

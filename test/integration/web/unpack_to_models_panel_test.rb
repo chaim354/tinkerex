@@ -37,7 +37,7 @@ module Web
       port_upload("gate.stl", "solid gate\nendsolid gate\n", parent_node_id: unpacked)
 
       Model::Intake.for_user(user: @user)
-      panel = Project::Models.for(@user, project, attached_node_ids: [])
+      panel = Project::Models.for(project, attached_node_ids: [])
 
       assert_equal [ "iris" ], panel.models.map(&:title)
       assert_equal unpacked, panel.models.first.folder_node_id

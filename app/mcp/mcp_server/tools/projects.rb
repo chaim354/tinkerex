@@ -84,7 +84,7 @@ module McpServer
 
         def self.perform(user, name:, description: nil, status: nil, kind: nil)
           p = user.projects.create!({ name:, description:, status:, kind: }.compact)
-          note = ensure_folder(user, p)
+          note = ensure_folder(p)
           Render.project(p, tree: user.library_tree, open_tasks: 0)
                 .merge(description: p.description, note: note).compact
         end
@@ -92,8 +92,8 @@ module McpServer
         # CreateProject's best effort, for its reason: the project exists
         # whether or not the library answered, and the folder is tried again on the next project
         # view. Only the two port failures are swallowed; anything else propagates.
-        def self.ensure_folder(user, p)
-          p.ensure_library_folder!(user)
+        def self.ensure_folder(p)
+          p.ensure_library_folder!
           nil
         rescue FileLayer::FetchError
           "The library could not be reached, so the project folder was not created yet. It is made " \

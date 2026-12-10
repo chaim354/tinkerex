@@ -63,7 +63,7 @@ module Web
 
     test "a file already attached to ANOTHER project is not moved" do
       @bench.file_attachments.create!(user: @user, node_id: "f-1", role: "model")
-      bench_folder = @bench.ensure_library_folder!(@user)
+      bench_folder = @bench.ensure_library_folder!
       @node.update!(parent_node_id: bench_folder.node_id)
 
       post attachments_path, params: { project_id: @lamp.slug, node_id: "f-1" }
@@ -74,7 +74,7 @@ module Web
     end
 
     test "a file already in the project folder is left alone (no redundant move)" do
-      folder = @lamp.ensure_library_folder!(@user)
+      folder = @lamp.ensure_library_folder!
       @node.update!(parent_node_id: folder.node_id)
 
       post attachments_path, params: { project_id: @lamp.slug, node_id: "f-1" }
@@ -112,7 +112,7 @@ module Web
     end
 
     test "an unreachable library leaves the attachment in place and says so" do
-      @lamp.ensure_library_folder!(@user) # the folder predates the outage
+      @lamp.ensure_library_folder! # the folder predates the outage
 
       with_broken_move(FileLayer::FetchError) do
         post attachments_path, params: { project_id: @lamp.slug, node_id: "f-1" }
@@ -131,7 +131,7 @@ module Web
     # attachment row is committed: the reference the user asked for exists, and we tell them the
     # whole thing failed. It belongs in the best-effort bucket with FetchError.
     test "a node that vanishes mid-attach keeps the attachment and does not 500" do
-      @lamp.ensure_library_folder!(@user)
+      @lamp.ensure_library_folder!
 
       with_broken_move(FileLayer::NotFound) do
         post attachments_path, params: { project_id: @lamp.slug, node_id: "f-1" }
@@ -219,7 +219,7 @@ module Web
     # ArgumentError — arity drift in a port adapter's #move, a kwarg rename, a nil reaching
     # File.extname — must reach the error handler, not the flash.
     test "an ArgumentError that is not InvalidName is NOT swallowed as an outage" do
-      @lamp.ensure_library_folder!(@user)
+      @lamp.ensure_library_folder!
 
       assert_raises(ArgumentError) do
         with_broken_move(ArgumentError) do
@@ -320,7 +320,7 @@ module Web
       other = User.create!(email: "other-#{SecureRandom.hex(4)}@example.com",
                            password: PASSWORD, confirmed_at: Time.current)
       theirs = other.projects.create!(name: "Theirs")
-      theirs.ensure_library_folder!(other)
+      theirs.ensure_library_folder!
       other.nodes.create!(node_id: "f-1", name: "theirs.stl", kind: "file") # their own node, under the same id
       foreign = theirs.file_attachments.create!(user: other, node_id: "f-1", role: "model")
 
@@ -328,6 +328,38 @@ module Web
       assert_response :success
       assert_select "dialog.move-conflict", count: 0
       assert_no_match(/Theirs/, response.body)
+    end
+
+    # THE OTHER WAY ROUND: MY ROW, THEIR PROJECT. The attachment lookup is scoped to me, so this row
+    # is found, and its project is then read with no scope at all: the door's own owner check is the
+    # only thing between it and a prompt that names another user's project and offers a move into
+    # its folder. No door in the app writes this row (every one resolves the project from
+    # current_user), so it is written here past them.
+    #
+    # THE FIXTURE HAS TO GET PAST EVERY CHECK AHEAD OF THE ONE UNDER TEST, or the prompt fails to
+    # render for an unrelated reason and the test passes with the check deleted. Their project's
+    # folder id is therefore the id of a folder of MINE holding a file named like the attached one
+    # (storable: a node id is unique only within one user's library), which is what makes "a file
+    # with that name is already in the project's folder" read true. Verified by mutation: without
+    # the door check the file page answers "File not found." and the project page raises.
+    test "my own attachment row naming another user's project never renders a prompt" do
+      other = User.create!(email: "other-#{SecureRandom.hex(4)}@example.com",
+                           password: PASSWORD, confirmed_at: Time.current)
+      theirs = other.projects.create!(name: "Theirs")
+      mine = create_node!(@user, node_id: "d-shared-id", name: "inbox", kind: "dir")
+      create_node!(@user, node_id: "f-2", name: "bracket.stl", kind: "file", parent_node_id: mine.node_id)
+      theirs.update_column(:folder_node_id, mine.node_id)
+      crossed = theirs.file_attachments.create!(user: @user, node_id: "f-1", role: "model")
+
+      # The dialog is what is asserted, not the project's name anywhere on the page: the file page's
+      # "In projects" chips list this hand-written row too, which is the fixture, not the prompt.
+      get file_path("f-1", move_conflict: crossed.id)
+      assert_response :success
+      assert_select "dialog.move-conflict", count: 0
+
+      get project_path(@lamp, move_conflict: crossed.id)
+      assert_response :success
+      assert_select "dialog.move-conflict", count: 0
     end
 
     # attachable_type IS A GUARD, not a redundant filter next to the id lookup. The same table
@@ -343,7 +375,7 @@ module Web
     # type filter deleted. Verified by mutation.
     test "a model attachment's id never renders a project prompt" do
       model = @user.models.create!(title: "Widget")
-      model.ensure_library_folder!(@user)
+      model.ensure_library_folder!
       att = model.file_attachments.create!(user: @user, node_id: "f-1", role: "model")
 
       get file_path("f-1", move_conflict: att.id)
@@ -358,7 +390,7 @@ module Web
     # paths made. The suggestion was wrong too: it offered "bracket (2).stl" while "bracket.stl"
     # was free.
     test "no collision, no prompt — an empty folder or a sibling deleted out of band" do
-      folder = @lamp.ensure_library_folder!(@user)
+      folder = @lamp.ensure_library_folder!
       empty_folder_attachment = attach!
 
       get file_path("f-1", move_conflict: empty_folder_attachment.id)
@@ -381,7 +413,7 @@ module Web
     # whose every word was false, wired to a move that gutted a model's folder.
     test "no prompt for a file the policy will not move" do
       model = @user.models.create!(title: "Widget")
-      model.ensure_library_folder!(@user)
+      model.ensure_library_folder!
       model.file_attachments.create!(user: @user, node_id: "f-1", role: "model")
       seed_collision
       bundle_member = attach!
@@ -425,7 +457,7 @@ module Web
     # that never happened — a project with no folder has had no move attempted against it — while
     # computing its suggested name against the library ROOT.
     test "a prompt is not built for a deleted file, or for a project with no folder yet" do
-      @lamp.ensure_library_folder!(@user)
+      @lamp.ensure_library_folder!
       create_node!(@user, node_id: "f-gone", name: "old.stl", kind: "file", deleted: true)
       for_a_tombstone = @lamp.file_attachments.create!(user: @user, node_id: "f-gone", role: "model")
 
@@ -442,7 +474,7 @@ module Web
       assert_select "dialog.move-conflict", count: 0
     end
 
-    # available_name answers nil when "(2)" through "(9)" are all taken. The prompt still has
+    # available_library_name answers nil when "(2)" through "(9)" are all taken. The prompt still has
     # something to say — the file was attached and did not move — so it renders WITHOUT the button
     # rather than not at all, and certainly rather than offering a nil name.
     test "with every suggestion taken the prompt still explains itself, minus the button" do
@@ -482,7 +514,7 @@ module Web
 
     test "relocate onto a name that is ALSO taken says so instead of clobbering" do
       attach!
-      folder = @lamp.ensure_library_folder!(@user)
+      folder = @lamp.ensure_library_folder!
       create_node!(@user, node_id: "f-other", name: "bracket (2).stl", kind: "file",
                           parent_node_id: folder.node_id)
 
@@ -560,7 +592,7 @@ module Web
     # asked for.
     test "relocating a file that is already in place says so rather than claiming a move" do
       attach!
-      folder = @lamp.ensure_library_folder!(@user)
+      folder = @lamp.ensure_library_folder!
       @node.update!(parent_node_id: folder.node_id)
 
       post relocate_project_attachments_path(@lamp), params: { node_id: "f-1" }
@@ -582,7 +614,7 @@ module Web
     # said "Moved widget.stl into Desk Lamp."
     test "relocate never pulls a file out of its model's bundle" do
       model = @user.models.create!(title: "Widget")
-      folder = model.ensure_library_folder!(@user)
+      folder = model.ensure_library_folder!
       %w[widget.stl instructions.pdf cover.png].each_with_index do |name, i|
         create_node!(@user, node_id: "m-#{i}", name:, kind: "file", parent_node_id: folder.node_id)
         model.file_attachments.create!(user: @user, node_id: "m-#{i}", role: "other")
@@ -601,7 +633,7 @@ module Web
     end
 
     test "relocate does not yank a file out of another project's folder" do
-      bench_folder = @bench.ensure_library_folder!(@user)
+      bench_folder = @bench.ensure_library_folder!
       @node.update!(parent_node_id: bench_folder.node_id)
       attach!(@bench)
       attach!(@lamp)
@@ -706,7 +738,7 @@ module Web
     # way to answer "which files failed to move?". That makes the node_id part of the behavior,
     # not of the phrasing.
     test "the failure log names the file and the project" do
-      @lamp.ensure_library_folder!(@user)
+      @lamp.ensure_library_folder!
 
       logged = capture_rails_log do
         with_broken_move(FileLayer::FetchError) do
@@ -734,7 +766,7 @@ module Web
 
     # A live sibling already holding "bracket.stl" in the project folder.
     def seed_collision
-      folder = @lamp.ensure_library_folder!(@user)
+      folder = @lamp.ensure_library_folder!
       create_node!(@user, node_id: "f-2", name: "bracket.stl", kind: "file",
                           parent_node_id: folder.node_id)
       folder

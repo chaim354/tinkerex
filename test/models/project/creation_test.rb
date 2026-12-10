@@ -13,7 +13,7 @@ class CreateProjectTest < ActiveSupport::TestCase
 
   test "saves the project, makes its folder, and names the folder in the notice" do
     project = @user.projects.new(name: "Desk Lamp")
-    result = Project::Creation.call(@user, project)
+    result = Project::Creation.save(project)
 
     assert result.created?
     assert @root.join("Projects", "desk-lamp").directory?
@@ -23,7 +23,7 @@ class CreateProjectTest < ActiveSupport::TestCase
   end
 
   test "an invalid project is not created and makes no folder" do
-    result = Project::Creation.call(@user, @user.projects.new(name: ""))
+    result = Project::Creation.save(@user.projects.new(name: ""))
 
     assert_not result.created?
     assert_not @root.join("Projects").exist?
@@ -32,8 +32,8 @@ class CreateProjectTest < ActiveSupport::TestCase
 
   test "an unreachable library keeps the project and says to try again, never the class name" do
     project = @user.projects.new(name: "Lamp")
-    project.define_singleton_method(:ensure_library_folder!) { |_user| raise FileLayer::FetchError, "mount gone" }
-    result = Project::Creation.call(@user, project)
+    project.define_singleton_method(:ensure_library_folder!) { raise FileLayer::FetchError, "mount gone" }
+    result = Project::Creation.save(project)
 
     assert result.created?
     assert_equal "Created Lamp.", result.notice
@@ -43,8 +43,8 @@ class CreateProjectTest < ActiveSupport::TestCase
 
   test "a name in the way keeps the project and says the folder could not be made" do
     project = @user.projects.new(name: "Lamp")
-    project.define_singleton_method(:ensure_library_folder!) { |_user| raise FileLayer::UnsupportedOperation, "taken" }
-    result = Project::Creation.call(@user, project)
+    project.define_singleton_method(:ensure_library_folder!) { raise FileLayer::UnsupportedOperation, "taken" }
+    result = Project::Creation.save(project)
 
     assert result.created?
     assert_match(/could not be made in the library/, result.alert)

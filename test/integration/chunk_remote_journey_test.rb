@@ -150,8 +150,7 @@ class ChunkRemoteJourneyTest < ActionDispatch::IntegrationTest
     # exposes GET/DELETE on /files/:id and no update action at all, so there is no PATCH door to
     # drive. Node::Move is the named service §14d says every web move goes through, which makes it the
     # real door here rather than a shortcut past one.
-    Node::Move.call(user, node: user.nodes.present.find_by!(node_id:),
-                         new_parent_node_id: folder_node.node_id)
+    Node::Move.new(user.nodes.present.find_by!(node_id:)).to(parent_node_id: folder_node.node_id)
 
     assert_equal folder_node.node_id, user.nodes.present.find_by!(node_id:).parent_node_id,
                  "the move did not reach the mirror -- refresh! after move is what puts it there"

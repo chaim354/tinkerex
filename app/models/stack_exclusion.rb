@@ -4,25 +4,13 @@
 # Keyed by `node_id`, never by name or path: a move or rename keeps a node's id (§14b), so a
 # pulled-out file stays out. A tombstoned file's row waits, so restoring the file restores the
 # pull-out; FileAttachment::Reaper removes it only once the node is reapable (Node::Dead).
+#
+# Rows are made and removed by their owner: User#pull_out_of_stack! and User#put_back_in_stack!.
 class StackExclusion < ApplicationRecord
   belongs_to :user
 
   validates :node_id, presence: true, uniqueness: { scope: :user_id }
   validate :a_live_file_of_this_user, on: :create
-
-  # Idempotent: pulling out a file already out answers its row. Raises RecordInvalid for a node
-  # that is not a live file of this user.
-  def self.pull_out!(user, node_id)
-    user.stack_exclusions.find_or_create_by!(node_id: node_id.to_s)
-  rescue ActiveRecord::RecordNotUnique
-    # Two requests raced past the uniqueness check; the unique index chose one.
-    user.stack_exclusions.find_by!(node_id: node_id.to_s)
-  end
-
-  # Idempotent: true when a row was removed, false when the file was never pulled out.
-  def self.put_back!(user, node_id)
-    user.stack_exclusions.where(node_id: node_id.to_s).delete_all.positive?
-  end
 
   private
 

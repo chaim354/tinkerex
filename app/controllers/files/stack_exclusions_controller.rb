@@ -11,7 +11,7 @@ module Files
       node = live_file
       return refuse if node.nil?
 
-      StackExclusion.pull_out!(current_user, node.node_id)
+      current_user.pull_out_of_stack!(node.node_id)
       redirect_back_or_to file_path(node.node_id), notice: "Pulled #{node.name} out of its stack."
     end
 
@@ -20,7 +20,7 @@ module Files
       node = live_file
       return refuse if node.nil?
 
-      StackExclusion.put_back!(current_user, node.node_id)
+      current_user.put_back_in_stack!(node.node_id)
       redirect_back_or_to file_path(node.node_id), notice: "Put #{node.name} back in its stack."
     end
 

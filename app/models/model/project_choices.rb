@@ -20,7 +20,8 @@
 class Model::ProjectChoices
   Choices = Data.define(:located, :linked, :available)
 
-  def self.for(user, model)
+  def self.for(model)
+    user = model.user
     located = Model::Projects.group(user, [ model ]).first&.project
     node_ids = model.file_attachments.map(&:node_id)
     owners = Project::Attacher.owners_by_node(user, node_ids)

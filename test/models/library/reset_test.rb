@@ -37,7 +37,7 @@ module Library
                                      kind: "derived_from")
       @user.pins.create!(node_id: @dir.node_id)
       @user.pins.create!(node_id: @scratch.node_id)
-      StackExclusion.pull_out!(@user, @file.node_id)
+      @user.pull_out_of_stack!(@file.node_id)
       @note = @user.notes.create!(node_id: @file.node_id, body: "print at 0.2 mm")
       @folder_note = @user.notes.create!(node_id: @dir.node_id, body: "the lamp lives here")
       @trashed_project = @user.projects.create!(name: "Shelf", folder_node_id: @trashed_dir.node_id)
@@ -71,7 +71,7 @@ module Library
       assert_equal 6, @user.nodes.count
       assert ActiveStorage::Blob.exists?(@blob_id), "the preview must really carry a blob"
 
-      @result = perform_enqueued_jobs { Library::Reset.call(@user) }
+      @result = perform_enqueued_jobs { Library::Reset.new(@user).run }
     end
 
     test "every row whose identity is a forgotten node is destroyed, tombstones included" do

@@ -1,8 +1,9 @@
 require "test_helper"
 
-# User's three model-catalog and filing-rule methods. Each only reaches its nested object, whose own
+# User's four model-catalog and filing-rule methods. Each only reaches its nested object, whose own
 # test is the rule: Model::Intake (test/models/model/intake_test.rb), Model::Intake::Prune
-# (intake_prune_test.rb) and FilingRule::Lookup (test/models/filing_rule/lookup_test.rb).
+# (intake_prune_test.rb), Model::Folder (folder_test.rb) and FilingRule::Lookup
+# (test/models/filing_rule/lookup_test.rb).
 class UserModelCatalogTest < ActiveSupport::TestCase
   setup do
     @user = User.create!(email: "user-catalog-#{SecureRandom.hex(4)}@example.com")
@@ -37,6 +38,15 @@ class UserModelCatalogTest < ActiveSupport::TestCase
       assert_same answer, @user.prune_models(apply: true)
     end
     assert_equal [ { user: @user, apply: false }, { user: @user, apply: true } ], seen
+  end
+
+  test "model_shown_in_folder asks Model::Folder.model_in about this user's folder and answers it" do
+    answer = Object.new
+    seen = nil
+    replacing(Model::Folder, :model_in, ->(user, folder) { seen = [ user, folder ]; answer }) do
+      assert_same answer, @user.model_shown_in_folder("d-folder")
+    end
+    assert_equal [ @user, "d-folder" ], seen
   end
 
   test "filing_rule_lookup answers FilingRule::Lookup.for this user, read afresh each time" do

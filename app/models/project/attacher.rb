@@ -47,13 +47,16 @@ class Project::Attacher
         .each_with_object({}) { |(node_id, model_id), owners| owners[node_id] ||= model_id }
   end
 
-  def initialize(user:, project:)
-    @user = user
+  # Built from the project, and it acts as the project's owner: every lookup below is scoped to
+  # that user. A node or model handed to a public method must be that owner's too (#same_owner!).
+  def initialize(project)
     @project = project
+    @user = project.user
   end
 
   # Attach `node` and relocate it if the policy allows.
   def call(node)
+    same_owner!(node)
     # A directory never takes the bundle path: a dir can be attached to a model, and
     # #attach_bundle keeps live files only, so the triggering node would be absent from its own
     # result. A dir has nothing to relocate, so the ordinary path is the coherent answer.
@@ -83,6 +86,7 @@ class Project::Attacher
   # the two doors cannot attach a model two different ways. A model with no live file answers
   # `:empty_model` instead of attaching nothing.
   def attach_model(model)
+    same_owner!(model)
     result = attach_bundle(model)
     result.attachments.empty? ? result.with(relocation: :empty_model) : result
   end
@@ -93,6 +97,7 @@ class Project::Attacher
   # The attachment must already exist: otherwise a POSTed node_id would move a file into a project
   # it never joined and mint Projects/<slug> as a side effect.
   def relocate(node, new_name: nil)
+    same_owner!(node)
     return :not_attached unless attached_here?(node)
 
     refusal_for(node) || move(node, new_name:)
@@ -111,6 +116,7 @@ class Project::Attacher
   # policy decides, so no second place has to know what each symbol means. :not_a_file and
   # :model_bundle still refuse, because they are not about where the file sits.
   def refusal_for(node, within_own_folder: false)
+    same_owner!(node)
     return :not_a_file unless node.file?
     return :model_bundle if model_owning(node)
     return :attached_elsewhere if !within_own_folder && attached_elsewhere?(node)
@@ -133,12 +139,30 @@ class Project::Attacher
   # not decoration: a bare find_by is LIMIT 1 over an unordered set, and on Postgres the row would
   # depend on the query plan.
   def model_owning(node)
+    same_owner!(node)
     @user.file_attachments
          .where(node_id: node.node_id, attachable_type: "Model")
          .order(:id).first&.attachable
   end
 
   private
+
+  # FileLayer::NotFound for a node or model that is not this project's owner's: the answer the port
+  # gives an id from another library, so a door that includes FileLayerRescues already maps it.
+  #
+  # Two records meet in every public method here, and only the project names the user everything
+  # acts as. The lookups below are scoped to that user and never ask whose the second record is,
+  # so another user's node would be answered by its bare id: "no rule refuses this move" for a file
+  # the owner cannot move, or a move that runs in the other user's library. An id means nothing
+  # outside its own library, so the mismatch is refused here, in so many words, before any lookup,
+  # write or mkdir, rather than left to whichever scoped lookup happens to miss.
+  #
+  # Every door loads both records through `current_user`; this is for the caller that does not.
+  def same_owner!(record)
+    return if record.user_id == @user.id
+
+    raise FileLayer::NotFound, "#{record.class.name} #{record.id} is not in this project's library"
+  end
 
   # Memoised because Library::WorkingTree memoises per instance, and Project::Intake asks
   # #refusal_for of every file at a project root.
@@ -197,7 +221,7 @@ class Project::Attacher
   # where the file already is (a redundant changelog `move` on chunk). Renaming in place is a real
   # move and must not be short-circuited.
   def move(node, new_name: nil)
-    folder = @project.ensure_library_folder!(@user)
+    folder = @project.ensure_library_folder!
     # No folder, no move: nil means the project's folder is in the trash. :unavailable, not a
     # raise, because the attachment row is already committed and restoring the folder makes the
     # same action work.
@@ -206,7 +230,7 @@ class Project::Attacher
     same_name = new_name.nil? || new_name == node.name
     return :already_there if same_name && node.parent_node_id == folder.node_id
 
-    Node::Move.call(@user, node:, new_parent_node_id: folder.node_id, new_name:)
+    Node::Move.new(node).to(parent_node_id: folder.node_id, name: new_name)
     :moved
   rescue Node::Move::Collision
     :conflict

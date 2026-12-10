@@ -78,7 +78,7 @@ production:
 
   # Attachment ROLES follow the vocabulary (F-S33-1): a row stored `other` whose extension
   # FileAttachment::ROLE_BY_EXT now names takes that role, one user at a time, through
-  # FileAttachment.classify_unclassified!. It replaced a hand-copied data migration per
+  # User#classify_unclassified_attachments!. It replaced a hand-copied data migration per
   # widening, two of which were never written.
   #
   # ITS OWN ENTRY, NOT A STEP OF dead_node_attachment_reaper ABOVE: that sweep destroys rows whose

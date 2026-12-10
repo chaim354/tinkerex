@@ -43,6 +43,7 @@ module Library
     # a run that did the work.
     Result = Data.define(:destroyed, :skipped, :declined, :reason)
 
+    # Spelled `call` because a migration runs it by that name, and migrations are never rewritten.
     def self.call
       refusal = decline_reason
       return Result.new(destroyed: 0, skipped: [], declined: true, reason: refusal) if refusal

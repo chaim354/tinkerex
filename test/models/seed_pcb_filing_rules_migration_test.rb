@@ -133,7 +133,7 @@ class SeedPcbFilingRulesMigrationTest < ActiveSupport::TestCase
   # still `pcb`. It was an EQUALITY with today's `pcb` role until F-S33-1 (2026-10-19), so adding
   # the next Gerber extension (the `.xnc` file_attachment.rb invites) reddened this test of a
   # migration that had already run. The vocabulary may grow past the copy now: attachment rows
-  # follow it by FileAttachment.classify_unclassified!, and existing users' FILING rule for
+  # follow it by User#classify_unclassified_attachments!, and existing users' FILING rule for
   # a new key is a new top-up, never an edit of this one.
   test "every extension the migration copied is still pcb, and its folder is ROLE_FOLDERS'" do
     assert_equal 24, SeedPcbFilingRules::PCB_EXTS.size, "the list is the whole subject of this test"

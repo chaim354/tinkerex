@@ -381,14 +381,4 @@ class FileAttachmentTest < ActiveSupport::TestCase
     end
     assert_equal [ { grace: 3.days, dry_run: true }, { grace: FileAttachment::Reaper::GRACE, dry_run: false } ], seen
   end
-
-  test "reap! runs FileAttachment::Reaper.reap! for that user with its arguments" do
-    seen = []
-    replacing(FileAttachment::Reaper, :reap!, ->(user, **kw) { seen << [ user, kw ]; 3 }) do
-      assert_equal 3, FileAttachment.reap!(@user, grace: 1.day, dry_run: true)
-      assert_equal 3, FileAttachment.reap!(@user)
-    end
-    assert_equal [ [ @user, { grace: 1.day, dry_run: true } ],
-                   [ @user, { grace: FileAttachment::Reaper::GRACE, dry_run: false } ] ], seen
-  end
 end

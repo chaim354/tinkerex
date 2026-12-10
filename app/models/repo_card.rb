@@ -29,7 +29,7 @@ class RepoCard < Data.define(:dir, :head, :tags, :readme_html, :readme_note, :re
   # `readme: false` builds the root card without one: the project's README is its own panel.
   # Nested repositories keep theirs, since a nested repo's README is not the project's.
   def self.for(user:, dir:, root_node:, listing:, capabilities:, link: DEFAULT_LINK, readme: true)
-    head, tags, refusal = git_facts(user:, dir:, root_node:, capabilities:)
+    head, tags, refusal = git_facts(dir:, root_node:, capabilities:)
     # `dir.path` is the full library path, the shape `listing.path_index` keys on.
     card_readme = readme ? Readme.for(user:, rows: dir.files, base_path: dir.path, listing:, link:) : nil
     new(dir:, head:, tags:, readme_html: card_readme&.html, readme_note: card_readme&.note, refusal:)
@@ -43,11 +43,11 @@ class RepoCard < Data.define(:dir, :head, :tags, :readme_html, :readme_note, :re
     # rescued here. `Rugged::OSError` does not descend from `Rugged::Error`, so both are named; a
     # real repository can go bad between the refusal check and the read, on a network filesystem
     # especially.
-    def git_facts(user:, dir:, root_node:, capabilities:)
+    def git_facts(dir:, root_node:, capabilities:)
       return [ nil, [], "History is available where the library is a local folder." ] unless capabilities.local_worktree?
       return [ nil, [], "This repository's folder could not be found." ] if root_node.nil?
 
-      local = Git::LocalRepo.open(user, root_node)
+      local = Git::LocalRepo.open(root_node)
       return [ nil, [], local.refusal ] unless local.refusal.nil?
 
       [ local.head_summary, local.tags_at_head, nil ]

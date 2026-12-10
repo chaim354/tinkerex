@@ -92,7 +92,7 @@
   it is a door, never a sweep.** It writes one `projects` row whose `folder_node_id` points at a
   live directory node, and nothing else: no mkdir, no move, no rename, and `Projects/` is never
   minted as a side effect. It shares this sweep's name rule (`adoptable_name?`) and its can't-fail
-  slug (`Project.available_slug`) rather than spelling either, and **it never calls the port** (nor
+  slug (`User#available_project_slug`) rather than spelling either, and **it never calls the port** (nor
   `ensure_library_folder!`, as stated above) — which is what makes its whole test file rows-only and
   identical on all three CI legs. It refuses eight ways, cheapest first, each naming the action
   that would work instead of merely the failure: no `node_id`; a node that is not a live directory
@@ -185,14 +185,15 @@
   `candidates.first(-5)` and raises "negative array size" from inside a recurring job, far from the
   typo that caused it.
 
-- **The slug is `Project.available_slug`, not `#ensure_slug`.** A sweep cannot surface a validation
-  error to anyone, and `#ensure_slug` can raise two ways here: two discovered folders slugifying to
-  the same value (`Desk Lamp` beside a hand-made `desk-lamp`), and any purely non-Latin name, which
-  `slugify`'s `gsub(/[^a-z0-9]+/, "-")` reduces to `""` — `プロジェクト`, `Проект`, `模型` all blank
-  out and then fail `validates :slug, presence: true`. `available_slug` gives discovery the same
-  can't-fail treatment `Model#ensure_slug` gives catalogued models: fall back to `"project"`, then
-  append `-2`, `-3`, … until one is free. `#ensure_slug` itself stays as it is — a human typing a
-  duplicate name into the web form should be told; only the sweep gets the import treatment.
+- **The slug is `User#available_project_slug`, not `#ensure_slug`.** A sweep cannot surface a
+  validation error to anyone, and `#ensure_slug` can raise two ways here: two discovered folders
+  slugifying to the same value (`Desk Lamp` beside a hand-made `desk-lamp`), and any purely
+  non-Latin name, which `slugify`'s `gsub(/[^a-z0-9]+/, "-")` reduces to `""` — `プロジェクト`,
+  `Проект`, `模型` all blank out and then fail `validates :slug, presence: true`.
+  `available_project_slug` gives discovery the same can't-fail treatment `Model#ensure_slug` gives
+  catalogued models: fall back to `"project"`, then append `-2`, `-3`, … until one is free.
+  `#ensure_slug` itself stays as it is — a human typing a duplicate name into the web form should
+  be told; only the sweep gets the import treatment.
 
 - **`Project::Intake#place` resolves its destination under the project's folder node, never a path
   rebuilt from the slug.** A discovered project's folder is named whatever the user named it

@@ -8,13 +8,13 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
 
   test "opens a repository the maker brought" do
     root = make_repo!
-    assert Git::LocalRepo.open(@user, root).committable?
+    assert Git::LocalRepo.open(root).committable?
   end
 
   # An ordinary first commit, not an edge case to refuse.
   test "an unborn HEAD is committable" do
     root = make_repo!(commit: false)
-    assert Git::LocalRepo.open(@user, root).committable?
+    assert Git::LocalRepo.open(root).committable?
   end
 
   test "a detached HEAD refuses, naming the reason" do
@@ -22,7 +22,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
     repo = Rugged::Repository.new(File.join(library_root, "demo"))
     repo.checkout(repo.head.target_id, strategy: :force)
 
-    local = Git::LocalRepo.open(@user, root)
+    local = Git::LocalRepo.open(root)
     refute local.committable?
     assert_match(/detached/i, local.refusal)
   end
@@ -31,7 +31,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
     root = make_repo!
     File.write(File.join(library_root, "demo", ".git", "MERGE_HEAD"), "deadbeef\n")
 
-    local = Git::LocalRepo.open(@user, root)
+    local = Git::LocalRepo.open(root)
     refute local.committable?
     assert_match(/merge/i, local.refusal)
   end
@@ -43,7 +43,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
     lock = File.join(library_root, "demo", ".git", "index.lock")
     File.write(lock, "")
 
-    local = Git::LocalRepo.open(@user, root)
+    local = Git::LocalRepo.open(root)
     refute local.committable?
     assert_match(/index\.lock/, local.refusal)
     assert File.exist?(lock), "a lock must be refused, never deleted"
@@ -62,7 +62,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
     root = make_repo!(files: { "a.txt" => "same\n" })
     FileUtils.touch(File.join(library_root, "demo", "a.txt"), mtime: Time.now + 60)
 
-    rows = Git::LocalRepo.open(@user, root).status_for([ "a.txt" ])
+    rows = Git::LocalRepo.open(root).status_for([ "a.txt" ])
 
     assert_equal :unchanged, rows.fetch("a.txt").state
   end
@@ -71,7 +71,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
     root = make_repo!(files: { "a.txt" => "one\n" })
     File.write(File.join(library_root, "demo", "a.txt"), "one\ntwo\n")
 
-    row = Git::LocalRepo.open(@user, root).status_for([ "a.txt" ]).fetch("a.txt")
+    row = Git::LocalRepo.open(root).status_for([ "a.txt" ]).fetch("a.txt")
 
     assert_equal :modified, row.state
     assert_equal 1, row.additions
@@ -89,7 +89,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
     root = make_repo!(files: { "a.txt" => body })
     File.write(File.join(library_root, "demo", "a.txt"), body + "epsilon\n\n")
 
-    row = Git::LocalRepo.open(@user, root).status_for([ "a.txt" ]).fetch("a.txt")
+    row = Git::LocalRepo.open(root).status_for([ "a.txt" ]).fetch("a.txt")
 
     repo = Rugged::Repository.new(File.join(library_root, "demo"))
     truth = Rugged::Patch.from_strings(body, body + "epsilon\n\n").stat
@@ -105,7 +105,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
     root = make_repo!(files: { "a.txt" => body })
     File.write(File.join(library_root, "demo", "a.txt"), "a\n\nz\n\n")
 
-    row = Git::LocalRepo.open(@user, root).status_for([ "a.txt" ]).fetch("a.txt")
+    row = Git::LocalRepo.open(root).status_for([ "a.txt" ]).fetch("a.txt")
 
     assert_equal Rugged::Patch.from_strings(body, "a\n\nz\n\n").stat,
                  [ row.additions, row.deletions ]
@@ -115,7 +115,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
     root = make_repo!(files: { "a.txt" => "x\n" }, gitignore: "secret.txt\n")
     File.write(File.join(library_root, "demo", "secret.txt"), "shh\n")
 
-    row = Git::LocalRepo.open(@user, root).status_for([ "secret.txt" ]).fetch("secret.txt")
+    row = Git::LocalRepo.open(root).status_for([ "secret.txt" ]).fetch("secret.txt")
 
     assert_equal :ignored, row.state
     refute row.committable?
@@ -128,7 +128,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
     File.write(File.join(library_root, "demo", "a.txt"), "changed\n")
     File.write(File.join(library_root, "demo", "b.txt"), "also changed\n")
 
-    local = Git::LocalRepo.open(@user, root)
+    local = Git::LocalRepo.open(root)
     rows  = local.status_for([ "a.txt" ])
 
     assert_equal [ "a.txt" ], rows.keys
@@ -137,7 +137,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
 
   test "full_status reports every non-ignored path with its state" do
     root = make_repo_with_every_state!
-    rows = Git::LocalRepo.open(@user, root).full_status.rows.to_h { |r| [ r.path, r.state ] }
+    rows = Git::LocalRepo.open(root).full_status.rows.to_h { |r| [ r.path, r.state ] }
 
     assert_equal :modified, rows["edited.txt"]
     assert_equal :added,    rows["fresh.txt"]
@@ -151,7 +151,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
   # real deletion is silently dropped — and both are silent.
   test "a path in HEAD and gone from the worktree is deleted, and committable" do
     root = make_repo_with_every_state!
-    row = Git::LocalRepo.open(@user, root).full_status.rows.find { |r| r.path == "doomed.txt" }
+    row = Git::LocalRepo.open(root).full_status.rows.find { |r| r.path == "doomed.txt" }
 
     assert_equal :deleted, row.state
     assert row.committable?
@@ -159,7 +159,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
 
   test "a path in neither HEAD nor the worktree is missing, and NOT committable" do
     root = make_repo_with_every_state!
-    row = Git::LocalRepo.open(@user, root).status_for([ "never-existed.txt" ]).fetch("never-existed.txt")
+    row = Git::LocalRepo.open(root).status_for([ "never-existed.txt" ]).fetch("never-existed.txt")
 
     assert_equal :missing, row.state
     refute row.committable?
@@ -170,7 +170,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
     12.times { |i| File.write(File.join(library_root, "demo", "f#{i}.txt"), "y\n") }
     Library::ScanJob.new.perform(user_id: @user.id)
 
-    s = Git::LocalRepo.open(@user, root).full_status(limit: 5)
+    s = Git::LocalRepo.open(root).full_status(limit: 5)
 
     assert_equal 5, s.rows.size
     assert_operator s.truncated_count, :>=, 1
@@ -196,7 +196,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
     File.binwrite(File.join(dir, "a.txt"), "one\n\x00".b)
     File.binwrite(File.join(dir, "noise.log"), "\x00log".b)
 
-    rows = Git::LocalRepo.open(@user, root)
+    rows = Git::LocalRepo.open(root)
                                 .status_for(%w[first.bin edge.bin late.txt plain.txt a.txt noise.log])
 
     # NON-VACUITY: a tracked file and an ignored one, so both branches that decide `binary` ran.
@@ -212,7 +212,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
     root = make_repo!(files: { "a.txt" => "x\n" })
     head_commit = Rugged::Repository.new(File.join(library_root, "demo")).head.target
 
-    summary = Git::LocalRepo.open(@user, root).head_summary
+    summary = Git::LocalRepo.open(root).head_summary
 
     assert_equal head_commit.oid, summary.oid
     assert_equal head_commit.oid[0, 8], summary.short_oid
@@ -224,7 +224,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
   test "head_summary is nil on an unborn repository" do
     root = make_repo!(commit: false)
 
-    assert_nil Git::LocalRepo.open(@user, root).head_summary
+    assert_nil Git::LocalRepo.open(root).head_summary
   end
 
   # THE FIRST LINE ONLY. A commit body is prose the maker wrote for git log, not for a one-line
@@ -242,7 +242,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
     Rugged::Commit.create(repo, tree: index.write_tree(repo), message: "Fix the thing\n\nLonger body here.",
                           parents: [ repo.head.target_id ], update_ref: "HEAD", author: who, committer: who)
 
-    summary = Git::LocalRepo.open(@user, root).head_summary
+    summary = Git::LocalRepo.open(root).head_summary
 
     assert_equal "Fix the thing", summary.summary
   end
@@ -264,7 +264,7 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
     repo.tags.create("zeta", repo.head.target_id)
     repo.tags.create("alpha-annotated", repo.head.target_id, message: "Release", tagger: who)
 
-    tags = Git::LocalRepo.open(@user, root).tags_at_head
+    tags = Git::LocalRepo.open(root).tags_at_head
 
     assert_equal [ "alpha-annotated", "zeta" ], tags
   end
@@ -272,12 +272,12 @@ class Git::LocalRepoTest < ActiveSupport::TestCase
   test "tags_at_head is empty when HEAD carries no tag" do
     root = make_repo!
 
-    assert_equal [], Git::LocalRepo.open(@user, root).tags_at_head
+    assert_equal [], Git::LocalRepo.open(root).tags_at_head
   end
 
   test "tags_at_head is empty on an unborn repository" do
     root = make_repo!(commit: false)
 
-    assert_equal [], Git::LocalRepo.open(@user, root).tags_at_head
+    assert_equal [], Git::LocalRepo.open(root).tags_at_head
   end
 end

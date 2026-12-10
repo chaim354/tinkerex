@@ -70,20 +70,25 @@ class ShelfTest < ActiveSupport::TestCase
     own ? mod.define_method(name, original) : mod.remove_method(name)
   end
 
-  test "ensure_defaults! runs Shelf::Catalog.ensure! for that user and answers what it answers" do
+  # Both doors are asked of a second account, so the catalog's user can only be the receiver: the
+  # account setup made is the first row in the table, and a door that reached for it would pass on
+  # @user alone.
+  test "User#ensure_default_shelves! runs Shelf::Catalog.ensure! for that user and answers what it answers" do
+    later = other_user!
     answer = Object.new
     seen = nil
     replacing(Shelf::Catalog, :ensure!, ->(user) { seen = user; answer }) do
-      assert_same answer, Shelf.ensure_defaults!(@user)
+      assert_same answer, later.ensure_default_shelves!
     end
-    assert_equal @user, seen
+    assert_same later, seen
   end
 
-  test "count_for answers Shelf::Catalog.count_for for that user" do
+  test "User#shelf_count answers Shelf::Catalog.count_for for that user" do
+    later = other_user!
     seen = nil
     replacing(Shelf::Catalog, :count_for, ->(user) { seen = user; 42 }) do
-      assert_equal 42, Shelf.count_for(@user)
+      assert_equal 42, later.shelf_count
     end
-    assert_equal @user, seen
+    assert_same later, seen
   end
 end

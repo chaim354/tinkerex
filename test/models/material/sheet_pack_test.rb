@@ -9,7 +9,7 @@ module Material
 
     def items(count, width, height, prefix: "p") = Array.new(count) { |i| Item.new(label: "#{prefix}#{i}", width:, height:) }
 
-    def pack(list, w, h, gap: 0, rotate: false) = SheetPack.call(list, sheet_width: w, sheet_height: h, gap:, rotate:)
+    def pack(list, w, h, gap: 0, rotate: false) = SheetPack.new(list, sheet_width: w, sheet_height: h, gap:, rotate:).pack
 
     test "four squares fill one sheet, corner to corner" do
       result = pack(items(4, 100, 100), 200, 200)

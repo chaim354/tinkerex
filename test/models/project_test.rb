@@ -172,29 +172,39 @@ class ProjectTest < ActiveSupport::TestCase
     assert_equal "", Project.slugify("プロジェクト")
   end
 
-  test "available_slug de-dups against the user's existing projects" do
-    @user.projects.create!(name: "Desk Lamp")
-
-    assert_equal "desk-lamp-2", Project.available_slug(@user, from: "Desk Lamp")
-  end
-
-  # ANY PURELY NON-LATIN NAME REDUCES TO "" — slugify keeps only [a-z0-9] — and
-  # `validates :slug, presence: true` would then raise inside a recurring job. Not exotic:
-  # プロジェクト, Проект, 模型.
-  test "available_slug falls back to project for a name with no latin characters" do
-    assert_equal "project", Project.available_slug(@user, from: "プロジェクト")
-  end
-
   # THE SLUG MUST SURVIVE THE CALLBACK. #ensure_slug re-normalizes `slug.presence || name`, so a
   # de-duped slug handed in explicitly has to normalize to itself — otherwise the -2 is stripped
-  # back off on save and the create raises anyway.
+  # back off on save and the create raises anyway. (User#available_project_slug's own tests are in
+  # test/models/user/project_filing_test.rb.)
   test "an explicitly supplied de-duped slug is stable through ensure_slug" do
     @user.projects.create!(name: "Desk Lamp")
-    slug = Project.available_slug(@user, from: "Desk Lamp")
+    slug = @user.available_project_slug(from: "Desk Lamp")
 
     project = @user.projects.create!(name: "Desk Lamp", slug:)
 
     assert_equal "desk-lamp-2", project.slug
+  end
+
+  # THE FOLDER IS LOOKED UP IN THE OWNER'S LIBRARY, AND ONLY THERE. `folder_node_id` is a bare id,
+  # unique within one user's nodes and no further, so another user's live directory can carry the
+  # same one. Rows only: with a folder id set this is the lookup branch, which never reaches the
+  # port.
+  #
+  # THE SECOND HALF IS THE ONE WITH TEETH. While both rows are live, which of them a lookup with no
+  # owner on it returns is the database's choice (measured: the owner's, so the first assertion
+  # passes either way). With the owner's folder in the trash theirs is the only live row under that
+  # id, and it must read as "no folder", never as their folder.
+  test "ensure_library_folder! answers the owner's folder, never another user's directory under the same id" do
+    other = User.create!(email: "proj-folder-other@example.com")
+    other.nodes.create!(node_id: "d-shared", name: "theirs", kind: "dir")
+    mine = @user.nodes.create!(node_id: "d-shared", name: "mine", kind: "dir")
+    project = @user.projects.create!(name: "Lamp", folder_node_id: "d-shared")
+
+    assert_equal mine, project.ensure_library_folder!
+
+    mine.update!(deleted: true)
+    assert_nil project.ensure_library_folder!, "the owner's folder is in the trash, and theirs is not an answer"
+    assert_equal "d-shared", project.reload.folder_node_id, "and nothing was minted in its place"
   end
 
   # THE WEB FORM'S BEHAVIOUR IS DELIBERATELY UNCHANGED. A human typing a duplicate name SHOULD be

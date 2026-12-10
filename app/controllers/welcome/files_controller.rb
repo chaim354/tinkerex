@@ -26,7 +26,7 @@ module Welcome
     private
 
     def project_folder
-      @project.ensure_library_folder!(current_user)
+      @project.ensure_library_folder!
     rescue StandardError
       nil
     end

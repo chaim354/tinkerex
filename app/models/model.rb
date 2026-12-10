@@ -117,26 +117,26 @@ class Model < ApplicationRecord
     end
   end
 
-  # The catalogued model whose strip the Library shows in this folder, or nil (Model::Folder).
-  def self.shown_in_folder(user, folder_node_id) = Folder.model_in(user, folder_node_id)
-
   # The 3D models view's project groups, as [Model::Projects::Group] (Model::Projects).
   def self.group_by_project(user, models, tree: nil, places: nil, order: :name) =
     Projects.group(user, models, tree:, places:, order:)
 
-  # This model's "In projects" row for `user`: located, linked, available (Model::ProjectChoices).
-  def project_choices_for(user) = ProjectChoices.for(user, self)
+  # This model's "In projects" row: located, linked, available (Model::ProjectChoices).
+  def project_choices = ProjectChoices.for(self)
 
   # Return the model's library folder node, (re)creating `Models/<slug>` if folder_node_id is
   # nil or points at a tombstoned/missing node (the user deleted it in the Files browser). Called
   # best-effort at create time (the controller rescues) and authoritatively at upload time, so it
   # must be idempotent — Library::Folder.ensure_path! is.
-  def ensure_library_folder!(acting_user)
+  #
+  # The lookup and the mkdir are both in the owner's library: `folder_node_id` is a bare id, read
+  # through `user.nodes` and never through Node.
+  def ensure_library_folder!
     if folder_node_id.present?
-      live = acting_user.nodes.present.find_by(node_id: folder_node_id, kind: "dir")
+      live = user.nodes.present.find_by(node_id: folder_node_id, kind: "dir")
       return live if live
     end
-    folder = Library::Folder.ensure_path!(acting_user, [ "Models", slug ])
+    folder = Library::Folder.ensure_path!(user, [ "Models", slug ])
     update_column(:folder_node_id, folder.node_id)
     folder
   end

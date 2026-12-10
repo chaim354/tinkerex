@@ -110,7 +110,7 @@ module FileLayerMutationContract
   # THE CASE AN OVER-EAGER VERSION OF THAT REFUSAL BREAKS: a no-op move -- same parent, same name
   # -- must stay legal, because the clobber check has to exclude the node being moved from its
   # own destination lookup. Without that exclusion a node collides with ITSELF the moment it is
-  # asked to "move" to where it already is -- exactly what Node::Move.collision?'s
+  # asked to "move" to where it already is -- exactly what User#library_name_taken?'s
   # except_node_id: parameter exists to prevent on the web side, and what CLAUDE.md 15's mutation-
   # check step (Task 4's report) pins by dropping the exclusion and watching this go red.
   def test_mutation_contract_move_onto_its_own_current_name_is_not_a_collision

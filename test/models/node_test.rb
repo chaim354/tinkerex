@@ -140,39 +140,33 @@ class NodeTest < ActiveSupport::TestCase
     own ? mod.define_method(name, original) : mod.remove_method(name)
   end
 
-  test "move_to reaches Node::Move.call as its owner and returns its result" do
+  test "move_to builds a Node::Move from this node, asks it to move, and returns its result" do
     node = file!("n-mv", "a.stl")
-    seen = nil
+    built = []
+    asked = []
     result = Object.new
-    replacing(Node::Move, :call, ->(user, **kw) { seen = [ user, kw ]; result }) do
+    move = Object.new
+    move.define_singleton_method(:to) { |**kw| asked << kw; result }
+    replacing(Node::Move, :new, ->(moved) { built << moved; move }) do
       assert_same result, node.move_to(parent_node_id: "d-to", name: "b.stl")
+      assert_same result, node.move_to(parent_node_id: nil)
     end
-    assert_equal [ @user, { node:, new_parent_node_id: "d-to", new_name: "b.stl" } ], seen
-
-    replacing(Node::Move, :call, ->(user, **kw) { seen = [ user, kw ]; result }) { node.move_to(parent_node_id: nil) }
-    assert_equal({ node:, new_parent_node_id: nil, new_name: nil }, seen.last, "a missing name keeps the node's own")
+    assert_equal 2, built.size
+    built.each { |moved| assert_same node, moved, "the move is built from this very row" }
+    assert_equal [ { parent_node_id: "d-to", name: "b.stl" }, { parent_node_id: nil, name: nil } ], asked,
+                 "a missing name is passed on as nil, which keeps the node's own"
   end
 
-  test "valid_leaf_name?, name_taken? and available_name reach Node::Move's own" do
+  test "valid_leaf_name? reaches Node::Move's own" do
     result = Object.new
     seen = nil
     replacing(Node::Move, :valid_leaf_name?, ->(name) { seen = name; result }) do
       assert_same result, Node.valid_leaf_name?("x.stl")
     end
     assert_equal "x.stl", seen
-
-    replacing(Node::Move, :collision?, ->(user, **kw) { seen = [ user, kw ]; result }) do
-      assert_same result, Node.name_taken?(@user, parent_node_id: "d", name: "x.stl", except_node_id: "n-1")
-    end
-    assert_equal [ @user, { parent_node_id: "d", name: "x.stl", except_node_id: "n-1" } ], seen
-
-    replacing(Node::Move, :available_name, ->(user, **kw) { seen = [ user, kw ]; result }) do
-      assert_same result, Node.available_name(@user, parent_node_id: "d", name: "x.stl")
-    end
-    assert_equal [ @user, { parent_node_id: "d", name: "x.stl" } ], seen
   end
 
-  test "read_bytes reaches Node::Bytes.read, on the row and by id" do
+  test "read_bytes reaches Node::Bytes.read as the node's own user" do
     node = file!("n-rb", "a.pdf")
     result = Object.new
     seen = nil
@@ -181,8 +175,6 @@ class NodeTest < ActiveSupport::TestCase
       assert_equal [ @user, { node_id: "n-rb", version_id: "v-2" } ], seen
       assert_same result, node.read_bytes
       assert_equal [ @user, { node_id: "n-rb", version_id: nil } ], seen
-      assert_same result, Node.read_bytes(@user, node_id: "n-x", version_id: "v-3")
-      assert_equal [ @user, { node_id: "n-x", version_id: "v-3" } ], seen
     end
   end
 end

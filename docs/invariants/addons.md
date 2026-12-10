@@ -300,7 +300,7 @@
   back into a 422 on share/s3. An **absent OR empty** `state_id` creates: test it with `present?`,
   never `!nil?`, because a bundle rendering an empty hidden field means "no target yet".
 - **That exemption is by node identity, not by `(parent, name)`** — pass `except_node_id:` to
-  `Node::Move.collision?`. Skipping the query for a `(parent, name)` the state owns is a different
+  `User#library_name_taken?`. Skipping the query for a `(parent, name)` the state owns is a different
   rule and wrong on chunk_remote, where two live siblings can share one `(parent, name)` (a device
   push can land one, §14a): the save would rewrite the node this state does NOT own and adopt it
   into `state.files`, orphaning it. `resolve_placements`' cheaper `.key?` arm is safe only because it

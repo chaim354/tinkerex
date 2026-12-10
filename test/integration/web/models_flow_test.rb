@@ -85,7 +85,7 @@ module Web
       m = user.models.create!(title: "Dragon", designer: "cults", license: "CC BY",
                                     source_url: "https://printables.com/model/1", print_status: "printed")
       # A realistic imported structure: Models/dragon/parts/body.stl.
-      folder = m.ensure_library_folder!(user)
+      folder = m.ensure_library_folder!
       claim_for_a_project!(user, folder)
       sub = user.nodes.create!(node_id: "sub1", name: "parts", kind: "dir", parent_node_id: folder.node_id)
       user.nodes.create!(node_id: "mdl1", name: "body.stl", kind: "file", parent_node_id: sub.node_id)
@@ -108,7 +108,7 @@ module Web
     test "the file tree omits folder files the model does not claim" do
       user = sign_in
       m = user.models.create!(title: "Dragon")
-      folder = m.ensure_library_folder!(user)
+      folder = m.ensure_library_folder!
       claim_for_a_project!(user, folder)
       user.nodes.create!(node_id: "mdl1", name: "body.stl", kind: "file", parent_node_id: folder.node_id)
       user.nodes.create!(node_id: "dxf1", name: "drawing.dxf", kind: "file", parent_node_id: folder.node_id)

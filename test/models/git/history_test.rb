@@ -6,7 +6,7 @@ class Git::HistoryTest < ActiveSupport::TestCase
 
   setup { @user = User.create!(email: "h-#{SecureRandom.hex(4)}@example.com") }
 
-  def history_for(root) = Git::History.new(Git::LocalRepo.open(@user, root))
+  def history_for(root) = Git::History.new(Git::LocalRepo.open(root))
 
   test "repository history is newest first" do
     root = make_repo_with_commits!(count: 5)

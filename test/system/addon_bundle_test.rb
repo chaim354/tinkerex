@@ -81,7 +81,7 @@ class AddonBundleTest < ApplicationSystemTestCase
   def project_folder_holding(name)
     user = User.find_by!(email: "bundle@example.com")
     project = user.projects.create!(name: "Harbor Signs")
-    folder = project.ensure_library_folder!(user)
+    folder = project.ensure_library_folder!
     state = user.addon_states.create!(addon_key: "fixture", name: "seed", data: {})
     Addons::LibraryOutput.write(
       user:, state:, parent_node_id: folder.node_id,
@@ -227,7 +227,7 @@ class AddonBundleTest < ApplicationSystemTestCase
   test "the chooser resumes from the folder it was seeded with, in both halves" do
     user = User.find_by!(email: "bundle@example.com")
     project = user.projects.create!(name: "Lamp")
-    folder = project.ensure_library_folder!(user)
+    folder = project.ensure_library_folder!
 
     # `?in=` IS WHAT MAKES THE DEFAULT FOLDER NON-ROOT
     # (Tools::AddonsController#tool_destination_node_id, step 1).

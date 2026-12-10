@@ -16,7 +16,8 @@
 class Project::Models
   Result = Data.define(:models, :linked_ids, :owned_node_ids)
 
-  def self.for(user, project, attached_node_ids:)
+  def self.for(project, attached_node_ids:)
+    user = project.user
     owners = Project::Attacher.owners_by_node(user, attached_node_ids)
     catalogued = user.models.catalogued.includes(:file_attachments).to_a.reject(&:hollow?)
     return Result.new(models: [], linked_ids: Set.new, owned_node_ids: Set.new) if catalogued.empty?

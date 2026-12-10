@@ -29,7 +29,7 @@ class Library::Listing::InFolder < Library::Listing
   def folder_model
     return @folder_model if defined?(@folder_model)
 
-    @folder_model = (folder && folder_project.nil?) ? Model.shown_in_folder(user, folder.node_id) : nil
+    @folder_model = (folder && folder_project.nil?) ? user.model_shown_in_folder(folder.node_id) : nil
   end
 
   # Only the name sort pages, because paging needs SQL to express the display order:

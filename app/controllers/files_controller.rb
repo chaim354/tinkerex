@@ -333,8 +333,8 @@ class FilesController < ApplicationController
     @strip_cover_live = cover.present? && current_user.nodes.present.exists?(node_id: cover, kind: "file")
     @strip_covers = Previews::ThumbnailMap.for(current_user, @strip_cover_live ? [ cover ] : [])
     @strip_print_runs = model.print_runs.reorder(printed_on: :desc, id: :desc).to_a
-    @strip_printers, @strip_materials = PrintRun.composer_choices(current_user)
-    @strip_projects = model.project_choices_for(current_user)
+    @strip_printers, @strip_materials = current_user.print_run_choices
+    @strip_projects = model.project_choices
   end
 
   # Root-most first, for the breadcrumb. Every hop is scoped to current_user, so a foreign or broken

@@ -26,6 +26,11 @@
 #
 # `Row#section` is the display path relative to this folder, "" for a loose row, computed once
 # while building the tree. `#path_for` answers for a node outside the folder from the same tree.
+#
+# It takes the user beside the project, unlike the other objects built from one, because a listing
+# is asked about a folder before its project exists: Project::Kind.suggest_for hands it a
+# `Project.new(folder_node_id:)` with no user, and giving that throwaway a user would put an
+# unsaved project into `user.projects`.
 class Project::FolderListing
   FILE_CAP = 300   # tiles the panel will render; the rest is a count and a link to the folder
   DIR_CAP  = 500   # dirs the walk will enter; bounds the IN (...) list on SQLite

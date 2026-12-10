@@ -1185,7 +1185,7 @@ module Tools
     # covers all of them.
     test "save files the output into its category folder without waiting for the sweep" do
       project = @user.projects.create!(name: "Harbor Signs")
-      folder = project.ensure_library_folder!(@user)
+      folder = project.ensure_library_folder!
       name = "harbor-number-#{SecureRandom.hex(4)}.svg"
 
       post tools_addon_path("widgetkit"), params: {
@@ -1206,7 +1206,7 @@ module Tools
     # intake nudge, and a save anywhere else is attached to nothing — not to some project by default.
     test "a save beneath a project folder attaches to that project, and a save elsewhere to none" do
       project = @user.projects.create!(name: "Harbor Lamps")
-      folder = project.ensure_library_folder!(@user)
+      folder = project.ensure_library_folder!
       inside = "lamp-#{SecureRandom.hex(4)}.svg"
       post tools_addon_path("widgetkit"), params: {
         name: "lamp", data: "{}", parent_node_id: folder.node_id,
@@ -1326,7 +1326,7 @@ module Tools
     # on share/s3).
     def project_with_filed(*names)
       project = @user.projects.create!(name: "Harbor Signs")
-      folder = project.ensure_library_folder!(@user)
+      folder = project.ensure_library_folder!
       post tools_addon_path("widgetkit"), params: {
         name: "harbor v4", data: "{}", parent_node_id: folder.node_id,
         files: names.map { |n| { name: n, content_type: "image/svg+xml", body: "<svg>v1</svg>" } }.to_json

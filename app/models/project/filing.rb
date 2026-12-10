@@ -1,11 +1,12 @@
 # How a project's folder files itself, spoken on the project. Each method delegates to the nested
-# object that does the work and answers exactly what it answers, so callers outside app/models name
-# the project, never the object. Nothing here decides anything; the rules are the objects' own and
-# docs/invariants/project-intake.md's.
+# object that does the work and answers exactly what that object answers, so callers outside
+# app/models name the project, never the object. Nothing here decides anything; the rules are the
+# objects' own and docs/invariants/project-intake.md's.
 #
-# `user:` is the acting user and defaults to the project's owner. It stays a keyword because a
-# caller that reached the project some other way (through an attachment) must name the user it
-# means.
+# Every method acts as the project's owner. The nested objects are built from the project and read
+# the user off it, so no method here takes one: a user passed beside a project could only disagree
+# with it. What a caller may still hand in is a second record, a node or a model, and the object
+# that acts on it refuses one of another user's (Project::Attacher#same_owner!).
 module Project::Filing
   extend ActiveSupport::Concern
 
@@ -19,38 +20,37 @@ module Project::Filing
       Project::Groups.by_folder(items, projects:, tree:, order:, &)
   end
 
-  # Save a project built from a form and make its `Projects/<slug>` folder — Project::Creation.
-  def save_with_folder(user: self.user) = Project::Creation.call(user, self)
+  # Save a project built from a form and make its `Projects/<slug>` folder — Project::Creation.save.
+  def save_with_folder = Project::Creation.save(self)
 
   # Attach `node`, moving it into this project's folder where the policy allows —
   # Project::Attacher#call.
-  def attach(node, user: self.user) = attacher(user).call(node)
+  def attach(node) = attacher.call(node)
 
   # Attach a model's live files as a bundle — Project::Attacher#attach_model.
-  def attach_model(model, user: self.user) = attacher(user).attach_model(model)
+  def attach_model(model) = attacher.attach_model(model)
 
   # Finish a move the attach could not do — Project::Attacher#relocate.
-  def relocate(node, user: self.user, new_name: nil) = attacher(user).relocate(node, new_name:)
+  def relocate(node, new_name: nil) = attacher.relocate(node, new_name:)
 
   # Why moving `node` into this project's folder would be refused, or nil —
   # Project::Attacher#refusal_for.
-  def relocation_refusal_for(node, user: self.user) = attacher(user).refusal_for(node)
+  def relocation_refusal_for(node) = attacher.refusal_for(node)
 
   # The model whose bundle `node` belongs to, or nil — Project::Attacher#model_owning.
-  def model_owning(node, user: self.user) = attacher(user).model_owning(node)
+  def model_owning(node) = attacher.model_owning(node)
 
   # The attach picker's rows for `nodes` — Project::AttachPicker.rows.
-  def attach_picker_rows(nodes, user: self.user) = Project::AttachPicker.rows(user:, project: self, nodes:)
+  def attach_picker_rows(nodes) = Project::AttachPicker.rows(project: self, nodes:)
 
   # Sweep this project's folder: attach what is in it and file what is loose at its root —
   # Project::Intake.for_project.
-  def intake(user: self.user, dry_run: false, move: true) =
-    Project::Intake.for_project(user:, project: self, dry_run:, move:)
+  def intake(dry_run: false, move: true) = Project::Intake.for_project(self, dry_run:, move:)
 
   # What this project's folder holds — Project::FolderListing. `tree:` and `file_cap:` are its own.
-  def folder_listing(user: self.user, **options) = Project::FolderListing.new(user, self, **options)
+  def folder_listing(**options) = Project::FolderListing.new(user, self, **options)
 
   private
 
-  def attacher(user) = Project::Attacher.new(user:, project: self)
+  def attacher = Project::Attacher.new(self)
 end

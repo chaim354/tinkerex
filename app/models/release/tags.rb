@@ -23,7 +23,7 @@ class Release::Tags
       next if root.nil?
 
       tags = begin
-        local = Git::LocalRepo.open(user, root)
+        local = Git::LocalRepo.open(root)
         local.refusal ? [] : local.tags.map(&:name)
       rescue StandardError => e
         Rails.logger.warn("[releases] tags unreadable for #{dir.name}: #{e.class} #{e.message}")

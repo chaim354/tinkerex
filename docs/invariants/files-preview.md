@@ -63,7 +63,7 @@ Three consequences of the one table:
   its own. The server still re-derives the stored role.
 - **Stored roles follow the table by one rule, not by a migration per widening.** `role` is written
   with the row, so a row attached before `ROLE_BY_EXT` learned its extension says `other`.
-  `FileAttachment.classify_unclassified!(user)` re-reads a user's `other` rows against today's table
+  `User#classify_unclassified_attachments!` re-reads a user's `other` rows against today's table
   and rewrites the ones it now names: daily for every user (`ClassifyAttachmentRolesJob`,
   `config/recurring.yml`) and on demand with `rake maker:classify_roles` right after a widening
   deploy. So the ROLE half of a widening is the table edit alone — no re-derive migration. **`other`
@@ -470,7 +470,7 @@ existing users ONCE, by a data migration, never by a re-seed on read**
 rule files into `other`, so the migration tops up only users who already hold rules (a user with
 none is seeded in full on first read). Its `down` takes only its own extensions, because the folder
 column is free-form and a hand-made rule filing something else into `models` must survive a
-rollback. The ROLE half is `FileAttachment.classify_unclassified!`'s job (the third consequence of
+rollback. The ROLE half is `User#classify_unclassified_attachments!`'s job (the third consequence of
 the one table, above), so a widening's migration carries the filing top-up alone.
 
 **THE ENGINE NORMALISES UP-AXIS AT IMPORT, SO THE CONTROLLER MUST NOT.** Each importer declares its

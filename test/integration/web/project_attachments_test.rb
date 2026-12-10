@@ -46,7 +46,7 @@ module Web
     # (Project#ensure_library_folder!), so calling it once per fixture in a test with several
     # is harmless.
     def folder_file!(user, project, name:, node_id:, parent: nil)
-      folder = project.ensure_library_folder!(user)
+      folder = project.ensure_library_folder!
       user.nodes.create!(node_id:, name:, kind: "file", parent_node_id: parent || folder.node_id)
     end
 
@@ -76,7 +76,7 @@ module Web
 
     # A subfolder inside the project's own folder, by name — the unit this page now sections by.
     def subfolder!(user, project, name:, node_id: SecureRandom.uuid, parent: nil)
-      folder = project.ensure_library_folder!(user)
+      folder = project.ensure_library_folder!
       user.nodes.create!(node_id:, name:, kind: "dir", parent_node_id: parent || folder.node_id)
     end
 
@@ -289,7 +289,7 @@ module Web
     test "a depth-one repository is a panel that opens in the browser, badged, with Commits and History" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
-      folder = project.ensure_library_folder!(user)
+      folder = project.ensure_library_folder!
       firmware = user.nodes.create!(node_id: "d-firmware", name: "firmware", kind: "dir",
                                     parent_node_id: folder.node_id)
       user.nodes.create!(node_id: "d-git", name: Library::RepoMetadata::DIR_NAME, kind: "dir",
@@ -330,7 +330,7 @@ module Web
     test "the panel caps at FILE_CAP and points at the folder" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
-      folder = project.ensure_library_folder!(user)
+      folder = project.ensure_library_folder!
       now = Time.current
       Node.insert_all((Project::FolderListing::FILE_CAP + 1).times.map do |i|
         { node_id: "cap-#{i}", name: format("f%03d.stl", i), kind: "file", user_id: user.id,
@@ -689,7 +689,7 @@ module Web
     test "a walk cut short by DIR_CAP says so even when no file made the list" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
-      folder = project.ensure_library_folder!(user)
+      folder = project.ensure_library_folder!
       now = Time.current
       Node.insert_all((Project::FolderListing::DIR_CAP + 1).times.map do |i|
         { node_id: "dcap-#{i}", name: format("sub%03d", i), kind: "dir", user_id: user.id,
@@ -712,7 +712,7 @@ module Web
     test "an attached file past the cap is in the folder, not linked" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
-      folder = project.ensure_library_folder!(user)
+      folder = project.ensure_library_folder!
       now = Time.current
       Node.insert_all((Project::FolderListing::FILE_CAP + 1).times.map do |i|
         { node_id: "cap-#{i}", name: format("f%03d.stl", i), kind: "file", user_id: user.id,
@@ -1017,7 +1017,7 @@ module Web
     test "a repository's files enqueue no thumbnails, a generated one among them, while a loose file still does" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
-      folder = project.ensure_library_folder!(user)
+      folder = project.ensure_library_folder!
       firmware = user.nodes.create!(node_id: "d-fw", name: "firmware", kind: "dir",
                                    parent_node_id: folder.node_id)
       user.nodes.create!(node_id: "d-fw-git", name: Library::RepoMetadata::DIR_NAME, kind: "dir",

@@ -1,8 +1,8 @@
 module Library
   # "Start over with this folder": forget everything the catalog learned from the old folder, for one
   # user, in one transaction. Never touches disk; this deletes rows. Run only by
-  # Library::RootChangeJob, under the scan's semaphore and on share only, which then scans the new
-  # folder.
+  # Library::RootChangeJob (through User#reset_library_catalog!), under the scan's semaphore and on
+  # share only, which then scans the new folder.
   #
   # A row whose identity is a node is destroyed, a pointer that names one is nulled, and the maker's
   # own things (projects, tasks, build logs, inventory, BOMs, suppliers, locations, tags, releases,
@@ -30,11 +30,9 @@ module Library
   class Reset
     Result = Data.define(:nodes, :attachments, :previews, :models, :kept)
 
-    def self.call(user) = new(user).call
-
     def initialize(user) = @user = user
 
-    def call
+    def run
       result = nil
       User.transaction do
         release_bom_lines!

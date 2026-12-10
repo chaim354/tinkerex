@@ -19,7 +19,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
     @user = User.create!(email: "pi-#{SecureRandom.hex(4)}@example.com",
                          confirmed_at: Time.current, omniauth_signup: true)
     @project = @user.projects.create!(name: "Desk Lamp")
-    @folder = @project.ensure_library_folder!(@user)
+    @folder = @project.ensure_library_folder!
   end
 
   teardown do
@@ -64,7 +64,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
                         storage_path: rel)
   end
 
-  def intake = Project::Intake.for_project(user: @user, project: @project)
+  def intake = Project::Intake.for_project(@project)
 
   def roles = @project.file_attachments.pluck(:node_id, :role).to_h
 
@@ -298,7 +298,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
   test "a project with no folder is skipped and no folder is created" do
     bare = @user.projects.create!(name: "Nothing Yet")
     before = @user.nodes.count
-    result = Project::Intake.for_project(user: @user, project: bare)
+    result = Project::Intake.for_project(bare)
     assert_equal :no_folder, result.status
     assert_equal 0, result.attached
     assert_equal before, @user.nodes.count, "a sweep must not create the project's folder"
@@ -355,7 +355,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
   # Live code, not scaffolding: Task 12's rake task depends on a preview that actually previews.
   test "dry_run reports the count but writes nothing" do
     file("bracket.stl")
-    result = Project::Intake.for_project(user: @user, project: @project, dry_run: true)
+    result = Project::Intake.for_project(@project, dry_run: true)
     assert_equal 1, result.attached
     assert_equal 0, @project.file_attachments.count
   end
@@ -465,7 +465,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
 
   test "the eager entry point records too" do
     node = file("pocket.nc")
-    Project::Intake.for_node(user: @user, node:)
+    Project::Intake.for_node(node)
     assert_equal 1, @project.reload.last_sweep_moves
   end
 
@@ -477,7 +477,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
     @project.update_columns(last_swept_at: 2.hours.ago, last_sweep_moves: 3)
     file("panel.svg")
 
-    result = Project::Intake.for_project(user: @user, project: @project, move: false)
+    result = Project::Intake.for_project(@project, move: false)
 
     assert_equal 1, result.attached
     assert_equal 0, result.moved
@@ -817,11 +817,11 @@ class ProjectIntakeTest < ActiveSupport::TestCase
   # another project's folder is still refused. This is the half that must not regress.
   test "a file another project claims is still not relocated INTO this project by the attach door" do
     other = @user.projects.create!(name: "Bench")
-    other_folder = other.ensure_library_folder!(@user)
+    other_folder = other.ensure_library_folder!
     node = file("shared.stl", parent: other_folder.node_id)
     other.file_attachments.create!(user: @user, node_id: node.node_id, role: "model")
 
-    policy = Project::Attacher.new(user: @user, project: @project)
+    policy = Project::Attacher.new(@project)
     assert_equal :attached_elsewhere, policy.refusal_for(node)
     assert_equal other_folder.node_id, node.reload.parent_node_id
   end
@@ -913,7 +913,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
 
   test "move: false attaches without filing anything" do
     node = file("panel.svg")
-    result = Project::Intake.for_project(user: @user, project: @project, move: false)
+    result = Project::Intake.for_project(@project, move: false)
     assert_equal 1, result.attached
     assert_equal 0, result.moved
     assert_equal @folder.node_id, node.reload.parent_node_id
@@ -923,7 +923,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
 
   test "a dry run writes nothing at all — not even the attachment rows" do
     node = file("panel.svg")
-    result = Project::Intake.for_project(user: @user, project: @project, dry_run: true)
+    result = Project::Intake.for_project(@project, dry_run: true)
     assert_equal 1, result.attached
     assert_equal 1, result.moved
     assert_equal [ [ "panel.svg", "design" ] ], result.plan
@@ -1151,12 +1151,12 @@ class ProjectIntakeTest < ActiveSupport::TestCase
     with_successful_move do
       file("solo.svg")
       one = folder_lookup_count(capture_sql {
-        Project::Intake.for_project(user: @user, project: @project)
+        Project::Intake.for_project(@project)
       })
 
       3.times { |i| file("many#{i}.svg") }
       three = folder_lookup_count(capture_sql {
-        Project::Intake.for_project(user: @user, project: @project)
+        Project::Intake.for_project(@project)
       })
 
       # SANITY FIRST (this file's own recorded lesson, "the shape of the walk" above): an empty
@@ -1173,7 +1173,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
 
   test "for_user sweeps every project that has a folder" do
     bench = @user.projects.create!(name: "Bench")
-    bench_folder = bench.ensure_library_folder!(@user)
+    bench_folder = bench.ensure_library_folder!
     file("panel.svg")
     file("pocket.nc", parent: bench_folder.node_id)
 
@@ -1264,7 +1264,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
   # The cap counts across the RUN, not per project — a per-project cap would bound the wrong thing.
   test "the cap sums every project's inbox" do
     bench = @user.projects.create!(name: "Bench")
-    bench_folder = bench.ensure_library_folder!(@user)
+    bench_folder = bench.ensure_library_folder!
     2.times { |i| file("a#{i}.svg") }
     2.times { |i| file("b#{i}.svg", parent: bench_folder.node_id) }
 
@@ -1397,7 +1397,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
 
   test "for_node files a file dropped at a project root" do
     node = file("panel.svg")
-    result = Project::Intake.for_node(user: @user, node:)
+    result = Project::Intake.for_node(node)
     assert_equal 1, result.moved
     assert_equal "design", parent_name(node)
   end
@@ -1406,22 +1406,38 @@ class ProjectIntakeTest < ActiveSupport::TestCase
   test "for_node resolves the project from inside a category subfolder" do
     sub = dir("design")
     node = file("panel.svg", parent: sub.node_id)
-    result = Project::Intake.for_node(user: @user, node:)
+    result = Project::Intake.for_node(node)
     assert_not_nil result
     assert_equal 1, result.attached
     assert_equal "design", parent_name(node), "already filed — it must not move again"
   end
 
+  # THE PROJECT SWEPT IS THE ONE WHOSE FOLDER HOLDS THE NODE, not whichever of the user's projects
+  # comes first. @project is the older row, so a sweep handed "the user's first project" files
+  # nothing here and leaves the file loose at Bench's root, attached to nothing.
+  test "for_node sweeps the project that owns the node, not another of the user's" do
+    bench = @user.projects.create!(name: "Bench")
+    bench_folder = bench.ensure_library_folder!
+    node = file("panel.svg", parent: bench_folder.node_id)
+
+    result = Project::Intake.for_node(node)
+
+    assert_equal 1, result.moved
+    assert_equal "design", parent_name(node)
+    assert bench.file_attachments.exists?(node_id: node.node_id), "attached to the project whose folder holds it"
+    assert_not @project.file_attachments.exists?(node_id: node.node_id)
+  end
+
   test "for_node answers nil for a file outside every project folder" do
     node = file("stray.stl", parent: nil)
-    assert_nil Project::Intake.for_node(user: @user, node:)
+    assert_nil Project::Intake.for_node(node)
   end
 
   test "for_node answers nil when the user has no project folders" do
     other = User.create!(email: "pin-#{SecureRandom.hex(4)}@example.com",
                          confirmed_at: Time.current, omniauth_signup: true)
     node = other.nodes.create!(node_id: SecureRandom.uuid, name: "a.svg", kind: "file")
-    assert_nil Project::Intake.for_node(user: other, node:)
+    assert_nil Project::Intake.for_node(node)
   end
 
   # THE HOLE THIS CLOSES, UNCHANGED BY THE EAGER/PERIODIC SPLIT BELOW: without a cap-check of its
@@ -1439,7 +1455,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
     prior = ENV["PROJECT_ORGANIZE_EAGER_MAX_MOVES"]
     ENV["PROJECT_ORGANIZE_EAGER_MAX_MOVES"] = "2"
     begin
-      result = Project::Intake.for_node(user: @user, node:)
+      result = Project::Intake.for_node(node)
       assert_equal 0, result.moved
       assert_equal 4, result.attached, "the attach half still runs, as it does for a whole run"
     ensure
@@ -1456,7 +1472,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
     prior = ENV["PROJECT_ORGANIZE_EAGER_MAX_MOVES"]
     ENV["PROJECT_ORGANIZE_EAGER_MAX_MOVES"] = "2"
     begin
-      result = Project::Intake.for_node(user: @user, node:)
+      result = Project::Intake.for_node(node)
       assert_equal 0, result.moved
     ensure
       ENV["PROJECT_ORGANIZE_EAGER_MAX_MOVES"] = prior
@@ -1469,7 +1485,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
     prior = ENV["PROJECT_ORGANIZE_EAGER_MAX_MOVES"]
     ENV["PROJECT_ORGANIZE_EAGER_MAX_MOVES"] = "10"
     begin
-      result = Project::Intake.for_node(user: @user, node:)
+      result = Project::Intake.for_node(node)
       assert_equal 4, result.attached
       assert_equal 4, result.moved
     ensure
@@ -1492,7 +1508,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
     200.times { |i| file("loose#{i}.svg") }
     node = file("just_uploaded.svg")
 
-    n = count_queries { Project::Intake.for_node(user: @user, node:) }
+    n = count_queries { Project::Intake.for_node(node) }
 
     assert_operator n, :<, 30,
       "an over-the-eager-cap intake must not scale with backlog size (got #{n} queries for 201 " \
@@ -1510,7 +1526,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
     # Far below the 5-file inbox -- if for_node read this variable at all, it would refuse to file.
     ENV["PROJECT_ORGANIZE_MAX_MOVES"] = "1"
     begin
-      result = Project::Intake.for_node(user: @user, node:)
+      result = Project::Intake.for_node(node)
       assert_equal 5, result.moved, "for_node must not be bounded by PROJECT_ORGANIZE_MAX_MOVES"
     ensure
       ENV["PROJECT_ORGANIZE_MAX_MOVES"] = prior
@@ -1549,7 +1565,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
     b = dir("b", parent: a.node_id)
     a.update!(parent_node_id: b.node_id)
     node = file("x.svg", parent: b.node_id)
-    assert_nil Project::Intake.for_node(user: @user, node:)
+    assert_nil Project::Intake.for_node(node)
   end
 
   # THE DISCRIMINATING TEST the one above cannot be: a genuinely deep, NON-cyclic chain, longer
@@ -1560,13 +1576,13 @@ class ProjectIntakeTest < ActiveSupport::TestCase
   # Result, a genuine kill, not merely a slower pass.
   test "for_node does not resolve a project whose folder is more than MAX_DEPTH hops up" do
     far = @user.projects.create!(name: "Far Away")
-    far_folder = far.ensure_library_folder!(@user)
+    far_folder = far.ensure_library_folder!
     deepest = (Project::Intake::MAX_DEPTH + 4).times.inject(far_folder.node_id) do |parent, i|
       dir("level#{i}", parent:).node_id
     end
     node = file("buried.svg", parent: deepest)
 
-    assert_nil Project::Intake.for_node(user: @user, node:),
+    assert_nil Project::Intake.for_node(node),
                "far_folder is #{Project::Intake::MAX_DEPTH + 4} hops up -- past MAX_DEPTH"
   end
 
@@ -1579,7 +1595,7 @@ class ProjectIntakeTest < ActiveSupport::TestCase
   test "for_node answers a :no_folder Result, not nil, when the resolved project's folder was deleted" do
     node = file("panel.svg")
     @folder.update!(deleted: true)
-    result = Project::Intake.for_node(user: @user, node:)
+    result = Project::Intake.for_node(node)
     assert_not_nil result
     assert_equal :no_folder, result.status
     assert_equal 0, result.attached
@@ -1661,7 +1677,7 @@ test "a file is filed under the project's own folder node even when it is not na
   other.update_column(:folder_node_id, folder.node_id)
   panel = file("panel.svg", parent: folder.node_id)
 
-  Project::Intake.for_project(user: @user, project: other)
+  Project::Intake.for_project(other)
 
   design = @user.nodes.present.find_by(parent_node_id: folder.node_id, name: "design",
                                        kind: "dir")
