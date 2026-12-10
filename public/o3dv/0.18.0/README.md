@@ -18,4 +18,4 @@ Dockerfile already takes for OCCT inside the F3D subprocess. Replacing it is a m
 different build in this directory. CLAUDE.md §9.
 
 **web-ifc is deliberately absent** (MPL-2.0, file-level copyleft). `.ifc` is not in
-`Maker::FileAttachment::VIEWABLE_3D_EXTS`, so no page can reach that importer.
+`FileAttachment::VIEWABLE_3D_EXTS`, so no page can reach that importer.

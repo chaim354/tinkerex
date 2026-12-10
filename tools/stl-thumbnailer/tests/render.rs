@@ -201,8 +201,8 @@ fn zero_normals_are_recomputed_and_render() {
 //
 // The web app multiplies every thumbnail onto a themed card, so the ground must be EXACTLY white —
 // a shade off survives the multiply as a tinted square — and the model must be the palette's
-// material. Both values are mirrored in Ruby (`Maker::Previews::Palette`) and in the CSS, and
-// `test/services/maker/previews/palette_test.rb` holds the three spellings equal by PARSING the
+// material. Both values are mirrored in Ruby (`Previews::Palette`) and in the CSS, and
+// `test/models/previews/palette_test.rb` holds the three spellings equal by PARSING the
 // constants in src/lib.rs. These tests are the other half: they prove the constants are what the
 // pixels actually come out as, which no Ruby test may assert (the CI runner bakes an older binary).
 

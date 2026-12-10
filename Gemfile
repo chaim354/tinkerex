@@ -58,7 +58,7 @@ gem "kamal", require: false
 # Add HTTP asset caching/compression and X-Sendfile acceleration to Puma [https://github.com/basecamp/thruster/]
 gem "thruster", require: false
 
-# File-preview renderers (Maker::Previews::*, permissive only — CLAUDE.md §9):
+# File-preview renderers (Previews::*, permissive only — CLAUDE.md §9):
 #   rubyzip (BSD-2) — extract the embedded thumbnail from a 3MF (OPC/zip container).
 #   nokogiri (MIT)  — parse LightBurn .lbrn2 XML → SVG. (Both are already transitive deps; pinned direct.)
 # (Image thumbnails shell out to the `vipsthumbnail` binary — NOT the ruby-vips FFI gem — so no
@@ -76,7 +76,7 @@ gem "aws-sdk-s3", require: false
 gem "mcp", "~> 1.9"
 
 # libgit2 bindings, for editing and committing in a repository the maker brought
-# (Maker::Git::LocalRepo).
+# (Git::LocalRepo).
 #
 # LICENCE NOTE, because §9 says avoid GPL and a future reader will otherwise flag this as a
 # violation: libgit2 is GPL-2.0 WITH A LINKING EXCEPTION, written expressly to permit linking from
@@ -90,7 +90,7 @@ gem "mcp", "~> 1.9"
 # matters only if git on s3 is ever revived.
 gem "rugged"
 
-# Ruby's own stdlib CSV writer, used by Maker::Sheet#to_csv. As of Ruby 3.4 this is a "bundled gem"
+# Ruby's own stdlib CSV writer, used by Sheet#to_csv. As of Ruby 3.4 this is a "bundled gem"
 # rather than a default gem, so it still ships with Ruby but Bundler no longer activates it for
 # free — `require "csv"` raises LoadError under Bundler.setup without this line even though the
 # gem is present on disk. BSD (Ruby license), permissive per CLAUDE.md §9.
@@ -126,7 +126,7 @@ gem "kramdown", "~> 2.5"
 # GFM input for kramdown (MIT; CLAUDE.md §9 permissive-only) — fenced code blocks, tables,
 # strikethrough. kramdown's own `input: "GFM"` raises Kramdown::Error without this parser
 # (probed: "kramdown has no parser to handle the specified input format: GFM"). Used only by
-# Maker::Markdown (stage 3, S3-2 — README rendering); NotesHelper#render_note stays on
+# the Markdown class (stage 3, S3-2 — README rendering); NotesHelper#render_note stays on
 # kramdown's default input and needs no change.
 gem "kramdown-parser-gfm", "~> 1.1"
 

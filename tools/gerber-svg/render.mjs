@@ -2,7 +2,7 @@
 //
 // THE SAME PINNED BUNDLE THE BROWSER RUNS (bin/build-tracespace builds both from one node_modules),
 // so a thumbnail is the viewer's own picture — never a second parser. Exec'd by
-// Maker::Previews::Gerber / GerberZip the way resvg, pdfium and f3d are; nothing links it.
+// Previews::Gerber / GerberZip the way resvg, pdfium and f3d are; nothing links it.
 //
 //   node render.mjs layer <file>           -> the one layer's SVG (renderLayers)
 //   node render.mjs board <file> [<file>…] -> the board's TOP side (renderBoard)
@@ -21,7 +21,7 @@
 //     </svg>
 //
 // A REAL `stroke-width` IN THE LAYER'S OWN UNITS — the aperture's actual diameter. Not a hairline,
-// and not an outlined polygon. That is why Maker::Previews::Gerber passes `stylesheet: nil` to
+// and not an outlined polygon. That is why Previews::Gerber passes `stylesheet: nil` to
 // SvgRasterizer: the shared STYLESHEET pins EVERY stroke to 1.5 device pixels for hairline CAD
 // sources, which here would flatten a 0.5 mm signal trace and a 2 mm power trace to one width and
 // throw away the one thing a board thumbnail is for. It is worse than a no-op on `board` mode,

@@ -111,7 +111,7 @@ concurrency:
 # `bin/ci` on one machine. Read those with the move in mind.
 #
 # THE MOVE RAISED COVERAGE RATHER THAN LOWERING IT, which is the opposite of what changing OS
-# usually does: `stl-thumbnailer` was ABSENT on the Mac runner, so Maker::Previews::Stl rendered
+# usually does: `stl-thumbnailer` was ABSENT on the Mac runner, so Previews::Stl rendered
 # `unsupported` and the STL preview path had never once run in CI — ci/ensure-resvg.sh's "green
 # about less than you think", silently, for a different binary than that script watches. The image
 # bakes it in alongside vipsthumbnail, resvg and pdfium, all four verified on PATH as the non-root

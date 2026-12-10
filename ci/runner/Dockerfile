@@ -20,7 +20,7 @@
 # (already sanctioned in ci/ensure-resvg.sh); pdfium-cli is MIT wrapping BSD-3 pdfium;
 # stl-thumbnailer is our own Apache-2.0. libvips is LGPL and Chrome is proprietary — NEITHER IS
 # LINKED AND NEITHER IS SHIPPED: both are subprocesses on a build box, the same footing on which
-# Maker::Previews::ImageThumb already shells out to the vipsthumbnail BINARY rather than binding
+# Previews::ImageThumb already shells out to the vipsthumbnail BINARY rather than binding
 # ruby-vips (§14e). No artifact this repo distributes is affected; the Rails image is untouched.
 #
 # PINNED, NOT :latest — the same rule ops/kaneo-stack.yml states as its first deliberate departure
@@ -103,7 +103,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 # `nodejs` runs the Gerber thumbnailer (tools/gerber-svg — the pinned tracespace bundle, MIT, under
 # node), exec'd as a subprocess like resvg/pdfium/f3d. Here for the same reason resvg is: without
-# it Maker::Previews::Gerber#available? is false and every render assertion in gerber_test.rb /
+# it Previews::Gerber#available? is false and every render assertion in gerber_test.rb /
 # gerber_zip_test.rb SKIPS — green over nothing, which is this repo's dominant failure mode.
 # THE VERSION IS UBUNTU NOBLE'S, NOT DEBIAN BOOKWORM'S — this line named the wrong distribution
 # until 2026-09-07. The base above is `myoung34/github-runner:...-ubuntu-noble`, whose `nodejs`
@@ -203,7 +203,7 @@ RUN curl -fsSL -o /usr/local/bin/pdfium \
 # Cargo.lock unless told otherwise: the build log read `Locking 37 packages to latest compatible
 # versions` / `Adding stl_io v0.8.6 (available: v0.11.0)` — it re-resolved every dependency inside
 # the semver ranges instead of using the lockfile this repo commits. That matters more here than
-# usual: Maker::Previews::Stl carries a PAYLOAD_REVISION that is bumped *because the picture
+# usual: Previews::Stl carries a PAYLOAD_REVISION that is bumped *because the picture
 # changed*, so a renderer whose dependencies drift silently between image rebuilds would change
 # stored previews with nothing recording that it happened.
 #
