@@ -3,8 +3,8 @@ require "test_helper"
 module Web
   # Folder navigation in the web file browser. The library was dumped FLAT — every node at every
   # depth in one list, basename only — so same-named files in different folders looked like
-  # duplicates and the tree was invisible. This exercises the fix: #index scopes to one folder's
-  # children by parent_node_id, folder rows are links, and a breadcrumb walks back up.
+  # duplicates and the tree was invisible. This exercises the fix: Library::Listing::InFolder scopes
+  # to one folder's children by parent_node_id, folder rows are links, and a breadcrumb walks back up.
   #
   # DELIBERATELY NOT PINNED TO A BACKEND. The whole feature reads `nodes.parent_node_id`, which all
   # three backends populate identically, and stat_all answers from `nodes` alone on each (see
@@ -55,7 +55,7 @@ module Web
       assert_select "a.dir svg.folder-glyph"
       assert_no_match "📁", response.body
       # …and the nested files are NOT — the flat-dump bug. THIS is the mutation-sensitive
-      # assertion: revert #index to `current_user.nodes.present` (all nodes) and this goes red,
+      # assertion: revert InFolder#scope to `user.nodes.present` (all nodes) and this goes red,
       # because nested.stl and deep.stl would be dumped here too.
       assert_select "a", text: "nested.stl", count: 0
       assert_select "a", text: "deep.stl", count: 0

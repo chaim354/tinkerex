@@ -17,34 +17,34 @@
         <%= link_to crumb.name, files_path(folder: crumb.node_id) %>
       <% end %>
     <% end %>
-    <% if @q %>
+    <% if @listing.query %>
       <span class="sep" aria-hidden="true">/</span>
-      <span aria-current="page">Search “<%= @q %>”</span>
+      <span aria-current="page">Search “<%= @listing.query %>”</span>
     <% end %>
   </nav>
 <% end %>
 
 <%# THE PAGE'S ONE PRIMARY ACTION IS UPLOAD, AND IT LIVES IN THE TOP BAR (structural redesign
     slice 4; layouts/_topbar_upload.html.erb), which uploads into this folder — FilesController#index
-    hands it the validated @folder through FolderDestination, as `primary`. The page head keeps an
+    hands it the validated @listing.folder through FolderDestination, as `primary`. The page head keeps an
     overflow menu for the rest of what used to stack above the list — rescan, the folder's own
     actions — rendered only when it would have an item.
 
     NEW TEXT FILE LIVES IN THE TOP BAR'S New ▾ ONLY (UX audit D5, 2026-11-02). It was a page-head
     button here as well, one control in two places; New ▾ creates in this same folder
     (FolderDestination), so nothing is lost by its going. %>
-<% adoptable_folder = @folder && @folder_project.nil? &&
-                      Project.adoptable_name?(@folder.name) &&
-                      !(@folder.parent_node_id.nil? && @folder.name == Project::Folders::ROOT) %>
+<% adoptable_folder = @listing.folder && @listing.folder_project.nil? &&
+                      Project.adoptable_name?(@listing.folder.name) &&
+                      !(@listing.folder.parent_node_id.nil? && @listing.folder.name == Project::Folders::ROOT) %>
 <%# THE MENU RENDERS ONLY WHEN IT WILL HOLD AN ITEM, and the folder arm therefore asks what the
     folder arm actually offers. Until slice 2 of the 2026-10-08 redesign "is there a folder" was
     NOT that question: on a non-scannable backend, a dot-folder or the
     `Projects` root had neither an "Open project" nor an adopt button, so the menu rendered EMPTY --
     the state files_toolbar_test.rb's "no menu renders when it would be empty" pins. Every folder
-    view now offers Pin (or Unpin) to the sidebar, so `@folder.present?` is the honest answer and
-    the root (no `@folder`) still renders no menu unless another arm has an item. %>
-<% menu_items = capabilities.scannable? || @folder_project.present? || adoptable_folder ||
-                @folder.present? %>
+    view now offers Pin (or Unpin) to the sidebar, so `@listing.folder.present?` is the honest answer and
+    the root (no `@listing.folder`) still renders no menu unless another arm has an item. %>
+<% menu_items = capabilities.scannable? || @listing.folder_project.present? || adoptable_folder ||
+                @listing.folder.present? %>
 <div class="page-head">
   <h1>Library</h1>
   <div class="page-actions">
@@ -53,13 +53,13 @@
         <summary class="btn icon" aria-label="More actions" title="More actions">⋯</summary>
         <div class="menu-list">
           <%# PIN TO THE SIDEBAR (structural redesign, slice 2): the folder being viewed, never the
-              library root (no @folder there), and never in flat/search mode (also no @folder). %>
-          <% if @folder %>
-            <% if current_user.pins.exists?(node_id: @folder.node_id) %>
-              <%= button_to "Unpin from sidebar", pin_path(@folder.node_id), method: :delete,
+              library root (no @listing.folder there), and never in flat/search mode (also no @listing.folder). %>
+          <% if @listing.folder %>
+            <% if current_user.pins.exists?(node_id: @listing.folder.node_id) %>
+              <%= button_to "Unpin from sidebar", pin_path(@listing.folder.node_id), method: :delete,
                             class: "menu-item", data: { turbo: false } %>
             <% else %>
-              <%= button_to "Pin to sidebar", pins_path, params: { node_id: @folder.node_id },
+              <%= button_to "Pin to sidebar", pins_path, params: { node_id: @listing.folder.node_id },
                             class: "menu-item", data: { turbo: false } %>
             <% end %>
           <% end %>
@@ -77,8 +77,8 @@
             <%= button_to "Rescan library", rescan_files_path(files_query_base),
                           class: "menu-item", data: { turbo: false } %>
           <% end %>
-          <% if @folder_project %>
-            <%= link_to "Open project “#{@folder_project.name}”", project_path(@folder_project),
+          <% if @listing.folder_project %>
+            <%= link_to "Open project “#{@listing.folder_project.name}”", project_path(@listing.folder_project),
                         class: "menu-item" %>
           <% elsif adoptable_folder %>
             <%#
@@ -93,7 +93,7 @@
               button whose answer the page already knows.
             %>
             <%= button_to "Make this folder a project", adopt_projects_path,
-                          params: { node_id: @folder.node_id }, class: "menu-item" %>
+                          params: { node_id: @listing.folder.node_id }, class: "menu-item" %>
           <% end %>
         </div>
       </details>
@@ -126,10 +126,10 @@
       the ext-picker form below keeps its one job (choosing a type). `ext` rides along as a
       hidden field so searching does not silently drop an active type filter (composing with the
       filter is pinned in files_search_test.rb); `folder` does NOT, because a search is flat by
-      design (#index ignores it outright — see @flat above). %>
+      design (Library::Listing ignores it outright — see Library::Listing.for). %>
   <%= form_with url: files_path, method: :get, class: "files-search", data: { turbo: false } do %>
-    <% if @exts.any? %><%= hidden_field_tag :ext, @exts.join(",") %><% end %>
-    <input type="search" name="q" value="<%= @q %>" placeholder="Search files"
+    <% if @listing.exts.any? %><%= hidden_field_tag :ext, @listing.exts.join(",") %><% end %>
+    <input type="search" name="q" value="<%= @listing.query %>" placeholder="Search files"
            aria-label="Search files" autocomplete="off">
   <% end %>
   <%= render "ext_filter" %>
@@ -146,7 +146,7 @@
       `.git` STAYS HIDDEN EITHER WAY and that is not an oversight — Node#visible_entries explains why
       the marker is a different rule from the clutter. %>
   <p class="hidden-toggle muted">
-    <% if @show_hidden %>
+    <% if @listing.show_hidden? %>
       <%= link_to "Hide dot-files", files_path(files_query_base.merge(hidden: "0")), class: "chip active" %>
     <% else %>
       <%= link_to "Show dot-files", files_path(files_query_base.merge(hidden: "1")), class: "chip" %>
@@ -154,11 +154,11 @@
   </p>
   <span class="toolbar-spacer"></span>
   <%# THE COUNT, AND THE STACKS IT MAKES WHEN STACKING FOLDS ANY ("60 items in 44 entries").
-      @item_count and @figure_count are FilesController#index's: a paged folder counts them in SQL. %>
+      @listing.item_count and @listing.figure_count are Library::Listing's: a paged folder counts them in SQL. %>
   <span class="toolbar-count">
-    <% counted = @flat ? count_label(@item_count, "match", "matches") : count_label(@item_count, "item") %>
-    <% if @figure_count < @item_count %>
-      <%= counted %> in <%= count_label(@figure_count, "entry", "entries") %>
+    <% counted = @listing.flat? ? count_label(@listing.item_count, "match", "matches") : count_label(@listing.item_count, "item") %>
+    <% if @listing.figure_count < @listing.item_count %>
+      <%= counted %> in <%= count_label(@listing.figure_count, "entry", "entries") %>
     <% else %>
       <%= counted %>
     <% end %>
@@ -188,12 +188,12 @@
     <label class="muted" for="sort-key">Sort</label>
     <select name="sort" id="sort-key" onchange="this.form.requestSubmit()">
       <% { "name" => "Name", "type" => "Type", "modified" => "Modified" }.each do |value, label| %>
-        <option value="<%= value %>" <%= "selected" if @sort == value %>><%= label %></option>
+        <option value="<%= value %>" <%= "selected" if @listing.sort == value %>><%= label %></option>
       <% end %>
     </select>
     <select name="dir" aria-label="Sort direction" onchange="this.form.requestSubmit()">
-      <option value="asc"  <%= "selected" if @dir == "asc" %>>Ascending</option>
-      <option value="desc" <%= "selected" if @dir == "desc" %>>Descending</option>
+      <option value="asc"  <%= "selected" if @listing.dir == "asc" %>>Ascending</option>
+      <option value="desc" <%= "selected" if @listing.dir == "desc" %>>Descending</option>
     </select>
   </form>
 </div>
@@ -204,7 +204,7 @@
     (selection_controller.js#details): `.is-selected` on the tile, `?selected=` in the URL, and the
     inspector frame below loads that one file's panel (Files::InspectorsController#show). Every tile stays
     a link to its page, so the click, Enter, a modifier click, the file menu's Open and
-    no-JavaScript all open the page. The server reads `?selected=` too (@selected, a file in THIS
+    no-JavaScript all open the page. The server reads `?selected=` too (@listing.selected, a file in THIS
     listing or nil), so a reload, Back or a shared link restores the panel.
 
     THE ASIDE ALWAYS RENDERS, empty and hidden until something is selected, so the controller always
@@ -212,20 +212,20 @@
     compacts a nil src away, and a frame with no src fetches nothing. The `__ID__` placeholder is
     the controller's to fill, so the one inspector URL is built here by the route helper and never
     spelled out in JavaScript. %>
-<div class="library<%= " has-inspector" if @selected %>" data-controller="selection"
+<div class="library<%= " has-inspector" if @listing.selected %>" data-controller="selection"
      data-selection-inspector-url-value="<%= inspector_file_path("__ID__") %>">
   <div class="library-main">
     <%# A PROJECT'S FOLDER SAYS WHAT THE SWEEP WILL DO TO IT, BEFORE IT DOES IT (F onboarding,
-        2026-10-13). Only the folder a project claims (`@folder_project` is an exact match on
+        2026-10-13). Only the folder a project claims (`@listing.folder_project` is an exact match on
         folder_node_id, so a subfolder carries no line), because only its top level is the sweep's
         inbox. `autofile?` picks the sentence: off, Project::Intake attaches and files
         nothing, and a line promising a move would be false. On, the exceptions are named because
         they are the files a maker would worry about: a README is never filed, and nothing inside a
         git working tree is. One line, not a panel: it sits above the files it is about. %>
-    <% if @folder_project %>
+    <% if @listing.folder_project %>
       <p class="muted project-folder-note">
-        This is the folder of the project <%= link_to @folder_project.name, project_path(@folder_project) %>.
-        <% if @folder_project.autofile? %>
+        This is the folder of the project <%= link_to @listing.folder_project.name, project_path(@listing.folder_project) %>.
+        <% if @listing.folder_project.autofile? %>
           Files left loose here are filed into type folders within 15 minutes, except a README and
           anything in a git repository (<%= link_to "Shelves", settings_shelves_path %>).
         <% else %>
@@ -233,17 +233,17 @@
         <% end %>
       </p>
     <% end %>
-    <%# THE MODEL STRIP (structural redesign §5.4, slice 5): set by FilesController#index only on a
-        folder view whose folder a catalogued model names and no project claims. %>
-    <% if @folder_model %>
-      <%= render "files/model_strip", model: @folder_model, cover_live: @strip_cover_live, covers: @strip_covers,
+    <%# THE MODEL STRIP (structural redesign §5.4, slice 5): Library::Listing::InFolder#folder_model
+        answers only on a folder view whose folder a catalogued model names and no project claims. %>
+    <% if @listing.folder_model %>
+      <%= render "files/model_strip", model: @listing.folder_model, cover_live: @strip_cover_live, covers: @strip_covers,
                  print_runs: @strip_print_runs, printers: @strip_printers, materials: @strip_materials,
                  projects: @strip_projects %>
     <% end %>
-<% if @truncated %>
+<% if @listing.truncated? %>
   <p class="truncated">
-    Showing the first <%= number_with_delimiter(@nodes.size) %> of
-    <%= number_with_delimiter(@match_count) %> matching files — narrow the filter to see the rest.
+    Showing the first <%= number_with_delimiter(@listing.nodes.size) %> of
+    <%= number_with_delimiter(@listing.match_count) %> matching files — narrow the filter to see the rest.
   </p>
 <% end %>
 
@@ -257,42 +257,42 @@
   it, so a link that dropped them could hand the next request a different sort and therefore a
   different page 3.
 %>
-<% if @paged && @pages > 1 %>
+<% if @listing.paged? && @listing.pages > 1 %>
   <nav class="pager" aria-label="Folder pages">
-    <% if @page > 1 %>
+    <% if @listing.page > 1 %>
       <%= link_to "‹ Previous",
-                  files_path(**files_query_base, sort: @sort, dir: @dir, page: @page - 1),
+                  files_path(**files_query_base, sort: @listing.sort, dir: @listing.dir, page: @listing.page - 1),
                   rel: "prev", class: "pager-prev" %>
     <% end %>
     <span class="pager-status">
-      Page <%= number_with_delimiter(@page) %> of <%= number_with_delimiter(@pages) %>
+      Page <%= number_with_delimiter(@listing.page) %> of <%= number_with_delimiter(@listing.pages) %>
       <%# A stacked folder pages its entries (a stack is one), so its pager counts them. %>
-      (<%= @figure_count < @item_count ? count_label(@figure_count, "entry", "entries") : "#{number_with_delimiter(@child_count)} items" %>)
+      (<%= @listing.figure_count < @listing.item_count ? count_label(@listing.figure_count, "entry", "entries") : "#{number_with_delimiter(@listing.child_count)} items" %>)
     </span>
-    <% if @page < @pages %>
+    <% if @listing.page < @listing.pages %>
       <%= link_to "Next ›",
-                  files_path(**files_query_base, sort: @sort, dir: @dir, page: @page + 1),
+                  files_path(**files_query_base, sort: @listing.sort, dir: @listing.dir, page: @listing.page + 1),
                   rel: "next", class: "pager-next" %>
     <% end %>
   </nav>
 <% end %>
 
-<% if @figures.empty? %>
+<% if @listing.figures.empty? %>
   <%# Three emptinesses. "How files arrive" is advice for an empty library or folder; said to
       someone who searched or filtered, it reads as "your library is empty" and is a lie.
 
       THE LAST ONE SAYS WHERE FILES COME FROM (F onboarding, 2026-10-13), through the partial Recent
-      and Projects render too, and says which kind of empty it is: no `@folder` is the library root,
+      and Projects render too, and says which kind of empty it is: no `@listing.folder` is the library root,
       so a new library; a folder is a folder the maker opened. Both are told the same ways in. %>
-  <% if @q && @exts.any? %>
-    <p class="empty">No files match “<%= @q %>” among <%= @exts.map { |e| ".#{e}" }.to_sentence %>.</p>
-  <% elsif @q %>
-    <p class="empty">No files match “<%= @q %>”.</p>
-  <% elsif @flat %>
-    <p class="empty">No files match <%= @exts.map { |e| ".#{e}" }.to_sentence %>.</p>
+  <% if @listing.query && @listing.exts.any? %>
+    <p class="empty">No files match “<%= @listing.query %>” among <%= @listing.exts.map { |e| ".#{e}" }.to_sentence %>.</p>
+  <% elsif @listing.query %>
+    <p class="empty">No files match “<%= @listing.query %>”.</p>
+  <% elsif @listing.flat? %>
+    <p class="empty">No files match <%= @listing.exts.map { |e| ".#{e}" }.to_sentence %>.</p>
   <% else %>
     <div class="empty">
-      <p><%= @folder ? "This folder is empty." : "Your library is empty." %></p>
+      <p><%= @listing.folder ? "This folder is empty." : "Your library is empty." %></p>
       <%= render "shared/where_files_come_from" %>
     </div>
   <% end %>
@@ -309,7 +309,7 @@
     <%= link_to "×", files_path(request.query_parameters.except("selected")),
                 class: "btn small icon inspector-close", data: { action: "selection#close" },
                 aria: { label: "Close the inspector" } %>
-    <%= turbo_frame_tag "inspector", src: (@selected && inspector_file_path(@selected)),
+    <%= turbo_frame_tag "inspector", src: (@listing.selected && inspector_file_path(@listing.selected)),
                         target: "_top", data: { selection_target: "frame" } %>
   </aside>
 </div>

@@ -29,7 +29,7 @@
 # member is one. Members run latest first, then by modified time descending, copies last. Ties
 # fall to the name in natural order, descending (`v10` beats `v9`), then node_id, so the answer is
 # deterministic. Modified time is `nodes.mtime` (nanoseconds); nil reads as 0, as
-# FilesController#sort_key reads it.
+# Library::Listing::InFolder#sort_key reads it.
 #
 # The stack's name is the latest member's name with its markers removed and edge separators
 # trimmed, in its own spelling; `key` is the folded form the members agreed on.

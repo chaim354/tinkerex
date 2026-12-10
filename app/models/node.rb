@@ -30,7 +30,7 @@ class Node < ApplicationRecord
   #
   # Known limitation on chunk_remote: the mirror includes files inside `.git`, and this does not
   # hide them from the flat by-extension view. Closing that needs a recursive CTE on a hot page; the
-  # fix belongs on the sync server or in a materialized ancestor column, not in FilesController#index.
+  # fix belongs on the sync server or in a materialized ancestor column, not in Library::Listing::Flat.
   scope :outside_repo_metadata, -> { where.not(name: Library::RepoMetadata::DIR_NAME) }
 
   # Dot-prefixed entries are hidden by default and shown on request. A display filter, never a
@@ -40,9 +40,9 @@ class Node < ApplicationRecord
   # `.git` is excluded separately and stays hidden even with hidden files shown: it is kept as the
   # evidence a directory is a working tree, and on share and s3 nothing beneath it is observed.
   #
-  # LIKE, not a Ruby filter, because #index counts on this same scope; a Ruby filter would make the
-  # truncation banner and the pager count rows the page never renders. A leading dot needs no
-  # escaping.
+  # LIKE, not a Ruby filter, because Library::Listing counts on this same scope; a Ruby filter would
+  # make the truncation banner and the pager count rows the page never renders. A leading dot needs
+  # no escaping.
   #
   # Stray `*.ptr` pointer stubs are excluded unconditionally: nothing writes them, no user needs to
   # see one, and `rake projects:sweep_pointers` removes them. Build-output directories
@@ -73,7 +73,7 @@ class Node < ApplicationRecord
   # `kind: "file"` excludes symlinks on purpose: a symlink named alias.stl is not an STL, and the
   # Type column already calls it "Symlink". This diverges from the folder view, which does list
   # them; do not "fix" it back. A folder view shows what is in a folder; a type view shows what
-  # you asked for. FilesController#flat_order relies on no symlink reaching it.
+  # you asked for. Library::Listing::Flat#order_by relies on no symlink reaching it.
   scope :with_extension, ->(exts) {
     next none if exts.empty?
 

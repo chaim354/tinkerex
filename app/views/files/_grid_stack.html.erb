@@ -11,8 +11,8 @@
   no file menu; its members are and do. The picture, the facts and the doors are the LATEST
   member's, and their names say so.
 %>
-<% latest = @node_by_id[stack.latest.node_id] %>
-<% info = @info_by_node[latest.node_id] %>
+<% latest = @listing.node_by_id[stack.latest.node_id] %>
+<% info = @listing.info_by_node[latest.node_id] %>
 <% dom = stack_dom_id(stack) %>
 <% renderable = Previews::Registry.for_filename(latest.name).present? %>
 <% ext_label = File.extname(latest.name).delete(".").upcase.first(4) %>
@@ -22,7 +22,7 @@
                  aria: { expanded: "false", controls: "#{dom}-open", label: "#{stack.name}, #{count}" },
                  data: (renderable ? thumb_cell_data(latest.node_id, ext_label) : {}).merge(action: "stack#toggle")) do %>
     <% if renderable %>
-      <% thumb = @thumb_by_node.thumb(latest.node_id) %>
+      <% thumb = @listing.thumb_by_node.thumb(latest.node_id) %>
       <%= render "thumb", thumb:, ext_label:, url: preview_src(thumb), photo: FileAttachment.photo?(latest.name) %>
     <% else %>
       <span class="thumb generic-thumb" aria-hidden="true"><%= ext_label.presence || "FILE" %></span>
@@ -42,7 +42,7 @@
 <section class="stack-open" id="<%= dom %>-open" hidden aria-label="<%= stack.name %>, <%= count %>">
   <div class="stack-open-head">
     <h3 class="stack-name"><%= stack.name %></h3>
-    <span class="muted stack-facts">opened · <%= count %><%= " in #{@folder_paths[latest.node_id].presence || "Library"}" if @flat %></span>
+    <span class="muted stack-facts">opened · <%= count %><%= " in #{@listing.folder_paths[latest.node_id].presence || "Library"}" if @listing.flat? %></span>
   </div>
   <div class="stack-open-actions">
     <%= link_to "Open latest", file_path(latest.node_id), class: "btn",
@@ -53,7 +53,7 @@
   </div>
   <div class="stack-open-grid">
     <% stack.members.each_with_index do |member, i| %>
-      <%= render "files/grid_item", node: @node_by_id[member.node_id], member: { role: i.zero? ? "latest" : "older" } %>
+      <%= render "files/grid_item", node: @listing.node_by_id[member.node_id], member: { role: i.zero? ? "latest" : "older" } %>
     <% end %>
   </div>
 </section>

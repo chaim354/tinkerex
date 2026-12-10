@@ -342,7 +342,7 @@ module Previews
     end
 
     # `from_info` is the same resolution over an answer the caller already holds — it must not
-    # ask the port a second time. FilesController#index has @info_by_node in hand, and a second
+    # ask the port a second time. Library::Listing has `info_by_node` in hand, and a second
     # stat_all there is a filesystem stat per node on share, doubled.
     test "from_info never touches the port" do
       FileLayer.current = FakeLayer.new(RuntimeError.new("should not be called"))

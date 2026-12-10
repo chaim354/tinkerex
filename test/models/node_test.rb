@@ -1,6 +1,6 @@
 require "test_helper"
 
-# Node.visible_entries — the display-filter scope FilesController#index and
+# Node.visible_entries — the display-filter scope Library::Listing and
 # Project::FolderListing both read. `.git`'s own marker rule and the dot-file toggle already
 # have their own coverage (files_git_marker_test.rb); this is the `*.ptr` rule stage 3 (S3-1) adds
 # beside them, plus the build-output rule stage 4 (S4-2) adds beside the dot-dirs

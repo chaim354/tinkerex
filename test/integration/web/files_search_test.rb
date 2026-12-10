@@ -49,8 +49,8 @@ module Web
       assert_select "header.topbar nav.breadcrumb [aria-current='page']", text: /Search “stl”/
       assert_select "nav.breadcrumb a[href=?]", files_path(folder: "dir-sub"), count: 0
       # THE FILES PAGE'S OWN SEARCH BOX, not the top bar's -- the top bar now posts to
-      # SearchController (stage 2, S2-5) and no longer echoes this page's own @q (shell_layout_test.rb
-      # pins the top bar's own contract; _topbar.html.erb explains why it must not reuse this ivar).
+      # SearchController (stage 2, S2-5) and no longer echoes this page's own query (shell_layout_test.rb
+      # pins the top bar's own contract; _topbar.html.erb explains why it must not echo one).
       assert_select ".files-toolbar form.files-search input[name='q'][value='stl']"
     end
 

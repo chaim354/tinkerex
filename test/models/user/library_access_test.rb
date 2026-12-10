@@ -29,6 +29,25 @@ class User::LibraryAccessTest < ActiveSupport::TestCase
     refute_same tree, @user.library_tree, "not memoised: a tree built before a mkdir must not answer after it"
   end
 
+  # Asked of a second account, so the listing's user can only be the receiver: the account setup
+  # made is the first row in the table, and a door that reached for it would pass on @user alone.
+  test "library_listing is Library::Listing.for this user, with the options as the caller gave them" do
+    later = User.create!(email: "lib-access-later-#{SecureRandom.hex(4)}@example.com",
+                         confirmed_at: Time.current, omniauth_signup: true)
+
+    flat = later.library_listing(exts: %w[stl], query: "leg", sort: "modified", dir: "desc", show_hidden: true)
+    assert_instance_of Library::Listing::Flat, flat
+    assert_same later, flat.user
+    assert_equal [ %w[stl], "leg", "modified", "desc" ], [ flat.exts, flat.query, flat.sort, flat.dir ]
+    assert_predicate flat, :show_hidden?
+
+    in_folder = @user.library_listing(sort: "type", dir: "asc", show_hidden: false)
+    assert_instance_of Library::Listing::InFolder, in_folder, "no filter and no search is one folder"
+    assert_same @user, in_folder.user
+    assert_equal [ [], nil, "type", "asc" ], [ in_folder.exts, in_folder.query, in_folder.sort, in_folder.dir ]
+    assert_not_predicate in_folder, :show_hidden?
+  end
+
   test "ensure_library_path! reaches Library::Folder.ensure_path! and returns its result" do
     result = Object.new
     seen = nil

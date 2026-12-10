@@ -5,9 +5,9 @@
   beneath its stack row (files/_list_stack) and hidden until the stack is opened in place
   (stack_controller.js). A member is the same row a file standing alone is: its link, its file
   menu, its poll cell and its Details all work on it, plus a Pull out action. Size/Version come
-  from @info_by_node (FileLayer::FileInfo), not Version rows: on share and s3 there are none.
+  from @listing.info_by_node (FileLayer::FileInfo), not Version rows: on share and s3 there are none.
 %>
-  <% info = @info_by_node[node.node_id] %>
+  <% info = @listing.info_by_node[node.node_id] %>
   <%= tag.tr(id: member && member[:id], class: ("stack-member" if member), hidden: member.present?) do %>
     <td class="col-name">
       <% if node.file? %>
@@ -15,7 +15,7 @@
             non-renderable file (pdf, txt, image, ...) renders as a plain name link, exactly
             as before — no thumbnail, and crucially no spinner the poll would chase forever. %>
         <% if Previews::Registry.for_filename(node.name).present? %>
-          <% thumb = @thumb_by_node.thumb(node.node_id) %>
+          <% thumb = @listing.thumb_by_node.thumb(node.node_id) %>
           <% ext_label = File.extname(node.name).delete(".").upcase.first(4) %>
           <%# FilesHelper#file_menu_data is the whole right-click menu — data-download-url puts
               "Download" in it (filemenu#open), from the same blob URL the row's own Download
@@ -31,7 +31,7 @@
               (FilesHelper#file_open_data), and right-click › Details opens the side panel, which
               is what makes them SELECTION ITEMS (FilesHelper#with_selection), as the grid's
               cards are; the folder link below is neither, and navigates into the folder. %>
-          <%= link_to file_path(node.node_id), class: [ "file-cell", ("is-selected" if node.node_id == @selected) ],
+          <%= link_to file_path(node.node_id), class: [ "file-cell", ("is-selected" if node.node_id == @listing.selected) ],
                       data: file_open_data(with_selection(thumb_cell_data(node.node_id, ext_label)
                               .merge(file_menu_data(node, @addon_origins[node.node_id])), node.node_id)) do %>
             <%= render "thumb", thumb:, ext_label:, url: preview_src(thumb), photo: FileAttachment.photo?(node.name) %>
@@ -40,10 +40,10 @@
         <% else %>
           <%# The plain-link branch: a menu, but no poll cell — there is no thumbnail to wait
               for. The branch that is easy to forget, and was forgotten first time round. %>
-          <%= link_to node.name, file_path(node.node_id), class: ("is-selected" if node.node_id == @selected),
+          <%= link_to node.name, file_path(node.node_id), class: ("is-selected" if node.node_id == @listing.selected),
                       data: file_open_data(with_selection(file_menu_data(node, @addon_origins[node.node_id]), node.node_id)) %>
         <% end %>
-        <%= render "note_badge", count: @note_counts[node.node_id] %>
+        <%= render "note_badge", count: @listing.note_counts[node.node_id] %>
     <%# A MEMBER SAYS WHICH IT IS, as the screens draw an opened stack; a file the maker pulled out
         of its stack offers to put it back, quietly, where it is listed (spec §9). %>
     <%# PULL OUT sits here, beside the role, rather than among the row's actions: it is quiet, as Put
@@ -52,14 +52,14 @@
       <span class="stack-role"><%= member[:role] %></span>
       <%= button_to "Pull out", file_stack_exclusion_path(node.node_id), method: :post, class: "linkbtn stack-pull-out",
                     form_class: "stack-pull-out-form", aria: { label: "Pull #{node.name} out of its stack" } %>
-    <% elsif @stacks.pulled_out?(node.node_id) %>
+    <% elsif @listing.stacks.pulled_out?(node.node_id) %>
       <%= button_to "Put back", file_stack_exclusion_path(node.node_id), method: :delete,
                     class: "linkbtn stack-put-back", form_class: "stack-put-back-form",
                     aria: { label: "Put #{node.name} back in its stack" } %>
     <% end %>
       <% else %>
         <%# A folder row navigates INTO the folder (?folder=<node_id>), it does not open a
-            file preview. Same node_id key #index scopes children on.
+            file preview. Same node_id key Library::Listing::InFolder scopes children on.
 
             #folder_menu_data, NOT #file_menu_data - a folder has no note popover, no blob and
             no addon origin, so Delete is its whole right-click menu. It gets no
@@ -75,9 +75,9 @@
     <%# Where this file actually lives — a flat list without it is unnavigable. The link goes
         to that folder, so the flat view doubles as a way to FIND things. A file at the
         library root has no path, so it names the root the breadcrumb already calls "Library". %>
-    <% if @flat %>
+    <% if @listing.flat? %>
       <td class="muted col-folder">
-        <%= link_to(@folder_paths[node.node_id].presence || "Library",
+        <%= link_to(@listing.folder_paths[node.node_id].presence || "Library",
                     files_path(folder: node.parent_node_id)) %>
       </td>
     <% end %>

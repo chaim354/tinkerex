@@ -12,7 +12,7 @@ module Web
   # the only fix is rendering fewer rows.
   class FilesPaginationTest < ActionDispatch::IntegrationTest
     PASSWORD = "correct horse battery staple".freeze
-    PER = FilesController::FOLDER_PAGE
+    PER = Library::Listing::FOLDER_PAGE
 
     setup do
       # A hermetic library for this suite. It pinned embedded chunk until Arc D Part 2; with that

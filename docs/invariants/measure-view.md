@@ -279,7 +279,7 @@
   directly cannot see this; `test/integration/web/maker_page_thumbnails_test.rb` drives real page
   requests for exactly that gap.
 - **`Previews::ThumbnailMap` is the one implementation of both the revision filter and the
-  backfill, and `FilesController` calls it rather than keeping its own.** Every thumbnail map goes
+  backfill, and `Library::Listing` calls it rather than keeping its own.** Every thumbnail map goes
   through it — the Files page, the Models page, the project covers, `ProjectsController#show`'s two
   maps — so a new caller gets the enqueue without knowing to ask. A caller with its own copy
   regresses both ways: a missing row spins forever (`/files/thumbnails` omits a row-less node, so
@@ -287,7 +287,7 @@
   served as the current thumbnail. The enqueue belongs to the service, not the callers (§14d),
   because its inputs are what this class computes and does not expose. Two consequences to keep:
   **`from_info`'s `backfill:` is REQUIRED, not defaulted**, because its two callers disagree and both
-  wrong answers are silent (`#index` must self-heal; `Files::ThumbnailsController#index` is polled
+  wrong answers are silent (`Library::Listing` must self-heal; `Files::ThumbnailsController#index` is polled
   every 2 s for 40 ticks and must not write) — guarded by driving the real endpoint, since no unit
   test of the map can see which flag an action passes; and the **renderable-only check earns its
   place at the BUDGET, not at correctness** — `Enqueue` already refuses a name no renderer handles,

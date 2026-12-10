@@ -42,7 +42,7 @@ module Web
     end
 
     # The flat view's Folder column, keyed by file name. Third cell: Name, Type, Folder — see
-    # files/_list.html.erb, where the column is emitted only when @flat.
+    # files/_list.html.erb, where the column is emitted only when `@listing.flat?`.
     def folder_labels
       css_select("table.files tbody tr").to_h do |row|
         cells = row.css("td")
@@ -267,7 +267,7 @@ module Web
       assert_equal few, many, "the flat view's query count grew with the number of rows"
     end
 
-    # A corrupt parent chain must not take the page down. `folder_paths_for` asks
+    # A corrupt parent chain must not take the page down. `Library::Listing::Flat#folder_paths` asks
     # Library::Tree, whose walk carries the cycle guard; folder_crumbs carries its own for the
     # same reason.
     #
@@ -661,7 +661,7 @@ module Web
 
     def count_queries(&) = captured_sql(&).size
 
-    # Swap one of FilesController's bounds for the duration of a block. Seeding 2001 files to reach
+    # Swap one of the Files page's bounds for the duration of a block. Seeding 2001 files to reach
     # FLAT_LIMIT, or 101 to reach BACKFILL_LIMIT, would cost more than the whole rest of this file;
     # shrinking the constant is the cheap honest way to reach the branch.
     #
@@ -680,7 +680,7 @@ module Web
       owner.const_set(name, original)
     end
 
-    def with_flat_limit(limit, &) = with_const(FilesController, :FLAT_LIMIT, limit, &)
+    def with_flat_limit(limit, &) = with_const(Library::Listing, :FLAT_LIMIT, limit, &)
 
     # The cap lives on `Previews::ThumbnailMap`, not this controller — the 3D models and
     # Projects pages back onto the same class and get the same budget. Both tests below still

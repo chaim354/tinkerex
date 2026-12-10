@@ -124,11 +124,11 @@ module Web
       assert_select ".toolbar-count", text: "5 matches in 2 entries"
     end
 
-    # A PAGED FOLDER PAGES FIGURES (FilesController#index): every member but the one the name order
+    # A PAGED FOLDER PAGES FIGURES (Library::Listing::InFolder): every member but the one the name order
     # puts first leaves the paged query, so page one holds a full page of FIGURES, the count and the
     # pager say figures, and no stack is cut in two by a page edge.
     test "a paged folder pages figures, and a stack is never split across a page edge" do
-      per = FilesController::FOLDER_PAGE
+      per = Library::Listing::FOLDER_PAGE
       big = @user.nodes.create!(node_id: "d-big", name: "big", kind: "dir", mtime: 1, size: 0)
       (per - 5).times { |i| @user.nodes.create!(node_id: "b-#{i}", name: format("a%04d.stl", i), kind: "file", parent_node_id: big.node_id, mtime: 1, size: 1) }
       # Ten stacks of three whose names sort across page one's end: m00 v1, m00 v2, m00 v3, m01 ...

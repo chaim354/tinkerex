@@ -114,11 +114,11 @@ module Web
     # every assertion there green.
     test "a file on another page of a paged folder is ignored there and selected on its own page" do
       shelf = @user.nodes.create!(node_id: "dir-shelf", name: "shelf", kind: "dir", mtime: 1, size: 0)
-      (FilesController::FOLDER_PAGE + 1).times do |i|
+      (Library::Listing::FOLDER_PAGE + 1).times do |i|
         @user.nodes.create!(node_id: format("n-p%04d", i), name: format("p%04d.stl", i), kind: "file",
                             mtime: 1, size: 1, parent_node_id: shelf.node_id)
       end
-      last = format("n-p%04d", FilesController::FOLDER_PAGE)
+      last = format("n-p%04d", Library::Listing::FOLDER_PAGE)
 
       get files_path(folder: shelf.node_id, selected: last)
       assert_select "nav.pager"

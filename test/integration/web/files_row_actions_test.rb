@@ -61,15 +61,16 @@ module Web
       end
     end
 
-    # THE ROW'S DETAILS ON A PAGED FOLDER CARRIES ITS PAGE: #index honours `selected` only for a file
-    # in the rows it renders, so a Details link to page 1 for a file on page 2 would open nothing.
+    # THE ROW'S DETAILS ON A PAGED FOLDER CARRIES ITS PAGE: Library::Listing#selected honours an id
+    # only for a file in the rows the page draws, so a Details link to page 1 for a file on page 2
+    # would open nothing.
     test "a Details link on page two of a folder stays on page two" do
       shelf = @user.nodes.create!(node_id: "d-shelf", name: "shelf", kind: "dir")
-      (FilesController::FOLDER_PAGE + 1).times do |i|
+      (Library::Listing::FOLDER_PAGE + 1).times do |i|
         @user.nodes.create!(node_id: format("n-p%04d", i), name: format("p%04d.stl", i), kind: "file",
                             mtime: 1, size: 1, parent_node_id: shelf.node_id)
       end
-      last = format("n-p%04d", FilesController::FOLDER_PAGE)
+      last = format("n-p%04d", Library::Listing::FOLDER_PAGE)
       get files_path(folder: shelf.node_id, page: 2, view: "list")
       assert_select "a.row-action[data-selection-id=?][href=?]", last,
                     files_path(folder: shelf.node_id, selected: last, page: 2)

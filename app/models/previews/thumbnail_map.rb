@@ -8,7 +8,7 @@ module Previews
   # catalog-only on all three adapters, so that cannot fire today; app/models/current.rb lists the
   # setters that can.)
   #
-  # This is the one implementation; `FilesController` and every other grid call it rather than
+  # This is the one implementation; `Library::Listing` and every other grid call it rather than
   # keeping a copy of the rules below, so a door cannot silently lack one.
   #
   # The backfill lives here, not in the controllers, because its inputs are what this class
@@ -41,12 +41,12 @@ module Previews
       from_info(user, ids, info, backfill: true)
     end
 
-    # For a caller that already holds the port's answer (`FilesController` passes `@info_by_node`),
-    # so the port is not stat'd twice per request.
+    # For a caller that already holds the port's answer (`Library::Listing` passes its
+    # `info_by_node`), so the port is not stat'd twice per request.
     #
     # `backfill:` is required, not defaulted, because the two callers disagree and the wrong answer
-    # is silent: `FilesController#index` must self-heal, `Files::ThumbnailsController#index` must
-    # not, since it is polled every few seconds and would write on every tick.
+    # is silent: `Library::Listing#thumb_by_node` must self-heal, `Files::ThumbnailsController#index`
+    # must not, since it is polled every few seconds and would write on every tick.
     #
     # `node_ids` is walked in order, so the budget goes to what the user sees first.
     def self.from_info(user, node_ids, info, backfill:)

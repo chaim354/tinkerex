@@ -84,7 +84,8 @@ module Web
     # "Kind" and render `node.kind` — "file" on every file row. Making it the sortable "Type"
     # header without changing the cell would leave a column whose every visible value is the same
     # word while the rows around it reorder: the sort would read as broken, and the header would
-    # be lying about what it sorts by (FilesController#sort_key's "type" branch is the extension).
+    # be lying about what it sorts by (Library::Listing::InFolder#sort_key's "type" branch is the
+    # extension).
     test "the Type column shows the extension the Type header sorts by" do
       # An extension-less file is the case with nothing to show; it must read as the same em-dash
       # every other empty cell in this table uses, not as a blank the eye reads as a broken cell.
@@ -100,7 +101,7 @@ module Web
     end
 
     # RUBY'S sort_by IS NOT STABLE, and this is the fixture that proves the index tiebreak in
-    # FilesController#sort_nodes is load-bearing rather than decorative. Ties alone are not enough
+    # Library::Listing::InFolder#sort_nodes is load-bearing rather than decorative. Ties alone are not enough
     # to show it (an all-equal array comes back in order), so this is a REALISTIC shape: a folder
     # of 18 files whose extensions cycle through three values. Drop the `, i` from the first
     # sort_by and the groups come back internally scrambled — f16 before f01 — which on a real
@@ -178,7 +179,7 @@ module Web
     # sort_key's `else` branch is the name sort, so an unrecognised key falls through to the same
     # ORDER the default produces whether or not resolve_sort ever whitelisted it — an order-only
     # assertion here would stay green with SORTS deleted. What the whitelist alone decides is the
-    # value @sort carries into the view: junk marks NO column active, the default marks Name.
+    # value `@listing.sort` carries into the view: junk marks NO column active, the default marks Name.
     test "junk sort and dir params fall back to the default" do
       get files_path(sort: "'; DROP TABLE nodes; --", dir: "sideways")
       assert_response :success

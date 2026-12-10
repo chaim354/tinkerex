@@ -11,8 +11,8 @@
   member's (Node::VersionStacks: the newest that is not a backup or a copy), and their names say
   which file they act on.
 %>
-<% latest = @node_by_id[stack.latest.node_id] %>
-<% info = @info_by_node[latest.node_id] %>
+<% latest = @listing.node_by_id[stack.latest.node_id] %>
+<% info = @listing.info_by_node[latest.node_id] %>
 <% dom = stack_dom_id(stack) %>
 <% member_ids = stack.members.each_index.map { |i| "#{dom}-#{i}" } %>
 <% renderable = Previews::Registry.for_filename(latest.name).present? %>
@@ -23,7 +23,7 @@
                    aria: { expanded: "false", controls: member_ids.join(" ") },
                    data: (renderable ? thumb_cell_data(latest.node_id, ext_label) : {}).merge(action: "stack#toggle")) do %>
       <% if renderable %>
-        <% thumb = @thumb_by_node.thumb(latest.node_id) %>
+        <% thumb = @listing.thumb_by_node.thumb(latest.node_id) %>
         <%= render "thumb", thumb:, ext_label:, url: preview_src(thumb), photo: FileAttachment.photo?(latest.name) %>
       <% end %>
       <%# The name and its chip in one box, so a narrow column wraps them as words rather than
@@ -32,9 +32,9 @@
     <% end %>
   </td>
   <td class="muted col-type"><%= file_type_label(latest) %></td>
-  <% if @flat %>
+  <% if @listing.flat? %>
     <td class="muted col-folder">
-      <%= link_to(@folder_paths[latest.node_id].presence || "Library", files_path(folder: latest.parent_node_id)) %>
+      <%= link_to(@listing.folder_paths[latest.node_id].presence || "Library", files_path(folder: latest.parent_node_id)) %>
     </td>
   <% end %>
   <td class="num muted col-size"><%= info.content_token ? number_to_human_size(info.size) : "—" %></td>
@@ -51,6 +51,6 @@
   </td>
 </tr>
 <% stack.members.each_with_index do |member, i| %>
-  <%= render "files/list_row", node: @node_by_id[member.node_id],
+  <%= render "files/list_row", node: @listing.node_by_id[member.node_id],
              member: { id: member_ids[i], role: i.zero? ? "latest" : "older" } %>
 <% end %>
