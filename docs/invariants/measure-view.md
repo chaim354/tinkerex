@@ -280,7 +280,7 @@
   requests for exactly that gap.
 - **`Previews::ThumbnailMap` is the one implementation of both the revision filter and the
   backfill, and `Library::Listing` calls it rather than keeping its own.** Every thumbnail map goes
-  through it — the Files page, the Models page, the project covers, `ProjectsController#show`'s two
+  through it — the Files page, the Models page, the project covers, the project page's two
   maps — so a new caller gets the enqueue without knowing to ask. A caller with its own copy
   regresses both ways: a missing row spins forever (`/files/thumbnails` omits a row-less node, so
   the client's `if (!entry) continue` gives up after 40 polls, still spinning) and a stale row is

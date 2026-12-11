@@ -7,7 +7,7 @@
 # its way back is the editor's Show control. This also keeps hiding a panel free of queries
 # (page_query_budget_test.rb compares the two layouts).
 #
-# The editor link lands on a ghosted, empty panel: ProjectsController#show skips a hidden panel's
+# The editor link lands on a ghosted, empty panel: Project::Hub skips a hidden panel's
 # loads in edit mode too, so the rows appear only once the maker presses Show and saves.
 #
 # An empty panel is not listed. At most one COUNT per preset-hidden panel (two for the BOM), and

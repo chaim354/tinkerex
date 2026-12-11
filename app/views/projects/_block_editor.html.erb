@@ -54,7 +54,7 @@
     <%# THE ONE PLACE A MISSING PICTURE IS SAID OUT LOUD. The read partial renders nothing at all
         for this block (projects/_block_panel's own header says why); here the maker can fix it, so
         here is where the sentence belongs. %>
-    <% if block&.node_id.present? && @page_nodes[block.node_id].nil? %>
+    <% if block&.node_id.present? && @hub.page_nodes[block.node_id].nil? %>
       <p class="muted block-missing">This block's picture is not in the folder any more; pick another.</p>
     <% end %>
     <label class="field"><span>Caption</span>
@@ -64,16 +64,16 @@
     <%# ANY FILE IN THE PROJECT FOLDER, BY ITS PATH THERE (2026-11-19, embedded files). A <select>, not
         the image picker's thumbnails: a folder of firmware, sheets and notes is a list of names, and the
         path is what tells `docs/notes.md` from `firmware/notes.md`. The option's value is the node id
-        the draft carries; @folder_files is Project::FolderListing#folder_file_paths, the same map
+        the draft carries; @hub.folder_files is Project::FolderListing#folder_file_paths, the same map
         the layout text names a file block's file by. %>
     <label class="field"><span>File</span>
       <select data-field="file" data-action="change->layout-editor#field">
         <option value="">Choose a file from the project folder…</option>
-        <% @folder_files.each do |node_id, path| %>
+        <% @hub.folder_files.each do |node_id, path| %>
           <option value="<%= node_id %>"<%= " selected" if block&.node_id == node_id %>><%= path %></option>
         <% end %>
       </select></label>
-    <% if block&.node_id.present? && !@folder_files.key?(block.node_id) %>
+    <% if block&.node_id.present? && !@hub.folder_files.key?(block.node_id) %>
       <p class="muted block-missing">This block's file is not in the project folder any more; pick another.</p>
     <% end %>
     <label class="field"><span>Heading</span>

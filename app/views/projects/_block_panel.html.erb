@@ -17,8 +17,8 @@
   block (a ProjectBlock).
 %>
 <%# A FILE BLOCK FOLLOWS THE IMAGE BLOCK'S RULE (2026-11-19, embedded files): its node comes out of the
-    same @page_nodes union, and a file that is not live renders no section at all. %>
-<% node = %w[image file].include?(block.kind) ? @page_nodes[block.node_id] : nil %>
+    same @hub.page_nodes union, and a file that is not live renders no section at all. %>
+<% node = %w[image file].include?(block.kind) ? @hub.page_nodes[block.node_id] : nil %>
 <% unless %w[image file].include?(block.kind) && node.nil? %>
   <section class="panel block-panel block--<%= block.kind %>" id="<%= key %>">
     <% case block.kind %>
@@ -29,7 +29,7 @@
           the file's bytes, an unresolvable one plain text — never a dangling href (found in
           review: with no resolver every relative link silently became text, which was neither
           resolved nor "as written"). ProjectsHelper#project_markdown is the README panel's renderer. %>
-      <div class="markdown"><%= project_markdown(block.body, @listing) %></div>
+      <div class="markdown"><%= project_markdown(block.body, @hub.listing) %></div>
     <% when "link" %>
       <%# `target: "_blank"` WITH `rel: "noopener"`: a link block points off this site, and an
           off-site page opened without noopener can reach back through `window.opener`. The
@@ -55,8 +55,8 @@
         <% else %>
           <%= link_to file_path(node.node_id), class: "file-cell block-thumb",
                       data: file_open_data(thumb_cell_data(node.node_id, ext)) do %>
-            <%= render "files/thumb", thumb: @page_thumbs.thumb(node.node_id), ext_label: ext,
-                       url: preview_src(@page_thumbs.thumb(node.node_id)) %>
+            <%= render "files/thumb", thumb: @hub.page_thumbs.thumb(node.node_id), ext_label: ext,
+                       url: preview_src(@hub.page_thumbs.thumb(node.node_id)) %>
           <% end %>
         <% end %>
         <% if block.caption.present? %><figcaption class="muted"><%= block.caption %></figcaption><% end %>

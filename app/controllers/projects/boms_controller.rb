@@ -1,6 +1,6 @@
 module Projects
   # The bill of materials' full page: every line, where the project page's panel shows only
-  # PANEL_CAP. Read-only. A GET never creates a BOM; Project#current_bom answers nil for a project
+  # Project::Hub::BOM_PANEL_CAP. Read-only. A GET never creates a BOM; Project#current_bom answers nil for a project
   # with none, and the view renders the empty state and the composer, as the panel does.
   class BomsController < ApplicationController
     # The page's own live-node index for file line targets (PageNodes).

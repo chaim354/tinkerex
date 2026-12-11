@@ -1,9 +1,9 @@
 <%#
   The project page's BOM panel (stage 2, S2-4): a capped table plus the composer, sharing
   projects/_bom_lines with the full page (projects/boms/show.html.erb) so the two surfaces can
-  never render differently. ProjectsController#show loads @bom / @bom_lines / @bom_lines_shown /
-  @bom_rollup / @items / @suppliers and folds the bom's file-line node ids into the page's ONE
-  PageNodes union (@page_nodes) — this partial issues no query of its own.
+  never render differently. Project::Hub loads @hub.bom / @hub.bom_lines / @hub.bom_lines_shown /
+  @hub.bom_rollup / @hub.items / @hub.suppliers and folds the bom's file-line node ids into the page's ONE
+  PageNodes union (@hub.page_nodes) — this partial issues no query of its own.
 
   THE COMPOSER IS IN THE HEAD, EMPTY OR NOT (2026-11-02, the UX audit's C4/C5): "+ Add panel →
   Bill of materials" opened this panel with its heading and Open and no way to add the first line,
@@ -11,21 +11,21 @@
   projects/_bom_composer now, a direct child of `.panel-head` like every panel's composer, so it
   sits on the right while closed and takes the row beneath the title when open (pages/projects.css).
 %>
-<section class="panel bom-panel<%= " panel--quiet" if @bom_lines.empty? %>" id="project-bom">
+<section class="panel bom-panel<%= " panel--quiet" if @hub.bom_lines.empty? %>" id="project-bom">
   <div class="panel-head">
-    <h2><%= panel_title(@panel_layout, "bom") %></h2>
-    <% if @bom %>
-      <span class="bom-rev mono muted">rev <%= @bom.revision %></span>
+    <h2><%= panel_title(@hub.panel_layout, "bom") %></h2>
+    <% if @hub.bom %>
+      <span class="bom-rev mono muted">rev <%= @hub.bom.revision %></span>
     <% end %>
     <%= link_to "Open", project_bom_path(@project), class: "btn small" %>
-    <%= render "projects/bom_composer", project: @project, items: @items, suppliers: @suppliers %>
+    <%= render "projects/bom_composer", project: @project, items: @hub.items, suppliers: @hub.suppliers %>
   </div>
-  <%= panel_intro(@panel_layout, "bom") %>
+  <%= panel_intro(@hub.panel_layout, "bom") %>
 
   <%# QUIET AT ZERO (stage 4, S4-1): the empty BOM panel is its heading, Open and the composer.
       projects/_bom_lines is SHARED with the BOM page, whose own empty state says "No lines yet". %>
-  <% if @bom_lines.any? %>
-    <%= render "projects/bom_lines", lines: @bom_lines, shown: @bom_lines_shown, rollup: @bom_rollup,
-               nodes: @page_nodes, project: @project, bom: @bom, more_path: project_bom_path(@project) %>
+  <% if @hub.bom_lines.any? %>
+    <%= render "projects/bom_lines", lines: @hub.bom_lines, shown: @hub.bom_lines_shown, rollup: @hub.bom_rollup,
+               nodes: @hub.page_nodes, project: @project, bom: @hub.bom, more_path: project_bom_path(@project) %>
   <% end %>
 </section>

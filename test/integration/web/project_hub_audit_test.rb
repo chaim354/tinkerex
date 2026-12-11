@@ -325,7 +325,7 @@ module Web
     # spends the accent. Expected: 0  Actual: 1`.
     test "no panel composer carries the accent" do
       project = @user.projects.create!(name: "Lamp")
-      ProjectsController::ON_DEMAND.each do |key|
+      Project::Hub::ON_DEMAND.each do |key|
         get project_path(project, add: key)
         assert_select "details.composer .primary", 0, "?add=#{key}'s composer spends the accent"
       end

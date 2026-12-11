@@ -13,6 +13,8 @@ class ProjectBlock < ApplicationRecord
   # own viewer — the file page's preview area in a frame, or an HTML file running in the sandbox
   # (projects/_block_panel). An `image` block stays its own kind: a figure with a caption, not a viewer.
   KINDS = %w[text link image file].freeze
+  # What the editor calls each kind of block.
+  LABELS = { "text" => "Text block", "link" => "Link", "image" => "Image", "file" => "File" }.freeze
   HEADING_MAX = 80
   LINE_MAX = 200
   BODY_MAX = 20 * 1024
@@ -44,6 +46,13 @@ class ProjectBlock < ApplicationRecord
   def self.new_key = SecureRandom.hex(6)
 
   def layout_key = Project::Kind.block_key(key)
+
+  # What the editor calls this block. A block has no PANEL_LABELS entry and no folder name to fall
+  # back on, and the heading is what tells two text blocks apart in an aria label.
+  def label
+    name = LABELS.fetch(kind, "Block")
+    heading.present? ? "#{name}: #{heading}" : name
+  end
 
   private
 

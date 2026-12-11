@@ -130,7 +130,7 @@ module Web
       # below, whose own per-iteration `.git` marker (line ~127) already grows the NUMBER of
       # repo? dirs with N, for an unrelated reason (S3-1's nesting-depth coverage). That
       # pre-existing growth is why RepoCard's root-node lookup MUST be one batched
-      # `WHERE node_id IN (...)` in ProjectsController#show rather than one query per repo — an
+      # `WHERE node_id IN (...)` in Project::Hub#repo_roots rather than one query per repo — an
       # O(repos) query would already fail this guard today, before this line ever ran, the moment
       # a real project holds more than one repository. The README read itself is a PORT call
       # (`FileLayer.current.read`, i.e. `File.binread`), never `sql.active_record`, so it cannot
@@ -176,11 +176,11 @@ module Web
                           size: 1, mtime: 1_700_000_000_000_000_000)
       project.update_column(:cover_node_id, "cover-img")
       # STAGE 2, S2-4: the BOM panel grows too -- one line per iteration, CYCLING through the
-      # three kinds (not all three every time) so the total stays UNDER Projects::BomLinesController
-      # ::PANEL_CAP at the small size. The panel caps its table at PANEL_CAP rows, so a seed that
+      # three kinds (not all three every time) so the total stays UNDER Project::Hub::BOM_PANEL_CAP
+      # at the small size. The panel caps its table at BOM_PANEL_CAP rows, so a seed that
       # already exceeds the cap at BOTH sizes would saturate `shown` at the same row count either
       # way and make a per-row N+1 invisible to this measurement -- probed, not assumed: with all
-      # three kinds added every iteration (9 lines at SMALL=3, already past PANEL_CAP=8), a
+      # three kinds added every iteration (9 lines at SMALL=3, already past BOM_PANEL_CAP=8), a
       # deliberately reintroduced per-row node lookup in the view stayed GREEN here.
       bom = project.boms.create!(user: @user)
       # STAGE 5, THE FOLDER PANELS (2026-09-08): ONE FOLDER HELD AT THE `list` VIEW, whose ROWS grow
@@ -350,11 +350,15 @@ module Web
     # inequality rather than a literal for the same reason every other budget here avoids one: the
     # counts differ per LIBRARY_BACKEND (§14e), and what is asserted is that the skip HAPPENS.
     #
-    # FOUR PANELS AND NO MORE (calculations joined 2026-10-21). @tasks and @sheets are counted by
-    # the page's stats line and
-    # @entries is read by Project::Photos, so skipping any of those three would change a
-    # surface other than its own panel — ProjectsController#show says so at each site.
-    test "hiding bom, wiring, releases and calculations skips their controller loads" do
+    # FOUR PANELS AND NO MORE (calculations joined 2026-10-21). The hub's tasks and sheets are
+    # counted by the page's stats line and its entries are read by Project::Photos, so skipping any
+    # of those three would change a surface other than its own panel — Project::Hub says so at each.
+    #
+    # ON THE PAGE A HIDDEN PANEL IS NOT DRAWN, SO MOST OF ITS READERS ARE NEVER ASKED; the gates
+    # this test can see are the ones another surface reaches (the BOM's lines, through the page's
+    # node index). Each reader's own gate, which the editor's ghost panels depend on, is pinned
+    # reader by reader in test/models/project/hub_test.rb.
+    test "hiding bom, wiring, releases and calculations skips their loads" do
       project = @user.projects.create!(name: "Skippable", status: "active")
       project_folder_rows!(@user, project)
       bom = project.boms.create!(user: @user)
@@ -377,12 +381,12 @@ module Web
 
       assert_operator hidden, :<, shown,
                       "a hidden panel still paid for its loads: #{hidden} queries hidden against " \
-                      "#{shown} shown. ProjectsController#show gates @bom/@bom_lines/@items/" \
-                      "@suppliers, @releases/@release_repos, @connections and @calculations on @panel_layout."
+                      "#{shown} shown. Project::Hub gates bom/bom_lines/items/suppliers, " \
+                      "releases/release_repos, connections and calculations on its panel_layout."
 
       # ONE PANEL AT A TIME, BECAUSE THE ASSERTION ABOVE IS AN AGGREGATE AND AN AGGREGATE CANNOT
-      # SEE ONE GATE GO. Measured rather than reasoned: with `bom_shown = true` restored in
-      # ProjectsController#show — the single mutation this guard was written against — the three
+      # SEE ONE GATE GO. Measured rather than reasoned: with the BOM's gate forced open
+      # (then in ProjectsController#show) — the single mutation this guard was written against — the three
       # hidden panels still saved the wiring and releases loads, so `hidden < shown` held and the
       # guard stayed GREEN over a gate that had stopped working. Each key below is compared against
       # the same `shown`, so each of the three gates carries weight on its own; a strict inequality
@@ -395,13 +399,18 @@ module Web
         assert_operator alone, :<, shown,
                         "hiding #{key} alone changed nothing: #{alone} queries with it hidden " \
                         "against #{shown} with every panel shown. Its load in " \
-                        "ProjectsController#show is no longer gated on @panel_layout."
+                        "Project::Hub is no longer gated on the layout."
       end
     end
 
     # THE EDIT PAGE COSTS WHAT THE PAGE COSTS (2026-09-09, the page editor): the same action, one
     # flag, and a strip that reads only what the page already loaded. Measured as a difference with
     # the page rather than as a literal, so the three legs' differing baselines cannot pin one.
+    #
+    # LIKE WITH LIKE: the page is measured with its empty BOM panel opened (?add=bom). The editor
+    # draws every panel, and the plain page leaves an empty on-demand one out together with the two
+    # reads only its composer makes (the inventory and supplier choices), since Project::Hub loads
+    # a reader on first use. The last assertion pins that saving: exactly those two reads.
     test "projects#show in edit mode costs no more queries than the page, and stays constant in folders" do
       project = @user.projects.create!(name: "Edit budget")
       folder = project_folder_rows!(@user, project)
@@ -417,8 +426,9 @@ module Web
       # KEPT, like the file's other warm-ups: with show_exceptions :rescuable a 404 renders instead
       # of raising, so a broken edit route would otherwise count queries on a page that never drew.
       assert_response :success
-      get project_path(project)
-      page = count_queries { get project_path(project) }
+      get project_path(project, add: "bom")
+      page = count_queries { get project_path(project, add: "bom") }
+      plain = count_queries { get project_path(project) }
       small = count_queries { get edit_layout_project_path(project) }
       seed.call(3)
       get edit_layout_project_path(project)
@@ -426,11 +436,14 @@ module Web
 
       assert_operator small, :<=, page + 1, "edit mode: #{small} vs page: #{page}"
       assert_equal small, large, "the edit page must not grow with folders (#{small} → #{large})"
+      assert_equal 2, page - plain,
+                   "an absent BOM panel should cost the page neither of its composer's two reads " \
+                   "(inventory items, suppliers): #{plain} plain against #{page} with the panel opened"
     end
 
     # CONTENT BLOCKS ARE ONE QUERY PER RENDER, WHATEVER THEIR NUMBER (2026-09-09; spec §8), on all
     # THREE renders that draw them — and the three are budgeted in one test because they are three
-    # different readers of the same rows: ProjectsController#show's ivars, the same action with the
+    # different readers of the same rows: the maker's Project::Hub, the same action with the
     # editors and the pickers on, and Project::Publication, which shares no eager load with either.
     #
     # WHAT COULD GROW: the blocks themselves; an image block's picture, which must join the page's
@@ -524,7 +537,7 @@ module Web
 
     # STAGE 3, S3-4: THE SAME PROJECT, READ BY A STRANGER. Not a duplicate of the budget above: the
     # public page is a DIFFERENT reader over the same rows (Project::Publication, not
-    # ProjectsController#show's ivars), and the two share no eager load — every panel it renders is
+    # the maker's Project::Hub), and the two share no eager load — every panel it renders is
     # its own query. It is also the page most exposed to an N+1, being the one a link on the
     # internet points at.
     #
@@ -692,7 +705,7 @@ module Web
           release.files.create!(user: @user, node_id: id, name: "#{id}.stl", path: "#{id}.stl",
                                 content_token: "h-#{id}", size: 1)
           # ONE BOM LINE PER ITERATION, CYCLING THE THREE KINDS. The public table has NO cap (unlike
-          # the private panel's PANEL_CAP), and the design-file kind is the expensive one: the
+          # the private panel's BOM_PANEL_CAP), and the design-file kind is the expensive one: the
           # partial asks `pub.permits?` for every such line so it can decide between a link and
           # plain text, which is exactly where a per-row existence check hides.
           case i % 3

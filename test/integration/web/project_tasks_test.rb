@@ -178,7 +178,9 @@ module Web
       assert_response :success
       assert_equal "text/vnd.turbo-stream.html", response.media_type
       assert_select "turbo-stream[action=replace][target=project-tasks]", count: 1
-      assert_match(/Print base/, response.body)
+      # In the panel's own list, not merely somewhere in the response: the notice toast names the
+      # task too, so a body match stays green over a panel streamed with no tasks at all.
+      assert_includes response.body.scan(%r{<span class="task-title">([^<]*)</span>}).flatten, "Print base"
       # The rest of the page is genuinely absent — not merely not asserted.
       assert_no_match(/attachments-panel/, response.body)
       assert_no_match(/build-log/, response.body)

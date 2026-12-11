@@ -7,9 +7,9 @@
   its "New sheet…" placeholder. A sheet with no name still gets one ("Sheet 2"), so the field is
   optional and says so.
 %>
-<section class="panel sheets-panel<%= " panel--quiet" if @sheets.empty? %>" id="project-sheets">
+<section class="panel sheets-panel<%= " panel--quiet" if @hub.sheets.empty? %>" id="project-sheets">
   <div class="panel-head">
-    <h2><%= panel_title(@panel_layout, "sheets") %></h2>
+    <h2><%= panel_title(@hub.panel_layout, "sheets") %></h2>
     <details class="composer sheet-add">
       <summary class="btn small" aria-label="Add a sheet">Add…</summary>
       <%# text_field_tag, not f.text_field: this form has no model object, and the controller reads
@@ -23,11 +23,11 @@
       <% end %>
     </details>
   </div>
-  <%= panel_intro(@panel_layout, "sheets") %>
+  <%= panel_intro(@hub.panel_layout, "sheets") %>
 
   <%# QUIET AT ZERO (stage 4, S4-1): no sheets is the heading and the composer, which already says
       what one is for -- the sentence under it named three uses and took a whole panel to do it. %>
-  <% @sheets.each do |sheet| %>
+  <% @hub.sheets.each do |sheet| %>
     <div class="sheet-row">
       <%= link_to sheet.name, sheet_path(sheet) %>
       <span class="muted"><%= sheet.cells.size %> rows</span>

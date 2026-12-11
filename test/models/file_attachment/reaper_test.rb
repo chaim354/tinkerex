@@ -1,7 +1,7 @@
 require "test_helper"
 
 # The destructive half of "a deleted file leaves its projects". The panel stops SHOWING a dead
-# attachment immediately (ProjectsController#show); this is what eventually destroys the row, and
+# attachment immediately (Project::Hub#attachments); this is what eventually destroys the row, and
 # the whole design question is how long "eventually" is — see Node::Dead.
 class AttachmentReaperTest < ActiveSupport::TestCase
   setup do

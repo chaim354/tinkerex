@@ -3,24 +3,24 @@
   the Recently changed row first (slice 6 — the newest files ANYWHERE under the folder, the one
   part of this panel that reaches into subfolders), then loose root files (the sweep's inbox), then
   Backups. Each real SUBFOLDER is its own panel now — see the note below. Project::FolderListing
-  (@listing) computes the tree, the loose files and the cross-cutting Backups list.
+  (@hub.listing) computes the tree, the loose files and the cross-cutting Backups list.
 
   NO GENERATED AND NO "LINKED FROM ELSEWHERE" GROUP (2026-11-19, the owner's call). Tool output is a
   file in whichever folder holds it and shows in that folder's panel like any other; an attachment
   to a file living outside the project's folder is not drawn on this page at all.
 
-  THE FOLDER AND THE RELATION ARE TWO DIFFERENT THINGS, AND THE PANEL SHOWS BOTH. `@attachments` is
-  the file→project RELATION ProjectsController#show has always computed (detach, cover, addon
+  THE FOLDER AND THE RELATION ARE TWO DIFFERENT THINGS, AND THE PANEL SHOWS BOTH. `@hub.attachments` is
+  the file→project RELATION Project::Hub computes (detach, cover, addon
   origin, the missing count) — but a file dropped straight into the project's folder on the NAS is
   listed here even though nothing ever attached it: the folder IS the relation for a plain folder
-  row, whose `attachment` is nil. `@page_nodes` (PageNodes) is what the build-log photos elsewhere on
+  row, whose `attachment` is nil. `@hub.page_nodes` (PageNodes) is what the build-log photos elsewhere on
   this page read to find their node; a folder row needs no such lookup — its node comes straight
   off the listing's own walk.
 
-  `@missing_attachment_count` — attached rows whose node ProjectsController#show could not find
+  `@hub.missing_attachment_count` — attached rows whose node Project::Hub could not find
   live at all — is unrelated to either list above and is reported on its own, below.
 
-  `@page_thumbs` (ThumbnailMap) is best-effort and INDEPENDENT OF LIVENESS, which is the distinction
+  `@hub.page_thumbs` (ThumbnailMap) is best-effort and INDEPENDENT OF LIVENESS, which is the distinction
   to keep: a backend blip degrades a tile to its format badge, a different condition from a file
   being gone. It is exactly why liveness reads `nodes.present` and not the port, for the folder
   listing as much as for the build-log photos — ThumbnailMap rescues FetchError to {}, so an unmounted
@@ -33,7 +33,7 @@
   SIBLING subtree and carries its own pair; there is no element that could cover both.
 
   THE PANEL OPENS WITH THE REPOSITORY CARD when the folder IS a working tree (`projects/_repo_card`
-  over ProjectsController#show's @root_card: latest commit, tag, Commits/History) — its git facts
+  over @hub.root_card: latest commit, tag, Commits/History) — its git facts
   alone, since 2026-11-05: the README is its own panel (projects/_readme). Neither is inside the
   "no files yet" check below.
 
@@ -43,36 +43,36 @@
   a subfolder: the root's card, Loose, and the cross-cutting Backups group,
   plus the truncation and missing-attachment notes.
 
-  `view` IS THIS PANEL'S OWN, read once here off @panel_layout and passed DOWN as a required local
+  `view` IS THIS PANEL'S OWN, read once here off @hub.panel_layout and passed DOWN as a required local
   — the page-wide `project_view` cookie retired with the toggle that set it (spec decision 6), so
   there is no ivar for a group partial to read any more. `browser` is not offered: there is no Dir
   for the folder's own root to hand projects/_repo_browser unless the folder IS a working tree, and
   a control that does nothing is worse than one that is absent. A `browser` value stored by hand
   renders as tiles, which is what every group already does with anything that is not "list".
 %>
-<% view = @panel_layout.view_for("attachments") %>
+<% view = @hub.panel_layout.view_for("attachments") %>
 <%# `id="attachments"`: the view toggle below redirects to this panel's anchor, and a dead anchor
     is worse than no panel (Project::Kind's own argument for ALWAYS; found in review).
     IT IS ALSO WHAT A VIEW SWITCH REPLACES (2026-11-16): the stream ProjectsController#show answers
     a press with targets this section by its layout key, so the id and the key must stay one. %>
 <section class="panel attachments-panel" id="attachments">
   <div class="panel-head">
-    <h2><%= panel_title(@panel_layout, "attachments") %></h2>
+    <h2><%= panel_title(@hub.panel_layout, "attachments") %></h2>
     <%# "OPEN FOLDER →" (structural redesign §6, slice 6): the door to this folder in the Library,
         where the inspector answers for each file. The path rides in the link's `title`, so the
         panel still says WHERE it is showing on hover. Nothing to link to when the folder ensure
         failed this render (an unmounted NAS, a bucket blip) — the top bar's Upload degrades the
         same way for the same reason: with no available folder, ProjectsController#show sets no
         destination and it asks with the folder chooser. %>
-    <%= link_to "Open folder →", files_path(folder: @listing.folder_id), class: "panel-path muted", title: @listing.path if @listing.available? %>
-    <% if @listing.root_repo? %><span class="badge">repo</span><% end %>
+    <%= link_to "Open folder →", files_path(folder: @hub.listing.folder_id), class: "panel-path muted", title: @hub.listing.path if @hub.listing.available? %>
+    <% if @hub.listing.root_repo? %><span class="badge">repo</span><% end %>
     <div class="panel-actions">
       <%# THE ROOT'S OWN Commits/History (stage 4, S4-1). A repository below the root carries these in
           its panel's head and inside its card; a project whose FOLDER is the working tree has no
           panel of its own to hang them on, so this panel head is where they belong. %>
-      <% if @listing.root_repo? %>
-        <%= link_to "Commits", repo_commit_path(@listing.folder_id), class: "linkbtn", data: { turbo_prefetch: false } %>
-        <%= link_to "History", repo_history_path(@listing.folder_id), class: "linkbtn", data: { turbo_prefetch: false } %>
+      <% if @hub.listing.root_repo? %>
+        <%= link_to "Commits", repo_commit_path(@hub.listing.folder_id), class: "linkbtn", data: { turbo_prefetch: false } %>
+        <%= link_to "History", repo_history_path(@hub.listing.folder_id), class: "linkbtn", data: { turbo_prefetch: false } %>
       <% end %>
       <%# Tiles / List, FOR THIS PANEL (2026-09-08, folder panels). The same view-toggle component
           the Files page uses (components.css), but the choice is a WRITE here, persisted on the
@@ -92,7 +92,7 @@
           hub's primary action, so the panel adding its own would be a second door to one place. %>
     </div>
   </div>
-  <%= panel_intro(@panel_layout, "attachments") %>
+  <%= panel_intro(@hub.panel_layout, "attachments") %>
 
   <%#
     THE FOLDER IS IN THE TRASH, AND THE PAGE SAYS SO (stage 4, S4-6; decision 2). Deleting a
@@ -106,7 +106,7 @@
     ensure failed at create time, an unmounted NAS) has nothing in the trash to restore, and the
     empty state below already speaks for it.
   %>
-  <% if @project.folder_node_id.present? && !@listing.available? %>
+  <% if @project.folder_node_id.present? && !@hub.listing.available? %>
     <p class="muted folder-missing">
       This project's folder is in the trash or was removed.
       <%= link_to "Restore it", trash_index_path %>, or make another folder a project.
@@ -150,8 +150,8 @@
 
   <%# THE REPOSITORY CARD, when the folder itself is a working tree: latest commit, tag, Commits and
       History. The README it used to carry is the README panel's (2026-11-05). %>
-  <% if @root_card %>
-    <%= render "projects/repo_card", card: @root_card %>
+  <% if @hub.root_card %>
+    <%= render "projects/repo_card", card: @hub.root_card %>
   <% end %>
 
   <%# BACKUPS COME OUT FIRST, pulled out of the tree wherever they physically sit and keyed on the
@@ -160,27 +160,27 @@
       dropped: a rescue copy is still a real file in the project's folder, and a panel that
       pretended otherwise would be lying about what is on disk. %>
   <%# A BACKUP THAT STACKS WITH A FILE BESIDE IT IS DRAWN IN THAT STACK, in its own panel, and so not
-      here as well (spec §9; ProjectsController#load_version_stacks). %>
-  <% backups = @listing.backups.reject { |r| @stacks.stacked?(r.node_id) } %>
+      here as well (spec §9; Project::Hub#stacks). %>
+  <% backups = @hub.listing.backups.reject { |r| @hub.stacks.stacked?(r.node_id) } %>
   <%# THE README THE README PANEL RENDERS IS NOT LOOSE (2026-11-02, the UX audit's C3): it is the
       project's own description, the filing pass never moves it (`:project_readme`), and listing it
       under Loose beside "a README stays here" contradicted itself in one sentence. It is still in
       Recently changed and in the Library. Only the card's row leaves: a second README-named file
       stays listed, and its row says why it stays. %>
-  <% loose = @listing.loose.reject { |r| r.node_id == @readme_row&.node_id } %>
-  <% if @listing.tree.empty? && loose.empty? && @readme_row.nil? && backups.empty? &&
-        @missing_attachment_count.zero? && !@listing.truncated? %>
+  <% loose = @hub.listing.loose.reject { |r| r.node_id == @hub.readme_row&.node_id } %>
+  <% if @hub.listing.tree.empty? && loose.empty? && @hub.readme_row.nil? && backups.empty? &&
+        @hub.missing_attachment_count.zero? && !@hub.listing.truncated? %>
     <%# THE TREE STAYS IN THIS TEST THOUGH ITS SECTIONS LEFT: the sentence is about the PROJECT,
         not about this panel, and a project whose folder holds nothing but subfolders has files —
         they are in the panels below. Saying "no files in this project yet" over three full folder
         panels would be the flat lie the folder-missing note above exists to avoid. %>
-    <p class="muted">No files in this project yet.<% if @listing.available? %> Upload one, or drop files into <span class="mono"><%= @listing.path %></span>.<% end %></p>
+    <p class="muted">No files in this project yet.<% if @hub.listing.available? %> Upload one, or drop files into <span class="mono"><%= @hub.listing.path %></span>.<% end %></p>
   <% else %>
     <%# THE WRAPPER IS CONDITIONAL because this panel's groups are, all three of them: with the
         subfolder sections gone, a folder holding only subfolders and no recent file leaves nothing
         here to poll or right-click, and an empty `thumbs` div would be a controller instance over
         no cells. %>
-    <% if @recent_files.any? || loose.any? || backups.any? %>
+    <% if @hub.recent_files.any? || loose.any? || backups.any? %>
       <div data-controller="thumbs filemenu stack" data-thumbs-url-value="<%= thumbnails_files_path %>">
         <%#
           RECENTLY CHANGED (structural redesign §6, slice 6): the newest files ANYWHERE under the
@@ -189,19 +189,19 @@
           progress sits in the folder panels further down. A file can show here AND in its own
           group; this row is about when, the groups about where. WHAT THE PAGE KEEPS CLOSED STAYS
           CLOSED: no file from a panel the maker hid, from a repository the page browses, or a
-          LightBurn backup (ProjectsController#dirs_without_tiles and the listing's backup rule).
+          LightBurn backup (Project::Hub#dirs_without_tiles and the listing's backup rule).
 
           THE SAME TILE, NEVER A SECOND PARTIAL: the listing's own Row where it holds the node, else
           the minimal folder Row the listing itself builds — a recent file past FILE_CAP is still a
           folder file. Always tiles, whatever this panel's view, because a row of
           tiles is what the row is. Each opens the file (projects/_file_tile).
         %>
-        <% if @recent_files.any? %>
+        <% if @hub.recent_files.any? %>
           <div class="recent-files">
             <h3 class="recent-files-head">Recently changed</h3>
             <div class="attachments-grid">
-              <% @recent_files.each do |node| %>
-                <% row = @listing.row_for(node.node_id) ||
+              <% @hub.recent_files.each do |node| %>
+                <% row = @hub.listing.row_for(node.node_id) ||
                          Project::FolderListing::Row.new(node: node, attachment: nil, linked: false, section: "") %>
                 <%= render "file_tile", row: row %>
               <% end %>
@@ -217,15 +217,15 @@
               too. Project::LooseFilingNotes predicts it from the filing rules and the tree in memory.
               Asked only where filing will run: a repository and an autofile-off project file
               nothing, and their caption says so for every row at once. %>
-          <% files_itself = @project.autofile? && !@listing.root_repo? %>
-          <% notes = files_itself ? @listing.loose_filing_notes(loose) : {} %>
+          <% files_itself = @project.autofile? && !@hub.listing.root_repo? %>
+          <% notes = files_itself ? @hub.listing.loose_filing_notes(loose) : {} %>
           <%= render "attachment_group", key: "loose", label: "Loose", rows: loose, open: true, view:, notes: notes,
-                     folder_id: @listing.folder_id %>
+                     folder_id: @hub.listing.folder_id %>
           <%# THE CAPTION MUST BE TRUE OF THIS FOLDER (stage 4, S4-1): the filing pass does not file
               a working tree's files, so promising it would be a lie about the one shape most real
               project folders have — nor a project told not to file, nor a row that says it will
               not be filed. %>
-          <% if @listing.root_repo? %>
+          <% if @hub.listing.root_repo? %>
             <p class="muted loose-note">This folder is a git repository, so its files stay where they are.</p>
           <% elsif !@project.autofile? %>
             <p class="muted loose-note">Automatic filing is off, so loose files stay where they are.</p>
@@ -243,9 +243,9 @@
       </div>
     <% end %>
 
-    <% if @missing_attachment_count.positive? %>
+    <% if @hub.missing_attachment_count.positive? %>
       <p class="muted attachments-missing">
-        <%= pluralize(@missing_attachment_count, "attached file") %> no longer in your library.
+        <%= pluralize(@hub.missing_attachment_count, "attached file") %> no longer in your library.
         <%= link_to "Check the trash", trash_index_path %>
       </p>
     <% end %>
@@ -259,12 +259,12 @@
       files." on the live `pc case` over a panel holding every one of its files. The DIR_CAP sentence
       stays project-wide: a walk that stopped early leaves subfolders off every panel, and `total`
       counts only the dirs that were walked, so "0 of 0" is not what it means. %>
-  <% loose_hidden = @listing.loose_hidden_count %>
-  <% if loose_hidden.positive? || @listing.dir_cap_hit? %>
+  <% loose_hidden = @hub.listing.loose_hidden_count %>
+  <% if loose_hidden.positive? || @hub.listing.dir_cap_hit? %>
     <p class="muted attachments-truncated">
-      <% if loose_hidden.positive? %>Showing <%= @listing.loose_total - loose_hidden %> of <%= @listing.loose_total %> files in this folder.<% end %>
-      <% if @listing.dir_cap_hit? %>Not every subfolder was listed.<% end %>
-      <%= link_to "Open the folder", files_path(folder: @listing.folder_id) %>
+      <% if loose_hidden.positive? %>Showing <%= @hub.listing.loose_total - loose_hidden %> of <%= @hub.listing.loose_total %> files in this folder.<% end %>
+      <% if @hub.listing.dir_cap_hit? %>Not every subfolder was listed.<% end %>
+      <%= link_to "Open the folder", files_path(folder: @hub.listing.folder_id) %>
     </p>
   <% end %>
 </section>

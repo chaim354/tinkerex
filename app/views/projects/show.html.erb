@@ -65,10 +65,10 @@
   </div>
   <div class="head-actions">
     <%= link_to "Edit", edit_project_path(@project), class: "btn small edit-link" %>
-    <% if Array(@absent_panels).any? %>
+    <% if @hub.absent_panels.any? %>
       <%#
         "+ ADD PANEL" (structural redesign §6, slice 6): the on-demand panels absent because they are
-        empty (ProjectsController#show's @absent_panels, never set in the editor). Each link opens its
+        empty (@hub.absent_panels, which is empty in the editor). Each link opens its
         panel for this visit (?add=), empty and with its composer, and lands on the panel's own anchor
         (ProjectsHelper::PANEL_ANCHORS); it stays on its own once it holds a row. Nothing is saved.
         Labelled as the panel is headed, so a maker's own title reads the same in both places.
@@ -76,8 +76,8 @@
       <details class="menu add-panel" data-controller="menu">
         <summary class="btn small">+ Add panel</summary>
         <div class="menu-list">
-          <% @absent_panels.each do |key| %>
-            <%= link_to panel_title(@panel_layout, key),
+          <% @hub.absent_panels.each do |key| %>
+            <%= link_to panel_title(@hub.panel_layout, key),
                         project_path(@project, add: key, anchor: ProjectsHelper::PANEL_ANCHORS.fetch(key)),
                         class: "menu-item" %>
           <% end %>
@@ -95,28 +95,28 @@
 <% end %>
 <%= tag_chips(@project) %>
 
-<%# THE STATS LINE reads collections ProjectsController#show already loaded — @listing, @tasks,
-    @entries, @sheets — and nothing else, so page_query_budget_test.rb's "does not
+<%# THE STATS LINE reads collections the hub loads once — @hub.listing, @hub.tasks,
+    @hub.entries, @hub.sheets — and nothing else, so page_query_budget_test.rb's "does not
     grow with attachments, tasks or build-log entries" holds without a counter cache. The file
-    count is the FOLDER's (@listing.total), not file_attachments.
+    count is the FOLDER's (@hub.listing.total), not file_attachments.
 
     IT COUNTS ONLY WHAT THE PAGE SHOWS (2026-11-02, the UX audit's C1/C7). "0 of 0 tasks done · 0
     sheets" sat above a page with no Tasks and no Sheets panel, and a laser project's "1 sheet"
     named a panel its preset hides. A panel that is absent (empty, on demand) or hidden says
     nothing here; one the project's type hid while it holds rows is named on the line below
     instead, with a way to it. %>
-<% hidden_rows = @editing ? [] : project_hidden_rows %>
-<% done = @tasks.count(&:done?) %>
+<% hidden_rows = @hub.hidden_rows %>
+<% done = @hub.tasks.count(&:done?) %>
 <p class="project-stats">
-  <span><b><%= @listing.total %></b> <%= "file".pluralize(@listing.total) %></span>
-  <% if panel_on_page?(@panel_layout, "tasks", @absent_panels) %>
-    <span><b><%= done %> of <%= @tasks.size %></b> <%= "task".pluralize(@tasks.size) %> done</span>
+  <span><b><%= @hub.listing.total %></b> <%= "file".pluralize(@hub.listing.total) %></span>
+  <% if panel_on_page?(@hub.panel_layout, "tasks", @hub.absent_panels) %>
+    <span><b><%= done %> of <%= @hub.tasks.size %></b> <%= "task".pluralize(@hub.tasks.size) %> done</span>
   <% end %>
-  <% if panel_on_page?(@panel_layout, "build_log", @absent_panels) %>
-    <span><b><%= @entries.size %></b> log <%= "entry".pluralize(@entries.size) %></span>
+  <% if panel_on_page?(@hub.panel_layout, "build_log", @hub.absent_panels) %>
+    <span><b><%= @hub.entries.size %></b> log <%= "entry".pluralize(@hub.entries.size) %></span>
   <% end %>
-  <% if panel_on_page?(@panel_layout, "sheets", @absent_panels) %>
-    <span><b><%= @sheets.size %></b> <%= "sheet".pluralize(@sheets.size) %></span>
+  <% if panel_on_page?(@hub.panel_layout, "sheets", @hub.absent_panels) %>
+    <span><b><%= @hub.sheets.size %></b> <%= "sheet".pluralize(@hub.sheets.size) %></span>
   <% end %>
 </p>
 <%# "ALSO IN THIS PROJECT" (C1): the panels the project's TYPE hides that hold rows, each linked
@@ -126,7 +126,7 @@
 <% if hidden_rows.any? %>
   <p class="project-also muted">
     Also in this project:
-    <%= safe_join(hidden_rows.map { |entry| link_to hidden_row_label(entry, @panel_layout), hidden_row_path(@project, entry) }, " · ") %>
+    <%= safe_join(hidden_rows.map { |entry| link_to hidden_row_label(entry, @hub.panel_layout), hidden_row_path(@project, entry) }, " · ") %>
   </p>
 <% end %>
 
@@ -145,31 +145,32 @@
   vocabulary did not widen what `render "projects/#{key}"` can be handed.
 
   THE `find` IS IN MEMORY over at most DIR_CAP dirs and CANNOT ANSWER NIL: the layout's folder
-  keys were built from `@listing.panel_folders`, i.e. from this same `@listing.tree`, one
-  statement earlier in ProjectsController#show. A `dir:` guard here would be a branch for a state
+  keys were built from `@hub.listing.panel_folders`, i.e. from this same `@hub.listing.tree`, one
+  step earlier in the same Project::Hub. A `dir:` guard here would be a branch for a state
   no request can reach, and it would hide the real bug (a layout built from a different listing)
   behind a silently missing panel.
 
   HIDDEN IS NOT EMPTY. A panel the maker hid is absent and stays absent. An EMPTY on-demand panel
-  (ProjectsController::ON_DEMAND) is absent from this page too since slice 6, but the head's
+  (Project::Hub::ON_DEMAND) is absent from this page too since slice 6, but the head's
   "+ Add panel" offers it, and one opened with ?add= renders quiet (S4-1's panel--quiet) — its
   heading and one add control — as an empty folder panel still does. Two questions, and the
   overview's quiet-panel contract is what keeps them two. The editor shows every panel.
 
-  THE LOCALS MAP EXISTS BECAUSE TWO PARTIALS TAKE LOCALS AND THE REST READ IVARS, and neither group
-  may be converted: projects/_wiring and projects/_releases take locals so the PUBLIC page can
-  render the same markup without aliasing its own ivars to this page's names -- each of those
-  partials says so in its own header. (projects/_publish was the third until it became the edit
-  area's Publishing tab, 2026-10-26.) Every value here is an ivar
-  ProjectsController#show has already loaded, so building the map costs nothing, including for a
-  panel this loop is about to skip.
+  THE LOCALS MAP EXISTS BECAUSE THREE PARTIALS TAKE LOCALS AND THE REST READ THE HUB (@hub,
+  Project::Hub): projects/_wiring and projects/_releases take locals so the PUBLIC page can render
+  the same markup from its own object, and projects/_tasks because Projects::TasksController
+  replaces that one panel in a stream with no hub behind it -- each of those partials says so in
+  its own header. (projects/_publish was another until it became the edit area's Publishing tab,
+  2026-10-26.) The hub loads a reader on first use and a hidden panel's reader answers empty
+  without a query, so building the map costs nothing a visible panel would not have cost anyway.
 
   THE SLOT (2026-09-09): see projects/_panel_slot.html.erb.
 %>
 <% panel_locals = {
-     "wiring"   => { project: @project, connections: @connections, editable: true, layout: @panel_layout },
-     "releases" => { project: @project, releases: @releases, current_tokens: @release_tokens,
-                     repos: @release_repos, editable: true }
+     "tasks"    => { tasks: @hub.tasks },
+     "wiring"   => { project: @project, connections: @hub.connections, editable: true, layout: @hub.panel_layout },
+     "releases" => { project: @project, releases: @hub.releases, current_tokens: @hub.release_tokens,
+                     repos: @hub.release_repos, editable: true }
    } %>
 <%#
   EVERY PANEL RENDERS INSIDE A SLOT (2026-09-09, the page editor; spec §3 and §5): projects/
@@ -199,7 +200,7 @@
     <%= render "projects/layout_bar" %>
     <%= render "projects/page_intro" %>
     <div class="project-panels layout-editing" data-controller="masonry" data-layout-editor-target="grid">
-      <% @panel_layout.order.each do |key| %>
+      <% @hub.panel_layout.order.each do |key| %>
         <%= render "projects/panel_slot", key:, extra: panel_locals.fetch(key, {}) %>
       <% end %>
     </div>
@@ -221,8 +222,8 @@
       open nothing and whose buttons carry no folder. %>
   <div data-controller="panel-at">
     <%= render layout: "projects/panel_groups",
-               locals: { groups: @panel_layout.groups(@panel_layout.visible - Array(@absent_panels)),
-                         layout: @panel_layout, tail: nil } do |key| %>
+               locals: { groups: @hub.panel_layout.groups(@hub.panel_layout.visible - @hub.absent_panels),
+                         layout: @hub.panel_layout, tail: nil } do |key| %>
       <%= render "projects/panel_slot", key: key, extra: panel_locals.fetch(key, {}) %>
     <% end %>
   </div>

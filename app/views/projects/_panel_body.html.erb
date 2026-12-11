@@ -2,8 +2,8 @@
   THE PANEL ITSELF, BY KEY (2026-09-09, the page editor). The fixed branch is the interpolated
   render projects/show.html.erb has always done, reached only for keys in Project::PANELS;
   a folder key renders projects/_folder_panel with the Dir it names. Also what `layout/panel`
-  renders alone, for a view the draft has chosen — ProjectsController#show overrides
-  @panel_layout's view for that one key before rendering this.
+  renders alone, for a view the draft has chosen — Project::Hub#panel_layout carries
+  the draft's view for that one key.
 
   A KEY IS FIXED, A FOLDER OR A BLOCK (2026-09-09, content blocks; spec §6). A block key renders
   the block itself — the READ partial on the page, its EDITOR in edit mode, which is the one place
@@ -12,15 +12,15 @@
 
   Locals: key; extra (the locals map for wiring/releases, an empty hash for every other key).
 %>
-<% if @panel_layout.block?(key) %>
+<% if @hub.panel_layout.block?(key) %>
   <% if @editing %>
-    <%= render "projects/block_editor", key: key, block: @blocks_by_key[key] %>
+    <%= render "projects/block_editor", key: key, block: @hub.blocks_by_key[key] %>
   <% else %>
-    <%= render "projects/block_panel", key: key, block: @blocks_by_key[key] %>
+    <%= render "projects/block_panel", key: key, block: @hub.blocks_by_key[key] %>
   <% end %>
-<% elsif @panel_layout.folder?(key) %>
-  <%= render "projects/folder_panel", key:, view: @panel_layout.view_for(key),
-             dir: @listing.tree.find { |d| d.node_id == @panel_layout.folder_id(key) } %>
+<% elsif @hub.panel_layout.folder?(key) %>
+  <%= render "projects/folder_panel", key:, view: @hub.panel_layout.view_for(key),
+             dir: @hub.listing.tree.find { |d| d.node_id == @hub.panel_layout.folder_id(key) } %>
 <% else %>
   <%= render "projects/#{key}", **extra %>
 <% end %>

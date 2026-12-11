@@ -98,7 +98,7 @@
             <span class="stack-role"><%= member[:role] %></span>
             <%= button_to "Pull out", file_stack_exclusion_path(row.node_id), method: :post, class: "linkbtn stack-pull-out",
                           form_class: "stack-pull-out-form", aria: { label: "Pull #{node.name} out of its stack" } %>
-          <% elsif @stacks&.pulled_out?(row.node_id) %>
+          <% elsif @hub.stacks&.pulled_out?(row.node_id) %>
             <%= button_to "Put back", file_stack_exclusion_path(row.node_id), method: :delete, class: "linkbtn stack-put-back",
                           form_class: "stack-put-back-form", aria: { label: "Put #{node.name} back in its stack" } %>
           <% end %>

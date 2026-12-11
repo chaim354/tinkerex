@@ -13,10 +13,5 @@ module PageNodes
   # { node_id => Node } for the live nodes among `node_ids`; an absent key means tombstoned or gone.
   # Callers partition on it rather than dereferencing with `&.`, because a `&.name` that renders an
   # empty title is how a dead row keeps its tile.
-  def live_nodes_for(node_ids)
-    ids = node_ids.compact.uniq
-    return {} if ids.empty?
-
-    current_user.nodes.present.where(node_id: ids).index_by(&:node_id)
-  end
+  def live_nodes_for(node_ids) = current_user.live_nodes(node_ids)
 end

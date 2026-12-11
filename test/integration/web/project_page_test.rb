@@ -321,7 +321,7 @@ module Web
     #
     # AN EMPTY Build log, Tasks, BOM, Wiring, Releases, Sheets or Calculations IS ABSENT FROM THE NORMAL PAGE — not
     # quiet — and "+ Add panel" opens one for this visit with ?add=<key>, where it renders quiet (S4-1's
-    # heading and one add control) with its composer. Decided in ProjectsController#show alone
+    # heading and one add control) with its composer. Decided in Project::Hub#absent_panels alone
     # (design-system.md rule 14). `@project` in `setup` is populated, so these build their own.
     ADD_MENU = { "build_log" => [ "Build log", "project-build-log" ], "tasks" => [ "Tasks", "project-tasks" ],
                  "bom" => [ "Bill of materials", "project-bom" ], "wiring" => [ "Wiring", "project-wiring" ],

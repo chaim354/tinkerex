@@ -11,7 +11,7 @@
   no such sentence either — an empty panel there goes QUIET (its heading and one add control) rather
   than vanishing, because the maker IS the person who would fill it. Since slice 6 an empty Build
   log, Tasks, BOM, Wiring, Releases or Sheets leaves the maker's page as well until it holds a row,
-  and "+ Add panel" opens one quiet for a visit. That is decided in ProjectsController#show, so
+  and "+ Add panel" opens one quiet for a visit. That is decided in Project::Hub#absent_panels, so
   nothing on this page changed.
 %>
 <% content_for :title, "#{@project.name} — @#{@pub.handle} — Tinkerex" %>

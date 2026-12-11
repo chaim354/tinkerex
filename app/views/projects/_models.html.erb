@@ -2,8 +2,8 @@
   THE MODELS PANEL (2026-10-21; docs/superpowers/specs/2026-10-20-attach-model-to-project-design.md).
   The project's 3D models as cards: the ones its folder holds (a folder or a lone model file under
   `models/`, placed by Model::Projects — the answer the 3D models view groups by) and the ones
-  attached from elsewhere (Project::Attacher#attach_model). Built by Project::Models in
-  ProjectsController#show, and NIL WHEN THE LAYOUT HIDES THIS PANEL — then this renders nothing,
+  attached from elsewhere (Project::Attacher#attach_model). Built by Project::Models for
+  Project::Hub#project_models, and NIL WHEN THE LAYOUT HIDES THIS PANEL — then this renders nothing,
   which in edit mode is the placeholder.
 
   ONLY A LINKED MODEL HAS DETACH. A model in the folder is the project's by where it is, and a
@@ -13,22 +13,22 @@
 
   ITS OWN `thumbs` CONTROLLER, for the reason projects/_attachments gives: no ancestor covers it.
 %>
-<% if @project_models %>
-  <section class="panel models-panel<%= " panel--quiet" if @project_models.models.empty? %>" id="models"
+<% if @hub.project_models %>
+  <section class="panel models-panel<%= " panel--quiet" if @hub.project_models.models.empty? %>" id="models"
            data-controller="thumbs" data-thumbs-url-value="<%= thumbnails_files_path %>">
     <div class="panel-head">
-      <h2><%= panel_title(@panel_layout, "models") %></h2>
+      <h2><%= panel_title(@hub.panel_layout, "models") %></h2>
       <%= link_to "Add model", new_project_model_path(@project), class: "btn small" %>
     </div>
-    <%= panel_intro(@panel_layout, "models") %>
-    <% if @project_models.models.empty? %>
+    <%= panel_intro(@hub.panel_layout, "models") %>
+    <% if @hub.project_models.models.empty? %>
       <p class="muted">No models yet.</p>
     <% else %>
       <div class="projects-grid">
-        <% @project_models.models.each do |model| %>
+        <% @hub.project_models.models.each do |model| %>
           <div class="project-model">
-            <%= render "models/card", model: model, thumb: @page_thumbs.thumb(model.cover_node_id) %>
-            <% if @project_models.linked_ids.include?(model.id) %>
+            <%= render "models/card", model: model, thumb: @hub.page_thumbs.thumb(model.cover_node_id) %>
+            <% if @hub.project_models.linked_ids.include?(model.id) %>
               <%# The page's one destructive shape (2026-11-02, the UX audit's C4): this Detach was a
                   plain `btn small`, the one destructive control on the hub that did not say so. %>
               <%= button_to "Detach", model_project_path(model, @project), method: :delete, class: "linkbtn danger small",

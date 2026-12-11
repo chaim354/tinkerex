@@ -13,9 +13,10 @@
   form markup — nothing here depends on Turbo being loaded.
 %>
 <%#
-  THE ONE PANEL THAT IS ALSO RENDERED WITH NO PAGE BEHIND IT (2026-09-09, the page editor).
-  Projects::TasksController#render_tasks replaces this element over turbo_stream and sets
-  @project/@tasks alone, so @panel_layout is nil in THAT render and this heading would lose the
+  THE ONE PANEL THAT IS ALSO RENDERED WITH NO PAGE BEHIND IT (2026-09-09, the page editor), WHICH
+  IS WHY IT TAKES `tasks:` AS A LOCAL AND ASKS THE PROJECT FOR ITS OWN LAYOUT.
+  Projects::TasksController#render_tasks replaces this element over turbo_stream with no hub
+  behind it, so a heading read off the page's layout would lose the
   maker's own title on every add — the panel says "To do" until the first task, then flips back to
   "Tasks" with nothing going red. The layout is two columns off the row this partial already holds
   (Project#panel_layout: no query, no listing, and `folders:` defaults to none, which is
@@ -30,8 +31,8 @@
   without reopening it; a refusal renders it open with the error inside and the title kept
   (@task_draft), which is what "the composer" means for the other five panels too.
 %>
-<% layout = @panel_layout || @project.panel_layout %>
-<section class="panel tasks-panel<%= " panel--quiet" if @tasks.empty? %>" id="project-tasks">
+<% layout = @project.panel_layout %>
+<section class="panel tasks-panel<%= " panel--quiet" if tasks.empty? %>" id="project-tasks">
   <div class="panel-head">
     <h2><%= panel_title(layout, "tasks") %></h2>
     <%# `scope:` is what names the params, and it is not optional here: a model-less form_with has a
@@ -63,14 +64,14 @@
   <%# QUIET AT ZERO (stage 4, S4-1): three headed groups reading "(0)" is not information. The
       turbo-stream target and the composer in the head are unchanged by it, so an Add that creates
       the first task replaces this element with the groups as before. %>
-  <% if @tasks.any? %>
+  <% if tasks.any? %>
     <%# AND AN EMPTY GROUP IS SUPPRESSED TOO, WHICH THE PANEL-LEVEL GUARD ABOVE DOES NOT COVER. That
         one hides the groups only when EVERY status is empty; a project with two todos still rendered
         `DOING (0)` and `DONE (0)` under it, which is the same "(0) is not information" argument one
         level down. `next if group.empty?` rather than a filtered STATUSES list, so the ORDER stays
         the enum's — a group that fills later appears in its own place, not at the end. %>
     <% Task::STATUSES.each do |status| %>
-      <% group = @tasks.select { |t| t.status == status } %>
+      <% group = tasks.select { |t| t.status == status } %>
       <% next if group.empty? %>
       <div class="tasks-group status-<%= status %>">
         <h3><%= status.capitalize %> <span class="muted">(<%= group.size %>)</span></h3>
