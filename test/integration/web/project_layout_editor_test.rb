@@ -31,7 +31,7 @@ module Web
     # --- the edit page ---------------------------------------------------------------------------
 
     test "the edit page is the project page with the chrome on, one slot per panel, hidden ones included" do
-      # BOM, WIRING AND RELEASES ARE HIDDEN TOO, DELIBERATELY: ProjectsController#show SKIPS their
+      # BOM, WIRING AND RELEASES ARE HIDDEN TOO, DELIBERATELY: Project::Hub SKIPS their
       # loads when they are hidden (page_query_budget_test.rb pins that), so edit mode renders those
       # three partials over @bom = nil and two empty arrays. That is the ghost the loop over `order`
       # promises, and it is the one arm of it a page that hides nothing cannot reach.

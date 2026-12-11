@@ -171,7 +171,7 @@ module Web
     end
 
     # THE FILES PANEL'S "RECENTLY CHANGED" ROW LEAVES OUT A BROWSED FOLDER'S FILES
-    # (ProjectsController#dirs_without_tiles), so a folder going into or out of the browser changes
+    # (Project::Hub#dirs_without_tiles), so a folder going into or out of the browser changes
     # a second panel. The door says so, and only then: a switch between tiles and list changes
     # nothing outside its own panel.
     test "a folder switched into or out of the browser asks for the Files panel too" do

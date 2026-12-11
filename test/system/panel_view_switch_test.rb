@@ -155,7 +155,7 @@ class PanelViewSwitchTest < ApplicationSystemTestCase
   # INTO THE BROWSER AND OUT OF IT. The columns are built by a controller that connects when the
   # new markup lands, so they are the proof the stream's section is live. AND THE FILES PANEL
   # FOLLOWS: its "Recently changed" row leaves out a browsed folder's files
-  # (ProjectsController#dirs_without_tiles), so this is the one switch that changes a second panel,
+  # (Project::Hub#dirs_without_tiles), so this is the one switch that changes a second panel,
   # and the door asks for both. Without that the row would name files the page now keeps closed.
   test "switching a folder into the browser mounts it and takes its files out of Recently changed" do
     visit project_path(@project)

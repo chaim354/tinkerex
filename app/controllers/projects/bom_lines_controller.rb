@@ -10,8 +10,6 @@ module Projects
     include Projects::ComposerRefusal
     include BomLineNotices
 
-    # The project panel's row cap, shared with the panel view rather than repeated as a literal.
-    PANEL_CAP = 8
     TARGETS = %w[stock file text].freeze
 
     def create

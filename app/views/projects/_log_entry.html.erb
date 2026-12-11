@@ -37,15 +37,15 @@
         with no way to it. Now the same link a Photos cell is — the file page, a click to open and a
         double-click for a new tab (FilesHelper#file_open_data) — named by the file, because an
         image whose own alt is empty would leave the link without a name. %>
-    <% photos = entry.file_attachments.select { |a| @page_nodes.key?(a.node_id) } %>
+    <% photos = entry.file_attachments.select { |a| @hub.page_nodes.key?(a.node_id) } %>
     <% if photos.any? %>
       <div class="entry-photos" data-controller="thumbs" data-thumbs-url-value="<%= thumbnails_files_path %>">
         <% photos.each do |att| %>
-          <% name = @page_nodes[att.node_id].name %>
+          <% name = @hub.page_nodes[att.node_id].name %>
           <%= link_to file_path(att.node_id), class: "entry-photo file-cell", title: name, "aria-label": name,
                       data: file_open_data(thumb_cell_data(att.node_id, "IMG")) do %>
-            <%= render "files/thumb", thumb: @page_thumbs.thumb(att.node_id), ext_label: "IMG",
-                       url: preview_src(@page_thumbs.thumb(att.node_id)) %>
+            <%= render "files/thumb", thumb: @hub.page_thumbs.thumb(att.node_id), ext_label: "IMG",
+                       url: preview_src(@hub.page_thumbs.thumb(att.node_id)) %>
           <% end %>
         <% end %>
       </div>

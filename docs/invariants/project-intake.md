@@ -286,7 +286,7 @@
   folder. Collapse it back to one name-ordered `LIMIT` and both halves go silently wrong together,
   since a heading counted from the loaded rows agrees with the tiles it under-counts.
   **Only what is on screen takes the cap.** A folder panel shows one folder at a time
-  (`?at[<panel id>]=<node id>`), so `ProjectsController#show` names each Tiles or List panel's open
+  (`?at[<panel id>]=<node id>`), so `Project::Hub#listing` names each Tiles or List panel's open
   folder with `#shown!` before the rows load (the listing loads on first read and refuses a late
   call), and only those folders' own files split `FILE_CAP`. Every other folder — a subfolder nobody
   opened, a browsed or hidden panel — loads from a second `FILE_CAP`, because Photos, repository

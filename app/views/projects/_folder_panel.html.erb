@@ -7,13 +7,13 @@
   `panels["views"]` under this panel's key.
 
   Locals: dir (Project::FolderListing::Dir), key ("folder:<node_id>"), view (one of
-  Project::VIEWS). Reads @project, @page_thumbs, @addon_origins and
-  @repo_cards off ProjectsController#show, exactly as the section partial it replaces always did.
+  Project::VIEWS). Reads @project, @hub.page_thumbs, @addon_origins and
+  @hub.repo_cards, exactly as the section partial it replaces always did.
 
   ONLY DEPTH ONE IS A PANEL, AND IT SHOWS ONE FOLDER AT A TIME (2026-11-24, click-through panels;
   docs/superpowers/specs/2026-11-24-project-panel-click-through-design.md §1). In Tiles or List the
   panel shows its own folder, or the one `?at[<panel id>]=<node id>` opened beneath it
-  (@panel_paths, ProjectsController#panel_paths): a path bar back up, then the folder's subfolders
+  (@hub.panel_paths): a path bar back up, then the folder's subfolders
   as tiles or rows you open (projects/_folder_tile), then its own files. A repository opened that
   way shows its card first. Nothing beneath the open folder is unrolled — #554's flat sections and
   the closed browser a nested repository used to sit in are gone. The Browser view is unchanged.
@@ -31,7 +31,7 @@
 
   ITS OWN `thumbs filemenu` PAIR. The Files panel wraps its groups in one instance because they
   share a subtree; a panel is a sibling subtree, so a controller mounted over there would not find
-  these cells at all. Every tile id here is already in @page_thumbs: ProjectsController#show's union
+  these cells at all. Every tile id here is already in @hub.page_thumbs: its union
   takes each shown folder's own files — the open folder of every Tiles or List panel, which is
   exactly what this draws — so this polls, and never builds a second ThumbnailMap.
 
@@ -56,7 +56,7 @@
     <%# THE FOLDER'S OWN NAME IS THE DEFAULT, NOT THE TITLE (2026-09-09, the page editor): only this
         caller knows it — Layout holds node ids and PANEL_LABELS names no folder — so it is passed
         in, and the maker's own title wins over it when there is one. %>
-    <h2><%= panel_title(@panel_layout, key, dir.name) %></h2>
+    <h2><%= panel_title(@hub.panel_layout, key, dir.name) %></h2>
     <span class="mono muted"><%= pluralize(count, "file") %></span>
     <%# WHERE IT IS, not just what: the subfolder's path, linked to it in the Library. The Files
         panel's own `panel-path` reads "Open folder →" since slice 6, with the path as its title —
@@ -76,7 +76,7 @@
       <%= render "projects/view_toggle", key: key, view: view, label: "View of #{dir.name}" %>
     </div>
   </div>
-  <%= panel_intro(@panel_layout, key) %>
+  <%= panel_intro(@hub.panel_layout, key) %>
 
   <% if empty %>
     <%# QUIET, NOT OMITTED (S4-1's quiet-panel rule). The maker put this folder in the layout — it
@@ -87,9 +87,9 @@
     <div data-controller="thumbs filemenu stack" data-thumbs-url-value="<%= thumbnails_files_path %>">
       <%# THE CARD COMES FIRST IN EVERY VIEW AND AT EVERY OPEN FOLDER — the README rendered, the
           latest commit, the current tag — and a repository opened beneath it adds its own card
-          below the path bar. @repo_cards holds one for every repo? Dir on the page (ProjectsController#show), so a
+          below the path bar. @hub.repo_cards holds one for every repo? Dir on the page (Project::Hub#repo_cards), so a
           missing entry would be a real bug rather than a normal case; the `&&` is defensive. %>
-      <% if dir.repo? && (card = @repo_cards[dir.node_id]) %>
+      <% if dir.repo? && (card = @hub.repo_cards[dir.node_id]) %>
         <%= render "projects/repo_card", card: card %>
       <% end %>
       <% if view == "browser" %>
@@ -99,19 +99,19 @@
         <%= render "projects/repo_browser", dir: %>
       <% else %>
         <%# ONE FOLDER AT A TIME (2026-11-24, click-through panels): the panel's own folder, or the
-            one `?at=` opened beneath it (@panel_paths), then its subfolders as tiles you open and
+            one `?at=` opened beneath it (@hub.panel_paths), then its subfolders as tiles you open and
             its own files, as figures — a stack stands once where its first member stood, and a
             backup it holds joins it from the Files panel's Backups group
             (ProjectsHelper#stack_figures). A stale `at` never reaches here:
-            ProjectsController#panel_paths drops it, and a path the tree cannot resolve falls back. %>
-        <% path = (@panel_paths&.fetch(dir.node_id, nil) || [ dir.node_id ]).map { |id| id == dir.node_id ? dir : @listing.dir(id) } %>
+            Project::Hub#panel_paths drops it, and a path the tree cannot resolve falls back. %>
+        <% path = (@hub.panel_paths&.fetch(dir.node_id, nil) || [ dir.node_id ]).map { |id| id == dir.node_id ? dir : @hub.listing.dir(id) } %>
         <% path = [ dir ] if path.any?(&:nil?) %>
         <% here = path.last %>
         <% if path.size > 1 %>
           <%= render "projects/folder_path", path: path, key: key %>
           <%# THE OPENED FOLDER'S OWN CARD, when it is a repository of its own. The panel's card above
               is its own folder's and stays at every depth. %>
-          <% if here.repo? && (card = @repo_cards[here.node_id]) %>
+          <% if here.repo? && (card = @hub.repo_cards[here.node_id]) %>
             <%= render "projects/repo_card", card: card %>
           <% end %>
         <% end %>

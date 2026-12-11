@@ -1,12 +1,7 @@
 # The project page's panel headings and helpers, written once for the maker's page and the
-# visitor's. The layout is an argument: the maker's page holds @panel_layout, the public page
+# visitor's. The layout is an argument: the maker's page holds @hub.panel_layout, the public page
 # `pub.layout`, and the shared projects/_wiring partial is handed whichever it renders for.
 module ProjectsHelper
-  # What the editor calls one block. A block has no PANEL_LABELS entry and no folder name to fall
-  # back on, and the heading is what tells two text blocks apart in an aria label. A helper because
-  # both ProjectsController#show and projects/_block_templates need it.
-  BLOCK_LABELS = { "text" => "Text block", "link" => "Link", "image" => "Image", "file" => "File" }.freeze
-
   # A File block's sandbox frame on the maker's own page: the sandbox URL under a fresh owner token
   # for an HTML file, nil for any other (which frames Files::EmbedsController#show instead).
   def file_block_frame_url(node)
@@ -15,14 +10,9 @@ module ProjectsHelper
     sandbox_path(HtmlSandbox.token_for(owner: current_user, node:), node.name)
   end
 
-  def block_label(block)
-    name = BLOCK_LABELS.fetch(block.kind, "Block")
-    block.heading.present? ? "#{name}: #{block.heading}" : name
-  end
-
   # Where "+ Add panel" lands: each on-demand panel's element id, so the link opens the panel and
   # scrolls to it. `project-tasks` is also Projects::TasksController's turbo-stream target and must
-  # not be renamed. Keyed exactly as ProjectsController::ON_DEMAND, which `fetch` holds it to.
+  # not be renamed. Keyed exactly as Project::Hub::ON_DEMAND, which `fetch` holds it to.
   PANEL_ANCHORS = { "build_log" => "project-build-log", "tasks" => "project-tasks", "bom" => "project-bom",
                     "wiring" => "project-wiring", "releases" => "project-releases",
                     "sheets" => "project-sheets", "calculations" => "project-calculations" }.freeze
@@ -38,16 +28,17 @@ module ProjectsHelper
 
   # Is this panel on the page being rendered: visible in the layout and not an absent on-demand
   # panel. The stats line counts a panel's rows only when this is true, so it never counts what the
-  # maker cannot see. `absent` is nil in the editor, where every visible panel draws.
+  # maker cannot see. `absent` is empty in the editor, where every visible panel draws.
   def panel_on_page?(layout, key, absent)
-    layout.visible?(key) && !Array(absent).include?(key)
+    layout.visible?(key) && !absent.include?(key)
   end
 
-  # The panels the project's type hides that still hold rows (Project::HiddenRows), once per render,
-  # for the hub's "Also in this project" line. A controller that sets @hidden_rows itself is used
-  # as-is; the sheets come from the page's own load, so they cost no query.
-  def project_hidden_rows
-    @hidden_rows ||= @project.hidden_rows(layout: @panel_layout, sheets: @sheets)
+  # Whether the README panel offers its editor: the folder is there, and the README (if there is
+  # one) is under the web editor's size cap. True with no README at all ("Write a README"). The cap
+  # is FilesController's constant, never a second copy; Projects::ReadmesController enforces it.
+  def readme_editable?(hub)
+    row = hub.readme_row
+    hub.listing.available? && (row.nil? || row.node.size.to_i <= FilesController::EDITABLE_MAX_BYTES)
   end
 
   # What "Also in this project" calls one hidden panel: its rows in the maker's words, and the BOM
@@ -101,7 +92,7 @@ module ProjectsHelper
   # Readme.render_markdown the README panel uses, so the two cannot disagree.
   def project_markdown(text, listing)
     Readme.render_markdown(text.to_s, base_path: listing.path, index: listing.path_index,
-                                  link: RepoCard::DEFAULT_LINK, image_link: maker_image_link(listing, @page_thumbs))
+                                  link: RepoCard::DEFAULT_LINK, image_link: maker_image_link(listing, @hub.page_thumbs))
   end
 
   # The maker's picture of a file, by node: an image file is its bytes (the blob route); any other
@@ -149,7 +140,7 @@ module ProjectsHelper
   # The `at` a link carries: every panel's open folder as this render has it, with one panel moved
   # to `node_id`, or back to its own folder, which is no entry. nil when nothing is open.
   def panel_at(panel_id, node_id)
-    at = (@panel_at || {}).merge(panel_id => node_id)
+    at = @hub.panel_at.merge(panel_id => node_id)
     at.reject { |pid, id| id.nil? || id == pid }.presence
   end
 
@@ -161,7 +152,7 @@ module ProjectsHelper
   # What a folder link in a panel carries: it opts into the panel's frame (`_top` for every other
   # link inside) and advances the URL, so Back steps out of the folder. It names its panel for
   # panel_at_controller.js, which takes every other panel's open folder from the page's URL at click
-  # time, because this render's @panel_at is stale once another frame has moved.
+  # time, because this render's @hub.panel_at is stale once another frame has moved.
   def panel_folder_link_data(key, panel_id)
     { turbo_frame: panel_frame_id(key), turbo_action: "advance", action: FOLDER_LINK_ACTION, panel_at_panel: panel_id }
   end
@@ -176,11 +167,11 @@ module ProjectsHelper
   # here rather than in the Files panel's Backups group. With stacks off, rows come back as they went
   # in; a stack missing a member's row is drawn as the rows it has.
   def stack_figures(rows, folder_id: nil)
-    all = rows + Array(@stacked_backups&.fetch(folder_id, nil))
-    return all if @stacks.nil? || @stacks.stacks.empty?
+    all = rows + Array(@hub.stacked_backups[folder_id])
+    return all if @hub.stacks.stacks.empty?
 
     by_id = all.index_by(&:node_id)
-    @stacks.collapse(all.map(&:node_id)).flat_map do |figure|
+    @hub.stacks.collapse(all.map(&:node_id)).flat_map do |figure|
       next [ by_id[figure] ] unless figure.is_a?(Node::VersionStacks::Stack)
 
       members = figure.node_ids.filter_map { |id| by_id[id] }

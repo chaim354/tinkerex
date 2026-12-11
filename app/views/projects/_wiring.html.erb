@@ -2,20 +2,20 @@
   The wiring table (stage 3, S3-3): connections between two labelled ends, with a wire and a
   note, edited inline, in position order. Read-only rendering (`editable: false`) is what S3-4
   reuses on the public page, which is why this partial takes LOCALS rather than reading @project/
-  @connections off the controller the way projects/_tasks.html.erb does -- a public-page
+  @hub.connections off the controller the way projects/_tasks.html.erb does -- a public-page
   controller has no reason to alias its own ivars just to satisfy this partial.
 
   Locals:
     project     -- the Project the composer and each row's Save/Remove post against
     connections -- every Connection on the project, in position order
-                   (Project#connections' own default scope) -- ProjectsController#show
+                   (Project#connections' own default scope) -- Project::Hub
                    loads this in ONE query; this partial issues none of its own
     editable    -- true on the project page (this user's own project); false renders plain cells
                    and no composer
     layout      -- the Project::Kind::Layout the page renders from (titles, intros). A LOCAL
                    for the same reason `project` and `connections` are: this partial is the ONE
                    panel both pages render, and each holds its layout under a different name --
-                   @panel_layout on the maker's page, `pub.layout` on the visitor's (2026-09-09,
+                   @hub.panel_layout on the maker's page, `pub.layout` on the visitor's (2026-09-09,
                    the page editor)
   Optional (a refused row, Projects::ConnectionsController#update, 2026-11-02):
     drafts      -- { connection id => the refused Connection, typed values and all }

@@ -396,7 +396,7 @@ module Web
 
     test "the panel is capped; the page is not" do
       bom = bom!
-      cap = Projects::BomLinesController::PANEL_CAP
+      cap = Project::Hub::BOM_PANEL_CAP
       now = Time.current
       rows = (cap + 1).times.map do |i|
         { user_id: @user.id, bom_id: bom.id, part_name: "Part #{i}", quantity: 1, unit: "each",

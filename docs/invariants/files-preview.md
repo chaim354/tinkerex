@@ -929,7 +929,7 @@ Files and folder panels, and Search's Files group draw it. Six things not to und
 - **A backup that stacks leaves the Backups group.** The project page diverts LightBurn and MillMage
   rescue copies into the Files panel's Backups group; in a stacking panel a backup that stacks with a
   file beside it is drawn in that stack instead, and one that stacks with nothing stays in Backups
-  (`ProjectsController#load_version_stacks`). A file draws once.
+  (`Project::Hub#stacks`). A file draws once.
 
 ## The inspector is ONE node's frame, and it must stay that
 

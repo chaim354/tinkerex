@@ -11,7 +11,7 @@
     releases       -- Release, newest first (the association's own order), with :files and
                       :rich_text_notes already loaded -- this partial issues no query of its own
     current_tokens -- node_id => FileInfo, from ONE FileLayer#stat_all over every file of every
-                      release below (ProjectsController#show). An ABSENT KEY is the port's answer
+                      release below (Project::Hub#release_tokens). An ABSENT KEY is the port's answer
                       for a node that is no longer live, which is why a missing entry reads as
                       "gone" rather than as an error.
     repos          -- [[dir name, dir node_id, [tag names]]] for every readable working tree in the
@@ -32,7 +32,7 @@
     it is projects/_release_composer so a refusal re-renders it alone (B3). %>
 <section class="panel releases-panel<%= " panel--quiet" if releases.empty? %>" id="project-releases">
   <div class="panel-head">
-    <h2><%= panel_title(@panel_layout, "releases") %></h2>
+    <h2><%= panel_title(@hub.panel_layout, "releases") %></h2>
     <% if releases.any? %>
       <span class="mono muted"><%= pluralize(releases.size, "release") %></span>
     <% end %>
@@ -40,7 +40,7 @@
       <%= render "projects/release_composer", project: project, repos: repos %>
     <% end %>
   </div>
-  <%= panel_intro(@panel_layout, "releases") %>
+  <%= panel_intro(@hub.panel_layout, "releases") %>
 
   <% if releases.any? %>
     <% releases.each_with_index do |release, index| %>

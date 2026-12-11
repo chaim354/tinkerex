@@ -28,7 +28,7 @@ import { Controller } from "@hotwired/stimulus"
 // document's bubble phase; both run after the element's own listener has returned, so whatever this
 // writes is what Turbo sends. The server-rendered href and inputs are unchanged, so with no
 // JavaScript the page still works, stale at most. Every entry stays a STRING the server re-validates
-// against the walk (ProjectsController#panel_paths), so nothing here can open what the page could not.
+// against the walk (Project::Hub#panel_paths), so nothing here can open what the page could not.
 const AT = /^at\[.+\]$/
 
 const isAt = ([name]) => AT.test(name)

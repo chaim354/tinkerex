@@ -77,4 +77,11 @@ class ProjectBlockTest < ActiveSupport::TestCase
       @project.destroy!
     end
   end
+
+  test "label is the kind in the editor's words, with the heading when there is one" do
+    assert_equal "Text block", block(kind: "text", body: "x").label
+    assert_equal "Text block: Wiring notes", block(kind: "text", heading: "Wiring notes", body: "x").label
+    assert_equal "Image", block(kind: "image").label
+    assert_equal ProjectBlock::KINDS.sort, ProjectBlock::LABELS.keys.sort, "every kind has a label"
+  end
 end

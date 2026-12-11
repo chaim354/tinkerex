@@ -1,8 +1,8 @@
 <%#
   The Schematics section (stage 3, S3-2): every .kicad_sch/.kicad_pcb file anywhere in the
-  project's folder — @listing.all_rows, the one place that knows the full set (loose, backups, or
+  project's folder — @hub.listing.all_rows, the one place that knows the full set (loose, backups, or
   any depth of the tree; Project::FolderListing's own doc comment) — listed with a link to its own
-  file page, plus ONE inline KiCanvas preview. RENDERS NOTHING when the folder holds none: @listing
+  file page, plus ONE inline KiCanvas preview. RENDERS NOTHING when the folder holds none: @hub.listing
   degrades the same way on an unavailable folder (all_rows is simply empty), so this partial needs
   no availability check of its own, the same shape _attachments already relies on.
 
@@ -15,16 +15,16 @@
   exactly as readily as a schematic (files/show.html.erb's :kicanvas branch uses the very same
   <kicanvas-embed> for both, so there is no second element to reach for here).
 %>
-<% kicad_rows = @listing.all_rows.select { |row| kicad?(row.node.name) }.sort_by { |row| row.node.name } %>
+<% kicad_rows = @hub.listing.all_rows.select { |row| kicad?(row.node.name) }.sort_by { |row| row.node.name } %>
 <% if kicad_rows.any? %>
   <%# ONE PANEL-HEAD SHAPE (2026-11-02, the UX audit's C10): this was the one panel with a bare
       `<h2>`, so `.panel-head`'s alignment and spacing missed it. %>
   <section class="panel schematics-panel">
     <div class="panel-head">
-      <h2><%= panel_title(@panel_layout, "schematics") %></h2>
+      <h2><%= panel_title(@hub.panel_layout, "schematics") %></h2>
       <span class="mono muted"><%= pluralize(kicad_rows.size, "file") %></span>
     </div>
-    <%= panel_intro(@panel_layout, "schematics") %>
+    <%= panel_intro(@hub.panel_layout, "schematics") %>
     <ul class="schematics-list">
       <% kicad_rows.each do |row| %>
         <% ext = File.extname(row.node.name).downcase.delete(".") %>

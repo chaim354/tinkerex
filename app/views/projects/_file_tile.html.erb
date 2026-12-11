@@ -3,7 +3,7 @@
   the folder panels can render the identical tile without a second copy of the
   thumb_cell_data/file_menu_data wire contract (docs/invariants/files-preview.md).
 
-  Local: row (Project::FolderListing::Row). Reads @project, @addon_origins and @page_thumbs
+  Local: row (Project::FolderListing::Row). Reads @project, @addon_origins and @hub.page_thumbs
   off the enclosing template — exactly as the block this was extracted from always did — because
   every caller on this page already builds those three the same way, over the same tile_ids union.
 
@@ -25,19 +25,19 @@
   <%= link_to file_path(row.node_id), class: "grid-card file-cell",
               data: file_open_data(thumb_cell_data(row.node_id, ext)
                                      .merge(file_menu_data(node, @addon_origins[row.node_id]))) do %>
-    <%= render "files/thumb", thumb: @page_thumbs.thumb(row.node_id), ext_label: ext,
-               url: preview_src(@page_thumbs.thumb(row.node_id)) %>
+    <%= render "files/thumb", thumb: @hub.page_thumbs.thumb(row.node_id), ext_label: ext,
+               url: preview_src(@hub.page_thumbs.thumb(row.node_id)) %>
     <span class="grid-name"><%= node.name %></span>
   <% end %>
   <% if note %><p class="tile-note muted"><%= note %></p><% end %>
   <%# A STACK'S MEMBER SAYS WHICH IT IS and can leave the stack; a file pulled out of its stack offers
       to go back, quietly (Shop manual spec §9). `member` is the role, "latest" or "older", given by
-      projects/_stack_tile; @stacks is ProjectsController#show's. %>
+      projects/_stack_tile; @hub.stacks is the page's one result. %>
   <% if (member = local_assigns[:member]) %>
     <span class="stack-role"><%= member %></span>
     <%= button_to "Pull out", file_stack_exclusion_path(row.node_id), method: :post, class: "linkbtn stack-pull-out",
                   form_class: "stack-pull-out-form", aria: { label: "Pull #{node.name} out of its stack" } %>
-  <% elsif @stacks&.pulled_out?(row.node_id) %>
+  <% elsif @hub.stacks&.pulled_out?(row.node_id) %>
     <%= button_to "Put back", file_stack_exclusion_path(row.node_id), method: :delete, class: "linkbtn stack-put-back",
                   form_class: "stack-put-back-form", aria: { label: "Put #{node.name} back in its stack" } %>
   <% end %>

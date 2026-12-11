@@ -18,16 +18,16 @@
 
   Locals: key, hidden, width, offered (Project::Kind.offered_views(key)); optionally label and
   blockish, which projects/_block_templates passes because a TEMPLATE's key (`block:new-__N__`)
-  names no row — @panel_labels cannot answer for it and @panel_layout has never heard of it.
+  names no row — @hub.panel_labels cannot answer for it and @hub.panel_layout has never heard of it.
 %>
-<% label = local_assigns.fetch(:label) { @panel_labels.fetch(key) } %>
-<% blockish = local_assigns.fetch(:blockish) { @panel_layout.block?(key) } %>
+<% label = local_assigns.fetch(:label) { @hub.panel_labels.fetch(key) } %>
+<% blockish = local_assigns.fetch(:blockish) { @hub.panel_layout.block?(key) } %>
 <% always = Project::Kind::ALWAYS.include?(key) %>
 <div class="panel-strip">
   <span class="panel-strip-handle" title="Drag to move" aria-hidden="true">⋮⋮</span>
   <span class="panel-strip-name">
-    <b data-layout-editor-target="name"><%= @panel_layout.title_for(key, label) %></b>
-    <% if @panel_layout.folder?(key) %><span class="mono muted"><%= label %>/</span><% end %>
+    <b data-layout-editor-target="name"><%= @hub.panel_layout.title_for(key, label) %></b>
+    <% if @hub.panel_layout.folder?(key) %><span class="mono muted"><%= label %>/</span><% end %>
   </span>
   <span class="panel-strip-controls">
     <button type="button" class="linkbtn small" data-action="layout-editor#up" aria-label="Move <%= label %> up">▲</button>
@@ -50,7 +50,7 @@
     <% if offered.any? %>
       <span class="view-toggle" role="group" aria-label="View of <%= label %>">
         <% offered.each do |v| %>
-          <button type="button" class="toggle<%= " active" if @panel_layout.view_for(key) == v %>" aria-pressed="<%= @panel_layout.view_for(key) == v %>" data-action="layout-editor#view" data-view="<%= v %>"><%= v.capitalize %></button>
+          <button type="button" class="toggle<%= " active" if @hub.panel_layout.view_for(key) == v %>" aria-pressed="<%= @hub.panel_layout.view_for(key) == v %>" data-action="layout-editor#view" data-view="<%= v %>"><%= v.capitalize %></button>
         <% end %>
       </span>
     <% end %>
@@ -67,10 +67,10 @@
       <summary class="linkbtn small" aria-label="Rename <%= label %>">✎</summary>
       <div class="panel-strip-popover">
         <label class="field"><span>Title</span>
-          <input type="text" maxlength="<%= Project::Kind::TITLE_MAX %>" value="<%= @panel_layout.titles[key] %>"
+          <input type="text" maxlength="<%= Project::Kind::TITLE_MAX %>" value="<%= @hub.panel_layout.titles[key] %>"
                  placeholder="<%= label %>" data-action="input->layout-editor#title"></label>
         <label class="field"><span>Intro</span>
-          <input type="text" maxlength="<%= Project::Kind::INTRO_MAX %>" value="<%= @panel_layout.intros[key] %>"
+          <input type="text" maxlength="<%= Project::Kind::INTRO_MAX %>" value="<%= @hub.panel_layout.intros[key] %>"
                  placeholder="One line under the heading" data-action="input->layout-editor#intro"></label>
       </div>
     </details>

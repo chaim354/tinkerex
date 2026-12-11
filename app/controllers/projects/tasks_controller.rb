@@ -51,8 +51,8 @@ module Projects
 
     private
 
-    # The one responder. `@project`/`@tasks` are ivars so the partial is the same one
-    # ProjectsController#show renders, not a second locals-taking copy that could drift.
+    # The one responder. The partial is the same one the project page renders, handed the tasks
+    # as its local, not a second copy that could drift.
     #
     # An alert is `@task_error`, not `flash.now[:alert]`: the stream replaces only the panel, so a
     # flash would be drawn by nothing. The partial shows it inside the open composer with the refused
@@ -63,11 +63,11 @@ module Projects
       respond_to do |format|
         format.turbo_stream do
           @project = project
-          @tasks = project.tasks.order(:position, :created_at).to_a
           @task_error = alert
           @task_draft = draft
           @task_composer_open = composer_open
-          streams = [ turbo_stream.replace("project-tasks", partial: "projects/tasks") ]
+          tasks = project.tasks.order(:position, :created_at).to_a
+          streams = [ turbo_stream.replace("project-tasks", partial: "projects/tasks", locals: { tasks: }) ]
           if notice
             flash.now[:notice] = notice
             streams << turbo_stream.replace_all(".flash-stack", partial: "layouts/flash")

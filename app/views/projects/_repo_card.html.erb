@@ -10,7 +10,7 @@
   page-searcher or the public page (spec S3-4) can lift on its own.
 
   THE ROOT CARD CARRIES NO README AND NO EDITOR SINCE 2026-11-05: the project's README is its own
-  panel (projects/_readme), and ProjectsController#show builds the root card with `readme: false`.
+  panel (projects/_readme), and Project::Hub#root_card builds the root card with `readme: false`.
   A NESTED repository's card still renders its own README here, read-only — that README is not the
   project's.
 

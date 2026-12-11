@@ -148,7 +148,7 @@ module Projects
       return redirect_to(project_path(@project)) unless key
 
       # The open folders ride along so a view switch keeps every panel where it was. Strings only;
-      # ProjectsController#panel_paths re-validates each, so a hand-made entry opens nothing.
+      # Project::Hub#panel_paths re-validates each, so a hand-made entry opens nothing.
       at = params[:at].is_a?(ActionController::Parameters) ? params[:at].to_unsafe_h.select { |_k, v| v.is_a?(String) } : {}
       # Before the write, because #in_place asks which view the panel had.
       back = project_path(@project, **in_place(key, view), at: at.presence, anchor: key)

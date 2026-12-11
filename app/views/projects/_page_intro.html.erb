@@ -13,8 +13,8 @@
   cannot choose one, and the export says so rather than dropping it silently
   (Project::LayoutDocument::COVER_OUTSIDE_NOTE).
 
-  Reads @project, @page_nodes (for the cover's own name — a tombstoned cover has none, and "No
-  cover" is the honest word for a picture that is not there), @folder_images and @page_thumbs.
+  Reads @project, @hub.page_nodes (for the cover's own name — a tombstoned cover has none, and "No
+  cover" is the honest word for a picture that is not there), @hub.folder_images and @hub.page_thumbs.
 %>
 <%# DRAFT THE STORED COLUMN, SHOW THE DERIVED PICTURE (found in review): `cover_node_id` derives a
     cover from the attachments when none is chosen, so drafting the reader's answer would write the
@@ -27,7 +27,7 @@
     cover whose file is gone. %>
 <% cover_id = @project[:cover_node_id] %>
 <% shown_id = @project.cover_node_id %>
-<% cover_node = shown_id && @page_nodes[shown_id] %>
+<% cover_node = shown_id && @hub.page_nodes[shown_id] %>
 <% automatic = "Chosen automatically: after Save, the page picks a cover from the project's files." %>
 <div class="page-intro panel" data-layout-editor-target="page"
      data-cover="<%= cover_id %>" data-description="<%= @project.description %>">

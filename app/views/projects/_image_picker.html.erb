@@ -16,16 +16,16 @@
 
   Locals: `label` (the group's accessible name), `action` (the layout-editor action a pick runs),
   `selected` (the node id drawn active, or nil), `pick_class` (one more class on each button; the
-  cover's own). Reads @folder_images and @page_thumbs, as the two partials that render it do.
+  cover's own). Reads @hub.folder_images and @hub.page_thumbs, as the two partials that render it do.
 %>
 <div class="image-picker" role="group" aria-label="<%= label %>"
      data-controller="thumbs" data-thumbs-url-value="<%= thumbnails_files_path %>">
-  <% if @folder_images.empty? %>
+  <% if @hub.folder_images.empty? %>
     <p class="muted">No images in the project folder yet.</p>
   <% end %>
-  <% @folder_images.each do |row| %>
+  <% @hub.folder_images.each do |row| %>
     <% ext = File.extname(row.node.name).delete(".").upcase.first(4) %>
-    <% thumb = @page_thumbs.thumb(row.node_id) %>
+    <% thumb = @hub.page_thumbs.thumb(row.node_id) %>
     <%= tag.button type: "button", title: row.node.name,
                    class: [ pick_class, "image-pick", ("active" if selected == row.node_id) ],
                    data: thumb_cell_data(row.node_id, ext).merge(action: action) do %>

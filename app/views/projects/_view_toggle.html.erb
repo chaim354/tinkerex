@@ -18,7 +18,7 @@
   With no JavaScript the same form still lands on the page, at the panel's anchor.
 
   THE OPEN FOLDERS RIDE ALONG (2026-11-24, click-through panels): each button posts `at`, every
-  panel's open folder as this render has it (@panel_at), and the door carries it into the redirect,
+  panel's open folder as this render has it (@hub.panel_at), and the door carries it into the redirect,
   so switching Tiles to List keeps the panel in the folder it was in — and every other panel in
   its own. Nothing when no folder is open. AT THE PRESS the form takes them from the page's URL
   instead (panel_at_controller.js#carry): a folder opened in another panel since this render redrew
@@ -39,7 +39,7 @@
   <% Project::Kind.offered_views(key).each do |value| %>
     <% on = view == value %>
     <%= button_to value.capitalize, project_panels_path(@project), method: :patch,
-                  params: { view: { key => value }, in_place: ("1" unless @editing), at: @panel_at.presence }.compact,
+                  params: { view: { key => value }, in_place: ("1" unless @editing), at: @hub.panel_at.presence }.compact,
                   form: (@editing ? {} : { data: { action: "submit->panel-at#carry" } }),
                   class: "toggle#{' active' if on}", "aria-pressed": on.to_s,
                   autofocus: (on && @switched_panel == key) %>

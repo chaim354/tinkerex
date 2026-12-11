@@ -38,6 +38,14 @@ module User::LibraryAccess
   # no row (GeneratePreviewJob). A caller holding the row asks it: Node#read_bytes.
   def read_library_bytes(node_id:, version_id: nil) = Node::Bytes.read(self, node_id:, version_id:)
 
+  # { node_id => Node } for the live nodes among `node_ids`, in one query; an absent key means
+  # tombstoned or gone. Liveness is the catalog's, never the port's: an unmounted share must not
+  # make every attachment read as gone (the PageNodes concern has the full argument).
+  def live_nodes(node_ids)
+    ids = node_ids.compact.uniq
+    ids.empty? ? {} : nodes.present.where(node_id: ids).index_by(&:node_id)
+  end
+
   # Is `name` already held under `parent_node_id` (nil = the library root) by a live node that is
   # not `except_node_id`? The exact predicate a move raises Node::Move::Collision on, shared so the
   # conflict prompt cannot claim a collision a move would not.

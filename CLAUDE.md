@@ -580,7 +580,7 @@ rules. This anchor stays because code cites `§14c`.
 - **A DELETED FILE IS HIDDEN FROM A PROJECT IMMEDIATELY AND ITS ROW DESTROYED ONLY AFTER THE GRACE
   WINDOW, AND THE ASYMMETRY IS THE POINT.** `Library::Reconciler` tombstones rather than destroys, so
   a tombstone is one undo away from returning with the **same `node_id`** — which is what every
-  attachment, BOM link and tag is keyed on. Hiding is reversible, so `ProjectsController#show` does it
+  attachment, BOM link and tag is keyed on. Hiding is reversible, so `Project::Hub#attachments` does it
   at once; destroying is not, so `FileAttachment::Reaper` waits. Collapsing the two — destroying on
   sight — turns "restore from Trash" into "restore, then re-file it into every project by hand".
   `Node::Dead` owns the one definition of `reapable?`, shared with the preview reaper; its index

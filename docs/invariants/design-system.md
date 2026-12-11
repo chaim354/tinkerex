@@ -2,8 +2,8 @@
 
 §14d material for the web layer's styling and chrome. Read this before touching
 `app/assets/stylesheets/`, `app/views/layouts/`, `app/helpers/shell_helper.rb`, the `theme` / `rail` /
-`toast` Stimulus controllers, any template's class names, or which panels `ProjectsController#show`
-renders (rule 14). The spec was deleted with the other finished specs; read it with
+`toast` Stimulus controllers, any template's class names, or which panels `Project::Hub#absent_panels`
+leaves out (rule 14). The spec was deleted with the other finished specs; read it with
 `git show 9c65d143:docs/superpowers/specs/2026-09-03-web-shell-and-design-system-design.md`. The
 story is the arc that landed it (§11).
 
@@ -248,11 +248,11 @@ there — the same rule `LIKE_EXT` records. Guards: `files_search_test.rb`,
 
 ## The project hub
 
-14. **On-demand panels are decided in `ProjectsController#show`, never in
+14. **On-demand panels are decided in `Project::Hub#absent_panels`, never in
     `Project::Kind.layout_for` or its `Layout`.** The layout is shared with the public page, its
     feed, its bundle and its BOM CSV through `Project::Publication#layout`, so "empty means absent"
     put there would change what a visitor sees and what the downloads carry; the public page already
-    omits an empty panel in each of its own partials. `ProjectsController::ON_DEMAND` names the
+    omits an empty panel in each of its own partials. `Project::Hub::ON_DEMAND` names the
     panels that leave the maker's normal page while they hold no row (Build log, Tasks, BOM, Wiring,
     Releases, Sheets, Calculations), and `panel_has_rows?` answers from data `#show` already loaded,
     so the decision costs no query. Three things not to undo. **A panel the maker hid stays hidden**:

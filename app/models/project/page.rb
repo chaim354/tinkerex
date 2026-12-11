@@ -14,6 +14,10 @@ module Project::Page
   # reads, and a memo here would carry them past the request.
   def publication = Project::Publication.new(self)
 
+  # Everything the maker's own page shows (Project::Hub), built fresh on every call for the same
+  # reason. The options are what the request asked for: `editing:`, `at:`, `add:`, `draft:`.
+  def hub(**options) = Project::Hub.new(self, **options)
+
   # Cuts a release from what the project holds right now (Release::Snapshot). Returns its Result;
   # raises Release::Snapshot::TagNotFound for a tag that is not there and RecordInvalid for a
   # version already taken.

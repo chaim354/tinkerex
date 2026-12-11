@@ -42,7 +42,7 @@
       `details.menu` IS THE APP'S OVERFLOW MENU and its `.menu-list`/`.menu-item` classes are
       components.css's; `data-controller="menu"` is what closes it on an outside click.
     %>
-    <% at_cap = @blocks.size >= ProjectBlock::CAP %>
+    <% at_cap = @hub.blocks.size >= ProjectBlock::CAP %>
     <details class="menu layout-add" data-controller="menu" data-layout-editor-target="addMenu">
       <summary class="btn small">Add block ▾</summary>
       <div class="menu-list">
@@ -60,7 +60,7 @@
         Project::Kind::TAB_CAP with the door's own number, like Add block — AND THE REASON IS
         TEXT ON THE PAGE, NOT A `title` (the UX audit's C10): a tooltip on a disabled button is
         unreachable by keyboard and by touch, the two places a dead control most needs explaining. %>
-    <% tabs_at_cap = @panel_layout.tabs.size >= Project::Kind::TAB_CAP %>
+    <% tabs_at_cap = @hub.panel_layout.tabs.size >= Project::Kind::TAB_CAP %>
     <button type="button" class="btn small" data-action="layout-editor#addTab" <%= "disabled" if tabs_at_cap %>
             <% unless tabs_at_cap %>title="A new tab at the bottom; move panels under it, or move it up."<% end %>>Add tab</button>
     <% if tabs_at_cap %>

@@ -225,4 +225,24 @@ class User::LibraryAccessTest < ActiveSupport::TestCase
     assert_equal "#{'a' * (Node::Move::MAX_NAME_BYTES - 8)} (2).stl", suggestion
     assert_equal Node::Move::MAX_NAME_BYTES, suggestion.bytesize, "a suggestion exactly at the limit is usable"
   end
+
+  test "live_nodes indexes this user's live nodes by id, in one query, and none for no ids" do
+    live = @user.nodes.create!(node_id: "n-live", name: "a.stl", kind: "file")
+    @user.nodes.create!(node_id: "n-dead", name: "b.stl", kind: "file", deleted: true)
+    other = User.create!(email: "lib-other-#{SecureRandom.hex(4)}@example.com", confirmed_at: Time.current,
+                         omniauth_signup: true)
+    other.nodes.create!(node_id: "n-theirs", name: "c.stl", kind: "file")
+
+    queries = []
+    sub = ActiveSupport::Notifications.subscribe("sql.active_record") do |_, _, _, _, payload|
+      queries << payload[:sql] unless payload[:name].in?([ "SCHEMA", "TRANSACTION" ])
+    end
+    found = @user.live_nodes([ "n-live", "n-dead", "n-theirs", "n-missing", nil, "n-live" ])
+    empty = [ @user.live_nodes([]), @user.live_nodes([ nil ]) ]
+    ActiveSupport::Notifications.unsubscribe(sub)
+
+    assert_equal({ "n-live" => live }, found)
+    assert_equal [ {}, {} ], empty
+    assert_equal 1, queries.size, "one query for the ids, none for an empty list"
+  end
 end

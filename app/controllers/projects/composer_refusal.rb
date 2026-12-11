@@ -7,7 +7,7 @@ module Projects
   #     another panel survives too. Turbo applies a stream whatever the status.
   #   html -> projects/composer_page renders the same partial on a page of its own. The no-JS path.
   #
-  # The composer is re-rendered, never the hub: the hub's data is ProjectsController#show's, and a
+  # The composer is re-rendered, never the hub: the hub's data is Project::Hub's, and a
   # second copy here would drift. Each composer partial takes its own locals and reads no page ivar
   # for that reason.
   module ComposerRefusal
