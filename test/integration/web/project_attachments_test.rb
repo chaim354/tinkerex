@@ -724,12 +724,11 @@ module Web
       get project_path(project)
       assert_response :success
       assert_select ".attachment-group-head", text: /Linked/, count: 0
-      assert_select ".project-stats", text: /linked/, count: 0
       assert_select ".attachments-truncated", text: /Showing 300 of 301/
     end
 
     # NO "LINKED FROM ELSEWHERE" (2026-11-19, the owner's call): a file attached to the project but
-    # living outside its folder is not drawn on the page at all, and the stats line does not count it.
+    # living outside its folder is not drawn on the page at all.
     test "a file attached from outside the folder is not drawn" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
@@ -749,7 +748,6 @@ module Web
       assert_select ".attachment-tile .grid-name", text: "elsewhere.stl", count: 0
       assert_select "table.project-files td.col-name", text: "elsewhere.stl", count: 0
       assert_no_match "Linked from elsewhere", response.body
-      assert_select ".project-stats", text: /linked/, count: 0
       assert_select ".tile-detach, .tile-move", count: 0
     end
 

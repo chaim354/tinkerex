@@ -264,11 +264,12 @@ there — the same rule `LIKE_EXT` records. Guards: `files_search_test.rb`,
     is no new key in the stored `panels` JSON, so `Project::LayoutDocument`'s Save has nothing to
     carry or lose, and a maker who opens a panel and adds nothing finds it gone on the next visit,
     which is what "on demand" means. **A panel the kind's preset hides while it holds rows is named
-    under the stats line, never redrawn** ("Also in this project: Bill of materials (3 lines) · 1
+    above the panels, never redrawn** ("Also in this project: Bill of materials (3 lines) · 1
     release", `Project::HiddenRows`): one COUNT per such panel, because #show skips a hidden panel's
     loads (in the editor too, so the line's editor link lands on a ghosted, empty panel whose rows
     appear after Show and Save). A panel the maker hid is not named and still costs no query — they
-    hid it themselves, in the layout editor — and the stats line counts only panels on the page.
+    hid it themselves, in the layout editor. There is no stats line (2026-12-11): the head is the
+    name, the Archived marker, the Public page link, Edit and "+ Add panel".
     Every panel's composer is a `details.composer` in its `.panel-head`, opened by "Add…", its submit
     naming the thing and never `primary` (the accent is the top bar's Upload). **To-dos is the one
     exception**: a checklist is typed into, so its "Add a to-do" field is always visible below the

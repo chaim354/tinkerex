@@ -30,7 +30,7 @@ module McpServer
     library-relative path such as "Projects/lamp/README.md" (list_folder with no path is the
     library root). Listings are capped and answer "truncated": true when they were cut; narrow with
     a query. Writes are real and nothing here undoes them: there is no delete tool, archive a
-    project with update_project status "archived".
+    project with update_project archived true.
   TEXT
 
   # The catalog, in the order tools/list returns it. Each module lists its own classes in `all`.

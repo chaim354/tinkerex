@@ -91,15 +91,15 @@ module Web
       assert_select ".tag-chips a[href=?]", public_explore_path(tag: "lamp"), text: "lamp"
     end
 
-    # THE SAME BADGE RULE AS THE MAKER'S PAGE (stage 4, S4-6, found in review): `planning` is the
-    # default and is not badged; a status the maker set is.
-    test "the byline badges a set status and not the planning default" do
-      get path
-      assert_select ".public-byline .badge[class*=status-]", count: 0
-
+    # NO STATUS BADGE (2026-12-11, the pared project page): the maker's own page shows archived or
+    # not and nothing else, so the visitor's byline badges no status either -- a status the desktop
+    # client set included.
+    test "the byline badges no status, whatever the column holds" do
       @project.update_column(:status, "active")
       get path
-      assert_select ".public-byline .badge.status-active", text: "Active"
+      assert_select ".public-byline .badge.license", text: "CERN OHL v2 Permissive"
+      assert_select ".public-byline .badge[class*=status-]", count: 0
+      assert_select ".public-byline", text: /Active/, count: 0
     end
 
     test "the page is read-only: no private links, no form and no button anywhere in main" do

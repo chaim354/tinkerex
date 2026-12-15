@@ -486,14 +486,12 @@
     display: inline-flex; align-items: center; padding: 1px 7px; border-radius: var(--radius-control);
     font: 600 12px/18px var(--font-ui); background: var(--raised); color: var(--fg-muted); white-space: nowrap;
   }
+  /* --- The project marks: Archived on the project page's head, New on a card (stage 4, S4-6). A
+     project is archived or it is not (2026-12-11), so these two are the only project badges; the
+     per-status variants went with the status badge. Variants of `.badge`, so they live HERE and
+     nowhere else: a component selector is defined in components.css alone (design-system rule 3),
+     and `pages/projects.css` may qualify one inside a container but never redeclare it. --- */
   .badge.status-archived { background: var(--raised); color: var(--fg-muted); }
-  /* --- Project status and the new-project mark (stage 4, S4-6). Variants of `.badge`, so they
-     live HERE and nowhere else: a component selector is defined in components.css alone
-     (design-system rule 3), and `pages/projects.css` may qualify one inside a container but never
-     redeclare it. `planning` has no rule because it is the default and is never badged. --- */
-  .badge.status-active { background: var(--info-soft); color: var(--info); }
-  .badge.status-paused { background: var(--raised); color: var(--fg-muted); }
-  .badge.status-done { background: var(--ok-soft); color: var(--ok); }
   .badge.project-new { background: var(--info-soft); color: var(--info); text-transform: none; }
   .badge.mstatus-want_to_print { background: var(--info-soft); color: var(--info); }
   .badge.mstatus-printed { background: var(--ok-soft); color: var(--ok); }
@@ -502,10 +500,9 @@
   .badge.bom-stock { background: var(--ok-soft); color: var(--ok); text-transform: none; }
   .badge.bom-file { background: var(--info-soft); color: var(--info); text-transform: none; }
   .badge.bom-text { background: var(--raised); color: var(--fg-muted); text-transform: none; }
-  /* Publishing (stage 3, S3-4): the project head's visibility badge. Public reads as "on", unlisted
-     as a warning tone, since the accent is reserved for the one action -- a link, not a listing.
-     Private renders no badge at all. */
-  .badge.visibility-public { background: var(--ok-soft); color: var(--ok); }
+  /* Publishing (stage 3, S3-4): the public page's "Unlisted link" byline badge, in a warning tone,
+     since the accent is reserved for the one action -- a link, not a listing. The maker's own head
+     no longer badges visibility (2026-12-11): its "Public page" link is the sign. */
   .badge.visibility-unlisted { background: var(--warn-soft); color: var(--warn); }
   /* Releases (stage 3, S3-5): a release recorded from a folder larger than the snapshot's cap says
      so on its row -- the quiet neutral, since it is a fact about the record, not a fault. NOT

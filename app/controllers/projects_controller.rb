@@ -16,18 +16,17 @@ class ProjectsController < ApplicationController
   # "Edit in <Addon>" on attachment tiles, the same right-click menu as the Files page.
   include AddonOrigins
 
-  # "status" is only a stable base: the view re-sorts it into lifecycle order
-  # (ProjectsHelper#projects_in_order). The secondary key keeps ties stable on both databases.
-  SORTS = { "recent" => { updated_at: :desc }, "name" => { name: :asc },
-            "status" => { status: :asc, name: :asc } }.freeze
+  # No "status" sort (2026-12-11): a project is archived or it is not, and the archived ones have
+  # their own view. A stale `?sort=status` reads as the default, through `presence_in`.
+  SORTS = { "recent" => { updated_at: :desc }, "name" => { name: :asc } }.freeze
 
   QUERY_MAX = 80
 
   DEMO_PUBLISH_REFUSAL = "The shared demo can't publish projects: everything made here stays " \
                          "private and is reset every night.".freeze
 
-  # Live projects, newest activity first; `?archived=1` swaps in the archived ones. Archived is the
-  # only status that decides which list a project is in; the others are badged, not filtered.
+  # Live projects, newest activity first; `?archived=1` swaps in the archived ones. Archived or not
+  # is the only state the web shows: the column's other values are the v1 API's, not this page's.
   def index
     # `== "1"`, not `.present?`: a checkbox submits "0" for off.
     @archived_view = params[:archived] == "1"
@@ -229,16 +228,17 @@ class ProjectsController < ApplicationController
   #
   # `cover_node_id` is not validated against a live node on purpose: every surface that renders a
   # cover looks it up through current_user, so a foreign id resolves to nothing, not a leak.
+  #
+  # `status` IS NOT PERMITTED (2026-12-11): the web shows a project as archived or not, and Archive
+  # and Unarchive are #destroy's and Projects::ArchivesController's buttons. The column's other
+  # values belong to the v1 API, which the desktop client still writes.
   def project_params
-    attrs = params.require(:project).permit(:name, :description, :status, :cover_node_id, :tag_list,
+    attrs = params.require(:project).permit(:name, :description, :cover_node_id, :tag_list,
                                             :visibility, :license, :autofile, :kind, :stack_versions)
     attrs[:cover_node_id] = nil if params[:project][:cover_clear] == "1"
     # "Use my default" is blank and must store NULL, never false: NULL follows the owner's setting
     # (Project#stacking?).
     attrs[:stack_versions] = attrs[:stack_versions].presence if attrs.key?(:stack_versions)
-    # Archiving is #destroy's button, with its own sentence; a hand-posted `archived` from the edit
-    # form is stripped. The other statuses are legitimate.
-    attrs.delete(:status) if attrs[:status] == "archived"
     attrs
   end
 

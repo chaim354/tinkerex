@@ -149,7 +149,7 @@ class Project::HubTest < ActiveSupport::TestCase
       assert_nil hub.project_models
     end
     assert_equal 0, queries, "a hidden panel's reader ran a query"
-    assert_equal 1, hub.tasks.size, "tasks are never skipped: the stats line reads them"
+    assert_equal 1, hub.tasks.size, "tasks are never skipped, whatever the layout hides"
   end
 
   test "an empty on-demand panel is absent, unless it holds a row or add opens it; the editor has none" do

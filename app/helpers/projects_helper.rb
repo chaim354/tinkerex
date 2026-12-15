@@ -17,22 +17,6 @@ module ProjectsHelper
                     "wiring" => "project-wiring", "releases" => "project-releases",
                     "sheets" => "project-sheets", "calculations" => "project-calculations" }.freeze
 
-  # Sort by status is the lifecycle, not the alphabet: the SQL sort is alphabetical, so the page's
-  # array is re-ordered here by Project::STATUSES, with the SQL sort's name and id tiebreak. Every
-  # other sort passes through.
-  def projects_in_order(projects, sort)
-    return projects unless sort == "status"
-
-    projects.sort_by { |p| [ Project::STATUSES.index(p.status) || Project::STATUSES.size, p.name.to_s, p.id ] }
-  end
-
-  # Is this panel on the page being rendered: visible in the layout and not an absent on-demand
-  # panel. The stats line counts a panel's rows only when this is true, so it never counts what the
-  # maker cannot see. `absent` is empty in the editor, where every visible panel draws.
-  def panel_on_page?(layout, key, absent)
-    layout.visible?(key) && !absent.include?(key)
-  end
-
   # Whether the README panel offers its editor: the folder is there, and the README (if there is
   # one) is under the web editor's size cap. True with no README at all ("Write a README"). The cap
   # is FilesController's constant, never a second copy; Projects::ReadmesController enforces it.

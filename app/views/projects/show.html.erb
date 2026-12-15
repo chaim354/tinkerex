@@ -17,43 +17,38 @@
 <% end %>
 
 <%#
-  THE HUB'S HEAD (structural redesign §6, slice 6): the cover, a PROJECT eyebrow, the name, then the
-  badges and links that were always here. STILL TWO SLOTS — `.page-title` and `.head-actions` — which
-  is what `.page-head` lays out (template_hygiene_test.rb); the cover and the text column are both
-  inside `.page-title`. The eyebrow sits OUTSIDE the h1, whose exact text a test pins.
+  THE HUB'S HEAD (structural redesign §6, slice 6; pared 2026-12-11): the cover, the name, and only
+  what a maker must see or reach from here. STILL TWO SLOTS — `.page-title` and `.head-actions` —
+  which is what `.page-head` lays out (template_hygiene_test.rb); the cover and the text column are
+  both inside `.page-title`.
 
   The hero partial is unchanged and still decides whether there is a cover at all (no cover renders
   nothing, so the head is the text column alone); pages/projects.css places it on the photo stage
   and sizes it for the head. The text column is its own div because a cover beside a wrapping row
-  of name, badges and links is two boxes, not one flex row.
+  of name, marker and link is two boxes, not one flex row.
+
+  A PROJECT IS ARCHIVED OR IT IS NOT (2026-12-11, the pared project page, change 6). The "Project"
+  eyebrow, the status badge, the visibility badge and the stats line are gone. ONE marker stays:
+  "Archived", a state the maker has to be able to see. The `status` column keeps its five values
+  because the v1 API serves them to the desktop client; the web no longer shows or edits them.
+  project_page_test.rb pins a head with no badge at all on a project that is not archived.
 
   ONE WAY INTO EDITING (2026-10-26, the edit area; spec 2026-10-26-project-edit-area §2). The owner
   asked for every customisation "condensed to one button": Customise page, the Publish link, the ⋯
   menu (Publish settings, Archive, Not a project) and the Publish panel all moved behind Edit, which
-  opens the edit area's Details tab. What stays in this head is STATE — the badges — plus the Public
-  page link (a way out, not a setting) and "+ Add panel", which the owner kept as day-to-day use.
+  opens the edit area's Details tab. What stays in this head is the Archived marker, the Public page
+  link (a way out, not a setting) and "+ Add panel", which the owner kept as day-to-day use.
   project_page_test.rb pins the one door.
 %>
 <div class="page-head project-head">
   <div class="page-title">
     <%= render "hero" %>
     <div class="project-head-text">
-      <span class="eyebrow">Project</span>
       <h1><%= @project.name %></h1>
       <% if @project.archived? %>
         <span class="badge status-archived">Archived</span>
       <% end %>
-      <%#
-        THE STATUS, WHERE IT CAN BE SEEN (stage 4, S4-6; story 1.6). The form can set it again, and a
-        value nobody can see is a field nobody will use. `planning` is the column default and badging a
-        default is noise — the same argument S4-1's quiet panels make about a zero. `archived` keeps its
-        own badge above; this covers active, paused and done.
-      %>
-      <% if @project.status.in?(%w[active paused done]) %>
-        <span class="badge status-<%= @project.status %>"><%= @project.status.humanize %></span>
-      <% end %>
       <% if @project.published? %>
-        <span class="badge visibility-<%= @project.visibility %>"><%= @project.visibility.humanize %></span>
         <%# An unlisted project's link carries ?k=<token>, which IS the credential for that page --
             a public one needs none. %>
         <%= link_to "Public page",
@@ -95,30 +90,7 @@
 <% end %>
 <%= tag_chips(@project) %>
 
-<%# THE STATS LINE reads collections the hub loads once — @hub.listing, @hub.tasks,
-    @hub.entries, @hub.sheets — and nothing else, so page_query_budget_test.rb's "does not
-    grow with attachments, tasks or build-log entries" holds without a counter cache. The file
-    count is the FOLDER's (@hub.listing.total), not file_attachments.
-
-    IT COUNTS ONLY WHAT THE PAGE SHOWS (2026-11-02, the UX audit's C1/C7). "0 of 0 tasks done · 0
-    sheets" sat above a page with no Tasks and no Sheets panel, and a laser project's "1 sheet"
-    named a panel its preset hides. A panel that is absent (empty, on demand) or hidden says
-    nothing here; one the project's type hid while it holds rows is named on the line below
-    instead, with a way to it. %>
 <% hidden_rows = @hub.hidden_rows %>
-<% done = @hub.tasks.count(&:done?) %>
-<p class="project-stats">
-  <span><b><%= @hub.listing.total %></b> <%= "file".pluralize(@hub.listing.total) %></span>
-  <% if panel_on_page?(@hub.panel_layout, "tasks", @hub.absent_panels) %>
-    <span><b><%= done %> of <%= @hub.tasks.size %></b> <%= "to-do".pluralize(@hub.tasks.size) %> done</span>
-  <% end %>
-  <% if panel_on_page?(@hub.panel_layout, "build_log", @hub.absent_panels) %>
-    <span><b><%= @hub.entries.size %></b> log <%= "entry".pluralize(@hub.entries.size) %></span>
-  <% end %>
-  <% if panel_on_page?(@hub.panel_layout, "sheets", @hub.absent_panels) %>
-    <span><b><%= @hub.sheets.size %></b> <%= "sheet".pluralize(@hub.sheets.size) %></span>
-  <% end %>
-</p>
 <%# "ALSO IN THIS PROJECT" (C1): the panels the project's TYPE hides that hold rows, each linked
     to its own page where it has one (the BOM page, a lone sheet) and otherwise to the layout editor
     at that panel, whose strip carries its Show control. Never in the editor, which draws every

@@ -32,12 +32,8 @@
     <h1><%= project.name %></h1>
     <p class="public-byline">
     by <%= link_to "@#{pub.handle}", public_user_path(pub.handle) %>
-    <%# THE SAME RULE AS THE MAKER'S OWN PAGE (stage 4, S4-6): `planning` is the column default and
-        badging a default is noise; a status the maker SET is worth a badge. Found in review: the
-        status variants were restyled in components.css and this page went on badging the default. %>
-    <% unless project.planning? %>
-      <span class="badge status-<%= project.status %>"><%= project.status.humanize %></span>
-    <% end %>
+    <%# NO STATUS BADGE (2026-12-11, the pared project page, change 6): the maker's own page shows a
+        project as archived or not and nothing else, so a visitor is not shown more than its owner. %>
     <% if project.license_label %>
       <span class="badge license"><%= project.license_label %></span>
     <% end %>

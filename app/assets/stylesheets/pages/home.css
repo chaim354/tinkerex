@@ -20,7 +20,7 @@
     grid-template-columns: repeat(auto-fill, minmax(min(160px, calc((100% - var(--space-3)) / 2)), 1fr));
   }
   /* `.thumb` has no intrinsic size (components.css); each container sizes it. A file tile is square,
-     as in the Library's grid. Scoped to `.grid-card` so a project card in Active projects keeps the
+     as in the Library's grid. Scoped to `.grid-card` so a project card in Projects keeps the
      height `.project-card .thumb` gives it. */
   .recent-grid .grid-card .thumb { width: 100%; height: auto; aspect-ratio: 1 / 1; }
 

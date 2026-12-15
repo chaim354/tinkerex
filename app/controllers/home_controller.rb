@@ -1,6 +1,6 @@
-# Recent, the app's front door at `/`: the files you changed lately, your active projects, and what
-# needs attention. Every list is bounded and ordered by an existing column; there is no activity
-# table, and page_query_budget_test.rb asserts the query count is constant in N.
+# Recent, the app's front door at `/`: the files you changed lately, your projects that are not
+# archived, and what needs attention. Every list is bounded and ordered by an existing column; there
+# is no activity table, and page_query_budget_test.rb asserts the query count is constant in N.
 class HomeController < ApplicationController
   # "Edit in <Addon>" for the recent-file tiles, as on the Files and project pages.
   include AddonOrigins
@@ -28,8 +28,9 @@ class HomeController < ApplicationController
     return redirect_to(welcome_path) if current_user.onboarding_pending? && !Tinkerex::Demo.demo?(current_user)
 
     # `includes(:file_attachments)` is load-bearing: cover_node_id falls back to the attachments, a
-    # query per project without it. Active means not archived and not done.
-    @recent_projects = current_user.projects.where.not(status: %w[archived done])
+    # query per project without it. Every project that is not archived: the web knows no other
+    # state (2026-12-11), so a project the desktop client marked `done` is listed too.
+    @recent_projects = current_user.projects.where.not(status: "archived")
                                    .includes(:file_attachments)
                                    .order(updated_at: :desc).limit(RECENT_PROJECTS).to_a
     @recent_files = current_user.nodes.present.where(kind: "file").visible_entries(false)

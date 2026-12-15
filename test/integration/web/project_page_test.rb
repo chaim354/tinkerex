@@ -1,7 +1,7 @@
 require "test_helper"
 
 module Web
-  # The project page after PR 3 (spec §8): a stats line from what the page already loads, real
+  # The project page after PR 3 (spec §8), less the stats line (pared 2026-12-11): real
   # buttons in the head, Detach as a corner control on smaller tiles, task rows with a state mark
   # and the composer BELOW the list, a build-log composer that opens on demand, and a timeline with
   # the date in its own column. Nothing here adds a query: page_query_budget_test.rb still holds.
@@ -23,8 +23,8 @@ module Web
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
       @project = @user.projects.create!(name: "Desk Lamp", description: "An articulated lamp.")
-      # BOTH FILES LIVE IN THE PROJECT'S FOLDER, not at the library root: the stats line's file
-      # count is now Project::FolderListing#total (the folder), not file_attachments —
+      # BOTH FILES LIVE IN THE PROJECT'S FOLDER, not at the library root: what the page lists
+      # is the folder (Project::FolderListing), not file_attachments —
       # an attachment to a node outside the folder is the Linked case, set up separately below so
       # it does not inflate this count.
       folder = project_folder_rows!(@user, @project)
@@ -47,15 +47,16 @@ module Web
       @project.sheets.create!(user: @user, name: "Bill of materials")
     end
 
-    test "the head shows a stats line built from what the page already loaded" do
+    # THE PARED HEAD (2026-12-11): no stats line under it. This fixture holds files, to-dos, a log
+    # entry and a sheet, every count the line used to print, so a line that came back would have
+    # something to say and be seen.
+    test "the head is the name, with no stats line under it" do
       get project_path(@project)
       assert_response :success
       assert_select ".project-head .page-title h1", text: "Desk Lamp"
-      assert_select ".project-stats", text: /2 files/
-      assert_select ".project-stats", text: /linked/, count: 0
-      assert_select ".project-stats", text: /1 of 3 to-dos done/
-      assert_select ".project-stats", text: /1 log entry\b/
-      assert_select ".project-stats", text: /1 sheet\b/
+      assert_select ".project-stats", 0
+      assert_select "main", text: /\d+ of \d+ to-dos? done/, count: 0
+      assert_select "main", text: /\b\d+ log entr/, count: 0
     end
 
     # ONE WAY INTO EDITING (2026-10-26, the edit area; spec 2026-10-26-project-edit-area §2). The
@@ -83,12 +84,12 @@ module Web
       assert_select ".project-head a.public-link", 1, "state and the way out stay: the Public page link"
     end
 
-    # THE HUB'S HEAD (structural redesign §6, slice 6): the cover and the name in one head, a PROJECT
-    # eyebrow ABOVE the h1 and never inside it (projects_flow_test.rb pins the h1's exact text).
+    # THE HUB'S HEAD (structural redesign §6, slice 6; pared 2026-12-11): the cover and the name in
+    # one head, and no "Project" eyebrow (projects_flow_test.rb pins the h1's exact text).
     # `.page-head` keeps its two slots; template_hygiene_test.rb is the guard for that, this is the
     # guard for what the first slot holds. (The ⋯ menu that sat in the second went behind Edit on
     # 2026-10-26; the test above pins its absence.)
-    test "the head carries the cover and the PROJECT eyebrow outside the h1" do
+    test "the head carries the cover and the name, and no eyebrow" do
       folder = Project::FolderListing.new(@user, @project).folder_id
       @user.nodes.create!(node_id: "n-cover", name: "lamp.png", kind: "file", parent_node_id: folder,
                           size: 1, mtime: 1_000_000_000)
@@ -99,12 +100,10 @@ module Web
       assert_select ".page-head.project-head > *", 2
       assert_select ".project-head .page-title" do
         assert_select "> .project-hero img.project-hero-img[src=?]", blob_file_path("n-cover")
-        assert_select ".eyebrow", text: "Project"
         assert_select "h1", text: "Desk Lamp"
-        assert_select "h1 .eyebrow", 0
       end
-      eyebrow, h1 = css_select(".project-head .eyebrow, .project-head h1")
-      assert_equal %w[span h1], [ eyebrow&.name, h1&.name ], "the eyebrow comes before the name"
+      assert_select ".project-head .eyebrow", 0
+      assert_equal "h1", css_select(".project-head-text > *").first&.name, "the name opens the text column"
       assert_select ".project-hero", 1, "the cover moved into the head; it is not drawn twice"
     end
 

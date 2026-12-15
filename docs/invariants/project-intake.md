@@ -23,8 +23,8 @@
   web form, not `Projects::AdoptionsController` (which passes `discovered_at: nil` explicitly), not
   the v1 API, whose permit list does not name it. That is what lets `projects/_card` read
   `discovered_at.present?` as "the app made this, I did not", and it is half of the **New** badge
-  (`discovered_at` set, `opened_at` still nil, and the status still the column's `planning`; "New"
-  is then the card's one status badge, in place of "Planning", never beside a later status).
+  (`discovered_at` set and `opened_at` still nil; the status is not asked, since the web shows a
+  project as archived or not and nothing else, so no status the web cannot set may hide the badge).
   Statelessness is untouched: a mark the sweep writes for a page is not the seen-column the bullet
   above forbids; a mark `adoptable` read to skip work would be.
 

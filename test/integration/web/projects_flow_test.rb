@@ -45,8 +45,8 @@ module Web
 
       # One grid, no per-status sections.
       assert_select ".projects-grid", count: 1
-      # A non-archived status is no longer a heading, and its badge (slice 6) sits beside the card's
-      # link, never inside it — the card itself carries no badge.
+      # A non-archived status is no longer a heading, and a card's badges sit beside its link, never
+      # inside it — the card itself carries no badge.
       assert_select ".project-card .badge", count: 0
       assert_select ".project-card .project-name", text: "Desk Lamp"
       assert_select ".project-card .project-name", text: "Bench Jig"
@@ -54,42 +54,51 @@ module Web
       assert_select ".project-card .project-name", text: "Old Rig", count: 0
     end
 
-    # THE STATUS ON THE CARD (structural redesign §6, slice 6; ONE PER CARD since 2026-11-02, the UX
-    # audit's C7): every status is badged, in the words the project page's head uses, beside the
-    # other badges and OUTSIDE the link. A planning card used to wear nothing while a discovered one
-    # wore "New" beside its status — two words for one state on some cards, none on others.
-    test "an index card badges its status beside its link, one badge per card" do
+    # NO STATUS ON THE CARD (2026-12-11, the pared project page): a project is archived or it is not,
+    # and the archived ones are their own view. Whatever the column holds — the desktop client still
+    # writes all five values — a card wears no status badge, and nothing inside its link.
+    test "an index card badges no status, whatever the column holds" do
       user = sign_in
       { "Desk Lamp" => "active", "Bench Jig" => "paused", "Old Clock" => "done", "Someday" => "planning" }
         .each { |name, status| user.projects.create!(name:, status:) }
 
       get projects_path
 
-      assert_select ".project-tile > .badge.status-active", text: "Active"
-      assert_select ".project-tile > .badge.status-paused", text: "Paused"
-      assert_select ".project-tile > .badge.status-done", text: "Done"
-      assert_select ".project-tile > .badge.status-planning", text: "Planning"
-      css_select(".project-tile").each do |tile|
-        assert_equal 1, tile.css(".badge[class*=status-]").size, "one status badge per card: #{tile.text.squish}"
-      end
+      assert_select ".project-tile", 4
+      assert_select ".project-tile .badge[class*=status-]", 0
+      assert_select ".project-tile .badge", text: /Active|Paused|Done|Planning/, count: 0
       assert_select ".project-card .badge", 0
     end
 
-    # "NEW" IS A STATUS WORD, NOT A SECOND BADGE (C7): a discovered, unopened project still at the
-    # first status reads "New" in place of "Planning", and one that has moved on reads its status
-    # alone — the seeded audit showed "New" beside a Done.
-    test "a discovered project reads New only while it is still new" do
+    # "NEW" MEANS DISCOVERED AND NOT OPENED YET, AND NOTHING ELSE (2026-12-11): it no longer asks the
+    # status, so a discovered project the desktop client already moved on is still new to the web
+    # until its owner opens it. Opening it clears the mark.
+    test "a discovered project reads New until it is opened, whatever its status" do
       user = sign_in
       fresh = user.projects.create!(name: "Fresh", status: "planning")
       moved = user.projects.create!(name: "Moved On", status: "done")
+      made = user.projects.create!(name: "Hand Made", status: "planning")
       [ fresh, moved ].each { |p| p.update_columns(discovered_at: 1.hour.ago) }
 
       get projects_path
 
       tiles = css_select(".project-tile").index_by { |t| t.at_css(".project-name").text }
-      assert_equal [ "New" ], tiles.fetch("Fresh").css(".badge[class*=status-]").map { |b| b.text.strip }
-      assert_equal [ "Done" ], tiles.fetch("Moved On").css(".badge[class*=status-]").map { |b| b.text.strip }
-      assert_empty tiles.fetch("Moved On").css(".badge.project-new"), "New beside a later status"
+      assert_equal [ "New" ], tiles.fetch("Fresh").css(".badge.project-new").map { |b| b.text.strip }
+      assert_equal [ "New" ], tiles.fetch("Moved On").css(".badge.project-new").map { |b| b.text.strip }
+      assert_empty tiles.fetch(made.name).css(".badge.project-new"), "a project you made is never new"
+
+      get project_path(moved)
+      get projects_path
+      tiles = css_select(".project-tile").index_by { |t| t.at_css(".project-name").text }
+      assert_empty tiles.fetch("Moved On").css(".badge.project-new"), "opening it clears New"
+      assert_equal 1, tiles.fetch("Fresh").css(".badge.project-new").size
+
+      # "Not a project" archives a discovered project nobody opened. In the archived view that card
+      # is not news.
+      fresh.archive!
+      get projects_path(archived: 1)
+      tiles = css_select(".project-tile").index_by { |t| t.at_css(".project-name").text }
+      assert_empty tiles.fetch("Fresh").css(".badge.project-new"), "an archived project is never New"
     end
 
     # NO EMOJI IN THE INTERFACE: a project with no cover shows the rail's projects icon, which is the
@@ -122,7 +131,7 @@ module Web
       assert_select "form"
 
       assert_difference "Project.count", 1 do
-        post projects_path, params: { project: { name: "Smart Lamp", status: "active", description: "RGB" } }
+        post projects_path, params: { project: { name: "Smart Lamp", description: "RGB" } }
       end
       project = Project.order(:created_at).last
       assert_redirected_to project_path(project)
@@ -146,13 +155,13 @@ module Web
       sign_in
       # Mirror what the browser sends: exactly the fields the form renders, by name.
       assert_difference "Project.count", 1 do
-        post projects_path, params: { "project" => { "name" => "Via Form", "status" => "planning", "description" => "" } }
+        post projects_path, params: { "project" => { "name" => "Via Form", "description" => "" } }
       end
     end
 
     test "creating a project ensures a Projects/<slug> library folder and stores its node_id" do
       user = sign_in
-      post projects_path, params: { project: { name: "Desk Lamp", status: "planning" } }
+      post projects_path, params: { project: { name: "Desk Lamp" } }
       project = user.projects.order(:created_at).last
       assert project.folder_node_id.present?, "the project's folder node_id must be stored"
       folder = user.nodes.present.find_by!(node_id: project.folder_node_id)
@@ -168,7 +177,7 @@ module Web
       def broken.mkdir(*) = raise(FileLayer::FetchError, "down")
       FileLayer.current = broken
       assert_difference "Project.count", 1 do
-        post projects_path, params: { project: { name: "Lamp", status: "planning" } }
+        post projects_path, params: { project: { name: "Lamp" } }
       end
       assert_nil user.projects.order(:created_at).last.folder_node_id
     ensure
@@ -224,10 +233,10 @@ module Web
       project = user.projects.create!(name: "Old", status: "planning")
       get edit_project_path(project)
       assert_response :success
-      patch project_path(project), params: { project: { name: "New", status: "paused" } }
+      patch project_path(project), params: { project: { name: "New", description: "Rebuilt" } }
       project.reload
       assert_equal "New", project.name
-      assert_equal "paused", project.status
+      assert_equal "Rebuilt", project.description
       assert_redirected_to project_path(project)
     end
 
@@ -373,13 +382,11 @@ module Web
       assert_equal "archived", theirs.reload.status
     end
 
-    # --- status badge/select removal --------------------------------------------
+    # --- archived or not: the status the web no longer shows or edits ----------
 
-    # STAGE 4, S4-6: `planning` (the column default) is still badged nowhere — badging a default is
-    # noise. The fixture was `paused` and asserted only the ABSENCE of `.status-archived`, which now
-    # passes over a page that badges: the assertion has to be about this page's whole badge set, on
-    # the one status that carries no badge at all.
-    test "the detail page shows no status badge for a project in the default status" do
+    # The assertion is about the head's WHOLE badge set, not the absence of one class: a page that
+    # badged some other state would pass a `.status-archived`-only check.
+    test "the detail page shows no badge for a project in the default status" do
       user = sign_in
       project = user.projects.create!(name: "Desk Lamp", status: "planning")
       get project_path(project)
@@ -396,52 +403,54 @@ module Web
       assert_select ".badge.status-archived", text: "Archived"
     end
 
-    # STORY 1.2 / 1.6: "no status field on the form, so planning/active/paused/done are
-    # unreachable — share: all 9 projects read planning". ASSERT THE RENDERED FIELD NAME, which is
-    # §14d's twice-shipped `scope:` bug: a nested-hash POST bypasses the form entirely and cannot
-    # see `project[status]`.
-    test "the project form offers a status select carrying the four live statuses" do
-      sign_in
+    # NO STATUS FIELD (2026-12-11, the pared project page): a project is archived or it is not, and
+    # archiving is the Danger zone's button. Asserted on the RENDERED form, new and edit both, with a
+    # field the form does render beside it so the absence is not vacuous.
+    test "the project form has no status field" do
+      user = sign_in
       get new_project_path
       assert_response :success
-      assert_select "form.project-form select[name=?]", "project[status]"
-      assert_select "form.project-form select[name='project[status]'] option[value=?]", "done"
-      assert_select "form.project-form select[name='project[status]'] option[value=?]", "archived",
-                    count: 0
+      assert_select "form.project-form input[name=?]", "project[name]"
+      assert_select "form.project-form [name=?]", "project[status]", count: 0
+
+      get edit_project_path(user.projects.create!(name: "Desk Lamp", status: "active"))
+      assert_select "form.project-form input[name=?]", "project[name]"
+      assert_select "form.project-form [name=?]", "project[status]", count: 0
     end
 
-    # ARCHIVING IS A BUTTON, AND THE SELECT MUST NOT BECOME A SECOND WAY OUT OF IT. With `archived`
-    # absent from the options, a rendered select on an archived project would show nothing selected,
-    # the browser would pick the first option, and saving any other field would silently unarchive
-    # the project while leaving archived_at set.
-    test "an archived project's form has no status select, and saving it leaves the status alone" do
+    # ARCHIVING IS A BUTTON, AND SAVING THE FORM MUST NOT BECOME A SECOND WAY OUT OF IT: saving any
+    # other field of an archived project leaves it archived, with its archived_at.
+    test "saving an archived project's form leaves it archived" do
       user = sign_in
       project = user.projects.create!(name: "Old Rig", status: "archived",
                                             archived_at: Time.current)
 
       get edit_project_path(project)
-      assert_select "select[name=?]", "project[status]", count: 0
+      assert_select "form.project-form [name=?]", "project[status]", count: 0
 
       patch project_path(project), params: { project: { name: "Old Rig II" } }
       assert_equal "archived", project.reload.status
       assert_not_nil project.archived_at
     end
 
-    # A hand-posted `archived` would set the column WITHOUT archived_at, so the archived list would
-    # show a project the unarchive flow cannot reason about. The form never offers it; this closes
-    # the door behind it.
-    test "a hand-posted archived status is dropped rather than applied" do
+    # THE WEB DOES NOT WRITE THE STATUS (2026-12-11): `project_params` does not permit it, so a
+    # hand-posted value — a live one or `archived` — leaves the column as the v1 API last set it,
+    # while the rest of the save still lands. Archive and Unarchive are their own buttons.
+    test "a hand-posted status is not applied, and the rest of the save is" do
       user = sign_in
       project = user.projects.create!(name: "Desk Lamp", status: "active")
 
-      patch project_path(project), params: { project: { name: "Desk Lamp", status: "archived" } }
+      patch project_path(project), params: { project: { name: "Desk Lamp II", status: "done" } }
+      assert_equal [ "Desk Lamp II", "active" ], project.reload.values_at(:name, :status)
 
-      assert_equal "active", project.reload.status
+      patch project_path(project), params: { project: { name: "Desk Lamp III", status: "archived" } }
+      assert_equal [ "Desk Lamp III", "active" ], project.reload.values_at(:name, :status)
+      assert_nil project.archived_at
     end
 
     test "creating a project names its folder" do
       sign_in
-      post projects_path, params: { project: { name: "Smart Lamp", status: "active" } }
+      post projects_path, params: { project: { name: "Smart Lamp" } }
 
       assert_match(%r{Its folder is Projects/smart-lamp\.}, flash[:notice].to_s)
     end
@@ -563,13 +572,24 @@ module Web
       assert_not_nil project.opened_at
     end
 
-    test "the status is badged on the page unless it is the default" do
+    # A PROJECT IS ARCHIVED OR IT IS NOT (2026-12-11): the head's one marker is "Archived". Every
+    # other status the desktop client can set renders no badge at all — and neither does publishing,
+    # whose sign is the "Public page" link.
+    test "the head badges an archived project and nothing else" do
       user = sign_in
-      get project_path(user.projects.create!(name: "A", status: "planning"))
-      assert_select ".page-title .badge", text: "Planning", count: 0
+      user.update!(handle: "maker")
+      %w[planning active paused done].each do |status|
+        project = user.projects.create!(name: "P #{status}", status:, visibility: "public")
+        get project_path(project)
+        assert_select ".project-head a.public-link", text: "Public page"
+        assert_select ".project-head .badge", 0, "a #{status} project's head carries no badge"
+      end
 
-      get project_path(user.projects.create!(name: "B", status: "done"))
-      assert_select ".page-title .badge.status-done", text: "Done"
+      archived = user.projects.create!(name: "Shelved", status: "active")
+      archived.archive!
+      get project_path(archived)
+      assert_select ".project-head .badge", 1
+      assert_select ".project-head .badge.status-archived", text: "Archived"
     end
 
     # STORY 1.6: "Archive doubles as the undocumented 'not a project' dismissal."

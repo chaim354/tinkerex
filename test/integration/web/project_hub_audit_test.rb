@@ -55,28 +55,6 @@ module Web
       assert_select "section.releases-panel", 0
     end
 
-    # THE STATS LINE COUNTS ONLY WHAT THE PAGE SHOWS (C1/C7): "1 sheet" over a page with no Sheets
-    # panel, and "0 of 0 to-dos done · 0 log entries" over a page with neither panel. MUTATION-CHECKED:
-    # replacing the `panel_on_page?` guard around the sheets span with `true` reddens it: `the sheet
-    # is in a hidden panel. Expected /sheet/ to not match "0 files 1 sheet".`
-    test "the stats line counts the panels on the page, not the hidden or absent ones" do
-      project = laser_project!
-      project_folder_rows!(@user, project)
-      seed_hidden_rows!(project)
-
-      get project_path(project)
-
-      stats = css_select("p.project-stats").text.squish
-      assert_match(/0 files/, stats)
-      assert_no_match(/sheet/, stats, "the sheet is in a hidden panel")
-      assert_no_match(/to-do/, stats, "To-dos is absent while empty")
-      assert_no_match(/log entr/, stats, "the log is absent while empty")
-
-      project.tasks.create!(user: @user, title: "Cut the box", status: "done")
-      get project_path(project)
-      assert_match(/1 of 1 to-do done/, css_select("p.project-stats").text.squish)
-    end
-
     # A PANEL THE MAKER HID IS THEIR CHOICE, MADE IN THE LAYOUT EDITOR (Project::Kind
     # .preset_hidden): it is not re-announced, and hiding it keeps costing no query
     # (page_query_budget_test.rb). MUTATION-CHECKED: deleting preset_hidden's `return [] if …`, so
@@ -268,13 +246,23 @@ module Web
       assert_select ".schematics-panel > .panel-head > h2", text: "Schematics"
     end
 
-    test "sort by status follows the lifecycle, and the tag row's All reads All tags" do
-      { "Zed" => "planning", "Yak" => "done", "Xen" => "active", "Wok" => "paused" }
-        .each { |name, status| @user.projects.create!(name:, status:, tag_list: "box") }
+    # NO STATUS SORT (2026-12-11, the pared project page): the web shows archived or not, so the
+    # sort offers Recent and Name, and a stale `?sort=status` link reads as Recent. The fixture's
+    # creation order disagrees with both the name order and the status lifecycle, so each assertion
+    # can fail.
+    test "the sort offers Recent and Name, a stale status sort reads as Recent, and the tag row's All reads All tags" do
+      %w[Xen Zed Wok Yak].each_with_index do |name, i|
+        travel_to((10 - i).days.ago) { @user.projects.create!(name:, status: %w[done planning paused active][i], tag_list: "box") }
+      end
+
+      get projects_path
+      assert_select "#projects-sort option", 2
+      assert_select "#projects-sort option[value=?]", "status", count: 0
 
       get projects_path(sort: "status")
       names = css_select(".project-tile .project-name").map { |e| e.text.strip }
-      assert_equal %w[Zed Xen Wok Yak], names, "planning, active, paused, done"
+      assert_equal %w[Yak Wok Zed Xen], names, "newest change first"
+      assert_select "#projects-sort option[selected]", text: "Recent"
       assert_select ".chips a.chip", text: "All tags"
       assert_select ".chips a.chip", text: "All", count: 0
     end

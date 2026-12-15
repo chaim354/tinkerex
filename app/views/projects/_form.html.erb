@@ -28,26 +28,9 @@
     <%= f.text_area :description, rows: 5, placeholder: "What are you building?" %>
   </label>
 
-  <%#
-    STATUS, BACK ON THE FORM (stage 4, S4-6; stories 1.2 and 1.6). Stage 3's decision #1 removed it
-    because nothing read it; the measured library then showed all nine projects reading "planning"
-    forever, with "done" unreachable from the web at all. The v1 API and the desktop app have
-    always seen the full vocabulary, so this exposes what the column already holds.
-
-    `archived` IS NOT AN OPTION, and it must not become one. Archiving is a button with its own
-    door and its own sentence about what it did, not a value of this select. On an archived project
-    the whole field is omitted rather than rendered with nothing selected — a browser then picks the
-    first option, and saving any other field would silently unarchive the project. See
-    ProjectsController#project_params, which drops the value even if one is hand-posted.
-  %>
-  <% unless project.archived? %>
-    <label class="field">
-      <span>Status</span>
-      <%= f.select :status,
-                   options_for_select((Project::STATUSES - [ "archived" ]).map { |s| [ s.humanize, s ] },
-                                      project.status) %>
-    </label>
-  <% end %>
+  <%# NO STATUS FIELD (2026-12-11, the pared project page, change 6). A project is archived or it is
+      not, and archiving is the Danger zone's button. The column keeps its five values for the v1
+      API and the desktop client, and ProjectsController#project_params does not permit it. %>
 
   <label class="field">
     <span>Tags</span>

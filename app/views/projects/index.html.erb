@@ -63,7 +63,7 @@
       <% end %>
       <label class="muted" for="projects-sort">Sort</label>
       <select name="sort" id="projects-sort" onchange="this.form.requestSubmit()">
-        <% { "recent" => "Recent", "name" => "Name", "status" => "Status" }.each do |value, label| %>
+        <% { "recent" => "Recent", "name" => "Name" }.each do |value, label| %>
           <option value="<%= value %>" <%= "selected" if @sort == value %>><%= label %></option>
         <% end %>
       </select>
@@ -92,7 +92,7 @@
   <% end %>
 <% else %>
   <div class="projects-grid" data-controller="thumbs" data-thumbs-url-value="<%= thumbnails_files_path %>">
-    <% projects_in_order(@projects, @sort).each do |project| %>
+    <% @projects.each do |project| %>
       <%= render "card", project:, thumb: @covers.thumb(project.cover_node_id) %>
     <% end %>
   </div>

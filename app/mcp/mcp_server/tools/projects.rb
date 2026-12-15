@@ -2,27 +2,33 @@
 
 module McpServer
   module Tools
-    # Projects: list, read, create, update. Never delete: archiving is a status.
+    # Projects: list, read, create, update. Never delete: archiving is update_project's `archived`.
+    # A project is archived or it is not (2026-12-11); the `status` column's other values belong to
+    # the v1 API and the desktop client, and no tool here reads or writes them.
     module Projects
       def self.all = [ ListProjects, GetProject, CreateProject, UpdateProject ]
 
       class ListProjects < McpServer::Tool
         tool_name "list_projects"
-        description "List this user's projects, newest change first: slug, name, status, kind, " \
-                    "library folder path, open task count. Filter by status " \
-                    "(#{Project::STATUSES.join(", ")}) and/or a name substring. " \
+        description "List this user's projects, newest change first: slug, name, whether it is " \
+                    "archived, kind, library folder path, open task count. Filter with archived " \
+                    "(true or false) and/or a name substring. " \
                     "At most #{LIST_CAP} rows; truncated is true when there were more."
         input_schema(
           properties: {
-            status: { type: "string", enum: Project::STATUSES },
+            archived: { type: "boolean",
+                        description: "true lists archived projects only, false leaves them out. " \
+                                     "Omitted, both are listed." },
             q: { type: "string", maxLength: 80, description: "A substring of the name, case-insensitive." }
           },
           required: [], additionalProperties: false
         )
         reads!
 
-        def self.perform(user, status: nil, q: nil)
-          scope = user.projects.by_status(status).order(updated_at: :desc, id: :desc)
+        def self.perform(user, archived: nil, q: nil)
+          scope = user.projects.order(updated_at: :desc, id: :desc)
+          scope = scope.archived if archived == true
+          scope = scope.where.not(status: "archived") if archived == false
           scope = scope.where("LOWER(name) LIKE ? ESCAPE '\\'", like(Project, q)) if q.present?
           rows, truncated = capped(scope)
           tree = user.library_tree
@@ -36,8 +42,8 @@ module McpServer
         ENTRIES = 20
 
         tool_name "get_project"
-        description "One project in full: description, status, kind, visibility, folder path, its " \
-                    "tasks (open first), the last #{ENTRIES} build-log entries newest first, its BOMs " \
+        description "One project in full: description, whether it is archived, kind, visibility, " \
+                    "folder path, its tasks (open first), the last #{ENTRIES} build-log entries newest first, its BOMs " \
                     "with line counts, and the files attached to it with their paths."
         input_schema(properties: { slug: { type: "string" } }, required: %w[slug], additionalProperties: false)
         reads!
@@ -54,7 +60,6 @@ module McpServer
           nodes = user.nodes.present.where(node_id: attachments.map(&:node_id)).index_by(&:node_id)
           Render.project(p, tree:, open_tasks: tasks.count { |t| !t.done? }).merge(
             description: p.description,
-            archived_at: Render.time(p.archived_at),
             tasks: tasks.map { |t| Render.task(t, project: p) },
             build_log: entries.map { |e| Render.entry(e) },
             boms: boms.map { |b| Render.bom(b, lines: counts.fetch(b.id, 0)) },
@@ -75,15 +80,14 @@ module McpServer
           properties: {
             name: { type: "string", minLength: 1, maxLength: 200 },
             description: { type: "string" },
-            status: { type: "string", enum: Project::STATUSES },
             kind: { type: "string", enum: Project::KINDS }
           },
           required: %w[name], additionalProperties: false
         )
         writes!
 
-        def self.perform(user, name:, description: nil, status: nil, kind: nil)
-          p = user.projects.create!({ name:, description:, status:, kind: }.compact)
+        def self.perform(user, name:, description: nil, kind: nil)
+          p = user.projects.create!({ name:, description:, kind: }.compact)
           note = ensure_folder(p)
           Render.project(p, tree: user.library_tree, open_tasks: 0)
                 .merge(description: p.description, note: note).compact
@@ -106,27 +110,29 @@ module McpServer
 
       class UpdateProject < McpServer::Tool
         tool_name "update_project"
-        description "Change a project's name, description, status or kind; only the fields given " \
-                    "change. A status of \"archived\" archives it (stamping archived_at); any other " \
-                    "status unarchives it. There is no delete."
+        description "Change a project's name, description or kind; only the fields given change. " \
+                    "archived true archives it (stamping archived_at) and false unarchives it. " \
+                    "There is no delete."
         input_schema(
           properties: {
             slug: { type: "string" },
             name: { type: "string", minLength: 1, maxLength: 200 },
             description: { type: "string" },
-            status: { type: "string", enum: Project::STATUSES },
+            archived: { type: "boolean" },
             kind: { type: "string", enum: Project::KINDS }
           },
           required: %w[slug], additionalProperties: false
         )
         writes!(idempotent: true)
 
-        def self.perform(user, slug:, name: nil, description: nil, status: nil, kind: nil)
+        def self.perform(user, slug:, name: nil, description: nil, archived: nil, kind: nil)
           p = project!(user, slug)
-          # The stamp follows the status inside the model (Project's before_save).
-          p.update!({ name:, description:, kind:, status: }.compact)
-          Render.project(p, tree: user.library_tree)
-                .merge(description: p.description, archived_at: Render.time(p.archived_at))
+          p.update!({ name:, description:, kind: }.compact)
+          # The model's own verbs, which stamp and clear archived_at (Project's before_save).
+          # Unarchiving lands on "active", Project#unarchive!'s answer for the v1 vocabulary.
+          p.archive! if archived == true && !p.archived?
+          p.unarchive! if archived == false && p.archived?
+          Render.project(p, tree: user.library_tree).merge(description: p.description)
         end
       end
     end

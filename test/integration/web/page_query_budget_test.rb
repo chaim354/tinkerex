@@ -351,8 +351,8 @@ module Web
     # counts differ per LIBRARY_BACKEND (§14e), and what is asserted is that the skip HAPPENS.
     #
     # FOUR PANELS AND NO MORE (calculations joined 2026-10-21). The hub's tasks and sheets are
-    # counted by the page's stats line and its entries are read by Project::Photos, so skipping any
-    # of those three would change a surface other than its own panel — Project::Hub says so at each.
+    # built for their own panels whatever the layout says, and its entries are read by
+    # Project::Photos, so skipping any of those three would change a surface other than its own panel — Project::Hub says so at each.
     #
     # ON THE PAGE A HIDDEN PANEL IS NOT DRAWN, SO MOST OF ITS READERS ARE NEVER ASKED; the gates
     # this test can see are the ones another surface reaches (the BOM's lines, through the page's

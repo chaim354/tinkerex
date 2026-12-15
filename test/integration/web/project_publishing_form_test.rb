@@ -40,17 +40,20 @@ module Web
       assert_select ".form-errors", /handle/
     end
 
-    test "the project page badges a published project" do
+    # NO VISIBILITY BADGE (2026-12-11, the pared project page): the head's "Public page" link is the
+    # sign that a project is published, and the head carries no badge for it either way.
+    test "a published project's head links its public page and carries no visibility badge" do
       @user.update!(handle: "chaim")
       @project.update!(visibility: "public")
 
       get project_path(@project)
-      assert_select ".page-head .badge.visibility-public", text: "Public"
+      assert_select ".page-head a.public-link", text: "Public page"
+      assert_select ".page-head .badge", 0
     end
 
-    test "a private project carries no visibility badge" do
+    test "a private project's head has no public page link" do
       get project_path(@project)
-      assert_select ".page-head .badge[class*=visibility-]", 0
+      assert_select ".page-head a.public-link", 0
     end
   end
 end

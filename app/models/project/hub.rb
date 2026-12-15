@@ -104,8 +104,8 @@ class Project::Hub
   # panel takes its files off the page. Decided per panel, never per open folder.
   def recent_files = @recent_files ||= listing.recent_files(skip: dirs_without_tiles)
 
-  # :rich_text_body avoids a query per entry (page_query_budget_test.rb). Never skipped: the stats
-  # line and the Photos panel read these whatever the Log panel does.
+  # :rich_text_body avoids a query per entry (page_query_budget_test.rb). Never skipped: the Photos
+  # panel reads these whatever the Log panel does.
   def entries
     @entries ||= project.build_log_entries.includes(:file_attachments, :rich_text_body)
                         .reorder(logged_at: :desc).to_a

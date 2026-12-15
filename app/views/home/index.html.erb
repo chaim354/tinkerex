@@ -56,10 +56,10 @@
   </section>
 <% end %>
 
-<%# ACTIVE PROJECTS, ONLY WHEN THERE ARE ANY: an empty account has one empty state, the getting-started panel above. %>
+<%# PROJECTS, ONLY WHEN THERE ARE ANY (every one not archived): an empty account has one empty state, the getting-started panel above. %>
 <% if @recent_projects.any? %>
   <section class="panel home-section home-projects">
-    <div class="panel-head"><h2>Active projects</h2><%= link_to "All projects", projects_path, class: "muted" %></div>
+    <div class="panel-head"><h2>Projects</h2><%= link_to "All projects", projects_path, class: "muted" %></div>
     <div class="recent-grid" data-controller="thumbs" data-thumbs-url-value="<%= thumbnails_files_path %>">
       <% @recent_projects.each do |project| %>
         <%= render "projects/card", project: project, thumb: @covers.thumb(project.cover_node_id) %>
