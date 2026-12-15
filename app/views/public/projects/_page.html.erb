@@ -85,10 +85,6 @@
   <% end %>
 </div>
 
-<% if project.description.present? %>
-  <p class="project-description"><%= project.description %></p>
-<% end %>
-
 <%# NOT `tag_chips(project)`: that helper links into /tags/:name, which is the SIGNED-IN owner's
     private tag page. A visitor's tag link belongs on /explore. %>
 <% if project.tags.any? %>

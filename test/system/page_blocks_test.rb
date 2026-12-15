@@ -230,10 +230,12 @@ class PageBlocksTest < ApplicationSystemTestCase
     end
   end
 
-  test "the page intro changes the description and the cover" do
+  # THE INTRO PICKS A COVER AND NOTHING ELSE (2026-12-11, the README is the description): no field
+  # for the column the v1 API still writes, and a Save leaves it as it was.
+  test "the page intro changes the cover and leaves the description alone" do
     open_editor
     within(".page-intro") do
-      fill_in "Description", with: "A lamp, rewritten."
+      assert_no_selector "textarea"
       find("button.cover-pick[data-node-id='#{@front.node_id}']").click
       assert_selector ".cover-current", text: "front.png"
       assert_selector "button.cover-pick.active[data-node-id='#{@front.node_id}']"
@@ -245,8 +247,8 @@ class PageBlocksTest < ApplicationSystemTestCase
 
     click_on "Save layout"
     assert_selector ".flash-notice", text: "Saved the page layout."
-    assert_equal [ "A lamp, rewritten.", @front.node_id ], [ @project.reload.description, @project.cover_node_id ]
-    assert_selector "p.project-description", text: "A lamp, rewritten."
+    assert_equal [ "A lamp.", @front.node_id ], [ @project.reload.description, @project.cover_node_id ]
+    assert_no_selector "p.project-description"
   end
 
   # APPLY CAN PUT A BLOCK ON THE PAGE THAT WAS NOT THERE A MOMENT AGO, which no other case here

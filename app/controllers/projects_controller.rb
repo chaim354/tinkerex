@@ -232,8 +232,11 @@ class ProjectsController < ApplicationController
   # `status` IS NOT PERMITTED (2026-12-11): the web shows a project as archived or not, and Archive
   # and Unarchive are #destroy's and Projects::ArchivesController's buttons. The column's other
   # values belong to the v1 API, which the desktop client still writes.
+  #
+  # `description` IS NOT PERMITTED EITHER (2026-12-11): the README is the description. The column
+  # stays, written by the v1 API, and Readme.template_for starts a new README from it.
   def project_params
-    attrs = params.require(:project).permit(:name, :description, :cover_node_id, :tag_list,
+    attrs = params.require(:project).permit(:name, :cover_node_id, :tag_list,
                                             :visibility, :license, :autofile, :kind, :stack_versions)
     attrs[:cover_node_id] = nil if params[:project][:cover_clear] == "1"
     # "Use my default" is blank and must store NULL, never false: NULL follows the owner's setting

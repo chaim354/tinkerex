@@ -36,7 +36,7 @@ class Project::LayoutDocument
       return failure("Unknown key “#{unknown.first}” at the top level.") if unknown.any?
       return failure("`panels` must be a list.") unless data["panels"].is_a?(Array)
       if data.key?("page") && !data["page"].is_a?(Hash)
-        return failure("`page` must be a mapping with `description` and `cover`.")
+        return failure("`page` must be a mapping with `cover`.")
       end
 
       merge(data["panels"], :yaml, base, page: data["page"])
@@ -396,16 +396,22 @@ class Project::LayoutDocument
     end
 
     # The page merges like an entry: given replaces, omitted keeps. `raw` nil is a document with no
-    # `page` at all, which must leave the project's description alone.
+    # `page` at all, which must leave the project's cover alone.
     def merge_page(base_page, raw, notes, errors)
       out = (base_page || @page).dup
       return out if raw.nil?
 
       raw = raw.to_h { |k, v| [ k.to_s, v ] }
+      # A retired key is skipped with one note before the unknown-key check, as a retired panel is:
+      # text this app once exported must still apply.
+      raw.keys.each do |key|
+        next unless RETIRED_PAGE_KEYS.key?(key)
+
+        raw.delete(key)
+        notes << RETIRED_PAGE_KEYS.fetch(key) unless notes.include?(RETIRED_PAGE_KEYS.fetch(key))
+      end
       unknown = raw.keys - PAGE_KEYS
       errors << "Unknown key “#{unknown.first}” under `page`." if unknown.any?
-      # Stripped, not collapsed: the description keeps its line breaks (rendered pre-wrap).
-      out["description"] = raw["description"].to_s.strip.presence if raw.key?("description")
       if raw.key?("cover")
         given = raw["cover"]
         # An explicit null clears the cover (the Remove button): the one case where a blank is a

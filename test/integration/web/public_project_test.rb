@@ -102,6 +102,17 @@ module Web
       assert_select ".public-byline", text: /Active/, count: 0
     end
 
+    # THE README IS THE DESCRIPTION (2026-12-11, the pared project page): the column stays for the
+    # v1 API and the desktop client, and the visitor's page never prints it. A text of its own,
+    # because the seeded README opens with the seeded description's words.
+    test "the page never prints the stored description" do
+      @project.update_column(:description, "Only the desktop client wrote this.")
+      get path
+      assert_response :success
+      assert_select ".project-description", count: 0
+      assert_not_includes response.body, "Only the desktop client wrote this."
+    end
+
     test "the page is read-only: no private links, no form and no button anywhere in main" do
       get path
 

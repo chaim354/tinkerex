@@ -48,7 +48,6 @@
   .project-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: 16px; margin-top: 12px; }
   .project-card-grid .card-title { font-size: 14px; margin: 0; }
-  .project-card-grid .card-blurb { font-size: 12px; margin: 0; }
   .project-card-grid .card-time { font: 11px/1.4 var(--font-mono); }
   /* The pager sits BELOW the grid here, where files/index.html.erb puts it above its list, so the
      component's bottom margin is the wrong side: a qualified override (design-system.md rule 3),

@@ -155,9 +155,9 @@ export default class extends Controller {
   draft() {
     const d = { layout: 1, panels: this.slotTargets.map((slot) => this.entry(slot)) }
     // The page intro is rendered in edit mode only, and a draft with no `page` mapping leaves the
-    // description and the cover exactly as they are (Project::LayoutDocument#page_from answers nil).
+    // cover exactly as it is (Project::LayoutDocument#page_from answers nil).
     if (this.hasPageTarget) {
-      d.page = { description: this.pageTarget.dataset.description || null, cover: this.pageTarget.dataset.cover || null }
+      d.page = { cover: this.pageTarget.dataset.cover || null }
     }
     return d
   }
@@ -514,14 +514,6 @@ export default class extends Controller {
 
   // --- the page intro ------------------------------------------------------------------------------
 
-  // STRIPPED, NEVER COLLAPSED, and not even stripped here: the description's line breaks are
-  // content (the page renders it as the column holds it), so the raw value goes to the draft and
-  // Project::LayoutDocument does the one strip.
-  description(event) {
-    this.pageTarget.dataset.description = event.currentTarget.value
-    this.changed()
-  }
-
   pickCover(event) {
     this.setCover(event.currentTarget.dataset.nodeId, event.currentTarget.title)
     this.changed()
@@ -653,10 +645,6 @@ export default class extends Controller {
   }
 
   adoptPage(page) {
-    const description = page.description || ""
-    this.pageTarget.dataset.description = description
-    const box = this.pageTarget.querySelector("textarea")
-    if (box) box.value = description
     const cover = page.cover || ""
     const picked = cover ? this.pageTarget.querySelector(`.cover-pick[data-node-id="${cover}"]`) : null
     // A COVER FROM OUTSIDE THE FOLDER HAS NO BUTTON HERE AND NO NAME TO READ (spec §3): it keeps

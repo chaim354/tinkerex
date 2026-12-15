@@ -9,8 +9,8 @@ module Projects
   # rows this door did not write.
   #
   # One PATCH, two shapes: `view[<key>]=<view>` is a panel's toggle and saves at once;
-  # `layout=<draft JSON>` is the editor's Save. Save also writes content (`project_blocks` rows, the
-  # description, the cover) in one transaction, so one bad block leaves every row as it was. Reset
+  # `layout=<draft JSON>` is the editor's Save. Save also writes content (`project_blocks` rows and
+  # the cover) in one transaction, so one bad block leaves every row as it was. Reset
   # touches only the arrangement, never the maker's writing.
   class PanelsController < ApplicationController
     include LayoutScoped
@@ -46,7 +46,6 @@ module Projects
           keys = write_blocks(doc.blocks_from(held)).merge(mint_tab_keys(held))
           attrs = { panels: doc.column(held).transform_values { |value| rekey(value, keys) } }
           if (page = doc.page_from(held))
-            attrs[:description] = page["description"]
             attrs[:cover_node_id] = page["cover_node_id"]
           end
           @project.update!(attrs)

@@ -23,10 +23,9 @@
     <%= f.text_field :name, required: true, autofocus: true %>
   </label>
 
-  <label class="field">
-    <span>Description</span>
-    <%= f.text_area :description, rows: 5, placeholder: "What are you building?" %>
-  </label>
+  <%# NO DESCRIPTION FIELD (2026-12-11, the pared project page, change 5). The README is what a
+      project says about itself. The column stays for the v1 API and the desktop client, and
+      ProjectsController#project_params does not permit it. %>
 
   <%# NO STATUS FIELD (2026-12-11, the pared project page, change 6). A project is archived or it is
       not, and archiving is the Danger zone's button. The column keeps its five values for the v1

@@ -10,10 +10,6 @@
     <span>Name</span>
     <%= f.text_field :name, required: true, autofocus: true %>
   </label>
-  <label class="field">
-    <span>Description</span>
-    <%= f.text_area :description, rows: 3, placeholder: "What are you building?" %>
-  </label>
   <% if track == "models" %>
     <p class="welcome-kind">This will be a 3D printing project. You can change its type later, from
       the project's Edit page.</p>

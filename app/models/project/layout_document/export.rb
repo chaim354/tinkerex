@@ -77,7 +77,6 @@ class Project::LayoutDocument
         out
       end
       page = {}
-      page["description"] = draft.dig("page", "description") if draft.dig("page", "description").present?
       cover = draft.dig("page", "cover")
       cover_path = cover && @images[cover.to_s]
       page["cover"] = cover_path if cover_path

@@ -23,8 +23,6 @@ module Web
     test "one query, five kinds: each group renders its matches with a working link" do
       file = @user.nodes.create!(node_id: "n-lamp-base", name: "lamp-base.stl", kind: "file")
       by_name = @user.projects.create!(name: "Desk Lamp")
-      by_description = @user.projects.create!(name: "Workshop Overhaul",
-                                                     description: "New lamp mounts for the bench.")
       model = @user.models.create!(title: "lamp-shade")
       by_item_name = @user.inventory_items.create!(name: "12 V lamp brick")
       by_part_number = @user.inventory_items.create!(name: "Bracket", part_number: "LAMP-42")
@@ -40,7 +38,6 @@ module Web
 
       assert_select ".result-group--project", count: 1
       assert_select ".result-group--project a[href=?]", project_path(by_name), text: "Desk Lamp"
-      assert_select ".result-group--project a[href=?]", project_path(by_description), text: "Workshop Overhaul"
 
       assert_select ".result-group--model", count: 1
       assert_select ".result-group--model a[href=?]", model_path(model), text: "lamp-shade"
@@ -51,6 +48,17 @@ module Web
 
       assert_select ".result-group--tag", count: 1
       assert_select ".result-group--tag a.tag-chip[href=?]", tag_path(tag.name), text: "lamp"
+    end
+
+    # THE README IS THE DESCRIPTION (2026-12-11): a project matches on its name only. The column
+    # stays for the v1 API, and search neither matches it nor prints it under a result.
+    test "a word only in a project's description finds nothing" do
+      @user.projects.create!(name: "Workshop Overhaul", description: "New gantry mounts for the bench.")
+
+      get search_path(q: "gantry")
+      assert_response :success
+      assert_select ".result-group--project", count: 0
+      assert_not_includes response.body, "New gantry mounts"
     end
 
     test "a group renders only when it has matches" do

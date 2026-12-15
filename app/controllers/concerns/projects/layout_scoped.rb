@@ -42,7 +42,7 @@ module Projects
     end
 
     def document
-      # The description and the cover come off the row (Project::Page#layout_document).
+      # The cover comes off the row (Project::Page#layout_document).
       @project.layout_document(current_layout, @listing.tree.to_h { |dir| [ dir.node_id, dir.name ] },
                                blocks: blocks, images: folder_images, files: @listing.folder_file_paths)
     end

@@ -51,9 +51,6 @@
           <% case kind
              when :project %>
             <%= link_to record.name, project_path(record) %>
-            <% if record.description.present? %>
-              <span class="result-sub"><%= truncate(record.description, length: 80) %></span>
-            <% end %>
           <% when :model %>
             <span class="result-name">
               <%= link_to record.title, model_path(record) %>

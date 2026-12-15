@@ -38,13 +38,13 @@ module Project::Page
   # The type's label, "Laser project" and the like — never `kind.humanize` (Project::Kind).
   def kind_label = Project::Kind.label(kind)
 
-  # The page editor's grammar (Project::LayoutDocument) over `layout`, with the description and the
-  # cover read off this row.
+  # The page editor's grammar (Project::LayoutDocument) over `layout`, with the cover read off this
+  # row.
   def layout_document(layout, folder_names, blocks: [], images: {}, files: {})
     Project::LayoutDocument.new(layout, folder_names, blocks:, images:, files:,
                                 # The stored column, not the reader: `Project#cover_node_id` derives a
                                 # cover when none is chosen, and drafting that would save the guess as an
                                 # answer on every Save.
-                                page: { "description" => description, "cover" => self[:cover_node_id] })
+                                page: { "cover" => self[:cover_node_id] })
   end
 end

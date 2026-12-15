@@ -107,7 +107,7 @@ module Web
       get welcome_project_path(track: "files")
       assert_select "form[action=?]", welcome_project_path(track: "files") do
         assert_select "input[name=?]", "project[name]"
-        assert_select "textarea[name=?]", "project[description]"
+        assert_select "[name=?]", "project[description]", count: 0
         assert_select "select[name=?] option", "project[kind]", count: Project::KINDS.size - 1
         assert_select "select[name=?] option[value=print]", "project[kind]", count: 0
       end
@@ -122,7 +122,7 @@ module Web
     test "creating a project clears the pending state, makes its folder, and goes to Files" do
       @root = use_fresh_share_library!
       post welcome_project_path(track: "files"),
-           params: { project: { name: "Desk Lamp", description: "A lamp.", kind: "laser" } }
+           params: { project: { name: "Desk Lamp", kind: "laser" } }
 
       project = @user.projects.find_by!(name: "Desk Lamp")
       assert_redirected_to welcome_files_path(track: "files", project: project.slug)

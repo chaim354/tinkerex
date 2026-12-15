@@ -299,9 +299,6 @@
   .page-intro { display: grid; gap: 12px; margin: 0 0 12px; }
   .page-intro-cover { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
   .cover-current { font-size: 12px; color: var(--fg-muted); }
-  .page-intro-description { margin-bottom: 0; }
-  .page-intro-description textarea { max-width: none; }
-  @media (min-width: 900px) { .page-intro { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
   /* MONO MEANS DATA (decision 4): paths, hashes, sizes, timestamps, quantities, IDs. A group head
      is a LABEL, and mono was doing so much chrome work that it had stopped distinguishing anything
      — 22 mono leaf elements on the project page, 20 on inventory. Uppercase and the letter-spacing

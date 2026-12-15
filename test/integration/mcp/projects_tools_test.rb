@@ -15,11 +15,11 @@ module Mcp
     end
 
     test "create_project derives the slug, makes the folder and answers its path" do
-      out = mcp_structured(@token, "create_project", { name: "Desk Lamp", kind: "laser", description: "A lamp" })
+      out = mcp_structured(@token, "create_project", { name: "Desk Lamp", kind: "laser" })
       assert_equal "desk-lamp", out["slug"]
       assert_equal "Projects/desk-lamp", out["folder"]
       assert_equal "laser", out["kind"]
-      assert_equal "A lamp", out["description"]
+      assert_not out.key?("description"), "the README is the description; no description reaches the assistant"
       assert_equal false, out["archived"]
       assert_not out.key?("status"), "a project is archived or it is not; no status reaches the assistant"
       assert_nil out["note"]
@@ -98,7 +98,7 @@ module Mcp
       lamp.file_attachments.create!(user: @user, node_id: file.node_id, role: "model", label: "Lid")
 
       out = mcp_structured(@token, "get_project", { slug: "lamp" })
-      assert_equal "RGB", out["description"]
+      assert_not out.key?("description"), "the README is the description, read with read_text_file"
       assert_equal false, out["archived"]
       assert_not out.key?("status")
       assert_equal [ open.id, done.id ], out["tasks"].map { |t| t["id"] }
@@ -116,6 +116,7 @@ module Mcp
       lamp = @user.projects.create!(name: "Lamp", description: "keep", status: "active")
       out = mcp_structured(@token, "update_project", { slug: "lamp", name: "Desk lamp" })
       assert_equal "Desk lamp", out["name"]
+      assert_not out.key?("description")
       assert_equal "keep", lamp.reload.description
 
       out = mcp_structured(@token, "update_project", { slug: "lamp", archived: true })
@@ -149,6 +150,16 @@ module Mcp
       assert_match(/status|additional property/, mcp_refusal(@token, "update_project", { slug: "lamp", status: "done" }))
       assert_match(/status|additional property/, mcp_refusal(@token, "list_projects", { status: "done" }))
       assert_equal "active", @user.projects.find_by!(slug: "lamp").status
+    end
+
+    # Nor a description (2026-12-11): the README is the description. The column stays for the v1
+    # API and the desktop client, so an assistant can neither set nor clear what they wrote.
+    test "create_project and update_project refuse a description argument" do
+      @user.projects.create!(name: "Lamp", description: "From the desktop client.")
+      assert_match(/description|additional property/, mcp_refusal(@token, "update_project", { slug: "lamp", description: "x" }))
+      assert_match(/description|additional property/, mcp_refusal(@token, "create_project", { name: "Shelf", description: "x" }))
+      assert_equal "From the desktop client.", @user.projects.find_by!(slug: "lamp").description
+      assert_nil @user.projects.find_by(name: "Shelf")
     end
 
     test "a misspelt argument is refused by the schema, never a crash" do

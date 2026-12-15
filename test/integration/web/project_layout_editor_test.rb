@@ -140,8 +140,8 @@ module Web
       assert_select ".layout-bar", count: 0
       assert_select "details.panel-chooser", count: 0
       assert_select "#panel-visibility", count: 0
-      # NOR THE PAGE INTRO, NOR THE TEMPLATES (2026-09-09, content blocks): the description and the
-      # cover render as the page's own prose here, not as a card with a picker in it.
+      # NOR THE PAGE INTRO, NOR THE TEMPLATES (2026-09-09, content blocks): the cover renders as the
+      # page's own hero here, not as a card with a picker in it.
       assert_select "div.page-intro", count: 0
       assert_select "template[data-layout-editor-target=blockTemplate]", count: 0
       # The editor is the edit area's Page layout tab since 2026-10-26, reached from Edit; the page
@@ -283,6 +283,40 @@ module Web
       panels = response.parsed_body["draft"]["panels"]
       assert panels.find { |e| e["key"] == "tasks" }["hidden"], "the browser's unsaved hide survives"
       assert panels.find { |e| e["key"] == "bom" }["hidden"]
+    end
+
+    # THE README IS THE DESCRIPTION (2026-12-11): layout text this app once exported names
+    # `page.description`. Apply takes it with one note, and the draft it answers, saved, leaves the
+    # column the v1 API writes exactly as it was.
+    test "layout text naming page.description applies with a note, and its Save leaves the description alone" do
+      @project.update!(description: "From the desktop client.")
+      post parse_project_layout_path(@project), params: { yaml: "layout: 1\npage:\n  description: x\npanels: []\n" }, as: :json
+
+      assert_response :success
+      body = response.parsed_body
+      assert_equal [], body["errors"]
+      assert_equal [ "The description is the README now; that key was skipped." ], body["notes"]
+      assert_not body["draft"]["page"].key?("description")
+
+      patch project_panels_path(@project), params: { layout: body["draft"].to_json }
+      assert_redirected_to project_path(@project)
+      assert_equal "From the desktop client.", @project.reload.description
+    end
+
+    # THE BROWSER-DRAFT DOOR, AND THE COVER BESIDE IT. An editor tab opened before the description
+    # left still holds `page.description` in its draft, and a `page` that names nothing else must
+    # not read as "clear the cover": the chosen cover is an answer, and a skipped key is not one.
+    test "a draft whose page names only a description saves with the note and keeps the chosen cover" do
+      photos = dir!("photos", @folder.node_id)
+      side = file!("side.jpg", photos.node_id)
+      @project.update!(cover_node_id: side.node_id, description: "From the desktop client.")
+
+      patch project_panels_path(@project), params: { layout: { layout: 1, page: { description: "x" }, panels: [] }.to_json }
+
+      assert_redirected_to project_path(@project)
+      assert_includes flash[:notice], "The description is the README now; that key was skipped."
+      assert_equal side.node_id, @project.reload[:cover_node_id]
+      assert_equal "From the desktop client.", @project.description
     end
 
     # --- Save --------------------------------------------------------------------------------------

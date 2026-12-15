@@ -131,7 +131,7 @@ module Web
       assert_select "form"
 
       assert_difference "Project.count", 1 do
-        post projects_path, params: { project: { name: "Smart Lamp", description: "RGB" } }
+        post projects_path, params: { project: { name: "Smart Lamp" } }
       end
       project = Project.order(:created_at).last
       assert_redirected_to project_path(project)
@@ -155,7 +155,7 @@ module Web
       sign_in
       # Mirror what the browser sends: exactly the fields the form renders, by name.
       assert_difference "Project.count", 1 do
-        post projects_path, params: { "project" => { "name" => "Via Form", "description" => "" } }
+        post projects_path, params: { "project" => { "name" => "Via Form" } }
       end
     end
 
@@ -195,14 +195,22 @@ module Web
 
     # --- detail + lifecycle ----------------------------------------------------
 
-    test "show renders the project header and description" do
+    # THE README IS THE DESCRIPTION (2026-12-11, the pared project page): the column stays for the
+    # v1 API and the desktop client, and the maker's page never prints it.
+    test "show renders the project header and never the stored description" do
       user = sign_in
       project = user.projects.create!(name: "Desk Lamp", status: "active",
                                             description: "A nice lamp")
       get project_path(project)
       assert_response :success
       assert_select "h1", text: /Desk Lamp/
-      assert_select ".project-description", text: /A nice lamp/
+      assert_select ".project-description", count: 0
+      # One reader is left, on purpose: "Write a README" starts from the stored description
+      # (Readme.template_for). Everywhere else on the page the words are absent.
+      page = Nokogiri::HTML(response.body)
+      assert_includes page.at_css("textarea.readme-source").text, "A nice lamp"
+      page.css("textarea.readme-source").remove
+      assert_not_includes page.text, "A nice lamp"
     end
 
     test "show 404s for another user's project" do
@@ -233,11 +241,28 @@ module Web
       project = user.projects.create!(name: "Old", status: "planning")
       get edit_project_path(project)
       assert_response :success
-      patch project_path(project), params: { project: { name: "New", description: "Rebuilt" } }
+      patch project_path(project), params: { project: { name: "New" } }
       project.reload
       assert_equal "New", project.name
-      assert_equal "Rebuilt", project.description
       assert_redirected_to project_path(project)
+    end
+
+    # THE DESCRIPTION IS NOT THE WEB'S TO WRITE (2026-12-11): the README is the description, and
+    # the column belongs to the v1 API, which the desktop client still edits.
+    test "update leaves the description column as it was, whatever the form sends" do
+      user = sign_in
+      project = user.projects.create!(name: "Lamp", description: "From the desktop client.")
+      patch project_path(project), params: { project: { name: "Lamp", description: "x" } }
+      assert_redirected_to project_path(project)
+      assert_equal "From the desktop client.", project.reload.description
+    end
+
+    # The same door on the way in: `project_params` serves create too, and a new project made
+    # on the web has no description to carry.
+    test "create stores no description, whatever the form sends" do
+      user = sign_in
+      post projects_path, params: { project: { name: "Lamp", description: "x" } }
+      assert_nil user.projects.find_by!(name: "Lamp").description
     end
 
     test "destroy archives (soft) rather than deleting" do
@@ -521,7 +546,7 @@ module Web
       assert_select "nav.edit-tabs a.tab-link[href=?]", edit_layout_project_path(project), text: "Page layout"
       # §14d: AS RENDERED, never through a nested-hash POST.
       assert_select "form.project-form input[name=?]", "project[name]"
-      assert_select "form.project-form textarea[name=?]", "project[description]"
+      assert_select "form.project-form [name=?]", "project[description]", count: 0
     end
 
     # THE HEAD NAMES THE SAVED PROJECT, NOT THE REFUSED FORM: a blank name re-renders Details with

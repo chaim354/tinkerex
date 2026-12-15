@@ -4,7 +4,8 @@ module McpServer
   module Tools
     # Projects: list, read, create, update. Never delete: archiving is update_project's `archived`.
     # A project is archived or it is not (2026-12-11); the `status` column's other values belong to
-    # the v1 API and the desktop client, and no tool here reads or writes them.
+    # the v1 API and the desktop client, and no tool here reads or writes them. The same goes for
+    # the `description` column (2026-12-11): the README is the description, read with read_text_file.
     module Projects
       def self.all = [ ListProjects, GetProject, CreateProject, UpdateProject ]
 
@@ -42,7 +43,7 @@ module McpServer
         ENTRIES = 20
 
         tool_name "get_project"
-        description "One project in full: description, whether it is archived, kind, visibility, " \
+        description "One project in full: whether it is archived, kind, visibility, " \
                     "folder path, its tasks (open first), the last #{ENTRIES} build-log entries newest first, its BOMs " \
                     "with line counts, and the files attached to it with their paths."
         input_schema(properties: { slug: { type: "string" } }, required: %w[slug], additionalProperties: false)
@@ -59,7 +60,6 @@ module McpServer
           attachments = p.file_attachments.to_a
           nodes = user.nodes.present.where(node_id: attachments.map(&:node_id)).index_by(&:node_id)
           Render.project(p, tree:, open_tasks: tasks.count { |t| !t.done? }).merge(
-            description: p.description,
             tasks: tasks.map { |t| Render.task(t, project: p) },
             build_log: entries.map { |e| Render.entry(e) },
             boms: boms.map { |b| Render.bom(b, lines: counts.fetch(b.id, 0)) },
@@ -79,18 +79,16 @@ module McpServer
         input_schema(
           properties: {
             name: { type: "string", minLength: 1, maxLength: 200 },
-            description: { type: "string" },
             kind: { type: "string", enum: Project::KINDS }
           },
           required: %w[name], additionalProperties: false
         )
         writes!
 
-        def self.perform(user, name:, description: nil, kind: nil)
-          p = user.projects.create!({ name:, description:, kind: }.compact)
+        def self.perform(user, name:, kind: nil)
+          p = user.projects.create!({ name:, kind: }.compact)
           note = ensure_folder(p)
-          Render.project(p, tree: user.library_tree, open_tasks: 0)
-                .merge(description: p.description, note: note).compact
+          Render.project(p, tree: user.library_tree, open_tasks: 0).merge(note: note).compact
         end
 
         # CreateProject's best effort, for its reason: the project exists
@@ -110,14 +108,13 @@ module McpServer
 
       class UpdateProject < McpServer::Tool
         tool_name "update_project"
-        description "Change a project's name, description or kind; only the fields given change. " \
+        description "Change a project's name or kind; only the fields given change. " \
                     "archived true archives it (stamping archived_at) and false unarchives it. " \
                     "There is no delete."
         input_schema(
           properties: {
             slug: { type: "string" },
             name: { type: "string", minLength: 1, maxLength: 200 },
-            description: { type: "string" },
             archived: { type: "boolean" },
             kind: { type: "string", enum: Project::KINDS }
           },
@@ -125,14 +122,14 @@ module McpServer
         )
         writes!(idempotent: true)
 
-        def self.perform(user, slug:, name: nil, description: nil, archived: nil, kind: nil)
+        def self.perform(user, slug:, name: nil, archived: nil, kind: nil)
           p = project!(user, slug)
-          p.update!({ name:, description:, kind: }.compact)
+          p.update!({ name:, kind: }.compact)
           # The model's own verbs, which stamp and clear archived_at (Project's before_save).
           # Unarchiving lands on "active", Project#unarchive!'s answer for the v1 vocabulary.
           p.archive! if archived == true && !p.archived?
           p.unarchive! if archived == false && p.archived?
-          Render.project(p, tree: user.library_tree).merge(description: p.description)
+          Render.project(p, tree: user.library_tree)
         end
       end
     end

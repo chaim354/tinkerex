@@ -21,7 +21,7 @@ module Welcome
     private
 
     def project_attributes
-      attrs = params.require(:project).permit(:name, :description, :kind)
+      attrs = params.require(:project).permit(:name, :kind)
       attrs[:kind] = "print" if track == "models"
       attrs
     end

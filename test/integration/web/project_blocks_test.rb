@@ -100,8 +100,11 @@ module Web
       %w[text link image].each do |k|
         assert_select "template[data-layout-editor-target=blockTemplate][data-kind=?]", k, 1
       end
-      assert_select "div.page-intro[data-layout-editor-target=page][data-description=?]", "A lamp." do
-        assert_select "textarea[data-action='input->layout-editor#description']", text: "A lamp."
+      # THE INTRO PICKS A COVER AND NOTHING ELSE (2026-12-11): the README is the description, so
+      # the card neither shows nor drafts the column the v1 API still writes.
+      assert_select "div.page-intro[data-description]", 0
+      assert_select "div.page-intro[data-layout-editor-target=page]" do
+        assert_select "textarea", 0
         assert_select "button.cover-pick[data-action='layout-editor#pickCover'][data-node-id=?]", @side.node_id, 1
         assert_select "button.cover-pick[data-node-id=?]", @front.node_id, 1
         assert_select "button[data-action='layout-editor#removeCover']", 1
@@ -194,7 +197,7 @@ module Web
         { key: "block:new-1", kind: "link", hidden: false, width: "half", url: "https://p.example/x", title: "P", line: "l" },
         { key: keep.layout_key, kind: "text", hidden: true, width: "half", heading: "Kept", body: "new body" },
         { key: "block:new-2", kind: "image", hidden: true, width: "full", file: @side.node_id, caption: "c" },
-        page: { description: "Rewritten.", cover: @front.node_id }
+        page: { cover: @front.node_id }
       )
 
       assert_difference -> { @project.blocks.count }, +1 do
@@ -215,7 +218,6 @@ module Web
       refute_includes order, gone.layout_key, "and the destroyed block leaves the order with it"
       assert_equal [ keep.layout_key, new_image.layout_key ].sort, @project.panels["hidden"].sort, "a hidden NEW block's key is rewritten in hidden too"
       assert_equal "half", @project.panels["widths"][new_link.layout_key]
-      assert_equal "Rewritten.", @project.description
       assert_equal @front.node_id, @project.cover_node_id
     end
 
@@ -224,7 +226,7 @@ module Web
       draft = draft_with(
         { key: keep.layout_key, kind: "text", hidden: false, width: "full", body: "changed" },
         { key: "block:new-1", kind: "link", hidden: false, width: "half", url: "javascript:x", title: "bad" },
-        page: { description: "Changed.", cover: nil }
+        page: { cover: nil }
       )
       assert_no_difference -> { @project.blocks.count } do
         patch project_panels_path(@project), params: { layout: draft.to_json }
@@ -232,7 +234,6 @@ module Web
       assert_redirected_to edit_layout_project_path(@project)
       assert_match(/not saved/, flash[:alert])
       assert_equal "old", keep.reload.body
-      assert_equal "A lamp.", @project.reload.description
     end
 
     # THE MODEL IS THE SECOND LOCK AND THE TRANSACTION IS WHAT MAKES IT SAFE (spec §5). `https://[`
@@ -245,7 +246,7 @@ module Web
       draft = draft_with(
         { key: keep.layout_key, kind: "text", hidden: false, width: "full", body: "changed" },
         { key: "block:new-1", kind: "link", hidden: false, width: "half", url: "https://[", title: "bad" },
-        page: { description: "Changed.", cover: nil }
+        page: { cover: nil }
       )
       assert_no_difference -> { @project.blocks.count } do
         patch project_panels_path(@project), params: { layout: draft.to_json }
@@ -253,22 +254,21 @@ module Web
       assert_redirected_to edit_layout_project_path(@project)
       assert_match(/not saved/, flash[:alert])
       assert_equal "old", keep.reload.body, "the block written before the refusal was rolled back"
-      assert_equal "A lamp.", @project.reload.description
     end
 
     # THE DRAFT STILL LISTS ITS BLOCK, and that is not incidental: the browser posts every slot it
     # holds, so a block absent from a draft means "deleted" (the Save test above pins it) — a draft
     # written here without one would be testing that deletion, not the page section.
-    test "a draft without a page section leaves the description and cover alone, and Reset leaves blocks alone" do
+    test "a draft without a page section leaves the cover alone, and Reset leaves blocks alone" do
       block = block!(kind: "text", body: "x")
       @project.update!(cover_node_id: @front.node_id)
       patch project_panels_path(@project),
             params: { layout: draft_with({ key: block.layout_key, kind: "text", hidden: false, width: "full", body: "x" }).to_json }
-      assert_equal [ "A lamp.", @front.node_id ], [ @project.reload.description, @project.cover_node_id ]
+      assert_equal @front.node_id, @project.reload[:cover_node_id]
 
       delete project_panels_path(@project)
       assert_equal 1, @project.blocks.count
-      assert_equal "A lamp.", @project.reload.description
+      assert_equal @front.node_id, @project.reload[:cover_node_id]
     end
 
     # THE COVER FREEZE (found in review): `Project#cover_node_id` derives a cover from the
@@ -284,7 +284,7 @@ module Web
       assert_select "div.page-intro .cover-current", text: "front.png"
       assert_select "div.page-intro button.cover-pick.active[data-node-id=?]", @front.node_id, 1
 
-      patch project_panels_path(@project), params: { layout: draft_with(page: { description: "A lamp.", cover: nil }).to_json }
+      patch project_panels_path(@project), params: { layout: draft_with(page: { cover: nil }).to_json }
       assert_redirected_to project_path(@project)
       assert_nil @project.reload[:cover_node_id], "the column stays unset"
       assert_equal @front.node_id, @project.cover_node_id, "and the cover keeps following"

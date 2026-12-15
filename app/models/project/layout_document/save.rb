@@ -1,5 +1,5 @@
 # What Save writes: #column (the six maps the layout reads back), #blocks_from (a row's worth of
-# attributes per block) and #page_from (the description and the cover node id).
+# attributes per block) and #page_from (the cover node id).
 #
 # Nested inside `class Project::LayoutDocument`, not `module Project::LayoutDocument::…`: the
 # methods read the document's constants by bare name, and constant lookup is lexical.
@@ -42,12 +42,13 @@ class Project::LayoutDocument
       end
     end
 
-    # nil means "this document says nothing about the page", not a blank description: Save must
-    # then leave the project's description alone rather than clearing it.
+    # nil means "this document says nothing about the page", not a cleared cover: Save must then
+    # leave the project's cover alone. The description is not the page's (2026-12-11): Save never
+    # writes it, and the v1 API is its one writer.
     def page_from(draft)
       return nil unless draft["page"].is_a?(Hash)
 
-      { "description" => draft["page"]["description"].presence, "cover_node_id" => draft["page"]["cover"].presence }
+      { "cover_node_id" => draft["page"]["cover"].presence }
     end
   end
 end

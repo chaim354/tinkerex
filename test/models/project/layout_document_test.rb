@@ -278,13 +278,13 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     Project::Kind.layout_for(kind: "other", overrides:, folders: FOLDERS, blocks: rows.map { |r| [ r.key, r.kind ] })
   end
 
-  def bdoc(overrides = nil, page: { "description" => "A desk lamp.", "cover" => IMG_FRONT })
+  def bdoc(overrides = nil, page: { "cover" => IMG_FRONT })
     Project::LayoutDocument.new(blocks_layout(overrides), NAMES, blocks: rows, images: IMAGES, page:)
   end
 
   test "the draft carries the page and each block's content, with a link's title and an image's file" do
     d = bdoc.draft
-    assert_equal({ "description" => "A desk lamp.", "cover" => IMG_FRONT }, d["page"])
+    assert_equal({ "cover" => IMG_FRONT }, d["page"])
     text = d["panels"].find { |e| e["key"] == bkey("aaaaaaaaaaaa") }
     assert_equal({ "key" => bkey("aaaaaaaaaaaa"), "kind" => "text", "hidden" => false, "width" => "full",
                    "heading" => "Why a printed shade", "body" => "A paper shade yellows.\n\n- two walls" }, text)
@@ -300,18 +300,18 @@ class LayoutDocumentTest < ActiveSupport::TestCase
 
   test "to_yaml writes page and blocks with ids and paths, and a cover outside the folder becomes a comment" do
     text = bdoc.to_yaml(project_name: "Lamp")
-    assert_includes text, "page:\n  description: A desk lamp.\n  cover: photos/lamp-front.jpg\n"
+    assert_includes text, "page:\n  cover: photos/lamp-front.jpg\n"
+    refute_includes text, "description:", "the README is the description; the layout text never carries one"
     assert_includes text, "- block: text\n  id: aaaaaaaaaaaa\n  heading: Why a printed shade\n  body: |-\n    A paper shade yellows.\n\n    - two walls\n  width: full\n"
     assert_includes text, "- block: link\n  id: bbbbbbbbbbbb\n  url: https://www.printables.com/model/1\n  title: Printables page\n  line: Sliced files.\n  width: half\n"
     assert_includes text, "- block: image\n  id: cccccccccccc\n  file: photos/side.jpg\n  caption: Side on.\n  width: full\n"
     refute_includes text, IMG_SIDE
 
-    outside = bdoc(page: { "description" => nil, "cover" => "n-elsewhere" }).to_yaml(project_name: "Lamp")
+    outside = bdoc(page: { "cover" => "n-elsewhere" }).to_yaml(project_name: "Lamp")
     assert_includes outside, "# cover: set from a file outside the project folder; the picker cannot name it\n"
     # THE COMMENT ITSELF SPELLS `cover:`, so the pin is that no `page` MAPPING was written — the
     # plan's `refute_includes outside, "cover:"` can never pass beside the line above it.
     refute_includes outside, "page:"
-    refute_includes outside, "description:"
   end
 
   test "export then parse is the identity with blocks and page" do
@@ -362,9 +362,13 @@ class LayoutDocumentTest < ActiveSupport::TestCase
   end
 
   test "parse: the page section replaces what is given, keeps what is absent, and notes a cover it cannot find" do
-    result = bdoc.parse("layout: 1\npage:\n  description: Rewritten.\npanels: []\n")
+    result = bdoc.parse("layout: 1\npage:\n  cover: photos/side.jpg\npanels: []\n")
     assert result.ok?
-    assert_equal({ "description" => "Rewritten.", "cover" => IMG_FRONT }, result.draft["page"])
+    assert_equal({ "cover" => IMG_SIDE }, result.draft["page"])
+
+    result = bdoc.parse("layout: 1\npage: {}\npanels: []\n")
+    assert result.ok?
+    assert_equal({ "cover" => IMG_FRONT }, result.draft["page"], "an absent cover keeps the current one")
 
     result = bdoc.parse("layout: 1\npage:\n  cover: photos/nope.jpg\npanels: []\n")
     assert result.ok?
@@ -526,10 +530,9 @@ class LayoutDocumentTest < ActiveSupport::TestCase
   end
 
   test "from_draft accepts new-keyed blocks and validates them like YAML" do
-    result = bdoc.from_draft("layout" => 1, "page" => { "description" => " Two  lines\nhere ", "cover" => nil },
+    result = bdoc.from_draft("layout" => 1, "page" => { "cover" => nil },
                              "panels" => [ { "key" => "block:new-1", "kind" => "link", "url" => "https://a.example", "title" => "A", "hidden" => false, "width" => "half" } ])
     assert result.ok?, result.errors.inspect
-    assert_equal "Two  lines\nhere", result.draft["page"]["description"], "stripped, never collapsed: a description keeps its lines"
     assert_nil result.draft["page"]["cover"]
     assert_equal "A", entry(result, "block:new-1")["title"]
 
@@ -543,7 +546,6 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     result = bdoc.parse(<<~YAML)
       layout: 1
       page:
-        description: Rewritten.
         cover: photos/side.jpg
       panels:
         - block: link
@@ -561,8 +563,25 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     assert_equal({ "kind" => "link", "heading" => "A", "url" => "https://a.example", "line" => "one", "body" => nil, "caption" => nil, "node_id" => nil },
                  new_link.except("key"))
     assert_equal "changed", blocks.find { |b| b["key"] == bkey("aaaaaaaaaaaa") }["body"]
-    assert_equal({ "description" => "Rewritten.", "cover_node_id" => IMG_SIDE }, bdoc.page_from(result.draft))
+    assert_equal({ "cover_node_id" => IMG_SIDE }, bdoc.page_from(result.draft))
     assert_nil bdoc.page_from("layout" => 1, "panels" => []), "no page section, nothing to write"
+  end
+
+  # THE README IS THE DESCRIPTION (2026-12-11, the pared project page), and layout text this app
+  # once exported still names `page.description`. That text must still apply: the key is skipped
+  # with one note, the way a retired panel is, and never reaches what Save writes. A misspelling
+  # under `page` is still an error (the "Unknown key" case above).
+  test "a retired page key applies with one note and never reaches Save" do
+    result = bdoc.parse("layout: 1\npage:\n  description: Rewritten.\n  cover: photos/side.jpg\npanels: []\n")
+    assert result.ok?, result.errors.inspect
+    assert_equal [ Project::LayoutDocument::RETIRED_PAGE_KEYS.fetch("description") ], result.notes
+    assert_equal "The description is the README now; that key was skipped.", result.notes.first
+    assert_equal({ "cover" => IMG_SIDE }, result.draft["page"], "the rest of the page still applies")
+    assert_equal({ "cover_node_id" => IMG_SIDE }, bdoc.page_from(result.draft))
+
+    from_browser = bdoc.from_draft("layout" => 1, "page" => { "description" => "x", "cover" => nil }, "panels" => [])
+    assert from_browser.ok?, "an editor tab opened before the change still saves"
+    assert_equal({ "cover_node_id" => nil }, bdoc.page_from(from_browser.draft))
   end
 
   test "the six-map column still ignores block content and keeps block keys in order, hidden and widths" do

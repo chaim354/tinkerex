@@ -85,9 +85,6 @@
 
 <%= render "projects/move_conflict" %>
 
-<% if @project.description.present? %>
-  <p class="project-description"><%= @project.description %></p>
-<% end %>
 <%= tag_chips(@project) %>
 
 <% hidden_rows = @hub.hidden_rows %>

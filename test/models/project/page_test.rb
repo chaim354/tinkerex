@@ -76,7 +76,8 @@ class Project::PageTest < ActiveSupport::TestCase
 
     assert_equal [ [ :layout, { "d" => "models" } ],
                    { blocks: [ :b ], images: { "i" => "x.png" }, files: { "f" => "y.stl" },
-                     page: { "description" => "A lamp.", "cover" => "n-cover" } } ], seen
+                     page: { "cover" => "n-cover" } } ], seen,
+                 "the cover and nothing else: the README is the description, and the page never drafts the column"
   end
 
   test "Project.permitted_cover_ids is Project::Publication's batched answer" do

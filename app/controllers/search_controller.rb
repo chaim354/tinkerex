@@ -47,10 +47,10 @@ class SearchController < ApplicationController
       group[:folders] = folders_for(group[:records].to_h { |node| [ node.id, node.parent_node_id ] })
     end
 
-    # Projects: name or description, archived included (only the projects index hides them).
-    projects = current_user.projects
-                           .where("LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(description) LIKE ? ESCAPE '\\'",
-                                  like, like)
+    # Projects: name only, archived included (only the projects index hides them). Not the
+    # description, which the web no longer shows (the README is the description, 2026-12-11), and
+    # never the README, which lives behind the port: a port read per row is what §2 forbids.
+    projects = current_user.projects.where("LOWER(name) LIKE ? ESCAPE '\\'", like)
     add_group("Projects", :project, projects.order(:name), projects_path(q: @q))
 
     # Models: title only. `catalogued` excludes a dismissed auto model, as the 3D models view does.
