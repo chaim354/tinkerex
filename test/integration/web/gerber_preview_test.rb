@@ -262,7 +262,7 @@ module Web
 
       # THE LAYERS SIT IN `pcb/`, AND A SUBFOLDER IS ITS OWN PANEL SINCE 2026-09-08 (folder panels)
       # — tiles by default, where the tile opens the layer's own page and the bytes are one click
-      # further on, exactly as the Photos panel's pictures have been since S4-5. The Download cell
+      # further on, exactly as a Log photo's is. The Download cell
       # this test has always asserted belongs to the LIST view, which is one of the three the maker
       # picks per folder, so it is asserted there rather than deleted.
       project.update!(panels: { "views" => { Project::PanelLayout.folder_key(dir.node_id) => "list" } })

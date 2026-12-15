@@ -411,19 +411,16 @@ class ShellTest < ApplicationSystemTestCase
     # would log its own console error, indistinguishable at the final assert_no_console_errors
     # from an actual overflow regression. See test/support/kicad_fixture.rb.
     # PARENTED UNDER THE PROJECT FOLDER (S3-4), which the private file page above does not care
-    # about but the public page does twice over: it is what puts the file in the project's listing
-    # (Project::Publication#kicad_rows) AND what makes it deliverable at all (`permits?` answers by
-    # ancestry), so the public Schematics panel mounts a KiCanvas that fetches the public named URL
-    # for real -- a 404 there would surface at the final assert_no_console_errors.
+    # about but the public page does: it puts the file in the project's listing, so both project
+    # pages draw it as a file, and `permits?` answers by ancestry.
     kicad = write_kicad_schematic!(name: "shell-sweep.kicad_sch", parent_node_id: folder.node_id)
-    # STAGE 4, S4-1: A REAL IMAGE IN THE FOLDER, ATTACHED, so the project page renders its two new
-    # layouts at 375px -- the hero (an <img> at width 100%; the derived cover is the project's only
-    # image-role attachment) and the Photos panel's grid -- rather than the no-cover / no-photos
-    # branches the sweep otherwise exercises (found by S4-1's review: both layouts were laid out
-    # at phone width nowhere). REAL BYTES (test/fixtures/files/sample.png), the KiCanvas argument
-    # above: Chrome fetches the blob URL for real, and a 404 or an unreadable file would land in
-    # assert_no_console_errors as a resource error that has nothing to do with layout. The public
-    # page below gets the same photo through `permits?`' ancestry, so its gallery is exercised too.
+    # STAGE 4, S4-1: A REAL IMAGE IN THE FOLDER, ATTACHED, so the project page renders the hero at
+    # 375px (an <img> at width 100%; the derived cover is the project's only image-role attachment)
+    # rather than the no-cover branch the sweep otherwise exercises (found by S4-1's review: it was
+    # laid out at phone width nowhere). REAL BYTES (test/fixtures/files/sample.png), the KiCanvas
+    # argument above: Chrome fetches the blob URL for real, and a 404 or an unreadable file would land
+    # in assert_no_console_errors as a resource error that has nothing to do with layout. The public
+    # page below gets the same picture through `permits?`' ancestry.
     png = Rails.root.join("test/fixtures/files/sample.png").binread
     photo_rel = File.join(folder.storage_path, "lid.png")
     @root.join(photo_rel).binwrite(png)
@@ -458,8 +455,8 @@ class ShellTest < ApplicationSystemTestCase
     link_source = create_node!(@user, node_id: SecureRandom.uuid, kind: "file",
                                name: "lampshadebracketrevisionthreeexportedfortheworkshopcnc.lbrn2")
     # A SEPARATE NODE FROM `photo` ABOVE, which is the project's cover and lives in the folder:
-    # this one is the far end of a `photo_of`, and giving the two one row would make the Photos
-    # panel and the Connected panel share a fixture that either could quietly stop needing.
+    # this one is the far end of a `photo_of`, and giving the two one row would make the hero and
+    # the Connected panel share a fixture that either could quietly stop needing.
     link_photo = create_node!(@user, node_id: SecureRandom.uuid, kind: "file",
                               name: "workshop bench photo, second attempt.png")
     @user.file_links.create!(from_node_id: long.node_id, to_node_id: link_source.node_id,
@@ -711,10 +708,9 @@ class ShellTest < ApplicationSystemTestCase
           # below measure the columns rather than an empty mount point.
           assert_selector ".folder-panel .filechooser--inline .filechooser-col", count: 1
           saw_repo_columns = true
-          # STAGE 4, S4-1: the hero and the Photos panel are ON this page, or the overflow check above
-          # measured the no-cover and no-photos branches and said nothing about the two new layouts.
+          # STAGE 4, S4-1: the hero is ON this page, or the overflow check above measured the
+          # no-cover branch and said nothing about its layout.
           assert_selector ".project-hero img.project-hero-img"
-          assert_selector "section.photos-panel .photo-cell", minimum: 1
           # SLICE 6: THE HUB'S HEAD AND ITS RECENT ROW, both new markup. The cover now sits BESIDE the
           # name with Edit after it (the ⋯ menu that followed went behind Edit, 2026-10-26), and the
           # Files panel opens on a row of the folder's newest files — each laid out at 375px, and
@@ -857,10 +853,9 @@ class ShellTest < ApplicationSystemTestCase
       # EACH ONE ALSO NAMES A MARKER OF ITS OWN CONTENT, and that is not decoration: `visit` does
       # not fail on a 404, and a 404 renders no tabbar and no rail and does not scroll sideways --
       # so without a positive assertion a broken route would satisfy all three checks below and this
-      # loop would be green over three error pages. The project page's marker is the KiCanvas stage
-      # reaching `ready`, which is the strongest of the three: it proves the controller mounted and
-      # started fetching the PUBLIC named URL, so `assert_no_console_errors` at the end is covering
-      # a real fetch rather than a div nothing ever asked for.
+      # loop would be green over three error pages. The project page's marker is the hero's picture,
+      # an <img> on the PUBLIC byte route, so `assert_no_console_errors` at the end is covering a real
+      # fetch rather than markup nothing ever asked for.
       #
       # STAGE 4, S4-5 ADDS THE FOURTH ENTRY AND THE HEADER ASSERTION. The file page's marker is
       # `.preview-code .cm-editor`, NOT `.preview-code`: the div is server-rendered around a
@@ -870,7 +865,7 @@ class ShellTest < ApplicationSystemTestCase
       # .public-header` is the visitor's only chrome and is asserted on every entry: it renders on
       # the anonymous branch of the layout for a public surface alone, so its absence here would
       # mean the layout stopped asking `public_shell?`.
-      { public_project_path(@user.handle, project.slug) => ".kicanvas-stage[data-kicanvas-state='ready']",
+      { public_project_path(@user.handle, project.slug) => ".project-hero img.project-hero-img",
         public_file_view_path(@user.handle, project.slug, notes.node_id) => ".preview-code .cm-editor",
         public_user_path(@user.handle) => "main.public-main .project-card-grid",
         public_explore_path => "main.public-main .project-card-grid" }.each do |path, marker|
@@ -881,10 +876,11 @@ class ShellTest < ApplicationSystemTestCase
         assert_no_selector "aside.rail"
         no_sideways_scroll.call(path)
       end
-      # KICANVAS_PLACEHOLDER_FETCH: the Schematics preview's `controls="basic"` embed makes Chrome
-      # fetch `<page dir>/$$:0:$$` once before KiCanvas substitutes its icon sprite href — Linux
-      # Chrome logs that aborted 404 at SEVERE, macOS Chrome does not (web_helpers.rb says why).
-      # Exactly that message and nothing else; a genuine 404 on any of these pages still fails.
+      # KICANVAS_PLACEHOLDER_FETCH: a `controls="basic"` KiCanvas embed makes Chrome fetch
+      # `<page dir>/$$:0:$$` once before KiCanvas substitutes its icon sprite href — Linux Chrome
+      # logs that aborted 404 at SEVERE, macOS Chrome does not (web_helpers.rb says why). No page in
+      # this loop renders one today. Exactly that message and nothing else; a genuine 404 on any of
+      # these pages still fails.
       assert_no_console_errors ignoring: [ KICANVAS_PLACEHOLDER_FETCH ]
     ensure
       page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")

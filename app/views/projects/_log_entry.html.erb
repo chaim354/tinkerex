@@ -34,7 +34,7 @@
     <div class="entry-body"><%= entry.body %></div>
 
     <%# A PHOTO OPENS ITS FILE (2026-11-02, the UX audit's C8): it was a `span`, a picture of a file
-        with no way to it. Now the same link a Photos cell is — the file page, a click to open and a
+        with no way to it. Now the same link a file tile is — the file page, a click to open and a
         double-click for a new tab (FilesHelper#file_open_data) — named by the file, because an
         image whose own alt is empty would leave the link without a name. %>
     <% photos = entry.file_attachments.select { |a| @hub.page_nodes.key?(a.node_id) } %>

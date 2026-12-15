@@ -268,11 +268,11 @@ module Web
           node!(id, "#{id}.stl")
           project.file_attachments.create!(user: @user, node_id: id, role: "model")
           project.tasks.create!(user: @user, title: "task #{id}")
-          # STAGE 4, S4-1: THE ENTRY CARRIES A PHOTO AND THE FOLDER GAINS AN IMAGE, so the Photos
-          # panel (Project::Photos) grows on BOTH of its inputs. The entry photo sits at the
-          # library ROOT — where the upload door really puts one — so it is read out of @page_nodes
-          # rather than the listing, which is precisely the lookup a per-photo `find_by` would
-          # replace; the folder image grows the listing's own half.
+          # STAGE 4, S4-1: THE ENTRY CARRIES A PHOTO AND THE FOLDER GAINS AN IMAGE, so the Log's
+          # photos and the folder's pictures both grow. The entry photo sits at the library ROOT —
+          # where the upload door really puts one — so it is read out of @page_nodes rather than the
+          # listing, which is precisely the lookup a per-photo `find_by` would replace; the folder
+          # image grows the listing's own half.
           entry = project.build_log_entries.create!(user: @user, body: "entry #{id}",
                                                     logged_at: Time.current)
           node!("#{id}-photo", "#{id}.png")
@@ -351,8 +351,8 @@ module Web
     # counts differ per LIBRARY_BACKEND (§14e), and what is asserted is that the skip HAPPENS.
     #
     # FOUR PANELS AND NO MORE (calculations joined 2026-10-21). The hub's tasks and sheets are
-    # built for their own panels whatever the layout says, and its entries are read by
-    # Project::Photos, so skipping any of those three would change a surface other than its own panel — Project::Hub says so at each.
+    # built for their own panels whatever the layout says, and its entries are read by the
+    # page's node index and its thumbnails, so skipping any of those three would change a surface other than its own panel — Project::Hub says so at each.
     #
     # ON THE PAGE A HIDDEN PANEL IS NOT DRAWN, SO MOST OF ITS READERS ARE NEVER ASKED; the gates
     # this test can see are the ones another surface reaches (the BOM's lines, through the page's
@@ -457,7 +457,7 @@ module Web
 
       measure = lambda do |n|
         keys = (1..n).map { |i| Project::PanelLayout.tab_key(format("%012x", i)) }
-        order = [ "attachments", "photos" ] +
+        order = [ "attachments" ] +
                 keys.flat_map.with_index { |k, i| [ k, Project::PANELS[2 + i] ].compact } + %w[publish]
         project.update!(panels: { "order" => order.uniq, "titles" => keys.to_h { |k| [ k, "T#{k.last(2)}" ] } })
 
@@ -617,8 +617,8 @@ module Web
           @user.nodes.create!(node_id: "#{id}-plain-nested", name: "#{id}-nested.stl", kind: "file",
                               parent_node_id: plain_sub.node_id, size: 1, mtime: 1_700_000_000_000_000_000,
                               content_hash: "h-#{id}-nested", current_version_id: "v-#{id}-nested")
-          # AN IMAGE IN THE FOLDER AND ANOTHER OUTSIDE IT, ATTACHED TO AN ENTRY: the photos panel
-          # unions the two, and only the second reaches `page_nodes` -- the map every entry photo and
+          # AN IMAGE IN THE FOLDER AND ANOTHER OUTSIDE IT, ATTACHED TO AN ENTRY: the folder draws the
+          # first, the Log the second, and only the second reaches `page_nodes` -- the map every entry photo and
           # every BOM file target is resolved through, in one query for the page rather than one per
           # attachment.
           @user.nodes.create!(node_id: "#{id}-pic", name: "#{id}.png", kind: "file",

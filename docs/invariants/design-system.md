@@ -270,7 +270,7 @@ there — the same rule `LIKE_EXT` records. Guards: `files_search_test.rb`,
     naming the thing and never `primary` (the accent is the top bar's Upload). **To-dos is the one
     exception**: a checklist is typed into, so its "Add a to-do" field is always visible below the
     open rows, outside any `details`, and the done rows fold under a closed "N done".
-    **Every panel is half a column by default** (`Project::PanelLayout.default_width`): Files, Photos and
+    **Every panel is half a column by default** (`Project::PanelLayout.default_width`): Files and
     the folder panels included, the README excepted, and **a panel stays full while it holds a
     repository** — a folder panel that is a working tree, and Files while the project's folder is one
     (`Layout#holds_repo?`; the layout's callers hand it `root_repo:` from their listing), because a

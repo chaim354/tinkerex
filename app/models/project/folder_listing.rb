@@ -100,8 +100,8 @@ class Project::FolderListing
 
   # The folders this render draws files for, declared before any row loads. A folder panel shows
   # one folder at a time, so only the shown folders' own files split FILE_CAP; every other folder
-  # loads from a second FILE_CAP, because Photos, repository cards, README links and Backups still
-  # read those rows. The project's own folder is always shown. Refuses after a read, which would
+  # loads from a second FILE_CAP, because repository cards, README links, Backups and the
+  # editor's cover picker still read those rows. The project's own folder is always shown. Refuses after a read, which would
   # change a listing someone already saw.
   def shown!(dir_ids)
     raise ArgumentError, "shown! after the rows loaded" if @rows_loaded

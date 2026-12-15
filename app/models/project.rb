@@ -40,7 +40,7 @@ class Project < ApplicationRecord
   #
   # `publish` is not a panel (its settings live on the Publishing tab); a stored order naming it
   # reads without it, and a pasted YAML naming it is skipped (LayoutDocument::RETIRED_PANELS).
-  PANELS = %w[readme attachments photos models schematics build_log tasks bom wiring releases sheets calculations].freeze
+  PANELS = %w[readme attachments build_log tasks bom wiring releases sheets calculations].freeze
 
   # How one panel draws what it holds, chosen per panel and stored in `panels["views"]`.
   # `browser` (Miller columns) needs a session, so a visitor's page reads it as `list`.
@@ -52,7 +52,7 @@ class Project < ApplicationRecord
   # Totality pinned in project/panel_layout_test.rb.
   PANEL_LABELS = {
     "readme" => "README",
-    "attachments" => "Files", "photos" => "Photos", "models" => "3D models", "schematics" => "Schematics",
+    "attachments" => "Files",
     "build_log" => "Log", "tasks" => "To-dos", "bom" => "Bill of materials",
     "wiring" => "Wiring", "releases" => "Releases", "sheets" => "Sheets", "calculations" => "Calculations"
   }.freeze

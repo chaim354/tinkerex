@@ -516,35 +516,12 @@ module Web
                     "a .heic must not be embedded as raw bytes"
     end
 
-    # PHOTOS (stage 4, S4-1): the public page's gallery, on the maker's own page, over the ONE
-    # definition (Project::Photos) both pages read. `p-a` is BOTH a folder image and an entry
-    # photo and must be counted once; `p-z` lives outside the folder, which is where the upload
-    # door normally puts an entry photo.
-    test "the photos panel shows folder images and entry photos once each, and is absent with none" do
-      project = @user.projects.create!(name: "Shots")
-      get project_path(project)
-      assert_select "section.photos-panel", count: 0
-
-      folder = project_folder_rows!(@user, project)
-      @user.nodes.create!(node_id: "p-b", name: "b.png", kind: "file", parent_node_id: folder.node_id, size: 1, mtime: 1_700_000_000_000_000_000)
-      @user.nodes.create!(node_id: "p-a", name: "a.jpg", kind: "file", parent_node_id: folder.node_id, size: 1, mtime: 1_700_000_000_000_000_000)
-      @user.nodes.create!(node_id: "p-z", name: "z.png", kind: "file", size: 1, mtime: 1_700_000_000_000_000_000)
-      entry = project.build_log_entries.create!(user: @user, body: "glued", logged_at: Time.current)
-      entry.file_attachments.create!(user: @user, node_id: "p-z", role: "image")
-      entry.file_attachments.create!(user: @user, node_id: "p-a", role: "image")
-
-      get project_path(project)
-      assert_select "section.photos-panel .photo-cell", count: 3
-      assert_select "section.photos-panel .photo-cell[href=?]", file_path("p-z")
-      assert_select "section.photos-panel .panel-head .mono", text: "3 photos"
-    end
-
     # STAGE 4, S4-7 (story 6.5): the panel list is data, and a project with no stored layout
     # renders it in Project::PANELS order.
     # THE LOOP RENDERS WHAT THE HARD-CODED LIST RENDERED, IN THE SAME ORDER. Asserted as a
     # SUBSEQUENCE of the canonical list rather than as an equal array: which panels this fixture
-    # reaches depends on what it seeds (no image, so no Photos; no KiCad, so no Schematics), and a
-    # test that had to enumerate that would go red whenever an unrelated fixture line changed.
+    # reaches depends on what it seeds (an empty on-demand panel is absent), and a test that had to
+    # enumerate that would go red whenever an unrelated fixture line changed.
     # What must hold is that nothing is out of order and nothing unknown appears.
     test "a project with no stored layout renders its panels in the canonical order" do
       get project_path(@project)
@@ -744,10 +721,10 @@ module Web
     # and a render job for every id it is handed that has none. So the page's union must hold the
     # ids some surface on THIS render paints, no more and no fewer. The recent row and the union used
     # to answer "which subfolders draw no file cells" separately, the union keyed on `repo?`, and the
-    # two disagreed in four reachable cases. Three of them spent render jobs on tiles nobody drew
-    # (a hidden panel, a browsed plain folder, a repository nested in a tiles-view one). The fourth
-    # never backfilled an image the Photos panel paints, which is permanent on chunk_remote, where
-    # nothing but a backfill creates a row.
+    # two disagreed in reachable cases that spent render jobs on tiles nobody drew (a hidden panel,
+    # a browsed plain folder, a repository nested in a tiles-view one). The other way round, a
+    # painted id the union misses is never backfilled, which is permanent on chunk_remote, where
+    # nothing but a backfill creates a row, and a ready thumbnail it misses is never drawn.
     #
     # EVERY CASE CARRIES A CONTROL THAT DOES BACKFILL, or a page whose thumbnail path stopped running
     # altogether would pass each refutation for nothing.
@@ -770,10 +747,9 @@ module Web
       !row.nil? && enqueued_jobs.any? { |j| j[:job] == GeneratePreviewJob && j[:args].first == row.id }
     end
 
-    # CASES (a) AND (b). The images are the second control and the reason the folder is not simply
-    # dropped from the union whole: the Photos panel (always shown, Project::PanelLayout::ALWAYS)
-    # paints every image in the folder at any depth, a hidden panel's and a browsed one's included.
-    test "a hidden or browsed folder panel backfills no tile it does not draw, and still backfills its photos" do
+    # CASES (a) AND (b). An image is no exception: nothing on the page paints a hidden or browsed
+    # folder's pictures, so they cost no render job either.
+    test "a hidden or browsed folder panel backfills no tile it does not draw, its images included" do
       project = folder_panel_project!
       loose = previewable!("f-lamp", "lamp.stl", project.folder_node_id)
       hidden = previewable!("f-bracket", "bracket.stl", "d-models")
@@ -790,14 +766,39 @@ module Web
       assert_select ".attachment-tile .grid-name", { text: "bracket.stl", count: 0 }
       assert_select "section.folder-panel[id=?] .repo-browser", folder_key("d-notes"), 1
       assert_select ".attachment-tile .grid-name", { text: "clip.stl", count: 0 }
-      assert_select ".photos-panel .photo-cell[title=?]", "bench.jpg"
-      assert_select ".photos-panel .photo-cell[title=?]", "desk.jpg"
+      assert_select ".file-cell[title=?]", "bench.jpg", 0
+      assert_select ".file-cell[title=?]", "desk.jpg", 0
 
       assert enqueued_for?(preview_row(loose)), "control: a loose tile must still backfill"
       assert_nil preview_row(hidden), "a hidden folder panel is absent from the page, so its files cost no render job"
       assert_nil preview_row(browsed), "a plain folder in the browser view draws no tiles, so its files cost no render job"
-      assert enqueued_for?(preview_row(hidden_photo)), "the Photos panel paints a hidden panel's image, so it backfills"
-      assert enqueued_for?(preview_row(browsed_photo)), "the Photos panel paints a browsed folder's image, so it backfills"
+      assert_nil preview_row(hidden_photo), "a hidden folder panel's image is painted nowhere"
+      assert_nil preview_row(browsed_photo), "a browsed folder's image is painted nowhere"
+    end
+
+    # A LOG PHOTO IS PAINTED FROM THE UNION, AND NO TILE PUTS IT THERE: an entry photo usually lives
+    # outside the folder, where the upload door puts it, so the union needs a term of its own for the
+    # Log's photos or a ready thumbnail is drawn as a spinner that never resolves. The loose file is
+    # the control that the page paints ready thumbnails at all.
+    test "a Log entry's photo whose thumbnail is ready is painted on the project page" do
+      project = folder_panel_project!
+      photo = previewable!("f-glue", "glued.jpg", nil)
+      loose = previewable!("f-lamp", "lamp.stl", project.folder_node_id)
+      entry = project.build_log_entries.create!(user: @user, body: "glued the base", logged_at: Time.current)
+      entry.file_attachments.create!(user: @user, node_id: photo, role: "image")
+      [ [ photo, "glued.jpg" ], [ loose, "lamp.stl" ] ].each do |node_id, name|
+        row = @user.previews.create!(node_id:, kind: "thumbnail", status: "ready",
+                                     version_id: FileLayer.current.stat(@user, node_id:).content_token,
+                                     renderer_revision: Previews::Enqueue.revision_for_name(name, "thumbnail"))
+        row.asset.attach(io: StringIO.new("\x89PNG\r\n\x1A\n".b), filename: "t.png", content_type: "image/png")
+      end
+
+      get project_path(project)
+
+      assert_response :success
+      assert_select ".attachment-tile .thumb img", { minimum: 1 }, "control: a ready tile is painted"
+      assert_select ".log-entry .entry-photo[title=?] .thumb img", "glued.jpg", 1
+      assert_select ".log-entry .entry-photo[title=?] .thumb-spinner", "glued.jpg", 0
     end
 
     # CASE (c). The tiles-view panel draws its OWN files as tiles, and a folder beneath it — here a
@@ -826,28 +827,6 @@ module Web
 
       assert enqueued_for?(preview_row(own)), "control: the tiles-view panel's own tile backfills"
       assert_nil preview_row(nested), "a folder nobody opened draws no tile, so its files cost no render job"
-    end
-
-    # CASE (d), THE ONE THAT NEVER HEALED. A repository opens in the browser by default, so its files
-    # draw no tiles, but the Photos panel still paints its images. The union subtracted every file
-    # beneath a repository and gave Photos no term of its own, so the image's cell spun its polls and
-    # ended as a badge. The repository's other file is the negative control: Photos paints images,
-    # and only images, so the photo term must not bring the rest of the repository back in.
-    test "an image inside a browsed repository gets a thumbnail job, because the Photos panel paints it" do
-      project = folder_panel_project!
-      board = previewable!("f-board", "board.jpg", "d-firmware")
-      other = previewable!("f-case", "case.stl", "d-firmware")
-
-      get project_path(project)
-
-      assert_response :success
-      assert_select "section.folder-panel[id=?] .repo-browser", folder_key("d-firmware"), 1
-      assert_select ".attachment-tile .grid-name", { text: "board.jpg", count: 0 }
-      assert_select ".photos-panel .photo-cell[title=?]", "board.jpg"
-
-      assert enqueued_for?(preview_row(board)),
-             "the Photos panel paints this image, so the page must backfill it: nothing else will on chunk_remote"
-      assert_nil preview_row(other), "the repository's non-image file is drawn nowhere, so it costs no render job"
     end
 
     # THE EDITOR PAINTS A HIDDEN PANEL: the loop there is `order`, and a hidden folder panel renders

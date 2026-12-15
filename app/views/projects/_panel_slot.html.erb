@@ -4,7 +4,7 @@
   about widths, and so edit mode can hang a control strip and a ghost state on any panel without
   touching what the panel renders.
 
-  THE BODY IS CAPTURED FIRST. Photos and Schematics render NOTHING when they have nothing to show;
+  THE BODY IS CAPTURED FIRST. A panel may render NOTHING when it has nothing to show;
   on the normal page an empty slot would still occupy a grid cell, so a blank body renders no slot
   at all — exactly the page before slots existed. In edit mode the same blank body renders a
   PLACEHOLDER instead, because a panel that cannot be seen cannot be arranged.

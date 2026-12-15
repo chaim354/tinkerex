@@ -2,7 +2,7 @@
   ONE PUBLISHED PROJECT'S PAGE BODY (stage 3, S3-4; extracted stage 4, S4-4). Two callers render
   it: public/projects/show.html.erb (the visitor's page) and projects/previews/show.html.erb (the
   OWNER's preview of it, behind a banner, at any visibility — spec §7). Extracted rather than
-  copied for the reason Project::Photos was: two surfaces claiming to show "what a visitor
+  copied: two surfaces claiming to show "what a visitor
   sees" that are two templates are a pair that drifts, and the drift is invisible until a maker
   publishes something the preview never showed them.
 
@@ -147,10 +147,10 @@
   2026-11-05 — the README used to be pinned above the hero outside this loop.
 
   EVERY PARTIAL IS NAMED WITH ITS FULL PATH, AND MUST STAY THAT WAY -- including `repo_card` below.
-  A bare `render "photos"` resolves against the CONTROLLER's prefixes, not this file's directory:
-  under Public::ProjectsController that is public/projects/_photos, but under
-  Projects::PreviewsController#show it is projects/previews/_photos, which does not exist, and
-  under a controller whose prefix is projects/ it is projects/_photos, the maker's OWN panel with
+  A bare `render "build_log"` resolves against the CONTROLLER's prefixes, not this file's directory:
+  under Public::ProjectsController that is public/projects/_build_log, but under
+  Projects::PreviewsController#show it is projects/previews/_build_log, which does not exist, and
+  under a controller whose prefix is projects/ it is projects/_build_log, the maker's OWN panel with
   its composer, rendered with nothing going red. `files` has no private twin and would raise;
   the others would silently render the wrong page.
 
@@ -173,8 +173,6 @@
 %>
 <% public_panels = { "readme"      => "public/projects/readme",
                      "attachments" => "public/projects/files",
-                     "photos"      => "public/projects/photos",
-                     "schematics"  => "public/projects/schematics",
                      "build_log"   => "public/projects/build_log",
                      "bom"         => "public/projects/bom",
                      "releases"    => "public/projects/releases" } %>

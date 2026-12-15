@@ -36,13 +36,11 @@
   /* A FOLDER PANEL'S TILE GRID (2026-09-08, folder panels). The page's own grid; the CARD inside
      each cell is the shared component (`.grid-card`, `.grid-name` in components.css) and the box
      is the shared `.thumb`, so this sheet declares only the container and the one size the
-     container implies — §14m rule 3, the same shape `.public-photos` two lines down already has.
+     container implies — §14m rule 3.
      140px matches the owner's own `.files-grid`, so the same folder reads the same on both pages. */
   .public-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px; }
   .public-tiles .thumb { width: 100%; height: 140px; }
 
-  .public-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
-  .public-photos .photo-cell .thumb { width: 100%; height: 120px; }
   .entry-photos .photo-cell .thumb { width: 96px; height: 96px; }
 
   .project-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));

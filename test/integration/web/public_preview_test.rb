@@ -70,7 +70,7 @@ module Web
     # ROOT alone, and a subfolder's files render as TILES in that folder's own panel — two
     # `files/_thumb` callers where there was one, and the tile is the new one, so a `url_for` left
     # in it would reach a visitor with the table assertion still green.
-    test "the project page's hero, photos and both file surfaces name the preview route" do
+    test "the project page's hero and both file surfaces name the preview route" do
       ready_preview!(@user, @f[:base])
       ready_preview!(@user, @f[:pic])
       # `@cad` SITS AT THE FOLDER ROOT, which is what the Files panel is now — and it is one of the
@@ -83,7 +83,6 @@ module Web
 
       assert_response :success
       assert_select ".project-hero img[src=?]", preview_path_for(@f[:base].node_id)
-      assert_select ".public-photos .thumb img[src=?]", preview_path_for(@f[:pic].node_id)
       assert_select "table.public-files .col-thumb img[src=?]", preview_path_for(@cad.node_id)
       assert_select ".public-tiles .thumb img[src=?]", preview_path_for(@f[:base].node_id)
       assert_no_private_urls

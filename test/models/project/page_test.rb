@@ -41,16 +41,6 @@ class Project::PageTest < ActiveSupport::TestCase
     assert_equal({ user: @user, listing: :listing, capabilities: :caps }, seen)
   end
 
-  test "models_panel asks Project::Models with this project and the attached ids" do
-    seen = nil
-    answer = @answer # a local: define_method runs the lambda with the stubbed class as self
-    replacing(Project::Models, :for, ->(*args, **kw) { seen = [ args, kw ]; answer }) do
-      assert_same @answer, @project.models_panel(attached_node_ids: %w[a b])
-    end
-
-    assert_equal [ [ @project ], { attached_node_ids: %w[a b] } ], seen
-  end
-
   test "layout_document passes the layout through and reads the page off the stored columns" do
     seen = nil
     answer = @answer # a local: define_method runs the lambda with the stubbed class as self

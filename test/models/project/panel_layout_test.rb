@@ -112,17 +112,17 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     [ nil, { "hidden" => %w[tasks] }, { "order" => Project::PANELS } ].each do |overrides|
       order = Project::PanelLayout.layout_for(overrides:, folders: FOLDERS).order
 
-      assert_equal [ "readme", "attachments", key(FIRMWARE), key(MODELS), "photos" ], order.first(5), overrides.inspect
+      assert_equal [ "readme", "attachments", key(FIRMWARE), key(MODELS), "build_log" ], order.first(5), overrides.inspect
       assert_equal (Project::PANELS + [ key(FIRMWARE), key(MODELS) ]).sort, order.sort, overrides.inspect
     end
   end
 
   test "a stored order that interleaves a folder among the fixed panels is honoured" do
-    stored = %w[attachments photos] + [ key(FIRMWARE) ] + %w[build_log tasks]
+    stored = %w[attachments sheets] + [ key(FIRMWARE) ] + %w[build_log tasks]
 
     layout = Project::PanelLayout.layout_for(overrides: { "order" => stored }, folders: FOLDERS)
 
-    assert_equal [ "attachments", key(MODELS), "photos", key(FIRMWARE) ], layout.order.first(4),
+    assert_equal [ "attachments", key(MODELS), "sheets", key(FIRMWARE) ], layout.order.first(4),
                  "the maker's placement of firmware wins; the folder they did not name lands after Files"
     assert_equal %w[build_log tasks], layout.order[4, 2]
   end
@@ -133,7 +133,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
   test "a stored key for a folder that is gone drops out of order, hidden and views" do
     gone = key("d-vanished")
     layout = Project::PanelLayout.layout_for(
-      overrides: { "order" => [ "attachments", gone, "photos" ], "hidden" => [ gone ],
+      overrides: { "order" => [ "attachments", gone, "sheets" ], "hidden" => [ gone ],
                    "views" => { gone => "list", key(MODELS) => "list" } },
       folders: FOLDERS
     )
@@ -159,7 +159,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
   test "views keeps only vocabulary keys with values in VIEWS, stringified" do
     layout = Project::PanelLayout.layout_for(
       overrides: { "views" => { key(MODELS) => "list", key("d-gone") => "tiles", "attachments" => "browser",
-                                "nope" => "list", "bom" => "gallery", "photos" => nil, :tasks => :list } },
+                                "nope" => "list", "bom" => "gallery", "sheets" => nil, :tasks => :list } },
       folders: FOLDERS
     )
 
@@ -183,7 +183,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     assert_equal "browser", layout.view_for(key(FIRMWARE))
     assert_equal "tiles", layout.view_for(key(MODELS))
     assert_equal "tiles", layout.view_for("attachments")
-    assert_equal "tiles", layout.view_for("photos")
+    assert_equal "tiles", layout.view_for("sheets")
 
     chosen = Project::PanelLayout.layout_for(
       overrides: { "views" => { key(FIRMWARE) => "tiles", key(MODELS) => "browser", "attachments" => "list" } },
@@ -297,11 +297,11 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
 
   # --- widths, titles, intros (2026-09-09, the page editor; spec §3) -------------------------
 
-  # THE SHOP MANUAL'S DEFAULTS (2026-11-19; its spec §3, §8's slice 5 and proposal 4): Files,
-  # Photos and the folder panels went half with everything else. The README stays full, and so does
+  # THE SHOP MANUAL'S DEFAULTS (2026-11-19; its spec §3, §8's slice 5 and proposal 4): Files
+  # and the folder panels went half with everything else. The README stays full, and so does
   # a panel while it holds a repository — `repo:`, which the Layout answers (next two tests).
   test "default_width: every panel is half but the README, and a panel holding a repository is full" do
-    %w[attachments photos schematics build_log tasks bom wiring releases sheets models calculations].each do |k|
+    %w[attachments build_log tasks bom wiring releases sheets calculations].each do |k|
       assert_equal "half", Project::PanelLayout.default_width(k), k
     end
     assert_equal "half", Project::PanelLayout.default_width(key(MODELS))
@@ -317,7 +317,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     assert_equal "full", layout.width_for(key(FIRMWARE))
     assert_equal "half", layout.width_for(key(MODELS))
     assert_equal "half", layout.width_for("attachments"), "the project's own folder is no repository here"
-    assert_equal "half", layout.width_for("photos")
+    assert_equal "half", layout.width_for("sheets")
     refute layout.root_repo
 
     stored = Project::PanelLayout.layout_for(folders: FOLDERS,
@@ -330,7 +330,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     layout = Project::PanelLayout.layout_for(overrides: nil, folders: FOLDERS, root_repo: true)
     assert layout.root_repo
     assert_equal "full", layout.width_for("attachments")
-    assert_equal "half", layout.width_for("photos")
+    assert_equal "half", layout.width_for("sheets")
     assert_equal "half", layout.width_for(key(MODELS)), "a plain subfolder of a repository is still a plain folder panel"
     assert_equal "half", layout.width_for("tasks")
     assert_equal "half", Project::PanelLayout.layout_for(root_repo: true,
@@ -342,13 +342,13 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
 
   test "width_for answers the stored width, else the default, and filters junk" do
     layout = Project::PanelLayout.layout_for(
-      overrides: { "widths" => { "tasks" => "full", "photos" => "full", key(MODELS) => "wide",
+      overrides: { "widths" => { "tasks" => "full", "sheets" => "full", key(MODELS) => "wide",
                                  "nope" => "full", :bom => :full } },
       folders: FOLDERS
     )
 
     assert_equal "full", layout.width_for("tasks")
-    assert_equal "full", layout.width_for("photos")
+    assert_equal "full", layout.width_for("sheets")
     assert_equal "full", layout.width_for(:bom), "symbol keys and values are stringified"
     assert_equal "half", layout.width_for(key(MODELS)), "a value outside WIDTHS falls back to the default"
     refute layout.widths.key?("nope"), "a key outside the vocabulary is dropped"
@@ -359,7 +359,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     long = "x" * 100
     layout = Project::PanelLayout.layout_for(
       overrides: { "titles" => { key(MODELS) => "  Prints ", "tasks" => "", "nope" => "Gone", "bom" => long },
-                   "intros" => { key(MODELS) => "Line one\nline two", "photos" => "   " } },
+                   "intros" => { key(MODELS) => "Line one\nline two", "sheets" => "   " } },
       folders: FOLDERS
     )
 
@@ -369,7 +369,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     refute layout.titles.key?("nope")
     assert_equal Project::PanelLayout::TITLE_MAX, layout.title_for("bom", "BOM").length
     assert_equal "Line one line two", layout.intro_for(key(MODELS)), "newlines collapse to one line"
-    assert_nil layout.intro_for("photos")
+    assert_nil layout.intro_for("sheets")
     assert_nil layout.intro_for("tasks")
   end
 
@@ -433,7 +433,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
 
   test "tab keys read off the stored order join the vocabulary, keep their names, and nothing else applies to them" do
     l = Project::PanelLayout.layout_for(folders: [], overrides: {
-      "order" => [ "attachments", "photos", tk(TAB_A), "build_log", "tasks", tk(TAB_B), "releases", "publish" ],
+      "order" => [ "attachments", "sheets", tk(TAB_A), "build_log", "tasks", tk(TAB_B), "releases", "publish" ],
       "titles" => { tk(TAB_A) => "Build", tk(TAB_B) => "Downloads" },
       "hidden" => [ tk(TAB_A), "tasks" ], "widths" => { tk(TAB_A) => "half" },
       "views" => { tk(TAB_A) => "list" }, "intros" => { tk(TAB_A) => "no" } })
@@ -453,7 +453,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
   test "a tab key with no name reads as Tab, and a malformed or ninth tab key is dropped from the order" do
     nine = (1..9).map { |i| tk(format("%012x", i)) }
     l = Project::PanelLayout.layout_for(folders: [], overrides: {
-      "order" => [ "attachments", *nine, "tab:short", "tab:new-1", "photos", "publish" ] })
+      "order" => [ "attachments", *nine, "tab:short", "tab:new-1", "sheets", "publish" ] })
 
     assert_equal "Tab", l.tab_name_for(nine.first)
     assert_equal nine.first(8), l.tabs, "the cap holds on read too"
@@ -463,16 +463,16 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
 
   test "groups splits at the tabs, drops Publish, keeps an empty top group, and slugs the names" do
     l = Project::PanelLayout.layout_for(folders: [], overrides: {
-      "order" => [ tk(TAB_A), "attachments", "photos", tk(TAB_B), "tasks", "publish" ],
+      "order" => [ tk(TAB_A), "attachments", "sheets", tk(TAB_B), "tasks", "publish" ],
       "titles" => { tk(TAB_A) => "Build log & notes", tk(TAB_B) => "Downloads" }, "hidden" => %w[tasks] })
 
     # THE PANELS THE STORED ORDER DOES NOT NAME KEEP THEIR DEFAULT PLACE, which is after `tasks`,
     # so they land in the LAST tab's group rather than in none — the same rule the overrides
     # section above pins, read through `groups`. Publish is in no group whatever the order says.
-    tail = Project::PANELS - %w[attachments photos tasks publish]
+    tail = Project::PANELS - %w[attachments sheets tasks publish]
     g = l.groups
     assert_equal [], g.top
-    assert_equal [ [ tk(TAB_A), "Build log & notes", "build-log-notes", %w[attachments photos] ],
+    assert_equal [ [ tk(TAB_A), "Build log & notes", "build-log-notes", %w[attachments sheets] ],
                    [ tk(TAB_B), "Downloads", "downloads", tail ] ],
                  g.tabs.map { |t| [ t.key, t.name, t.slug, t.keys ] }
     refute_includes g.tabs.last.keys, "publish", "Publish is pinned below the tabs, never inside one"
@@ -491,7 +491,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
   end
 
   test "Project#visible_panels never hands a caller a tab key" do
-    project = @user.projects.create!(name: "Tabbed", panels: { "order" => [ "attachments", tk(TAB_A), "photos", "publish" ], "titles" => { tk(TAB_A) => "Build" } })
+    project = @user.projects.create!(name: "Tabbed", panels: { "order" => [ "attachments", tk(TAB_A), "sheets", "publish" ], "titles" => { tk(TAB_A) => "Build" } })
     refute_includes project.visible_panels, tk(TAB_A)
     assert_includes project.panel_layout.visible, tk(TAB_A), "the layout itself keeps it: it is the pages' reader"
   end
@@ -518,17 +518,17 @@ end
 test "a tab key repeated in the stored order counts once against the cap" do
 eight = (1..8).map { |i| tk(format("%012x", i)) }
 l = Project::PanelLayout.layout_for(folders: [],
-                                  overrides: { "order" => [ "attachments", eight[0], eight[0], *eight[1..], "photos", "publish" ] })
+                                  overrides: { "order" => [ "attachments", eight[0], eight[0], *eight[1..], "sheets", "publish" ] })
 assert_equal eight, l.tabs, "the repeat must not eat the eighth distinct tab's slot"
 end
 
 test "groups keeps a non-empty top group beside the tabs, and an empty tab between two others stays empty" do
 l = Project::PanelLayout.layout_for(folders: [], overrides: {
-  "order" => [ "attachments", "photos", tk(TAB_A), tk(TAB_B), "tasks", "publish" ],
+  "order" => [ "attachments", "sheets", tk(TAB_A), tk(TAB_B), "tasks", "publish" ],
   "titles" => { tk(TAB_A) => "Empty", tk(TAB_B) => "Build" } })
 g = l.groups
-assert_equal %w[attachments photos], g.top
-tail = Project::PANELS - %w[attachments photos tasks publish]
+assert_equal %w[attachments sheets], g.top
+tail = Project::PANELS - %w[attachments sheets tasks publish]
 assert_equal [ [ tk(TAB_A), [] ], [ tk(TAB_B), [ "tasks", *tail ] ] ], g.tabs.map { |t| [ t.key, t.keys ] }
 end
 end

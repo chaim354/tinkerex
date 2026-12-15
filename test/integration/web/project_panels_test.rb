@@ -240,6 +240,8 @@ module Web
     # JavaScript follows the door's redirect here, and lands on the panel's anchor as it always did.
     test "asked as html, the address is the whole page" do
       models, = seed_folders!
+      # A row, so the To-dos panel is on the page beside Files and the folder panels.
+      @project.tasks.create!(user: @user, title: "Cut the base")
 
       get project_path(@project, panel: models)
       assert_response :success

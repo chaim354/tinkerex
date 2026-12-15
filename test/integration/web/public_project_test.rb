@@ -73,10 +73,6 @@ module Web
       hrefs = css_select("a[href*='/files/']").map { |a| a["href"] }
       assert_operator hrefs.size, :>, 3, "the scan matched #{hrefs.size} file links — vacuous (§14e)"
       hrefs.each { |h| assert_includes h, "k=#{token}", "#{h} drops the token and leads to a 404" }
-
-      stage = css_select(".kicanvas-stage").first
-      assert_includes stage["data-kicanvas-url-value"], "k=#{token}",
-                      "the KiCanvas fetch is a request like any other and needs the credential"
     end
 
     # --- 3. the public page, and what it must NOT contain ------------------------
@@ -168,12 +164,12 @@ module Web
       # The default order leads with the README (Project::PANELS) — asserted so that a
       # README pinned LAST inside the grid cannot pass the reordered check below by accident.
       slots = css_select(".project-panels .panel-slot .panel").map { |p| p["class"] }
-      assert_operator slots.index { |c| c.include?("readme-panel") }, :<, slots.index { |c| c.include?("photos-panel") }
-      # Photos ahead of the README: the visitor sees the owner's order.
-      @project.update!(panels: { "order" => %w[photos readme attachments] })
+      assert_operator slots.index { |c| c.include?("readme-panel") }, :<, slots.index { |c| c.include?("build-log-panel") }
+      # The Log ahead of the README: the visitor sees the owner's order.
+      @project.update!(panels: { "order" => %w[build_log readme attachments] })
       get path
       slots = css_select(".project-panels .panel-slot .panel").map { |p| p["class"] }
-      assert_operator slots.index { |c| c.include?("photos-panel") }, :<, slots.index { |c| c.include?("readme-panel") }
+      assert_operator slots.index { |c| c.include?("build-log-panel") }, :<, slots.index { |c| c.include?("readme-panel") }
 
       @project.update!(panels: { "hidden" => [ "readme" ] })
       get path
@@ -489,34 +485,9 @@ module Web
       assert_not_includes response.body, "sign_backup.lbrn2"
     end
 
-    # --- 6. photos -----------------------------------------------------------------
-
-    test "the photos panel shows the folder's image and the entry photo living outside it" do
-      get path
-
-      # THE VIEW PAGE since stage 4, S4-5 (the file names in the Files panel link there too).
-      assert_select ".photos-panel a[href=?]", public_file_view_path("ada", @project.slug, @f[:pic].node_id)
-      assert_select ".photos-panel a[href=?]", public_file_view_path("ada", @project.slug, @f[:entry_photo].node_id)
-    end
-
-    # A HIDDEN FOLDER'S IMAGES LEAVE THE VISITOR'S PHOTOS PANEL TOO (folder panels, decision 2): the
-    # Photos panel cannot be hidden, so a hidden `photos/` folder would otherwise keep showing its
-    # pictures one panel down. The entry photo lives outside the folder and stays.
-    test "a hidden folder's images are not in the visitor's Photos panel" do
-      photos_dir = @user.nodes.present.find_by!(name: "photos", kind: "dir")
-      @project.update!(hidden_folder_ids: [ photos_dir.node_id ])
-
-      get path
-
-      assert_select ".photos-panel a[href=?]", public_file_view_path("ada", @project.slug, @f[:pic].node_id),
-                    { count: 0 }, "the hidden folder's image must leave the gallery"
-      assert_select ".photos-panel a[href=?]", public_file_view_path("ada", @project.slug, @f[:entry_photo].node_id)
-    end
-
-    # THE THREE DERIVED READERS REVIEW FOUND UNFILTERED (folder panels, decision 2). A hidden folder
-    # must not leak through a surface that is not its panel: its repository card (the owner's
-    # library path, the README and a public link into the folder), the Schematics panel (whose
-    # first row is the KiCanvas embed's file) and the hero (the page's largest picture).
+    # THE DERIVED READERS REVIEW FOUND UNFILTERED (folder panels, decision 2). A hidden folder must
+    # not leak through a surface that is not its panel: its repository card (the owner's library
+    # path, the README and a public link into the folder) and the hero (the page's largest picture).
     test "a hidden repository folder shows no repo card to a visitor" do
       @project.update!(hidden_folder_ids: [ @f[:firmware].node_id ])
 
@@ -524,18 +495,6 @@ module Web
 
       assert_select ".repo-card", { count: 0 }, "the hidden repository's card must leave the page with its panel"
       assert_no_match(%r{Projects/#{@project.slug}/firmware}, response.body, "the owner's library path must not print")
-    end
-
-    test "a hidden folder's board leaves the visitor's Schematics panel and its embed" do
-      make_file!(@user, "board.kicad_sch", @f[:models], body: "(kicad_sch (version 1))")
-      Library::Scanner.call(@user, root: @root.to_s)
-      @project.update!(hidden_folder_ids: [ @f[:models].node_id ])
-
-      get path
-
-      assert_select ".schematics-panel", text: /driver\.kicad_sch/
-      assert_select ".schematics-panel", { text: /board\.kicad_sch/, count: 0 }
-      assert_no_match(/board\.kicad_sch/, response.body, "the hidden board must not be the embed's file either")
     end
 
     test "a hidden folder's image is not the visitor's hero" do
@@ -655,13 +614,41 @@ module Web
       assert_select "table.wiring th.col-actions", false
     end
 
-    # --- 9. schematics ---------------------------------------------------------------
+    # --- 9. panels that left the page --------------------------------------------------
+    #
+    # PHOTOS, 3D MODELS AND SCHEMATICS LEFT BOTH PAGES, and layouts saved before that still name
+    # them. The read is total, so a stored key drops out and both pages render without the section.
+    # The fixture holds a picture and a KiCad schematic in the folder, and the 3D models panel drew
+    # itself even when empty, so each of the three would have had something to draw. The README and
+    # the Log are the control: the order around the retired keys is still the maker's.
+    test "a stored layout naming photos, models and schematics renders every page without them" do
+      gone = %w[photos models schematics]
+      @project.update!(panels: { "order" => %w[photos build_log models readme schematics attachments],
+                                 "hidden" => %w[photos],
+                                 "widths" => { "models" => "full", "schematics" => "half" },
+                                 "titles" => gone.index_with { "A title" },
+                                 "intros" => gone.index_with { "An intro" } })
+      retired = "section.photos-panel, section.models-panel, section.schematics-panel, .kicanvas-stage"
 
-    test "the KiCanvas stage fetches the public NAMED url, extension last" do
       get path
+      assert_response :success
+      assert_select retired, 0
+      slots = css_select(".project-panels .panel-slot .panel").map { |p| p["class"] }
+      assert_operator slots.index { |c| c.include?("build-log-panel") }, :<, slots.index { |c| c.include?("readme-panel") }
 
-      assert_select ".kicanvas-stage[data-kicanvas-url-value=?]",
-                    public_file_path("ada", @project.slug, @f[:kicad].node_id, filename: "driver.kicad_sch")
+      sign_in_as(@user)
+      get project_path(@project)
+      assert_response :success
+      assert_select retired, 0
+      slots = css_select(".project-panels .panel-slot .panel").map { |p| p["class"] }
+      assert_operator slots.index { |c| c.include?("build-log-panel") }, :<, slots.index { |c| c.include?("readme-panel") }
+
+      # The editor draws a slot for every key of the order, so a key the read did not drop would
+      # reach `render` as a partial that no longer exists.
+      get edit_layout_project_path(@project)
+      assert_response :success
+      assert_select ".panel-slot[data-key=readme]", 1
+      gone.each { |key| assert_select ".panel-slot[data-key=#{key}]", 0 }
     end
 
     # --- 10. the repository card -------------------------------------------------------
@@ -905,11 +892,10 @@ module Web
 
     # --- the arrangement travels (2026-09-09, the page editor; spec §2) ---------------------------
     #
-    # ITS OWN PROJECT, NOT THE SHARED FIXTURE. `seed_public_project!` seeds a photo in the folder AND
-    # an entry photo at the library root, so its Photos panel is never empty — and "no photos, no
-    # slot" is half of what this test exists to prove. A folder holding one file, one build-log
-    # entry and no image anywhere is exactly the shape that leaves Photos with nothing to render,
-    # built out of the same fixture helpers so it is still a real share library with real bytes.
+    # ITS OWN PROJECT, NOT THE SHARED FIXTURE, so what it holds is in view here: a folder holding one
+    # file and one build-log entry, which leaves Releases with nothing to render — and "nothing to
+    # show, no slot" is half of what this test exists to prove. Built out of the same fixture helpers
+    # so it is still a real share library with real bytes.
     test "a visitor sees the maker's titles, intros and widths, inside slots, and no slot for an empty panel" do
       project = @user.projects.create!(name: "Bench Rig", visibility: "public")
       folder = make_project_folder!(@user, project)
@@ -931,7 +917,7 @@ module Web
       assert_select "div.project-panels > div.panel-slot.panel--half > section.folder-panel h2", text: "Prints"
       assert_select "section.folder-panel p.panel-intro", text: "Sliced."
       assert_select "div.panel-slot.panel--full > section.build-log-panel h2", text: "Diary"
-      assert_select "div.panel-slot > section.photos-panel", { count: 0 }, "no photos, no slot"
+      assert_select "div.panel-slot > section.releases-panel", { count: 0 }, "no releases, no slot"
       # NOT `div.panel-slot:empty` (the plan's spelling): CSS `:empty` matches an element with no
       # child NODES AT ALL, and a slot wrapping a partial that rendered nothing still holds the
       # whitespace between its own tags — so that assertion passes whatever the page does. Counting

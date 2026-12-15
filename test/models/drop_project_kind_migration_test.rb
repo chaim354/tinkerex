@@ -53,7 +53,9 @@ class DropProjectKindMigrationTest < ActiveSupport::TestCase
     panels = project.reload.panels
     assert_equal %w[sheets], panels["hidden"]
     assert_equal %w[readme attachments photos schematics wiring], panels["order"].first(5)
-    assert_equal Project::PANELS.sort, panels["order"].sort
+    # The migration's own snapshot of the panels, not Project::PANELS: the row holds the panels as
+    # they stood that day, and a key that has since left the page drops out on read.
+    assert_equal DropProjectKind::ELECTRONICS_ORDER.sort, panels["order"].sort
   end
 
   # The preset placed the fixed panels a stored order did not name AFTER it, in the electronics

@@ -55,8 +55,8 @@ class PageEditorTest < ApplicationSystemTestCase
     open_editor
     drag(find("#{slot(key(@models))} .panel-strip-handle"), find(slot("tasks")))
 
-    assert_operator order_on_page.index(key(@models)), :>, order_on_page.index("photos"),
-                    "models dropped after Photos: #{order_on_page.inspect}"
+    assert_operator order_on_page.index(key(@models)), :>, order_on_page.index("build_log"),
+                    "models dropped after the Log: #{order_on_page.inspect}"
 
     # NOTHING IS PINNED ANY MORE (2026-10-26). Publish was always last (spec decision 11) and the
     # editor refused a drop onto it, so nothing could reach the end of the page; it became the edit

@@ -97,8 +97,8 @@ class Project::Hub
   # panel takes its files off the page. Decided per panel, never per open folder.
   def recent_files = @recent_files ||= listing.recent_files(skip: dirs_without_tiles)
 
-  # :rich_text_body avoids a query per entry (page_query_budget_test.rb). Never skipped: the Photos
-  # panel reads these whatever the Log panel does.
+  # :rich_text_body avoids a query per entry (page_query_budget_test.rb). Never skipped: the on-demand
+  # rule and the README's live regions read these whatever the Log panel does.
   def entries
     @entries ||= project.build_log_entries.includes(:file_attachments, :rich_text_body)
                         .reorder(logged_at: :desc).to_a
@@ -224,14 +224,6 @@ class Project::Hub
     end
   end
 
-  def project_models
-    return @project_models if defined?(@project_models)
-
-    @project_models = if panel_layout.visible?("models")
-      project.models_panel(attached_node_ids: attachments.map(&:node_id))
-    end
-  end
-
   # One Node::VersionStacks result over every file a stacking panel draws, in one query. Every
   # folder beneath a stacking panel goes in, opened or not, so a folder opened with `at` finds its
   # stacks made; other panels' rows answer "not stacked".
@@ -244,9 +236,6 @@ class Project::Hub
                                 .group_by { |row| row.node.parent_node_id }
   end
 
-  # Photos paints every image in the folder at any depth.
-  def photo_rows = @photo_rows ||= Project::Photos.rows(listing:, entries:, page_nodes:)
-
   # The editor's cover picker draws the folder's images.
   def folder_images = @folder_images ||= editing? ? listing.all_rows.select { |row| row.role == "image" } : []
 
@@ -254,16 +243,20 @@ class Project::Hub
   # ThumbnailMap.for backfills (creates a preview row and enqueues a render) for every id it is
   # handed, from a bounded budget: an id nothing paints wastes that budget, and a painted id the
   # union misses spins and ends as a badge. The recent row goes first, because the budget is spent
-  # in order and that row tops the Files panel; model covers second. Only a live cover: a dead id would
-  # spend a slot on something that renders nothing.
+  # in order and that row tops the Files panel. A Log entry's photos are their own term, only the live
+  # ones (the entry draws a photo only when `page_nodes` has it): they usually sit outside the
+  # folder, so no tile puts them here. The editor's cover picker paints every image in the folder
+  # at any depth, most of which no tile draws (`folder_images` is empty outside the editor). Only a
+  # live cover: a dead id would spend a slot on something that renders nothing.
   def page_thumbs
     @page_thumbs ||= Previews::ThumbnailMap.for(
-      user, recent_files.map(&:node_id) + model_cover_ids + tile_ids + photo_rows.map(&:node_id) +
+      user, recent_files.map(&:node_id) + tile_ids + entry_photo_ids + folder_images.map(&:node_id) +
             Array(readme_source&.image_node_ids) + (cover_node ? [ project.cover_node_id ] : [])
     )
   end
 
-  # The files whose tiles carry the right-click menu: the recent row and the tiles, not the photos.
+  # The files whose tiles carry the right-click menu: the recent row and the tiles, not the Log's
+  # photos.
   def menu_node_ids = (recent_files.map(&:node_id) + tile_ids).uniq
 
   def tasks = @tasks ||= project.tasks.order(:position, :created_at).to_a
@@ -390,7 +383,10 @@ class Project::Hub
     end
   end
 
-  def model_cover_ids = project_models ? project_models.models.filter_map(&:cover_node_id) : []
+  # The Log entries' photos that are still live, the ones projects/_log_entry draws.
+  def entry_photo_ids
+    entries.flat_map(&:file_attachments).map(&:node_id).select { |id| page_nodes.key?(id) }
+  end
 
   # The on-demand panel `add` opens for this request, or nil.
   def add_panel

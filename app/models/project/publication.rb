@@ -140,16 +140,6 @@ class Project::Publication
     end
   end
 
-  # Every KiCad schematic/board in the folder, name-ordered, reading the same extension list as the
-  # private page so the two never name different formats.
-  def kicad_rows
-    # From `#shown_rows`, so never a hidden folder's board: the first row is what the KiCanvas embed
-    # loads.
-    @kicad_rows ||= shown_rows
-                    .select { |row| FilesController::KICANVAS_EXTS.include?(File.extname(row.node.name).delete(".").downcase) }
-                    .sort_by { |row| row.node.name }
-  end
-
   # Repo cards for every working tree in the folder, keyed by dir node_id, in one batched query.
   # The card's README links go through this page's file route, not `/files/:id`, which a visitor
   # cannot open.
@@ -165,16 +155,6 @@ class Project::Publication
                             link: ->(id) { file_url_for(id) })
       end
     end
-  end
-
-  # Photos, from the shared Project::Photos definition so the two pages cannot drift.
-  def photo_rows
-    # Minus whatever sits under a hidden folder, on the visitor's page only. The Photos panel cannot
-    # be hidden, so otherwise a hidden folder's pictures would show one panel down. The maker's
-    # page keeps every photo, since hiding there arranges rather than publishes.
-    # `permitted_page_nodes`, not `page_nodes`: an entry photo the file route refuses is not shown.
-    @photo_rows ||= Project::Photos.rows(listing:, entries:, page_nodes: permitted_page_nodes)
-                                        .reject { |row| hidden?(row.node) }
   end
 
   # The cover, permitted. A chosen cover is a raw column nothing validates, so it can name a node
@@ -212,8 +192,8 @@ class Project::Publication
 
   # The thumbnail map is what this page paints, one term per surface, the hero first:
   #   * the hero                                → `#cover_node`
-  #   * the Files panel and every folder panel  → `#shown_rows` (the Photos panel's folder images too)
-  #   * the build log and the Photos panel      → the entry photos still live, out of `page_nodes`
+  #   * the Files panel and every folder panel  → `#shown_rows`
+  #   * the build log                           → the entry photos still live, out of `page_nodes`
   # Not everything the page might reference: `ThumbnailMap.for` backfills on an anonymous GET, so
   # extra ids would queue renders nobody sees. The order is the backfill budget's walk order, so
   # the hero renders first.

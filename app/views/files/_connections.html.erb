@@ -4,7 +4,7 @@
   other end is a tombstone is not rendered here and is destroyed later by FileAttachment::Reaper
   (§14a: liveness is a read-time question, never a property of the row).
 
-  THE PANEL RENDERS EVEN WITH NOTHING IN IT, unlike projects/_photos. A file with no lineage is
+  THE PANEL RENDERS EVEN WITH NOTHING IN IT. A file with no lineage is
   exactly the file whose page has to offer "This came from …"; the two doors ARE the panel's
   content in that state, and hiding them until a link exists would make the first link unreachable
   from the app.
@@ -55,7 +55,7 @@
   <% end %>
 
   <% if @photos.any? %>
-    <%# Its own `thumbs` controller, the same reason projects/_photos carries one: this grid sits
+    <%# Its own `thumbs` controller, the same reason projects/_log_entry carries one: this grid sits
         outside the preview row's polling wrapper, which polls only this page's own node. %>
     <div class="connection-group connections-photos" data-controller="thumbs"
          data-thumbs-url-value="<%= thumbnails_files_path %>">

@@ -60,26 +60,6 @@ class PublicProjectTest < ActiveSupport::TestCase
     assert_includes url, "/files/#{id}/base.stl?"
   end
 
-  test "photo_rows merge the folder's images with the entry photos and dedupe by node" do
-    ids = pub.photo_rows.map(&:node_id)
-
-    assert_includes ids, @f[:pic].node_id,         "an image in the folder is a photo"
-    assert_includes ids, @f[:entry_photo].node_id, "an entry photo outside the folder is a photo"
-    assert_equal ids.uniq, ids
-    assert_equal pub.photo_rows.map { |r| r.node.name }.sort, pub.photo_rows.map { |r| r.node.name }
-  end
-
-  test "a photo attached to an entry AND sitting in the folder appears exactly once" do
-    @f[:entry].file_attachments.create!(user: @user, node_id: @f[:pic].node_id, role: "image", position: 1)
-
-    ids = pub.photo_rows.map(&:node_id)
-    assert_equal 1, ids.count(@f[:pic].node_id), "the folder row and the attachment are one photo"
-  end
-
-  test "kicad_rows find the schematic anywhere in the folder, name-ordered" do
-    assert_equal [ "driver.kicad_sch" ], pub.kicad_rows.map { |r| r.node.name }
-  end
-
   test "repo_cards are keyed by the repo dir's node_id and resolve README links publicly" do
     cards = pub.repo_cards
 
@@ -113,7 +93,7 @@ class PublicProjectTest < ActiveSupport::TestCase
   # `page_nodes` IS EVERY LIVE NODE THE PAGE REFERS TO, PERMITTED OR NOT. `permitted_node` is the
   # same lookup with `permits?` already asked, so a caller cannot hold a node the page may not
   # serve. A dot-named entry photo is the case that tells the two apart: attached, live, refused.
-  test "permitted_node answers a page node only when the page may serve it, and the photo list follows" do
+  test "permitted_node answers a page node only when the page may serve it" do
     hidden = create_node!(@user, node_id: SecureRandom.uuid, name: ".bench.png", kind: "file",
                           mtime: 1, size: PNG_BYTES.bytesize)
     @f[:entry].file_attachments.create!(user: @user, node_id: hidden.node_id, role: "image", position: 1)
@@ -123,8 +103,6 @@ class PublicProjectTest < ActiveSupport::TestCase
     assert_not page.permits?(hidden)
     assert_nil page.permitted_node(hidden.node_id)
     assert_equal @f[:entry_photo].node_id, page.permitted_node(@f[:entry_photo].node_id).node_id
-    assert_not_includes page.photo_rows.map(&:node_id), hidden.node_id
-    assert_includes page.photo_rows.map(&:node_id), @f[:entry_photo].node_id
   end
 
   test "a file attached to a build-log entry is permitted even outside the folder" do
@@ -321,9 +299,8 @@ class PublicProjectTest < ActiveSupport::TestCase
                  page.bundle_files.map(&:path), "nothing under models/ is in the zip, nested files included"
     assert_nil page.bundle_path_for(@f[:deep_file].node_id), "a hidden file has no path in the zip"
     assert_equal "photos/pic.png", page.bundle_path_for(@f[:pic].node_id)
-    assert_equal %w[driver.kicad_sch], page.kicad_rows.map { |r| r.node.name }
-    assert_includes page.photo_rows.map(&:node_id), @f[:pic].node_id
-    assert_not_includes page.photo_rows.map(&:node_id), nested_pic.node_id
+    assert_not_includes shown, nested_pic.node_id
+    assert_not_includes shown, board.node_id
     assert_equal [ @f[:firmware].node_id ], page.repo_cards.keys, "the nested repository has no card"
     assert_nil page.cover_node, "a hidden folder's picture is not the hero"
     assert page.thumbs.thumb(@f[:pic].node_id), "the control: a painted file's ready row is in the map"
@@ -354,8 +331,8 @@ class PublicProjectTest < ActiveSupport::TestCase
   # here `Projects/` is tombstoned. Every row's chain to the root is then broken, and
   # `Library::Tree#ancestors_of` answers nil for the whole walk. A hiding rule that needed that chain
   # read every row as shown. The listing walks DOWN from the folder, so it still holds the hidden
-  # folder's files, and they went back into the bundle, the Schematics and Photos panels and the
-  # repo cards. Nested files are included, and each reader keeps a visible control.
+  # folder's files, and they went back into the bundle, the page's rows and the repo
+  # cards. Nested files are included, and each reader keeps a visible control.
   test "a missing folder above the project folder does not unhide a hidden folder" do
     board = make_file!(@user, "board.kicad_sch", @f[:models], body: "(kicad_sch (version 1))")
     nested_pic = make_file!(@user, "nested.jpg", @f[:deep], body: PNG_BYTES)
@@ -370,9 +347,10 @@ class PublicProjectTest < ActiveSupport::TestCase
     assert_includes page.listing.node_ids, board.node_id, "the precondition: the listing still holds the hidden files"
     assert_equal %w[README.md driver.kicad_sch firmware/README.md photos/pic.png], page.bundle_files.map(&:path),
                  "nothing under the hidden models/ is in the zip, nested files included"
-    assert_equal %w[driver.kicad_sch], page.kicad_rows.map { |r| r.node.name }
-    assert_includes page.photo_rows.map(&:node_id), @f[:pic].node_id
-    assert_not_includes page.photo_rows.map(&:node_id), nested_pic.node_id
+    shown = page.shown_rows.map(&:node_id)
+    assert_includes shown, @f[:pic].node_id, "the control: a visible folder's file is shown"
+    assert_not_includes shown, board.node_id
+    assert_not_includes shown, nested_pic.node_id
     assert_equal [ @f[:firmware].node_id ], page.repo_cards.keys, "the nested repository has no card"
   end
 

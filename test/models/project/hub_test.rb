@@ -76,7 +76,7 @@ class Project::HubTest < ActiveSupport::TestCase
     file!("a.stl", parent: models)
     file!("loose.png")
 
-    %i[recent_files stacks page_nodes photo_rows page_thumbs repo_cards root_card readme_row absent_panels].each do |reader|
+    %i[recent_files stacks page_nodes page_thumbs repo_cards root_card readme_row absent_panels].each do |reader|
       hub = @project.hub
       hub.public_send(reader)
       assert_equal %w[a.stl], hub.listing.dir(models.node_id).files.map { |row| row.node.name }, "#{reader} asked first"
@@ -130,7 +130,7 @@ class Project::HubTest < ActiveSupport::TestCase
     shown = @project.hub
     assert_equal [ "Acme" ], shown.suppliers.map(&:first), "the control: shown, the reader does load"
 
-    @project.update!(panels: { "hidden" => %w[bom wiring releases calculations models readme] })
+    @project.update!(panels: { "hidden" => %w[bom wiring releases calculations readme] })
     hub = @project.hub(editing: true)
     hub.panel_layout
     hub.listing
@@ -146,7 +146,6 @@ class Project::HubTest < ActiveSupport::TestCase
       assert_empty hub.release_repos
       assert_empty hub.connections
       assert_empty hub.calculations
-      assert_nil hub.project_models
     end
     assert_equal 0, queries, "a hidden panel's reader ran a query"
     assert_equal 1, hub.tasks.size, "tasks are never skipped, whatever the layout hides"
@@ -198,8 +197,6 @@ class Project::HubTest < ActiveSupport::TestCase
       hub = @project.hub
       hub.page_thumbs
       hub.readme(image_link: ->(_id) { })
-      hub.photo_rows
-      hub.project_models
       hub.page_thumbs
 
       assert_equal 1, calls.size
@@ -207,6 +204,36 @@ class Project::HubTest < ActiveSupport::TestCase
     end
     assert_includes calls.first, picture.node_id
     assert_includes calls.first, model.node_id
+  end
+
+  # A LOG PHOTO USUALLY LIVES OUTSIDE THE FOLDER, and a picture in a browsed folder is drawn by no
+  # tile, so neither reaches the union through the tiles: each has its own term. Only the live
+  # entry photo, since a dead one is drawn by nothing; the editor's cover picker only in the editor.
+  test "the union holds the Log's live photos and, in the editor, every image in the folder" do
+    outside = @user.nodes.create!(node_id: SecureRandom.uuid, name: "bench.jpg", kind: "file",
+                                  mtime: 1, size: 5, content_hash: "h-bench")
+    gone = @user.nodes.create!(node_id: SecureRandom.uuid, name: "old.jpg", kind: "file",
+                               mtime: 1, size: 5, deleted: true)
+    entry = @project.build_log_entries.create!(user: @user, body: "glued", logged_at: Time.current)
+    entry.file_attachments.create!(user: @user, node_id: outside.node_id, role: "image")
+    entry.file_attachments.create!(user: @user, node_id: gone.node_id, role: "image")
+    models = dir!("models")
+    deep = file!("render.png", parent: dir!("deep", parent: models))
+    # A browsed panel draws no tile and leaves the recent row, so only the picker can paint it.
+    @project.update!(panels: { "views" => { Project::PanelLayout.folder_key(models.node_id) => "browser" } })
+    calls = []
+    real = Previews::ThumbnailMap.method(:for)
+
+    replacing(Previews::ThumbnailMap, :for, ->(user, ids) { calls << ids; real.call(user, ids) }) do
+      @project.hub.page_thumbs
+      @project.hub(editing: true).page_thumbs
+    end
+
+    page, editor = calls
+    assert_includes page, outside.node_id, "the Log's photo is painted on the page"
+    refute_includes page, gone.node_id, "a dead photo is drawn by nothing"
+    refute_includes page, deep.node_id, "no tile and no picker draws it outside the editor"
+    assert_includes editor, deep.node_id, "the cover picker draws it"
   end
 
   test "the files that carry the right-click menu are the recent row and the tiles, once each" do

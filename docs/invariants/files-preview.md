@@ -93,8 +93,8 @@ failing `EXT_RE`).
 
 The renderer is KiCanvas in the browser (vendored, `vendor/javascript/kicanvas.js`) — the one preview
 kind with no `Previews` renderer behind it, by design (KiCad rendering on the server is out of
-scope). `FilesHelper#kicad?` reads `FilesController::KICANVAS_EXTS`, never a second copy, so
-`projects/_schematics.html.erb` and `preview_kind`'s `:kicanvas` branch name the same formats.
+scope). `FilePreview::KICANVAS_EXTS` is the one list of its formats; `preview_kind`'s `:kicanvas`
+branch reads it, and `FilesController::KICANVAS_EXTS` is the same object, never a second copy.
 
 **A `controls="basic"` embed makes Chrome fetch `<page dir>/$$:0:$$` once, and that is upstream's
 bug, not the page's** (`tinkerex#252`). KiCanvas's `html` tagged template puts a `$$:<i>:$$`

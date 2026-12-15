@@ -202,9 +202,6 @@ root to: "home#index"
       # `on: :collection` keeps it nested despite `shallow: true`.
       post :relocate, on: :collection, to: "attachment_relocations#create"
     end
-    # The add-model picker. `new` only: the attach itself is POST /models/:model_id/projects, one door
-    # for both ends.
-    resources :models, only: %i[new], module: :projects
     resources :build_log_entries, only: %i[create destroy], module: :projects, shallow: true
     resources :tasks, only: %i[create update destroy], module: :projects, shallow: true
     # The wiring table: connections between two labelled ends, edited inline on the project page.

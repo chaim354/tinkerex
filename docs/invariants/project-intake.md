@@ -289,7 +289,7 @@
   (`?at[<panel id>]=<node id>`), so `Project::Hub#listing` names each Tiles or List panel's open
   folder with `#shown!` before the rows load (the listing loads on first read and refuses a late
   call), and only those folders' own files split `FILE_CAP`. Every other folder — a subfolder nobody
-  opened, a browsed or hidden panel — loads from a second `FILE_CAP`, because Photos, repository
+  opened, a browsed or hidden panel — loads from a second `FILE_CAP`, because repository
   cards, README links and Backups read those rows. Read the layout's folders and resolve `at` off
   the walk (`panel_folders`, `panel_folder_names`, `walk_path`), never `tree`, above that call. An
   `at` the walk cannot place is dropped, never a 404. **Each panel's "Showing X of Y" counts the

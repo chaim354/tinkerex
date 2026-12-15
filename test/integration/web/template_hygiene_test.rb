@@ -191,16 +191,11 @@ module Web
       # partial's NOTE branch is what gets swept — the same argument the firmware README two lines
       # up makes for the repo card's.
       file!("n-readme", "README.md", parent_node_id: folder.node_id)
-      # STAGE 3, S3-2 (Task B): ONE .kicad_sch FILE, OR projects/_schematics's POPULATED branch
-      # never runs. Its own doc comment says the partial "renders nothing when the folder holds
-      # none" — and show.html.erb calls render UNCONDITIONALLY (the partial decides), so the FILE
-      # already counted as "covered" without this node; what was missing is the list/badge/
-      # kicanvas-embed markup inside the `if kicad_rows.any?` branch, which is exactly where a
-      # leaked ERB comment would show up and exactly what the empty-folder case cannot exercise. A
-      # plain node with no real bytes is enough for a server-rendered request test: the partial
-      # only links to the file and mounts a `data-controller="kicanvas"` div, and the bytes are
-      # fetched CLIENT-SIDE, which this test never runs (test/system/kicanvas_test.rb is where a
-      # real KiCad file matters — test/support/kicad_fixture.rb, Task B's).
+      # STAGE 3, S3-2 (Task B): ONE .kicad_sch FILE, so its file page sweeps files/viewers/_kicanvas
+      # ("file detail (kicanvas)" below). A plain node with no real bytes is enough for a
+      # server-rendered request test: the viewer only mounts a `data-controller="kicanvas"` div, and
+      # the bytes are fetched CLIENT-SIDE, which this test never runs (test/system/kicanvas_test.rb is
+      # where a real KiCad file matters — test/support/kicad_fixture.rb, Task B's).
       @user.nodes.create!(node_id: "n-schematic", name: "driver.kicad_sch", kind: "file",
                           parent_node_id: folder.node_id, mtime: 1_000_000_000, size: 5,
                           content_hash: "h-schematic", current_version_id: "v-schematic")
@@ -261,11 +256,10 @@ module Web
       state = @user.addon_states.create!(addon_key: "fixture", name: "shelf box", data: {}, revision: 2)
       state.files.create!(node_id: generated.node_id, role: "output", position: 0)
       @project.tasks.create!(user: @user, title: "Cut the base", status: "todo", position: 0)
-      # STAGE 3, S3-4: AN IMAGE IN THE FOLDER *AND* ONE ATTACHED TO THE ENTRY, because the public
-      # page reads the two through different code (`public/projects/_photos` unions the folder's
-      # image-role rows with the entries' live attachments, and `public/projects/_build_log`
-      # renders the entry's own). `.png`, not the `.svg` two blocks up: `role_for` answers "vector"
-      # for svg and only an "image" role reaches the photos panel.
+      # STAGE 3, S3-4: AN IMAGE IN THE FOLDER *AND* ATTACHED TO THE ENTRY, so the Log's photo
+      # markup renders on both pages (`projects/_log_entry`, `public/projects/_build_log`).
+      # `.png`, not the `.svg` two blocks up: `role_for` answers "vector" for svg, and the hero's
+      # image branch below needs an "image" role.
       photo = file!("n-photo", "shot.png", parent_node_id: folder.node_id)
       # STAGE 4, S4-5: TWO MORE FILE PAGES, because eight viewer branches that used to be inline in
       # files/show.html.erb are now eight TEMPLATES — and the coverage assertion below counts
@@ -277,7 +271,7 @@ module Web
       file!("n-pdf", "manual.pdf", parent_node_id: folder.node_id)
       file!("n-other", "telemetry.bin", parent_node_id: folder.node_id)
       # ITS NEXT VERSION, so Loose draws a stack figure in tiles (projects/_stack_tile, spec §9); the
-      # models panel above draws one as a list row.
+      # models folder panel above draws one as a list row.
       file!("n-other-v2", "telemetry v2.bin", parent_node_id: folder.node_id)
       # 2026-10-21: the workbook viewer, files/viewers/_spreadsheet. The page renders only the shell
       # (the grid fetches its data), so a row with a content token is all it needs.
@@ -290,8 +284,7 @@ module Web
       entry.file_attachments.create!(user: @user, node_id: photo, role: "image", position: 0)
       # STAGE 4, S4-1: THE SAME IMAGE ATTACHED TO THE PROJECT, which makes it the DERIVED cover
       # (Project#derived_cover_node_id prefers an image) and so drives `projects/_hero`'s
-      # IMAGE branch — the one that renders the picture itself rather than a poll cell. It is
-      # already a folder image, so `projects/_photos` renders it either way.
+      # IMAGE branch — the one that renders the picture itself rather than a poll cell.
       @project.file_attachments.create!(user: @user, node_id: photo, role: "image", position: 3)
       # 2026-11-19: an HTML file, whose page renders the sandbox frame (files/_html_view →
       # files/viewers/_html) for the maker and for a visitor; both pages are in the sweep below.
@@ -438,9 +431,7 @@ module Web
       # STAGE 4, S4-8: THE CONNECTED PANEL'S FOUR POPULATED BRANCHES, or `files/_connections`
       # renders only its two doors and none of the four lists' markup is ever swept. The partial
       # itself is rendered unconditionally by files/show, so the coverage assertion below was
-      # already satisfied by the EMPTY panel — which is exactly the gap these rows close, the same
-      # argument projects/_schematics' fixture makes for a partial that "renders nothing when the
-      # folder holds none".
+      # already satisfied by the EMPTY panel — which is exactly the gap these rows close.
       #
       # `n-stl` is the page `pages` visits as "file detail (3d)", and it sits at BOTH ends of a
       # derived_from plus the far end of a photo_of, so its page renders three of the four:
@@ -603,9 +594,6 @@ module Web
         # so the visibility form renders rather than the inline claim.
         "project publishing" => publishing_project_path(@project),
         "project attachment new" => new_project_attachment_path(@project),
-        # 2026-10-21: the Add-model picker. @model ("Bracket") is catalogued, so the results arm
-        # renders, not the empty one.
-        "project model new" => new_project_model_path(@project),
         "project sheet" => sheet_path(@sheet),
         "projects/boms" => project_bom_path(@project),
         # Stage 2, S2-5. @project wears "laser" (setup above), so this renders shared/_result_group

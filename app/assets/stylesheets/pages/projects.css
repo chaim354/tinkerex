@@ -21,9 +21,6 @@
   .composer-page { max-width: 720px; }
   /* --- Index --- */
   .projects-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
-  /* THE MODELS PANEL (2026-10-21): a model card with its Detach under it, centred. */
-  .models-panel .project-model { display: flex; flex-direction: column; gap: 6px; }
-  .models-panel .project-model > form { align-self: center; }
   /* Deliberately NOT `align-items: center` here: `.project-card` is a flex item of `.project-tile`
      with no explicit width, so `align-items: center` sizes it to shrink-to-fit (its content's own
      width) instead of stretching it — which starves `.project-card .thumb`'s `width: 100%` down to
@@ -91,9 +88,6 @@
   .project-head .project-hero-thumb .thumb { width: 100%; height: 100%; }
   .project-head .project-hero-name { display: none; }
   @media (max-width: 719px) { .project-head .project-hero { width: 64px; height: 64px; } }
-  /* --- Photos (stage 4, S4-1): the public gallery's grid, on the private page, full width. --- */
-  .project-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
-  .project-photos .thumb { width: 100%; height: 110px; }
   /* `min-width: 0` ON THE ITEMS IS AN OVERFLOW FIX, NOT TIDINESS. A grid item's automatic minimum
      size is its content's MIN-CONTENT width, so one descendant that cannot wrap sets the width of
      the whole column — and `1fr` does not stop it, because `1fr` is `minmax(auto, 1fr)`. The
@@ -146,9 +140,6 @@
   /* Quiet (S4-1): the heading, the badge and one sentence on one line. `.panel--quiet` already
      zeroes the head's margin and hides the `.mono.muted` count; the sentence needs its own. */
   .folder-panel.panel--quiet > p { margin: 0; }
-  /* Quiet (2026-10-21), as Tasks is: an empty Models panel is its heading, Add model and "No models
-     yet." on one line, so its sentence needs the same reset. */
-  .models-panel.panel--quiet > p { margin: 0; }
 
   /* --- Files panel: 96px tiles, Detach in the corner on hover --- */
   .attachments-panel .panel-path { font-size: 12px; margin-left: 8px; }
@@ -370,7 +361,7 @@
   .calculations-panel .calculations-empty { margin: 0; font-size: 13px; }
   .sheet-new-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
   .sheet-new-form .field { flex: 1; min-width: 12em; margin: 0; }
-  /* The two pickers (attach a file, add a model; 2026-11-02, the UX audit's C9): a visible label,
+  /* The attach picker (2026-11-02, the UX audit's C9): a visible label,
      and rows that carry a thumbnail and their folder so same-named files can be told apart. */
   .picker-search { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
   .picker-label { flex-basis: 100%; font-size: 12px; color: var(--fg-muted); }

@@ -175,7 +175,7 @@ module Web
       assert_select ".layout-tab-cap", 0
 
       eight = (1..8).map { |i| Project::PanelLayout.tab_key(format("%012x", i)) }
-      @project.update!(panels: { "order" => [ "attachments", *eight, "photos" ], "titles" => eight.to_h { |k| [ k, k.last(4) ] } })
+      @project.update!(panels: { "order" => [ "attachments", *eight, "build_log" ], "titles" => eight.to_h { |k| [ k, k.last(4) ] } })
       get edit_layout_project_path(@project)
       assert_select "button[data-action='layout-editor#addTab'][disabled]:not([title])", 1
       assert_select ".layout-bar .layout-tab-cap", text: "This page has #{Project::PanelLayout::TAB_CAP} tabs, the most it can hold."

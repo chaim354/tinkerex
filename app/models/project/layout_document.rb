@@ -38,7 +38,12 @@ class Project::LayoutDocument
   # Panels that left the page, and what a layout still naming one is told. An unknown panel is an
   # error, which would block Apply on YAML this app once wrote itself, so a retired key is skipped
   # with a note instead. A misspelling is still an error.
-  RETIRED_PANELS = { "publish" => "Publishing has its own tab now; that entry was skipped." }.freeze
+  RETIRED_PANELS = {
+    "publish" => "Publishing has its own tab now; that entry was skipped.",
+    "photos" => "The Photos panel was removed; that entry was skipped.",
+    "models" => "The 3D models panel was removed; that entry was skipped.",
+    "schematics" => "The Schematics panel was removed; that entry was skipped."
+  }.freeze
   # Content blocks left the page (2026-12-11). An entry naming one, `- block:` in the YAML or a
   # `block:` key in a draft, is skipped with this note, once, by RETIRED_PANELS' rule.
   RETIRED_BLOCK_PREFIX = "block:".freeze

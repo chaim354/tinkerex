@@ -28,10 +28,6 @@ module Project::Page
   # The release composer's tag picker for this project's folder (Release::Tags).
   def release_tags(listing:, capabilities:) = Release::Tags.for(user:, listing:, capabilities:)
 
-  # The Models panel: the models in this project's folder and those attached from elsewhere
-  # (Project::Models).
-  def models_panel(attached_node_ids:) = Project::Models.for(self, attached_node_ids:)
-
   # The page editor's grammar (Project::LayoutDocument) over `layout`, with the cover read off this
   # row.
   def layout_document(layout, folder_names, images: {})

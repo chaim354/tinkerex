@@ -138,26 +138,12 @@ module Web
       assert rows.fetch(key.(loose)).at_css(".picker-thumb[data-thumbs-target=cell]"), "no thumbnail cell"
     end
 
-    test "the model picker shows each model's formats and folder, under crumbs" do
-      project = @user.projects.create!(name: "Lamp")
-      shelf = @user.nodes.create!(node_id: SecureRandom.uuid, name: "prints", kind: "dir", mtime: 1, size: 0)
-      mesh = @user.nodes.create!(node_id: SecureRandom.uuid, name: "tetra.stl", kind: "file", parent_node_id: shelf.node_id, mtime: 1, size: 3)
-      model = @user.models.create!(title: "tetra")
-      model.file_attachments.create!(user: @user, node_id: mesh.node_id, role: "model")
-
-      get new_project_model_path(project)
-      assert_response :success
-      assert_select ".breadcrumb a[href=?]", project_path(project)
-      assert_select "label.picker-label[for=picker-q]"
-      assert_select ".picker-result .picker-folder", text: /STL.*prints/
-    end
-
     # --- C10 / §I: state and names a screen reader can read ---------------------------------------
 
     # MUTATION-CHECKED: dropping `"aria-pressed":` from projects/_attachments' toggle reddens this
     # with `Expected exactly 1 element matching ".attachments-panel .view-toggle
     # button[aria-pressed=true]", found 0.`
-    test "the view toggles expose aria-pressed, and Schematics has a panel head" do
+    test "the view toggles expose aria-pressed" do
       project = @user.projects.create!(name: "Lamp")
       folder = project_folder_rows!(@user, project)
       @user.nodes.create!(node_id: SecureRandom.uuid, name: "board.kicad_pcb", kind: "file", parent_node_id: folder.node_id, mtime: 1, size: 3)
@@ -165,7 +151,6 @@ module Web
       get project_path(project)
       assert_select ".attachments-panel .view-toggle button[aria-pressed=true]", { count: 1, text: "Tiles" }
       assert_select ".attachments-panel .view-toggle button[aria-pressed=false]", { count: 1, text: "List" }
-      assert_select ".schematics-panel > .panel-head > h2", text: "Schematics"
     end
 
     # NO STATUS SORT (2026-12-11, the pared project page): the web shows archived or not, so the

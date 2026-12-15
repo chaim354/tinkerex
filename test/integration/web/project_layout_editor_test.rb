@@ -96,20 +96,23 @@ module Web
       assert_select "div.panel-slot[data-key=tasks] .panel-strip-handle", 1
     end
 
+    # THE README OF A PROJECT WITH NO FOLDER RENDERS NOTHING (projects/_readme): no README to show and
+    # no door to write one, so it is the panel that exercises the empty slot.
     test "a panel that renders nothing gets a placeholder in edit mode and no slot on the page" do
-      get edit_layout_project_path(@project)
-      assert_select "div.panel-slot[data-key=photos] section.panel--placeholder h2", text: "Photos"
+      bare = @user.projects.create!(name: "Bare")
+      get edit_layout_project_path(bare)
+      assert_select "div.panel-slot[data-key=readme] section.panel--placeholder h2", text: "README"
 
-      @project.update!(panels: { "titles" => { "photos" => "Gallery" } })
-      get edit_layout_project_path(@project)
-      assert_select "div.panel-slot[data-key=photos] section.panel--placeholder h2", text: "Gallery",
+      bare.update!(panels: { "titles" => { "readme" => "About" } })
+      get edit_layout_project_path(bare)
+      assert_select "div.panel-slot[data-key=readme] section.panel--placeholder h2", text: "About",
                     count: 1
 
-      get project_path(@project)
-      assert_select "div.panel-slot[data-key=photos]", count: 0
-      assert_select "section.photos-panel", count: 0
+      get project_path(bare)
+      assert_select "div.panel-slot[data-key=readme]", count: 0
+      assert_select "section.readme-panel", count: 0
       # AND THE SLOT ITSELF IS ABSENT, not merely unlabelled. The two assertions above cannot see
-      # that: the normal page renders no `data-key` at all, so `[data-key=photos]` is count 0
+      # that: the normal page renders no `data-key` at all, so `[data-key=readme]` is count 0
       # whatever the slot does, and an empty slot still occupies a grid cell. Counting slots
       # against slots that hold a panel is the assertion with weight — mutation-checked by turning
       # `_panel_slot`'s `elsif body.present?` into a bare `else`, which this and nothing else caught.

@@ -26,9 +26,8 @@
 #
 # `folders:` defaults to `[]`, so a caller with no listing gets the fixed-key layout.
 module Project::PanelLayout
-  # The panels no override may hide: `attachments` is the folder, which is the truth, and `photos`
-  # omits itself when empty, so hiding it could only be invisible or wrong.
-  ALWAYS = %w[attachments photos].freeze
+  # The panel no override may hide: `attachments` is the folder, which is the truth.
+  ALWAYS = %w[attachments].freeze
   # `readme` is deliberately not in ALWAYS: a maker with no README may not want the
   # Write-a-README door on every visit, and the layout editor brings the panel back.
 
