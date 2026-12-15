@@ -290,14 +290,15 @@ module Web
 
     # --- reset ----------------------------------------------------------------------------------
 
-    test "Reset removes the override rather than writing the preset into the row" do
-      @project.update!(kind: "laser", panels: { "hidden" => [] })
+    test "Reset removes the override rather than writing the defaults into the row" do
+      @project.update!(panels: { "hidden" => %w[bom] })
 
       delete project_panels_path(@project)
 
-      assert_nil @project.reload[:panels],
-                 "reset must clear the column, so the project keeps following its kind"
-      refute @project.panel_layout.visible?("bom"), "the laser preset is back"
+      assert_redirected_to project_path(@project)
+      assert_equal "Reset the page layout to the defaults.", flash[:notice]
+      assert_nil @project.reload[:panels], "reset must clear the column, not write the defaults into it"
+      assert @project.panel_layout.visible?("bom"), "the default hides nothing"
     end
 
     # --- the owner's door -----------------------------------------------------------------------

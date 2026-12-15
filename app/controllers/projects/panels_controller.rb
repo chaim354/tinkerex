@@ -21,11 +21,11 @@ module Projects
       head :bad_request
     end
 
-    # Reset removes the override rather than writing the current preset: a written preset would
-    # freeze today's defaults onto the row and stop the project following its kind.
+    # Reset removes the override rather than writing the defaults, so the row holds only what the
+    # maker chose.
     def destroy
       @project.update!(panels: nil)
-      redirect_to project_path(@project), notice: "Reset the page layout to the #{kind_label} defaults."
+      redirect_to project_path(@project), notice: "Reset the page layout to the defaults."
     end
 
     private

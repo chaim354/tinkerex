@@ -206,8 +206,9 @@ to defaults".
 print, cnc or electronics:
 
 - if `panels` has no `hidden` key, the kind's hidden set is written into it;
-- if `panels` has no `order` key and the kind is electronics, the electronics order (schematics
-  and wiring first) is written into it.
+- if the kind is electronics, the electronics order (schematics and wiring first) is written into
+  it. A stored order that names only some of the fixed panels is completed in that order, because
+  the preset placed the unnamed ones after it that way.
 
 The preset table is copied into the migration, frozen. This matters most off the maker's page: a
 preset-hidden BOM is also hidden from the public page, the feed, the bundle and the public BOM

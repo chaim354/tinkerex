@@ -69,11 +69,11 @@ module Web
     test "a tab holding only empty on-demand panels has no pane and no bar link until ?add= opens one" do
       tabbed!
       # MODELS IS NAMED IN THE TOP GROUP (2026-10-21). It always renders ("No models yet." beside
-      # Add model), and a stored order that does not name a panel puts it in the preset tail — the
+      # Add model), and a stored order that does not name a panel puts it in the default tail — the
       # LAST tab, Parts here, which would then never be empty. Named, Parts holds only on-demand
       # panels again, which is this test's premise.
       # README TOO (2026-11-05): it always renders for the maker (the Write-a-README door is its
-      # content), so unnamed it would land in the preset tail — Parts — and Parts would never be empty.
+      # content), so unnamed it would land in the default tail — Parts — and Parts would never be empty.
       @project.update!(panels: @project.panels.merge("order" => [ "readme", "attachments", "photos", "models", tk(TAB_A),
                                                                   "build_log", "tasks", tk(TAB_B), "bom", "publish" ]))
       @project.build_log_entries.create!(user: @user, body: "Glued the base.", logged_at: Time.current)

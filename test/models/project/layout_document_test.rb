@@ -10,11 +10,11 @@ class LayoutDocumentTest < ActiveSupport::TestCase
 
   def key(id) = Project::Kind.folder_key(id)
 
-  def layout(overrides = nil, kind: "other")
-    Project::Kind.layout_for(kind:, overrides:, folders: FOLDERS)
+  def layout(overrides = nil)
+    Project::Kind.layout_for(overrides:, folders: FOLDERS)
   end
 
-  def doc(overrides = nil, kind: "other") = Project::LayoutDocument.new(layout(overrides, kind:), NAMES)
+  def doc(overrides = nil) = Project::LayoutDocument.new(layout(overrides), NAMES)
 
   def entry(result, key) = result.draft["panels"].find { |e| e["key"] == key }
 
@@ -255,7 +255,7 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     assert_equal "half", column["widths"][key(MODELS)]
     assert_equal "half", column["widths"]["tasks"]
 
-    round = Project::Kind.layout_for(kind: "other", overrides: column, folders: FOLDERS)
+    round = Project::Kind.layout_for(overrides: column, folders: FOLDERS)
     assert_equal result.draft, Project::LayoutDocument.new(round, NAMES).draft, "the column reads back as the same draft"
   end
 

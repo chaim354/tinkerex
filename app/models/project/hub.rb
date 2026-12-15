@@ -290,10 +290,6 @@ class Project::Hub
     end
   end
 
-  # "Also in this project": hidden panels that hold rows (design-system.md rule 14). Never in the
-  # editor, which draws every panel.
-  def hidden_rows = @hidden_rows ||= editing? ? [] : project.hidden_rows(layout: panel_layout, sheets:)
-
   private
 
   # The folder before its rows may load. Only what reads the walk may be asked of it here

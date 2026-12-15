@@ -6,7 +6,7 @@ require "test_helper"
 class Project::PageTest < ActiveSupport::TestCase
   setup do
     @user = User.create!(email: "page@example.com")
-    @project = @user.projects.create!(name: "Lamp", kind: "laser", description: "A lamp.", cover_node_id: "n-cover")
+    @project = @user.projects.create!(name: "Lamp", description: "A lamp.", cover_node_id: "n-cover")
     @answer = Object.new
   end
 
@@ -41,16 +41,6 @@ class Project::PageTest < ActiveSupport::TestCase
     assert_equal({ user: @user, listing: :listing, capabilities: :caps }, seen)
   end
 
-  test "hidden_rows asks Project::HiddenRows about this project" do
-    seen = nil
-    answer = @answer # a local: define_method runs the lambda with the stubbed class as self
-    replacing(Project::HiddenRows, :for, ->(**kw) { seen = kw; answer }) do
-      assert_same @answer, @project.hidden_rows(layout: :layout, sheets: :sheets)
-    end
-
-    assert_equal({ project: @project, layout: :layout, sheets: :sheets }, seen)
-  end
-
   test "models_panel asks Project::Models with this project and the attached ids" do
     seen = nil
     answer = @answer # a local: define_method runs the lambda with the stubbed class as self
@@ -59,11 +49,6 @@ class Project::PageTest < ActiveSupport::TestCase
     end
 
     assert_equal [ [ @project ], { attached_node_ids: %w[a b] } ], seen
-  end
-
-  test "kind_label is Project::Kind's label for this project's kind" do
-    assert_equal Project::Kind.label("laser"), @project.kind_label
-    refute_equal "Laser", @project.kind_label, "the label is Project::Kind's, never `kind.humanize`"
   end
 
   test "layout_document passes the layout through and reads the page off the stored columns" do

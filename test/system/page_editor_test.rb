@@ -229,8 +229,8 @@ class PageEditorTest < ApplicationSystemTestCase
     # RESET ASKS ITS OWN QUESTION AND NO OTHER: once answered, the redirect it ends in is not asked
     # about a second time, although the draft it discards is dirty. A second dialog here would be
     # an unexpected alert and fail the next command.
-    accept_confirm(/Reset the page to its type's defaults\?/) { click_on "Reset to Other defaults" }
-    assert_selector ".flash-notice", text: "Reset the page layout to the Other defaults."
+    accept_confirm(/Reset the page to its defaults\?/) { click_on "Reset to defaults" }
+    assert_selector ".flash-notice", text: "Reset the page layout to the defaults."
     assert_current_path project_path(@project)
     assert_nil @project.reload[:panels]
   end

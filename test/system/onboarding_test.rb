@@ -51,7 +51,6 @@ class OnboardingSystemTest < ApplicationSystemTestCase
     click_on "Organize my files"
     click_on "Next: your first project"
     fill_in "project[name]", with: "Panel"
-    select "Laser cutting", from: "project[kind]"
     click_on "Create project"
     # THE CAPTION IS THE WAIT, NOT DECORATION. Every page carries the top bar's file input, the Project
     # step's included (with no folder), so an attach that outruns the redirect uploads from THAT page
@@ -62,7 +61,7 @@ class OnboardingSystemTest < ApplicationSystemTestCase
     assert_selector ".page-head h1", text: "Panel is ready"
     assert_selector ".welcome-landed h3", text: "#{Project::Folders.folder_for(@user, 'panel.svg')}/"
     assert_selector ".welcome-landed .grid-name", text: "panel.svg"
-    assert_equal "laser", @user.projects.find_by!(name: "Panel").kind
+    assert @user.projects.exists?(name: "Panel")
     assert_no_console_errors
   end
 

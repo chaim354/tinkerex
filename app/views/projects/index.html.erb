@@ -8,45 +8,21 @@
 <%# Tag filter chips (stage 2, S2-5) -- only when the user has at least one tagged project, same
     "only when there's something to filter by" rule files/models/index.html.erb's own tag select
     follows. "All" keeps the current archived view (its own toggle is the note/link below, not
-    this row) and simply drops the tag param.
-
-    TYPE CHIPS BESIDE THEM (stage 4, S4-7; story 6.5), on the same "only when there is something to
-    filter by" rule and in their OWN row rather than mixed into the tags: a tag is the maker's own
-    word and a kind is one of six the app knows, and a single "All" that cleared both would make
-    each filter unreachable while the other was on. For the same reason every link in either row
-    carries the OTHER filter -- a tag click that silently dropped the type is the kind of quiet
-    change this stage keeps removing. `other` is absent from @project_kinds by construction
-    (ProjectsController#index): it is the column default, and a chip for "everything nobody typed"
-    filters nothing. %>
+    this row) and simply drops the tag param. %>
 <%# THE TOOLBAR RENDERS FOR THE COUNT AND THE SORT TOO, NOT ONLY FOR CHIPS (UI-cohesion slice 4).
     Projects was the one list page with neither a count nor a sort — Files, Models and Inventory all
     had both — so it rendered a bare grid with no way to say "by name". The condition keeps the one
     case that should stay bare: no projects AND no filters, where a toolbar would offer to sort
     nothing and count it. %>
-<% if @projects.any? || @project_tags.any? || @project_kinds.any? || @kind.present? %>
+<% if @projects.any? || @project_tags.any? %>
   <div class="toolbar projects-toolbar">
-    <%# THE ROW RENDERS WHENEVER A KIND FILTER IS SET, EVEN WITH NO SURVIVORS (found in review):
-        `/projects?kind=laser` for a maker whose last laser project was retyped showed the empty
-        state with no "All types" to clear it — the tag row's "All" keeps the kind. %>
-    <% if @project_kinds.any? || @kind.present? %>
-      <span class="chips">
-        <%= link_to "All types", projects_path(tag: @tag, archived: (@archived_view ? 1 : nil)),
-                    class: "filter chip#{' active' if @kind.blank?}" %>
-        <% @project_kinds.each do |k| %>
-          <%= link_to Project::Kind.label(k),
-                      projects_path(kind: k, tag: @tag, archived: (@archived_view ? 1 : nil)),
-                      class: "filter chip#{' active' if @kind == k}" %>
-        <% end %>
-      </span>
-    <% end %>
     <% if @project_tags.any? %>
-      <%# "All tags", NOT "All" (2026-11-02, the UX audit's C10): it sat in a row below "All types",
-          and a bare "All" there read as clearing both filters, which it does not. %>
+      <%# "All tags", NOT "All" (2026-11-02, the UX audit's C10): the chip names what it clears. %>
       <span class="chips">
-        <%= link_to "All tags", projects_path(kind: @kind, archived: (@archived_view ? 1 : nil)),
+        <%= link_to "All tags", projects_path(archived: (@archived_view ? 1 : nil)),
                     class: "filter chip#{' active' if @tag.blank?}" %>
         <% @project_tags.each do |t| %>
-          <%= link_to t, projects_path(tag: t, kind: @kind, archived: (@archived_view ? 1 : nil)),
+          <%= link_to t, projects_path(tag: t, archived: (@archived_view ? 1 : nil)),
                       class: "filter chip#{' active' if @tag == t}" %>
         <% end %>
       </span>
@@ -57,7 +33,7 @@
         lets the links ignore it; here the chips carry each other's state in their hrefs already, so
         the sort travels with hidden fields instead of restructuring two working filter rows. %>
     <%= form_with url: projects_path, method: :get, class: "sort-form", data: { turbo: false } do %>
-      <% { tag: @tag, kind: @kind, archived: (@archived_view ? 1 : nil) }.each do |k, v| %>
+      <% { tag: @tag, archived: (@archived_view ? 1 : nil) }.each do |k, v| %>
         <% next if v.blank? %>
         <%= hidden_field_tag k, v %>
       <% end %>
@@ -74,11 +50,11 @@
 <%# THE EMPTY STATE SAYS WHAT A Projects/ FOLDER BECOMES BEFORE ANYTHING IS MOVED (F onboarding,
     2026-10-13), through the same partial as Recent and the Library, its `projects` half only: how
     FILES arrive is the Library's question. The other emptinesses are not "you have none": a filter
-    (tag, kind or the search page's `q`) that matched nothing, asked first because it can be on in
+    (a tag or the search page's `q`) that matched nothing, asked first because it can be on in
     either view, and a maker whose every project is archived, where "No projects yet" would deny the
     link to them rendered just below. %>
 <% if @projects.empty? %>
-  <% if @tag || @kind || @q %>
+  <% if @tag || @q %>
     <p class="empty">No projects match.</p>
   <% elsif @archived_view %>
     <p class="empty">No archived projects.</p>

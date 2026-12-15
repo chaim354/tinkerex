@@ -16,7 +16,7 @@ module McpServer
     def mtime(nanos) = nanos && Time.at(Rational(nanos, 1_000_000_000)).utc.iso8601
 
     def project(p, tree:, open_tasks: nil)
-      { slug: p.slug, name: p.name, archived: p.archived?, archived_at: time(p.archived_at), kind: p.kind,
+      { slug: p.slug, name: p.name, archived: p.archived?, archived_at: time(p.archived_at),
         visibility: p.visibility, folder: folder_path(p, tree), open_tasks: open_tasks,
         updated_at: time(p.updated_at) }.compact
     end

@@ -219,11 +219,9 @@ class ProjectTest < ActiveSupport::TestCase
     assert_includes duplicate.errors[:slug], "has already been taken"
   end
 
-  # STAGE 4, S4-7: the column defaults are what make the migration invisible (spec §4).
-  test "a new project is other, with no overrides and today's panel list" do
+  test "a new project has no overrides and the default panel list" do
     project = @user.projects.create!(name: "Fresh")
 
-    assert_equal "other", project.kind
     assert_nil project[:panels]
     assert_equal Project::PANELS, project.visible_panels
   end
@@ -248,34 +246,28 @@ class ProjectTest < ActiveSupport::TestCase
     assert_includes project.visible_panels(folders:), "folder:d-fw"
   end
 
-  test "kind is validated against KINDS" do
-    project = @user.projects.new(name: "Bad", kind: "wormhole")
-
-    refute project.valid?
-    assert_includes project.errors[:kind].join, "not included"
-  end
-
-  # THE PRESET IS A GUESS; A CHOSEN COVER IS AN ANSWER. Asserted through #cover_node_id (the
-  # reader every card and the hero use), not through #derived_cover_node_id, because the ordering
-  # of those two is the rule.
-  test "a print project prefers a model for its hero, and a chosen cover still wins" do
-    project = @user.projects.create!(name: "Bracket", kind: "print")
-    %w[img mdl].each { |id| @user.nodes.create!(node_id: id, name: "#{id}.bin", kind: "file") }
-    project.file_attachments.create!(user: @user, node_id: "img", role: "image", position: 0)
-    project.file_attachments.create!(user: @user, node_id: "mdl", role: "model", position: 1)
-
-    assert_equal "mdl", project.cover_node_id
-
-    project.update!(cover_node_id: "img")
-    assert_equal "img", project.cover_node_id
-  end
-
-  test "an other project's hero is the image, exactly as before the kind existed" do
-    project = @user.projects.create!(name: "Tray")
+  # A DERIVED COVER IS A GUESS; A CHOSEN COVER IS AN ANSWER. Asserted through #cover_node_id (the
+  # reader every card, the hero and the public page use), not through #derived_cover_node_id,
+  # because the ordering of those two is the rule. The model is attached FIRST, so a derivation that
+  # fell back to position, or preferred models as a print project once did, picks the wrong file.
+  test "a print-style project derives the image as its cover, and a chosen cover still wins" do
+    project = @user.projects.create!(name: "Bracket")
     %w[img mdl].each { |id| @user.nodes.create!(node_id: id, name: "#{id}.bin", kind: "file") }
     project.file_attachments.create!(user: @user, node_id: "mdl", role: "model", position: 0)
     project.file_attachments.create!(user: @user, node_id: "img", role: "image", position: 1)
 
     assert_equal "img", project.cover_node_id
+
+    project.update!(cover_node_id: "mdl")
+    assert_equal "mdl", project.reload.cover_node_id
+  end
+
+  test "with no image, the derived cover is the model ahead of any other file" do
+    project = @user.projects.create!(name: "Tray")
+    %w[doc mdl].each { |id| @user.nodes.create!(node_id: id, name: "#{id}.bin", kind: "file") }
+    project.file_attachments.create!(user: @user, node_id: "doc", role: "document", position: 0)
+    project.file_attachments.create!(user: @user, node_id: "mdl", role: "model", position: 1)
+
+    assert_equal "mdl", project.cover_node_id
   end
 end

@@ -724,18 +724,17 @@ module Web
       assert_equal "active", project.reload.status
     end
 
-    # STAGE 4, S4-7 (story 6.5): the type is chosen here, and ASSERTED ON THE RENDERED FIELD NAME
-    # (§14d) rather than through a nested-hash POST, which would pass whatever the form emitted.
-    test "the edit form offers the project type under the name the controller permits" do
+    # PROJECT KINDS ARE GONE (2026-12-11): the edit form asks for none. The form itself is asserted
+    # present, so the zero below cannot pass over a page that failed to render it.
+    test "the edit form offers no project type" do
       user = sign_in
       project = user.projects.create!(name: "Desk Lamp")
 
       get edit_project_path(project)
 
-      assert_select "form.project-form select[name=?]", "project[kind]"
-      assert_select "form.project-form select[name='project[kind]'] option[value=laser]",
-                    text: "Laser cutting"
-      assert_select "form.project-form select[name='project[kind]'] option[selected=selected][value=other]"
+      assert_select "form.project-form", 1
+      assert_select "form.project-form [name=?]", "project[kind]", 0
+      assert_select "form.project-form", text: /\bType\b/, count: 0
     end
 
     # VERSION STACKS PER PROJECT (2026-11-24): three answers, the first following the account's
@@ -764,74 +763,36 @@ module Web
       assert_select "select[name='project[stack_versions]'] option[value='']", text: "Use my default (Off)"
     end
 
-    test "saving the type changes the page's panels" do
+    # A KIND SENT BY AN OLD FORM OR A HAND-MADE REQUEST IS IGNORED, NEVER AN ERROR: `kind` is not
+    # permitted and the column is gone, so the save goes through and the page keeps its panels.
+    test "a PATCH naming project[kind] is ignored without error" do
       user = sign_in
       project = user.projects.create!(name: "Desk Lamp")
-      # A BOM LINE, so the panel would render if the type left it visible: an empty BOM is absent on
-      # its own since slice 6, and the count of 0 below would pass over nothing.
+      # A BOM LINE, so the panel renders: an empty BOM is absent on its own, and the count of 1
+      # below would then pass over a page that hid it for another reason.
       project.boms.create!(user:).lines.create!(user:, part_name: "M3 screw", quantity: 4, unit: "each")
-      get project_path(project)
-      assert_select "section.bom-panel", 1, "the visible arm, so the assertion below is a CHANGE"
 
-      patch project_path(project), params: { project: { name: "Desk Lamp", kind: "laser" } }
+      patch project_path(project), params: { project: { name: "Desk Lantern", kind: "laser" } }
 
-      assert_equal "laser", project.reload.kind
+      assert_redirected_to project_path(project.reload)
+      assert_equal "Desk Lantern", project.name
+      assert_nil project[:panels]
       get project_path(project)
-      assert_select "section.bom-panel", count: 0
+      assert_select "section.bom-panel", 1
     end
 
-    # THE CHIPS ARE DERIVED FROM WHAT THE USER HAS, and `other` is dropped because it is the column
-    # default — a chip for "everything nobody typed" filters nothing.
-    test "the index filters by kind, with chips for the kinds this user actually has" do
+    test "the index takes no kind filter and draws no type chips" do
       user = sign_in
-      user.projects.create!(name: "Cut Box", kind: "laser")
-      user.projects.create!(name: "Bracket", kind: "print")
-      user.projects.create!(name: "Untyped")
-
-      get projects_path
-      assert_select ".projects-toolbar a.chip", text: "Laser cutting"
-      assert_select ".projects-toolbar a.chip", text: "3D printing"
-      assert_select ".projects-toolbar a.chip", text: "Other", count: 0
-
-      get projects_path(kind: "laser")
-      assert_select ".project-card .project-name", text: "Cut Box"
-      assert_select ".project-card .project-name", text: "Bracket", count: 0
-      assert_select ".projects-toolbar a.chip.active", text: "Laser cutting"
-    end
-
-    # A FILTER WITH NO SURVIVORS STILL OFFERS ITS WAY OUT (found in review): the type row used to
-    # render only when the maker HAD typed projects, so a stale `?kind=` — a bookmark, Back after
-    # retyping the last laser project — showed the empty state with no "All types" chip.
-    test "a kind filter with no matching project still renders the chip that clears it" do
-      user = sign_in
-      user.projects.create!(name: "Untyped")
+      user.projects.create!(name: "Cut Box")
+      user.projects.create!(name: "Bracket")
 
       get projects_path(kind: "laser")
 
       assert_response :success
-      assert_select ".filter.chip", text: "All types"
-    end
-
-    test "an unknown kind filters nothing rather than emptying the page" do
-      user = sign_in
-      user.projects.create!(name: "Cut Box", kind: "laser")
-
-      get projects_path(kind: "wormhole")
-
       assert_select ".project-card .project-name", text: "Cut Box"
-    end
-
-    # BADGE A NON-DEFAULT KIND ONLY (S4-6's own rule: a field you can set and never see is worse
-    # than no field, and badging a default is noise).
-    test "a card badges its kind, and an untyped project's card carries none" do
-      user = sign_in
-      user.projects.create!(name: "Cut Box", kind: "laser")
-      user.projects.create!(name: "Untyped")
-
-      get projects_path
-
-      assert_select ".project-tile .badge.project-kind", 1
-      assert_select ".project-tile .badge.project-kind", text: "Laser cutting"
+      assert_select ".project-card .project-name", text: "Bracket"
+      assert_select ".filter.chip", text: "All types", count: 0
+      assert_select ".project-tile .badge", text: /Laser|Other/, count: 0
     end
   end
 end

@@ -226,7 +226,7 @@ root to: "home#index"
     resource :scan, only: :create, module: :projects
     # The page's layout, one per project. PATCH writes it (`view[<key>]` is the inline toggle,
     # `layout=<draft JSON>` the editor's Save); DELETE resets it by removing the override, never by
-    # writing the current preset into the row.
+    # writing the defaults into the row.
     resource :panels, only: %i[update destroy], module: :projects
     # The editor is the page: `layout` renders projects#show in edit mode, the same action and loads,
     # so page_query_budget_test.rb pins both with one budget. `layout/panel` renders one panel's body

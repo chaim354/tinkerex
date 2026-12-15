@@ -17,28 +17,6 @@ module ProjectsHelper
     hub.listing.available? && (row.nil? || row.node.size.to_i <= FilesController::EDITABLE_MAX_BYTES)
   end
 
-  # What "Also in this project" calls one hidden panel: its rows in the maker's words, and the BOM
-  # under its own heading, because "3 lines" alone names nothing.
-  HIDDEN_ROW_NOUNS = { "build_log" => "log entry", "tasks" => "to-do", "wiring" => "connection",
-                       "releases" => "release", "sheets" => "sheet", "calculations" => "saved calculation" }.freeze
-
-  def hidden_row_label(entry, layout)
-    if entry.key == "bom"
-      "#{panel_title(layout, 'bom')} (#{pluralize(entry.count, 'line')})"
-    else
-      pluralize(entry.count, HIDDEN_ROW_NOUNS.fetch(entry.key))
-    end
-  end
-
-  # Where one opens: the panel's own page where it has one (the BOM, the one sheet), else the layout
-  # editor at that panel, whose strip holds its Show control.
-  def hidden_row_path(project, entry)
-    return project_bom_path(project) if entry.key == "bom"
-    return sheet_path(entry.sheet_id) if entry.sheet_id
-
-    edit_layout_project_path(project, anchor: PANEL_ANCHORS.fetch(entry.key))
-  end
-
   # The maker's title, else the default label: Project::PANEL_LABELS for a fixed key, the folder's
   # own name (which only the caller knows) for a folder key.
   def panel_title(layout, key, default = nil)

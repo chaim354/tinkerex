@@ -113,16 +113,15 @@ class FileAttachmentClassifyTest < ActiveSupport::TestCase
     assert_equal "other", dangling.reload.role
   end
 
-  # THE REPORTED SHAPE, END TO END: the electronics hero prefers `pcb` (Project::Kind
-  # HERO_ROLES), so a board attached while `.gtl` was still `other` lost the hero to a photo.
-  test "an electronics project's hero moves from the photo to the board once its Gerber is classified" do
-    @project.update!(kind: "electronics")
-    gerber = attach("top.gtl", "other")
-    photo = attach("bench.jpg", "image")
-    assert_equal photo.node_id, @project.reload.cover_node_id, "before the sweep the photo wins"
+  # END TO END: the derived cover prefers a model over any unclassified file (Project::COVER_ROLES),
+  # so a mesh attached while its extension was still `other` lost the cover to whatever came first.
+  test "a project's cover moves from the first file to the model once the model is classified" do
+    notes = attach("notes.md", "document")
+    mesh = attach("base.stl", "other")
+    assert_equal notes.node_id, @project.reload.cover_node_id, "before the sweep the first file wins"
 
     classify
 
-    assert_equal gerber.node_id, @project.reload.cover_node_id
+    assert_equal mesh.node_id, @project.reload.cover_node_id
   end
 end

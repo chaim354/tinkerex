@@ -15,10 +15,10 @@ module Mcp
     end
 
     test "create_project derives the slug, makes the folder and answers its path" do
-      out = mcp_structured(@token, "create_project", { name: "Desk Lamp", kind: "laser" })
+      out = mcp_structured(@token, "create_project", { name: "Desk Lamp" })
       assert_equal "desk-lamp", out["slug"]
       assert_equal "Projects/desk-lamp", out["folder"]
-      assert_equal "laser", out["kind"]
+      assert_not out.key?("kind"), "project kinds are gone; no kind reaches the assistant"
       assert_not out.key?("description"), "the README is the description; no description reaches the assistant"
       assert_equal false, out["archived"]
       assert_not out.key?("status"), "a project is archived or it is not; no status reaches the assistant"
@@ -159,6 +159,14 @@ module Mcp
       assert_match(/description|additional property/, mcp_refusal(@token, "update_project", { slug: "lamp", description: "x" }))
       assert_match(/description|additional property/, mcp_refusal(@token, "create_project", { name: "Shelf", description: "x" }))
       assert_equal "From the desktop client.", @user.projects.find_by!(slug: "lamp").description
+      assert_nil @user.projects.find_by(name: "Shelf")
+    end
+
+    # Nor a kind (2026-12-11): project kinds are gone, and the column with them.
+    test "create_project and update_project refuse a kind argument" do
+      @user.projects.create!(name: "Lamp")
+      assert_match(/kind|additional property/, mcp_refusal(@token, "update_project", { slug: "lamp", kind: "laser" }))
+      assert_match(/kind|additional property/, mcp_refusal(@token, "create_project", { name: "Shelf", kind: "laser" }))
       assert_nil @user.projects.find_by(name: "Shelf")
     end
 

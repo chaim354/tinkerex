@@ -63,14 +63,9 @@
   .project-head-text h1 { min-width: 0; overflow-wrap: anywhere; }
   /* THE TAG CHIPS TAKE THE STATS LINE'S SPACING (2026-12-11, the pared project page): the stats line
      that stood between the chips and the panels is gone, so the chip row carries its 20px — on the
-     page and in the editor, whose head is `.edit-head` — and gives it up to "Also in this project"
-     when that line follows, as the stats line did. A qualified `.tag-chips`, never the bare
+     page and in the editor, whose head is `.edit-head`. A qualified `.tag-chips`, never the bare
      component (design-system rule 3). */
   .project-head ~ .tag-chips, .edit-head ~ .tag-chips { margin: 0 0 20px; }
-  .project-head ~ .tag-chips:has(+ .project-also), .edit-head ~ .tag-chips:has(+ .project-also) { margin-bottom: 4px; }
-  /* "Also in this project" (2026-11-02, the UX audit's C1): the hidden panels that hold rows, one
-     line above the panels. */
-  .project-also { margin: 0 0 20px; font-size: 12px; }
   /* --- The hero (stage 4, S4-1): the cover on the project's own page. An image cover is the
      picture, capped like the model page's; any other cover is its thumbnail in a poll cell. --- */
   .project-hero { display: flex; flex-direction: column; gap: 6px; margin: 0 0 20px; }

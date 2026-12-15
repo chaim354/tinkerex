@@ -166,7 +166,6 @@ class Project::HubTest < ActiveSupport::TestCase
     @project.update!(panels: { "hidden" => %w[wiring] })
     refute_includes @project.hub.absent_panels, "wiring", "hidden is not absent: nothing offers it back"
     assert_empty @project.hub(editing: true).absent_panels
-    assert_empty @project.hub(editing: true).hidden_rows
   end
 
   test "an attachment whose file left the library is counted, not listed" do

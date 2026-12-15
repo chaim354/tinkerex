@@ -87,21 +87,9 @@
 
 <%= tag_chips(@project) %>
 
-<% hidden_rows = @hub.hidden_rows %>
-<%# "ALSO IN THIS PROJECT" (C1): the panels the project's TYPE hides that hold rows, each linked
-    to its own page where it has one (the BOM page, a lone sheet) and otherwise to the layout editor
-    at that panel, whose strip carries its Show control. Never in the editor, which draws every
-    panel. Project::HiddenRows decides; ProjectsHelper words and links. %>
-<% if hidden_rows.any? %>
-  <p class="project-also muted">
-    Also in this project:
-    <%= safe_join(hidden_rows.map { |entry| link_to hidden_row_label(entry, @hub.panel_layout), hidden_row_path(@project, entry) }, " · ") %>
-  </p>
-<% end %>
-
 <%#
   THE PANELS, AS DATA (stage 4, S4-7; story 6.5). Ten hard-coded renders became one loop over
-  Project::Kind::Layout#visible — this project's kind's preset with its own overrides on top.
+  Project::Kind::Layout#visible — the default arrangement with this project's overrides on top.
   The key IS the partial's basename, and Project::PANELS is the only place a FIXED key may
   come from: Project::Kind.layout_for intersects the stored column with it and
   Projects::PanelsController intersects every write, so this render can never be handed a partial

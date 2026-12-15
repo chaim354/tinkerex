@@ -12,7 +12,7 @@ module McpServer
       class ListProjects < McpServer::Tool
         tool_name "list_projects"
         description "List this user's projects, newest change first: slug, name, whether it is " \
-                    "archived, kind, library folder path, open task count. Filter with archived " \
+                    "archived, library folder path, open task count. Filter with archived " \
                     "(true or false) and/or a name substring. " \
                     "At most #{LIST_CAP} rows; truncated is true when there were more."
         input_schema(
@@ -43,8 +43,8 @@ module McpServer
         ENTRIES = 20
 
         tool_name "get_project"
-        description "One project in full: whether it is archived, kind, visibility, " \
-                    "folder path, its tasks (open first), the last #{ENTRIES} build-log entries newest first, its BOMs " \
+        description "One project in full: whether it is archived, visibility, folder path, its " \
+                    "tasks (open first), the last #{ENTRIES} build-log entries newest first, its BOMs " \
                     "with line counts, and the files attached to it with their paths."
         input_schema(properties: { slug: { type: "string" } }, required: %w[slug], additionalProperties: false)
         reads!
@@ -78,15 +78,14 @@ module McpServer
                     "exists and the answer carries a note."
         input_schema(
           properties: {
-            name: { type: "string", minLength: 1, maxLength: 200 },
-            kind: { type: "string", enum: Project::KINDS }
+            name: { type: "string", minLength: 1, maxLength: 200 }
           },
           required: %w[name], additionalProperties: false
         )
         writes!
 
-        def self.perform(user, name:, kind: nil)
-          p = user.projects.create!({ name:, kind: }.compact)
+        def self.perform(user, name:)
+          p = user.projects.create!(name:)
           note = ensure_folder(p)
           Render.project(p, tree: user.library_tree, open_tasks: 0).merge(note: note).compact
         end
@@ -108,23 +107,22 @@ module McpServer
 
       class UpdateProject < McpServer::Tool
         tool_name "update_project"
-        description "Change a project's name or kind; only the fields given change. " \
+        description "Change a project's name; only the fields given change. " \
                     "archived true archives it (stamping archived_at) and false unarchives it. " \
                     "There is no delete."
         input_schema(
           properties: {
             slug: { type: "string" },
             name: { type: "string", minLength: 1, maxLength: 200 },
-            archived: { type: "boolean" },
-            kind: { type: "string", enum: Project::KINDS }
+            archived: { type: "boolean" }
           },
           required: %w[slug], additionalProperties: false
         )
         writes!(idempotent: true)
 
-        def self.perform(user, slug:, name: nil, archived: nil, kind: nil)
+        def self.perform(user, slug:, name: nil, archived: nil)
           p = project!(user, slug)
-          p.update!({ name:, kind: }.compact)
+          p.update!({ name: }.compact)
           # The model's own verbs, which stamp and clear archived_at (Project's before_save).
           # Unarchiving lands on "active", Project#unarchive!'s answer for the v1 vocabulary.
           p.archive! if archived == true && !p.archived?

@@ -1,10 +1,8 @@
 require "test_helper"
 
-# STAGE 4, S4-7 (decision D4): what a project's folder says it is, and what that presets.
-#
-# THE SUGGESTION IS A PURE FUNCTION over Project::FolderListing — roles from filenames
-# (Row#role) plus one boolean (#root_repo?) — so it is table-driven here rather than probed
-# through a sweep, and it needs no library on disk and no port on any of the three legs.
+# How a project's panels are arranged: Project::Kind.layout_for and the Layout it returns. Pure
+# arithmetic over the stored `panels` column, so it needs no library on disk and no port on any of
+# the three legs.
 class ProjectKindTest < ActiveSupport::TestCase
   setup do
     @user = User.create!(email: "pk-#{SecureRandom.hex(4)}@example.com",
@@ -23,154 +21,39 @@ class ProjectKindTest < ActiveSupport::TestCase
                         parent_node_id: parent, mtime: 1, size: 0)
   end
 
-  def suggest = Project::Kind.suggest(Project::FolderListing.new(@user, @project))
+  # --- the default --------------------------------------------------------------------------
 
-  # THE TABLE. Each row is a folder shaped like one on the bench, and the expected kind is what
-  # the page it presets has to be right about. `mixed` is what a SECOND strong family means, and
-  # "strong" is measured against the leader rather than against the folder's total, so a project
-  # with forty photos and two SVGs is still a laser project.
-  CASES = {
-    "a LightBurn folder is laser" => [ %w[box.lbrn2 lid.lbrn panel.svg tray.dxf shot.png notes.md], "laser" ],
-    "meshes and CAD are print"    => [ %w[base.stl shade.3mf clip.step body.f3d readme.md], "print" ],
-    "toolpaths and MillMage are cnc" => [ %w[pocket.nc roughing.gcode job.mage stock.png], "cnc" ],
-    "sources and Gerbers are electronics" => [ %w[main.c board.gtl board.drl config.yml], "electronics" ],
-    "two strong families are mixed" => [ %w[panel.svg lid.svg cut.dxf base.stl body.step clip.stl], "mixed" ],
-    "photos and documents alone are other" => [ %w[shot.png plan.pdf notes.md bolts.csv], "other" ],
-    "an empty folder is other" => [ [], "other" ]
-  }.freeze
-
-  CASES.each do |name, (names, expected)|
-    test "suggest: #{name}" do
-      names.each { |n| file(n) }
-      assert_equal expected, suggest
-    end
-  end
-
-  # THE WORKING TREE IS WEAK EVIDENCE, MEASURED: a read-only probe of the share deployment found a
-  # `.git` in six of nine project folders, across laser, print and electronics. So the bonus is an
-  # amplifier for a folder that already holds code or board files, never a vote of its own.
-  test "a bare working tree with nothing recognisable in it reads as other" do
-    file("README.md")
-    dir(Library::RepoMetadata::DIR_NAME)
-
-    assert_equal "other", suggest
-  end
-
-  test "a working tree with a few sources tips to electronics on the repository's weight" do
-    # One source against one model is a tie (mixed) without the bonus; the repository breaks it.
-    %w[main.c enclosure.stl].each { |n| file(n) }
-    dir(Library::RepoMetadata::DIR_NAME)
-
-    assert_equal "electronics", suggest
-  end
-
-  test "a working tree full of laser files is still laser, and so is one with only four" do
-    %w[box.lbrn2 lid.lbrn panel.svg tray.dxf].each { |n| file(n) }
-    dir(Library::RepoMetadata::DIR_NAME)
-
-    assert_equal "laser", suggest
-  end
-
-  # KICAD BY NAME (found in review): the role map does not know .kicad_* on purpose, so without
-  # this a board project with no Gerbers and no firmware suggested `other`.
-  test "a KiCad-only folder reads as electronics" do
-    %w[board.kicad_pcb board.kicad_sch shot.png].each { |n| file(n) }
-
-    assert_equal "electronics", suggest
-  end
-
-  test "a project with no live folder suggests other rather than raising" do
-    orphan = @user.projects.create!(name: "Folderless")
-
-    assert_equal "other", Project::Kind.suggest(Project::FolderListing.new(@user, orphan))
-  end
-
-  # THE DOOR EVERY WRITER USES, and the reason it exists: it can be asked about a folder before
-  # the project row exists, so `kind:` is part of the create! rather than an update_column after
-  # it (Project::Discovery, S4-6's adoption).
-  test "suggest_for answers for a folder node with no project row at all" do
-    %w[base.stl body.step clip.stl].each { |n| file(n) }
-
-    assert_equal "print", Project::Kind.suggest_for(user: @user, folder_node_id: @folder.node_id)
-    assert_equal "other", Project::Kind.suggest_for(user: @user, folder_node_id: nil)
-  end
-
-  # --- the presets --------------------------------------------------------------------------
-
-  # TOTALITY, the shape project_folders_test.rb's "every role has a folder" already has: a kind
-  # with no preset would fall back to `other`'s silently, and a preset naming a panel that does
-  # not exist is a MissingPartial on the maker's own page.
-  test "every kind has a preset, and every key in every preset is a real panel" do
-    assert_equal Project::KINDS.to_set, Project::Kind::PRESETS.keys.to_set
-    assert_equal Project::KINDS.to_set, Project::Kind::LABELS.keys.to_set
+  # Every panel has a label, or the chooser and the headings have nothing to say.
+  test "every panel has a label" do
     assert_equal Project::PANELS.to_set, Project::PANEL_LABELS.keys.to_set
+  end
 
-    panels = Project::PANELS.to_set
-    Project::Kind::PRESETS.each do |kind, preset|
-      assert_operator panels, :superset?, preset[:first].to_set,  "#{kind}: unknown key in first"
-      assert_operator panels, :superset?, preset[:hidden].to_set, "#{kind}: unknown key in hidden"
-      assert_empty preset[:hidden] & Project::Kind::ALWAYS, "#{kind} hides an always-shown panel"
+  # ONE DEFAULT LAYOUT (2026-12-11, project kinds went): a page whose layout was never saved shows
+  # Project::PANELS in its own order, nothing hidden, README first.
+  test "a project with no stored layout shows the panels in PANELS order with nothing hidden" do
+    [ nil, {} ].each do |overrides|
+      layout = Project::Kind.layout_for(overrides:)
+
+      assert_equal Project::PANELS, layout.order, overrides.inspect
+      assert_equal [], layout.hidden, overrides.inspect
+      assert_equal Project::PANELS, layout.visible, overrides.inspect
+      assert_equal "readme", layout.order.first, overrides.inspect
     end
-  end
-
-  test "every kind's order is a permutation of PANELS, and every kind opens with README, Files then Photos" do
-    Project::KINDS.each do |kind|
-      order = Project::Kind.layout_for(kind:, overrides: nil).order
-      assert_equal Project::PANELS.sort, order.sort, "#{kind} drops or invents a panel"
-      assert_equal Project::Kind::LEAD, order.first(Project::Kind::LEAD.size), "#{kind}"
-      # PINNED BY NAME, not through the constant: the line above stays green with `readme` gone
-      # from LEAD (mutation-checked 2026-11-05), and the README leading every page is the claim.
-      assert_equal "readme", order.first, "#{kind} does not open with the README"
-    end
-  end
-
-  test "other reproduces today's page exactly" do
-    layout = Project::Kind.layout_for(kind: "other", overrides: nil)
-
-    assert_equal Project::PANELS, layout.order
-    assert_equal [], layout.hidden
-    assert_equal Project::PANELS, layout.visible
-  end
-
-  test "laser hides the three story 6.1 names, and electronics lifts schematics and wiring" do
-    laser = Project::Kind.layout_for(kind: "laser", overrides: nil)
-    refute laser.visible?("bom")
-    refute laser.visible?("wiring")
-    refute laser.visible?("releases")
-    assert laser.visible?("build_log")
-
-    # `models` (2026-10-21) is fourth in PANELS since `readme` led it (2026-11-05), so it is the first key after the lifted pair.
-    electronics = Project::Kind.layout_for(kind: "electronics", overrides: nil)
-    assert_equal %w[readme attachments photos schematics wiring models], electronics.visible.first(6)
-  end
-
-  test "an unknown kind falls back to other's preset rather than raising" do
-    assert_equal Project::PANELS, Project::Kind.layout_for(kind: "wormhole", overrides: nil).order
   end
 
   # --- the overrides ------------------------------------------------------------------------
 
-  test "an override's order wins, and a panel it does not name keeps its preset place" do
-    layout = Project::Kind.layout_for(kind: "other", overrides: { "order" => %w[tasks build_log] })
+  test "an override's order wins, and a panel it does not name keeps its default place" do
+    layout = Project::Kind.layout_for(overrides: { "order" => %w[tasks build_log] })
 
     assert_equal %w[tasks build_log], layout.order.first(2)
     assert_equal Project::PANELS.sort, layout.order.sort,
                  "a key the override did not name must be appended, never dropped"
   end
 
-  test "an override's hidden set REPLACES the preset's, including an empty one" do
-    shown = Project::Kind.layout_for(kind: "laser", overrides: { "hidden" => [] })
-    assert_equal [], shown.hidden, "unhiding everything a preset hid must survive the merge"
-
-    partial = Project::Kind.layout_for(kind: "laser", overrides: { "hidden" => %w[tasks] })
-    assert_equal %w[tasks], partial.hidden
-    assert partial.visible?("bom"), "the preset's hidden set is replaced, not merged into"
-  end
-
-  test "an override that names no hidden key at all keeps the preset's" do
-    layout = Project::Kind.layout_for(kind: "laser", overrides: { "order" => %w[tasks] })
-
-    refute layout.visible?("bom")
+  test "an override's hidden set is what is hidden, and one that names no hidden key hides nothing" do
+    assert_equal %w[tasks], Project::Kind.layout_for(overrides: { "hidden" => %w[tasks] }).hidden
+    assert_equal [], Project::Kind.layout_for(overrides: { "order" => %w[tasks] }).hidden
   end
 
   # THE READ IS TOTAL. The column is JSON nothing validates on the way in (the v1 API, a console,
@@ -179,15 +62,14 @@ class ProjectKindTest < ActiveSupport::TestCase
   test "garbage in the column is filtered, never raised on" do
     [ nil, {}, "nonsense", [], { "order" => "notalist" },
       { "order" => %w[attachments ../../etc/passwd tasks], "hidden" => %w[bom nope] } ].each do |junk|
-      layout = Project::Kind.layout_for(kind: "other", overrides: junk)
+      layout = Project::Kind.layout_for(overrides: junk)
       assert_equal Project::PANELS.sort, layout.order.sort, junk.inspect
       assert_operator Project::PANELS.to_set, :superset?, layout.hidden.to_set, junk.inspect
     end
   end
 
   test "the three always-shown panels cannot be hidden by an override" do
-    layout = Project::Kind.layout_for(kind: "other",
-                                           overrides: { "hidden" => Project::PANELS })
+    layout = Project::Kind.layout_for(overrides: { "hidden" => Project::PANELS })
 
     Project::Kind::ALWAYS.each { |key| assert layout.visible?(key), key }
   end
@@ -220,7 +102,7 @@ class ProjectKindTest < ActiveSupport::TestCase
     assert_equal [ [ firmware.node_id, true, nil ], [ models.node_id, false, nil ] ], folders,
                  "depth one, in disk order, with the working tree flagged"
 
-    layout = Project::Kind.layout_for(kind: "other", overrides: { "order" => [ key(nested.node_id) ] },
+    layout = Project::Kind.layout_for(overrides: { "order" => [ key(nested.node_id) ] },
                                            folders:)
     refute_includes layout.order, key(nested.node_id), "a nested folder is a folder tile inside its parent, never a panel"
     assert_includes layout.order, key(models.node_id)
@@ -228,7 +110,7 @@ class ProjectKindTest < ActiveSupport::TestCase
 
   test "a folder the stored order does not name lands immediately after Files, in disk order" do
     [ nil, { "hidden" => %w[tasks] }, { "order" => Project::PANELS } ].each do |overrides|
-      order = Project::Kind.layout_for(kind: "other", overrides:, folders: FOLDERS).order
+      order = Project::Kind.layout_for(overrides:, folders: FOLDERS).order
 
       assert_equal [ "readme", "attachments", key(FIRMWARE), key(MODELS), "photos" ], order.first(5), overrides.inspect
       assert_equal (Project::PANELS + [ key(FIRMWARE), key(MODELS) ]).sort, order.sort, overrides.inspect
@@ -238,7 +120,7 @@ class ProjectKindTest < ActiveSupport::TestCase
   test "a stored order that interleaves a folder among the fixed panels is honoured" do
     stored = %w[attachments photos] + [ key(FIRMWARE) ] + %w[build_log tasks]
 
-    layout = Project::Kind.layout_for(kind: "other", overrides: { "order" => stored }, folders: FOLDERS)
+    layout = Project::Kind.layout_for(overrides: { "order" => stored }, folders: FOLDERS)
 
     assert_equal [ "attachments", key(MODELS), "photos", key(FIRMWARE) ], layout.order.first(4),
                  "the maker's placement of firmware wins; the folder they did not name lands after Files"
@@ -251,7 +133,6 @@ class ProjectKindTest < ActiveSupport::TestCase
   test "a stored key for a folder that is gone drops out of order, hidden and views" do
     gone = key("d-vanished")
     layout = Project::Kind.layout_for(
-      kind: "other",
       overrides: { "order" => [ "attachments", gone, "photos" ], "hidden" => [ gone ],
                    "views" => { gone => "list", key(MODELS) => "list" } },
       folders: FOLDERS
@@ -265,8 +146,7 @@ class ProjectKindTest < ActiveSupport::TestCase
   end
 
   test "a folder can be hidden, and the always-shown panels still cannot be" do
-    layout = Project::Kind.layout_for(kind: "other",
-                                           overrides: { "hidden" => [ key(MODELS), "attachments", "bom" ] },
+    layout = Project::Kind.layout_for(overrides: { "hidden" => [ key(MODELS), "attachments", "bom" ] },
                                            folders: FOLDERS)
 
     assert layout.hidden?(key(MODELS))
@@ -278,7 +158,6 @@ class ProjectKindTest < ActiveSupport::TestCase
 
   test "views keeps only vocabulary keys with values in VIEWS, stringified" do
     layout = Project::Kind.layout_for(
-      kind: "other",
       overrides: { "views" => { key(MODELS) => "list", key("d-gone") => "tiles", "attachments" => "browser",
                                 "nope" => "list", "bom" => "gallery", "photos" => nil, :tasks => :list } },
       folders: FOLDERS
@@ -289,7 +168,7 @@ class ProjectKindTest < ActiveSupport::TestCase
 
   test "junk in views is filtered rather than raised on, exactly as the order and hidden keys are" do
     [ nil, "browser", [], { "views" => "browser" }, 7 ].each do |junk|
-      layout = Project::Kind.layout_for(kind: "other", overrides: { "views" => junk }, folders: FOLDERS)
+      layout = Project::Kind.layout_for(overrides: { "views" => junk }, folders: FOLDERS)
 
       assert_equal({}, layout.views, junk.inspect)
       assert_equal "tiles", layout.view_for(key(MODELS)), junk.inspect
@@ -299,7 +178,7 @@ class ProjectKindTest < ActiveSupport::TestCase
   # TODAY'S PAGE, WRITTEN DOWN: a working tree opened in the browser and everything else in tiles
   # before folder panels existed, and a maker who has chosen nothing must still see that.
   test "view_for defaults to the browser for a working tree and tiles for everything else, and a stored view wins" do
-    layout = Project::Kind.layout_for(kind: "other", overrides: nil, folders: FOLDERS)
+    layout = Project::Kind.layout_for(overrides: nil, folders: FOLDERS)
 
     assert_equal "browser", layout.view_for(key(FIRMWARE))
     assert_equal "tiles", layout.view_for(key(MODELS))
@@ -307,7 +186,6 @@ class ProjectKindTest < ActiveSupport::TestCase
     assert_equal "tiles", layout.view_for("photos")
 
     chosen = Project::Kind.layout_for(
-      kind: "other",
       overrides: { "views" => { key(FIRMWARE) => "tiles", key(MODELS) => "browser", "attachments" => "list" } },
       folders: FOLDERS
     )
@@ -326,32 +204,32 @@ class ProjectKindTest < ActiveSupport::TestCase
   def shelf(view: nil, group: nil, pos: nil) = Shelf::Catalog::Entry.new(view:, group:, group_position: pos)
 
   test "a shelf's default view opens its folder's panel" do
-    layout = Project::Kind.layout_for(kind: "other", overrides: {},
+    layout = Project::Kind.layout_for(overrides: {},
                                            folders: [ [ "n1", false, shelf(view: "list") ] ])
     assert_equal "list", layout.view_for("folder:n1")
   end
 
   test "a view chosen on the project outranks the shelf's" do
-    layout = Project::Kind.layout_for(kind: "other", overrides: { "views" => { "folder:n1" => "browser" } },
+    layout = Project::Kind.layout_for(overrides: { "views" => { "folder:n1" => "browser" } },
                                            folders: [ [ "n1", false, shelf(view: "list") ] ])
     assert_equal "browser", layout.view_for("folder:n1")
   end
 
   test "an automatic shelf keeps the automatic default, browser for a working tree" do
-    layout = Project::Kind.layout_for(kind: "other", overrides: {},
+    layout = Project::Kind.layout_for(overrides: {},
                                            folders: [ [ "n1", true, shelf ], [ "n2", false, nil ] ])
     assert_equal "browser", layout.view_for("folder:n1")
     assert_equal "tiles", layout.view_for("folder:n2")
   end
 
   test "a shelf view outside the vocabulary is dropped, not rendered" do
-    layout = Project::Kind.layout_for(kind: "other", overrides: {},
+    layout = Project::Kind.layout_for(overrides: {},
                                            folders: [ [ "n1", false, shelf(view: "grid") ] ])
     assert_equal "tiles", layout.view_for("folder:n1")
   end
 
   test "a folder's shelf group is on the layout" do
-    layout = Project::Kind.layout_for(kind: "other", overrides: {},
+    layout = Project::Kind.layout_for(overrides: {},
                                            folders: [ [ "n1", false, shelf(group: "Fabrication", pos: 0) ] ])
     assert_equal "Fabrication", layout.shelf_group_for("folder:n1")
     assert_nil layout.shelf_group_for("attachments")
@@ -375,7 +253,7 @@ class ProjectKindTest < ActiveSupport::TestCase
   end
 
   test "folder? and folder_id name the same key the vocabulary was built from" do
-    layout = Project::Kind.layout_for(kind: "other", overrides: nil, folders: FOLDERS)
+    layout = Project::Kind.layout_for(overrides: nil, folders: FOLDERS)
 
     assert layout.folder?(key(MODELS))
     assert_equal MODELS, layout.folder_id(key(MODELS))
@@ -384,31 +262,27 @@ class ProjectKindTest < ActiveSupport::TestCase
   end
 
   # `folders: []` IS THE DEFAULT, which is what lets every caller holding no listing keep working
-  # unchanged. Asserted against the expectations the cases ABOVE make, over the matrix of kinds
-  # and the override shapes those cases use — not against a fresh guess at what they should be.
+  # unchanged. Asserted against the expectations the cases ABOVE make, over the override shapes
+  # those cases use — not against a fresh guess at what they should be.
   # NAMED FOR WHAT IT CHECKS (review of Task A): `folders:` DEFAULTS to `[]`, so this compares the
   # default against an explicit empty list — it pins the default, not the pre-change layout. The
   # pre-change layouts are pinned by the literal-order tests above (they went red when the default
   # was mutated to a folder list); a 102-pair old-versus-new comparison in review found 0 differences.
   test "the folders default is an empty list, so a caller with no listing gets the fixed keys alone" do
     [ nil, { "order" => %w[tasks build_log] }, { "hidden" => [] }, { "hidden" => %w[tasks] } ].each do |overrides|
-      Project::KINDS.each do |kind|
-        layout = Project::Kind.layout_for(kind:, overrides:, folders: [])
+      layout = Project::Kind.layout_for(overrides:, folders: [])
 
-        assert_equal Project::Kind.layout_for(kind:, overrides:).order, layout.order, "#{kind} #{overrides.inspect}"
-        assert_equal Project::PANELS.sort, layout.order.sort, "#{kind} #{overrides.inspect}"
-        assert_operator Project::PANELS.to_set, :superset?, layout.hidden.to_set, "#{kind} #{overrides.inspect}"
-        assert_equal({}, layout.views)
-        assert_equal [], layout.repo_ids
-      end
+      assert_equal Project::Kind.layout_for(overrides:).order, layout.order, overrides.inspect
+      assert_equal Project::PANELS.sort, layout.order.sort, overrides.inspect
+      assert_operator Project::PANELS.to_set, :superset?, layout.hidden.to_set, overrides.inspect
+      assert_equal({}, layout.views)
+      assert_equal [], layout.repo_ids
     end
 
-    other = Project::Kind.layout_for(kind: "other", overrides: nil, folders: [])
-    assert_equal Project::PANELS, other.order
-    assert_equal [], other.hidden
-    assert_equal Project::PANELS, other.visible
-    assert_equal %w[readme attachments photos schematics wiring models],
-                 Project::Kind.layout_for(kind: "electronics", overrides: nil, folders: []).visible.first(6)
+    plain = Project::Kind.layout_for(overrides: nil, folders: [])
+    assert_equal Project::PANELS, plain.order
+    assert_equal [], plain.hidden
+    assert_equal Project::PANELS, plain.visible
   end
 
   # --- what a panel offers --------------------------------------------------------------------
@@ -439,36 +313,35 @@ class ProjectKindTest < ActiveSupport::TestCase
   # FIRMWARE IS A WORKING TREE IN `FOLDERS` AND MODELS IS NOT, so one layout answers both halves of
   # the rule, and the project folder itself is no repository here, so Files goes half.
   test "a folder panel holding a repository stays full, a plain one goes half, and a stored width wins" do
-    layout = Project::Kind.layout_for(kind: "other", overrides: nil, folders: FOLDERS)
+    layout = Project::Kind.layout_for(overrides: nil, folders: FOLDERS)
     assert_equal "full", layout.width_for(key(FIRMWARE))
     assert_equal "half", layout.width_for(key(MODELS))
     assert_equal "half", layout.width_for("attachments"), "the project's own folder is no repository here"
     assert_equal "half", layout.width_for("photos")
     refute layout.root_repo
 
-    stored = Project::Kind.layout_for(kind: "other", folders: FOLDERS,
+    stored = Project::Kind.layout_for(folders: FOLDERS,
                                            overrides: { "widths" => { key(FIRMWARE) => "half", key(MODELS) => "full" } })
     assert_equal "half", stored.width_for(key(FIRMWARE)), "a stored width wins over a repository's full"
     assert_equal "full", stored.width_for(key(MODELS))
   end
 
   test "Files stays full while the project's folder is itself a working tree, and only Files" do
-    layout = Project::Kind.layout_for(kind: "other", overrides: nil, folders: FOLDERS, root_repo: true)
+    layout = Project::Kind.layout_for(overrides: nil, folders: FOLDERS, root_repo: true)
     assert layout.root_repo
     assert_equal "full", layout.width_for("attachments")
     assert_equal "half", layout.width_for("photos")
     assert_equal "half", layout.width_for(key(MODELS)), "a plain subfolder of a repository is still a plain folder panel"
     assert_equal "half", layout.width_for("tasks")
-    assert_equal "half", Project::Kind.layout_for(kind: "other", root_repo: true,
+    assert_equal "half", Project::Kind.layout_for(root_repo: true,
                                                        overrides: { "widths" => { "attachments" => "half" } }).width_for("attachments"),
                  "a stored width wins here too"
-    assert_equal "half", Project::Kind.layout_for(kind: "other", overrides: nil, root_repo: "yes").width_for("attachments"),
+    assert_equal "half", Project::Kind.layout_for(overrides: nil, root_repo: "yes").width_for("attachments"),
                  "only `true` is a repository: the flag is a boolean, never a truthy guess"
   end
 
   test "width_for answers the stored width, else the default, and filters junk" do
     layout = Project::Kind.layout_for(
-      kind: "other",
       overrides: { "widths" => { "tasks" => "full", "photos" => "full", key(MODELS) => "wide",
                                  "nope" => "full", :bom => :full } },
       folders: FOLDERS
@@ -485,7 +358,6 @@ class ProjectKindTest < ActiveSupport::TestCase
   test "titles and intros are plain one-line text, capped, and blank means absent" do
     long = "x" * 100
     layout = Project::Kind.layout_for(
-      kind: "other",
       overrides: { "titles" => { key(MODELS) => "  Prints ", "tasks" => "", "nope" => "Gone", "bom" => long },
                    "intros" => { key(MODELS) => "Line one\nline two", "photos" => "   " } },
       folders: FOLDERS
@@ -502,8 +374,7 @@ class ProjectKindTest < ActiveSupport::TestCase
   end
 
   test "junk in widths, titles and intros is filtered rather than raised on" do
-    layout = Project::Kind.layout_for(kind: "other",
-                                           overrides: { "widths" => "full", "titles" => [ 1 ], "intros" => 7 },
+    layout = Project::Kind.layout_for(overrides: { "widths" => "full", "titles" => [ 1 ], "intros" => 7 },
                                            folders: FOLDERS)
     assert_equal({}, layout.widths)
     assert_equal({}, layout.titles)
@@ -512,8 +383,7 @@ class ProjectKindTest < ActiveSupport::TestCase
 
   test "a stored key for a folder that is gone drops out of widths, titles and intros too" do
     gone = key("d-vanished")
-    layout = Project::Kind.layout_for(kind: "other",
-                                           overrides: { "widths" => { gone => "full" }, "titles" => { gone => "X" },
+    layout = Project::Kind.layout_for(overrides: { "widths" => { gone => "full" }, "titles" => { gone => "X" },
                                                         "intros" => { gone => "Y" } },
                                            folders: FOLDERS)
     refute layout.widths.key?(gone)
@@ -527,8 +397,7 @@ class ProjectKindTest < ActiveSupport::TestCase
   # wrote before then still names it, and must read as if it did not — the same totality every
   # other stale key here gets, not a special case.
   test "a stored order naming the retired publish panel reads without it" do
-    layout = Project::Kind.layout_for(kind: "other",
-                                           overrides: { "order" => %w[publish tasks attachments],
+    layout = Project::Kind.layout_for(overrides: { "order" => %w[publish tasks attachments],
                                                         "titles" => { "publish" => "Share" } },
                                            folders: FOLDERS)
 
@@ -546,8 +415,7 @@ class ProjectKindTest < ActiveSupport::TestCase
   # later by a console or an old client must drop out of every map, never reach the render.
   test "a stored block key is not vocabulary and drops out of every map" do
     gone = "block:aaaaaaaaaaaa"
-    layout = Project::Kind.layout_for(kind: "other",
-                                           overrides: { "order" => [ gone, "attachments" ], "hidden" => [ gone ],
+    layout = Project::Kind.layout_for(overrides: { "order" => [ gone, "attachments" ], "hidden" => [ gone ],
                                                         "widths" => { gone => "half" }, "titles" => { gone => "Why" } },
                                            folders: FOLDERS)
     refute_includes layout.order, gone
@@ -564,7 +432,7 @@ class ProjectKindTest < ActiveSupport::TestCase
   TAB_B = "a0c4d8e2f611".freeze
 
   test "tab keys read off the stored order join the vocabulary, keep their names, and nothing else applies to them" do
-    l = Project::Kind.layout_for(kind: "other", folders: [], overrides: {
+    l = Project::Kind.layout_for(folders: [], overrides: {
       "order" => [ "attachments", "photos", tk(TAB_A), "build_log", "tasks", tk(TAB_B), "releases", "publish" ],
       "titles" => { tk(TAB_A) => "Build", tk(TAB_B) => "Downloads" },
       "hidden" => [ tk(TAB_A), "tasks" ], "widths" => { tk(TAB_A) => "half" },
@@ -584,7 +452,7 @@ class ProjectKindTest < ActiveSupport::TestCase
 
   test "a tab key with no name reads as Tab, and a malformed or ninth tab key is dropped from the order" do
     nine = (1..9).map { |i| tk(format("%012x", i)) }
-    l = Project::Kind.layout_for(kind: "other", folders: [], overrides: {
+    l = Project::Kind.layout_for(folders: [], overrides: {
       "order" => [ "attachments", *nine, "tab:short", "tab:new-1", "photos", "publish" ] })
 
     assert_equal "Tab", l.tab_name_for(nine.first)
@@ -594,11 +462,11 @@ class ProjectKindTest < ActiveSupport::TestCase
   end
 
   test "groups splits at the tabs, drops Publish, keeps an empty top group, and slugs the names" do
-    l = Project::Kind.layout_for(kind: "other", folders: [], overrides: {
+    l = Project::Kind.layout_for(folders: [], overrides: {
       "order" => [ tk(TAB_A), "attachments", "photos", tk(TAB_B), "tasks", "publish" ],
       "titles" => { tk(TAB_A) => "Build log & notes", tk(TAB_B) => "Downloads" }, "hidden" => %w[tasks] })
 
-    # THE PANELS THE STORED ORDER DOES NOT NAME KEEP THEIR PRESET PLACE, which is after `tasks`,
+    # THE PANELS THE STORED ORDER DOES NOT NAME KEEP THEIR DEFAULT PLACE, which is after `tasks`,
     # so they land in the LAST tab's group rather than in none — the same rule the overrides
     # section above pins, read through `groups`. Publish is in no group whatever the order says.
     tail = Project::PANELS - %w[attachments photos tasks publish]
@@ -611,7 +479,7 @@ class ProjectKindTest < ActiveSupport::TestCase
     every = l.groups(l.order)
     assert_equal [ "tasks", *tail ], every.tabs.last.keys, "groups(order) includes hidden panels"
 
-    plain = Project::Kind.layout_for(kind: "other", folders: [], overrides: nil)
+    plain = Project::Kind.layout_for(folders: [], overrides: nil)
     assert_equal plain.visible - %w[publish], plain.groups.top
     assert_empty plain.groups.tabs
   end
@@ -628,21 +496,12 @@ class ProjectKindTest < ActiveSupport::TestCase
     assert_includes project.panel_layout.visible, tk(TAB_A), "the layout itself keeps it: it is the pages' reader"
   end
 
-  # --- the hero -----------------------------------------------------------------------------
-
-  test "hero_roles is a preference list per kind, and other's is today's derivation" do
-    assert_equal %w[image model], Project::Kind.hero_roles("other")
-    assert_equal %w[model image], Project::Kind.hero_roles("print")
-    assert_equal %w[pcb image model], Project::Kind.hero_roles("electronics")
-    assert_equal %w[image model], Project::Kind.hero_roles("wormhole")
-  end
-
   # --- version stacks (2026-11-24) ----------------------------------------------------------
 
   test "stacking is one answer for the layout, never per panel" do
-    on = Project::Kind.layout_for(kind: "other", overrides: { "unstacked" => [ "attachments" ] })
+    on = Project::Kind.layout_for(overrides: { "unstacked" => [ "attachments" ] })
     assert on.stacked?("attachments"), "a stored per-panel switch is ignored now"
-    off = Project::Kind.layout_for(kind: "other", overrides: {}, stacks: false)
+    off = Project::Kind.layout_for(overrides: {}, stacks: false)
     refute off.stacked?("attachments")
     refute on.stacked?("tasks")
   end
@@ -651,20 +510,20 @@ class ProjectKindTest < ActiveSupport::TestCase
 test "a tab key is exactly tab: plus twelve lowercase hex characters; anything else is not vocabulary" do
 good = tk("0123456789ab")
 bad = [ "tab:0123456789AB", "tab:0123456789abc", "tab:0123456789a", " tab:0123456789ab", "tab:0123456789ab ", "tabs:0123456789ab" ]
-l = Project::Kind.layout_for(kind: "other", folders: [], overrides: { "order" => [ "attachments", good, *bad, "publish" ] })
+l = Project::Kind.layout_for(folders: [], overrides: { "order" => [ "attachments", good, *bad, "publish" ] })
 assert_equal [ good ], l.tabs
 assert_empty l.order & bad
 end
 
 test "a tab key repeated in the stored order counts once against the cap" do
 eight = (1..8).map { |i| tk(format("%012x", i)) }
-l = Project::Kind.layout_for(kind: "other", folders: [],
+l = Project::Kind.layout_for(folders: [],
                                   overrides: { "order" => [ "attachments", eight[0], eight[0], *eight[1..], "photos", "publish" ] })
 assert_equal eight, l.tabs, "the repeat must not eat the eighth distinct tab's slot"
 end
 
 test "groups keeps a non-empty top group beside the tabs, and an empty tab between two others stays empty" do
-l = Project::Kind.layout_for(kind: "other", folders: [], overrides: {
+l = Project::Kind.layout_for(folders: [], overrides: {
   "order" => [ "attachments", "photos", tk(TAB_A), tk(TAB_B), "tasks", "publish" ],
   "titles" => { tk(TAB_A) => "Empty", tk(TAB_B) => "Build" } })
 g = l.groups

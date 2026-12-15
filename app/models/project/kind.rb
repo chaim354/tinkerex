@@ -1,12 +1,11 @@
-# What kind of project this is, and what that presets. Three answers live here and nowhere else:
-# what a folder looks like (#suggest), which panels a kind's page renders and in what order
-# (PRESETS, #layout_for), and which file the hero should prefer (#hero_roles).
+# How a project's panels are arranged: which panels its page renders and in what order
+# (#layout_for). With no layout saved, a page shows Project::PANELS in order, nothing hidden; the
+# maker's overrides are layered on top.
 #
-# A kind is a guess and the maker's overrides are an answer, so #layout_for merges preset then
-# overrides, never the other way round. It is also total: `panels` is a JSON column nothing
-# validates on the way in, and an unknown key would reach `render "projects/#{key}"` as a
-# MissingPartial, a 500 on the maker's own page. Filtering on the read cannot be bypassed by the
-# v1 API, a console or a migration; a write-time validation could.
+# #layout_for is total: `panels` is a JSON column nothing validates on the way in, and an unknown
+# key would reach `render "projects/#{key}"` as a MissingPartial, a 500 on the maker's own page.
+# Filtering on the read cannot be bypassed by the v1 API, a console or a migration; a write-time
+# validation could.
 #
 # A panel is a fixed key or a folder. The vocabulary is Project::PANELS plus `folder:<node_id>` for
 # the project's current depth-one folders (the caller's `folders:`, from
@@ -25,120 +24,12 @@
 #     shelf default, then .default_view.
 #
 # `folders:` defaults to `[]`, so a caller with no listing gets the fixed-key layout.
-#
-# Nothing here touches the port: #suggest reads roles off filenames and one boolean, in memory
-# over a listing built from `nodes`, so it behaves identically on all three backends.
 module Project::Kind
-  DEFAULT = "other".freeze
-
-  # Plain language, on the edit form and the cards. Not `kind.humanize`: "Electronics & firmware"
-  # and "3D printing" are what a maker calls these, and "Cnc" is not a word.
-  LABELS = {
-    "laser" => "Laser cutting", "print" => "3D printing", "cnc" => "CNC",
-    "electronics" => "Electronics & firmware", "mixed" => "Mixed", "other" => "Other"
-  }.freeze
-
-  # The panels that open every project page whatever its kind: README, the folder, its pictures,
-  # with folder panels spliced in after `attachments`. A preset may lift panels to sit after
-  # these, never before them.
-  LEAD = %w[readme attachments photos].freeze
-
-  # The panels no preset and no override may hide. A different question from `LEAD`, though they
-  # share members: `attachments` is the folder, which is the truth, and `photos` omits itself when
-  # empty, so hiding it could only be invisible or wrong.
+  # The panels no override may hide: `attachments` is the folder, which is the truth, and `photos`
+  # omits itself when empty, so hiding it could only be invisible or wrong.
   ALWAYS = %w[attachments photos].freeze
   # `readme` is deliberately not in ALWAYS: a maker with no README may not want the
   # Write-a-README door on every visit, and the layout editor brings the panel back.
-
-  # Order is derived, not spelled out: `(LEAD + first + PANELS) & PANELS`, so no preset can drift
-  # from PANELS. Only `electronics` lifts panels (schematic and wiring to the top).
-  #
-  # `schematics` is in no hidden set, on purpose: it renders nothing without a KiCad file, so
-  # hiding it could only matter where it is wrong (a laser project that holds a board).
-  #
-  # Each hidden set names the panels that kind of bench does not use (a milled part is one billet,
-  # so `cnc` hides `bom`; a printed assembly is parts plus hardware, so `print` keeps it). `other`
-  # hides nothing and is the column default, so a project of kind `other` (the default) looks as it
-  # did before kinds existed; it must hide nothing.
-  #
-  # Presets apply at read time: changing one changes the page of every project of that kind whose
-  # maker never saved a layout.
-  PRESETS = {
-    "laser"       => { first: [],                    hidden: %w[bom wiring releases sheets] },
-    "print"       => { first: [],                    hidden: %w[wiring releases sheets] },
-    "cnc"         => { first: [],                    hidden: %w[bom wiring releases] },
-    "electronics" => { first: %w[schematics wiring], hidden: %w[sheets] },
-    "mixed"       => { first: [],                    hidden: [] },
-    "other"       => { first: [],                    hidden: [] }
-  }.freeze
-
-  # Which file the hero prefers, as a preference list, so a print project with no model still
-  # shows its photo. The default `%w[image model]` must equal Project#derived_cover_node_id's
-  # historical pick; project_kind_test.rb asserts it.
-  HERO_ROLES = {
-    "print" => %w[model image], "electronics" => %w[pcb image model]
-  }.freeze
-  DEFAULT_HERO_ROLES = %w[image model].freeze
-
-  # --- the suggestion -------------------------------------------------------------------------
-
-  # The families a folder is read for: pairs of roles that arrive together on one bench. Roles not
-  # named here are deliberately silent: images, documents and archives appear in every kind of
-  # project, so counting them says nothing.
-  FAMILIES = {
-    "laser"       => %w[laser vector],
-    "print"       => %w[model cad_source],
-    "cnc"         => %w[gcode cnc_design],
-    "electronics" => %w[code pcb]
-  }.freeze
-
-  # KiCad files count toward electronics by name, because ROLE_BY_EXT does not know them, and a
-  # board project with no Gerbers or firmware yet is exactly what the preset is for. FilePreview's
-  # vocabulary, aliased rather than re-spelled.
-  KICAD_EXTS = FilePreview::KICANVAS_EXTS
-
-  # A `.git` marker at the folder's root is weak evidence (most project folders have one), so it
-  # only amplifies: it applies only when the folder already holds code or board files, worth two
-  # files. An empty checkout stays `other`. Pinned in project_kind_test.rb.
-  REPO_WEIGHT = 2
-
-  # A second strong family makes it `mixed`, measured against the leader rather than the folder's
-  # total: forty photos and two SVGs is laser, six SVGs and six STLs is both. Half the leader is
-  # the line.
-  MIXED_SHARE = 0.5
-
-  # The kind this folder looks like, in memory, no query of its own. Reads at most FILE_CAP rows,
-  # the alphabetically first, so a large folder can read `other`; acceptable because the guess is
-  # one click to change and `other` hides nothing.
-  def self.suggest(listing)
-    rows = listing.all_rows
-    counts = FAMILIES.transform_values { |roles| rows.count { |row| roles.include?(row.role) } }
-    counts["electronics"] += rows.count { |row| KICAD_EXTS.include?(File.extname(row.node.name).downcase.delete(".")) }
-    counts["electronics"] += REPO_WEIGHT if listing.root_repo? && counts["electronics"].positive?
-
-    # Deterministic: by count, then by FAMILIES' own order, so the same folder always answers the
-    # same kind. A tie goes to `mixed` below in any case — this only keeps the sort stable.
-    ranked = counts.reject { |_kind, n| n.zero? }
-                   .sort_by { |kind, n| [ -n, FAMILIES.keys.index(kind) ] }
-    return DEFAULT if ranked.empty?
-
-    top_kind, top = ranked.first
-    runner = ranked.dig(1, 1).to_i
-    runner >= (top * MIXED_SHARE) ? "mixed" : top_kind
-  end
-
-  # The door every writer uses. It answers about a folder, so it can run before the project row
-  # exists and `kind:` is part of the create: a project is never momentarily `other`.
-  #
-  # The throwaway `Project.new` is the contract: FolderListing reads only `folder_node_id` from
-  # the project it is handed. `tree:` lets a sweep pay the dirs pluck once.
-  def self.suggest_for(user:, folder_node_id:, tree: nil)
-    return DEFAULT if folder_node_id.blank?
-
-    listing = Project::FolderListing.new(user, Project.new(folder_node_id:),
-                                              tree: tree || Library::Tree.new(user))
-    suggest(listing)
-  end
 
   # --- the layout -----------------------------------------------------------------------------
 
@@ -245,10 +136,6 @@ module Project::Kind
     def intro_for(key) = intros[key.to_s]
   end
 
-  def self.label(kind) = LABELS.fetch(kind.to_s, LABELS.fetch(DEFAULT))
-
-  def self.hero_roles(kind) = HERO_ROLES.fetch(kind.to_s, DEFAULT_HERO_ROLES)
-
   # The panel key for a subfolder. The one place the prefix is spelled besides
   # Layout#folder?/#folder_id, so callers cannot disagree about it.
   def self.folder_key(node_id) = "#{FOLDER_PREFIX}#{node_id}"
@@ -306,17 +193,12 @@ module Project::Kind
     repo || FULL_BY_DEFAULT.include?(k) ? "full" : "half"
   end
 
-  # The maker's answer wins, including "nothing hidden", which is why the test is `key?` and not
-  # `.present?`: a maker who unhides every preset-hidden panel stores `"hidden" => []`.
+  # The stored `hidden` list is the maker's answer; with none stored, nothing is hidden.
   #
-  # A panel the stored order does not name keeps its preset place, never dropped, or a new panel
-  # would be invisible to every project that ever saved a layout. A fixed key lands in the preset
-  # tail; a folder key is spliced after `attachments` (#stored_order).
-  #
-  # An unknown kind falls back to `other`'s preset rather than raising, so an old or future row
-  # still renders.
-  def self.layout_for(kind:, overrides:, folders: [], root_repo: false, stacks: true)
-    preset = PRESETS.fetch(kind.to_s, PRESETS.fetch(DEFAULT))
+  # A panel the stored order does not name keeps its default place, never dropped, or a new panel
+  # would be invisible to every project that ever saved a layout. A fixed key lands in the
+  # Project::PANELS tail; a folder key is spliced after `attachments` (#stored_order).
+  def self.layout_for(overrides:, folders: [], root_repo: false, stacks: true)
     over = overrides.is_a?(Hash) ? overrides : {}
     folder_keys = Array(folders).map { |id, _repo| folder_key(id) }
     repo_ids = Array(folders).filter_map { |id, repo| id.to_s if repo }
@@ -332,8 +214,8 @@ module Project::Kind
     vocabulary = Project::PANELS + folder_keys + tab_keys
     panel_vocabulary = vocabulary - tab_keys
 
-    order = stored_order(known(over["order"], vocabulary), folder_keys) + preset_order(preset, folder_keys)
-    hidden = (over.key?("hidden") ? known(over["hidden"], panel_vocabulary) : preset[:hidden]) - ALWAYS
+    order = stored_order(known(over["order"], vocabulary), folder_keys) + default_order(folder_keys)
+    hidden = known(over["hidden"], panel_vocabulary) - ALWAYS
     ordered = order & vocabulary
     Layout.new(order: ordered, hidden:, views: stored_views(over["views"], panel_vocabulary),
                widths: stored_widths(over["widths"], panel_vocabulary),
@@ -343,23 +225,13 @@ module Project::Kind
                stacks: stacks != false)
   end
 
-  # The panels this kind's preset hides and the maker has not answered: #layout_for uses the
-  # preset's hidden set only while the stored column names no `hidden` of its own. Once the maker
-  # saves a layout, every hidden panel is their choice. Read here, beside the merge it describes,
-  # so it cannot drift from #layout_for.
-  def self.preset_hidden(kind:, overrides:)
-    return [] if overrides.is_a?(Hash) && overrides.key?("hidden")
-
-    PRESETS.fetch(kind.to_s, PRESETS.fetch(DEFAULT))[:hidden] - ALWAYS
-  end
-
   # `Array#&` filters, dedups and keeps the receiver's order in one operation, which is what makes
   # the read total. The vocabulary is an argument because it changes per project and page view.
   def self.known(list, vocabulary) = Array(list).map(&:to_s) & vocabulary
 
   # The saved order, with any folder it does not name spliced in after `attachments`; appending
   # would put a new folder last on the page. A stored order with no `attachments` splices nothing
-  # and #preset_order places the folders.
+  # and #default_order places the folders.
   def self.stored_order(stored, folder_keys)
     unnamed = folder_keys - stored
     return stored if unnamed.empty?
@@ -367,9 +239,8 @@ module Project::Kind
     stored.flat_map { |key| key == "attachments" ? [ key, *unnamed ] : [ key ] }
   end
 
-  def self.preset_order(preset, folder_keys)
-    ((LEAD + preset[:first] + Project::PANELS) & Project::PANELS)
-      .flat_map { |key| key == "attachments" ? [ key, *folder_keys ] : [ key ] }
+  def self.default_order(folder_keys)
+    Project::PANELS.flat_map { |key| key == "attachments" ? [ key, *folder_keys ] : [ key ] }
   end
 
   # Stringified on both sides: the column is JSON, so a symbol key or a non-string value is what
@@ -400,5 +271,5 @@ module Project::Kind
       [ k, t[0, max] ] if vocabulary.include?(k) && !t.empty?
     end.to_h
   end
-  private_class_method :known, :stored_order, :preset_order, :stored_views, :stored_widths, :stored_text
+  private_class_method :known, :stored_order, :default_order, :stored_views, :stored_widths, :stored_text
 end

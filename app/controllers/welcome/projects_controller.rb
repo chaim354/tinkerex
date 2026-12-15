@@ -4,7 +4,7 @@ module Welcome
     include Wizard
 
     def new
-      @project = current_user.projects.new(kind: track == "models" ? "print" : "mixed")
+      @project = current_user.projects.new
     end
 
     def create
@@ -20,10 +20,6 @@ module Welcome
 
     private
 
-    def project_attributes
-      attrs = params.require(:project).permit(:name, :kind)
-      attrs[:kind] = "print" if track == "models"
-      attrs
-    end
+    def project_attributes = params.require(:project).permit(:name)
   end
 end

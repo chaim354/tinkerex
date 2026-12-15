@@ -241,8 +241,8 @@ module Web
       refute_match(/No projects yet/, response.body)
       assert_select ".empty .projects-intake", 1
 
-      # A filter that matched nothing, in either view: there ARE projects, just none of this kind.
-      [ projects_path(kind: "laser"), projects_path(archived: 1, kind: "laser") ].each do |path|
+      # A filter that matched nothing, in either view: there ARE projects, just none with this tag.
+      [ projects_path(tag: "nowhere"), projects_path(archived: 1, tag: "nowhere") ].each do |path|
         get path
         assert_select ".empty", text: "No projects match."
         assert_select ".projects-intake", 0

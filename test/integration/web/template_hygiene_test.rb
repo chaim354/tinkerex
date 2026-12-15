@@ -239,7 +239,7 @@ module Web
       # (`browser` reads as `list` there), so this one override covers its list arm too while
       # `d-pcb` covers its tiles arm.
       #
-      # `views` HIDES NOTHING, which is what keeps it compatible with the `kind: "other"` rule
+      # `views` HIDES NOTHING, which is what keeps it compatible with the no-hidden-panels rule
       # stated further down: Project::Kind.layout_for reads `order` and `hidden` off the
       # overrides and neither is set here, so every panel this sweep needs still renders.
       models_dir = @user.nodes.create!(node_id: "d-models", name: "models", kind: "dir",
@@ -394,20 +394,20 @@ module Web
                             content_token: "t-stale", size: 5)
       release.files.create!(user: @user, node_id: "n-vanished", name: "old.stl",
                             path: "models/old.stl", content_token: "t-old", size: 5)
-      # STAGE 4, S4-7: `kind` STAYS `other` ON BOTH PROJECTS THIS FILE CREATES — @project here and
-      # @unlisted below — because `other`'s preset hides nothing and reorders nothing, which is
-      # what keeps this sweep rendering every panel partial through the loop in
-      # projects/show.html.erb. A kind (or a `panels` override) hides panels from the only sweep
-      # that can see a leaked comment in them, and the coverage assertion below then reports them
-      # as rendered by no page rather than as hidden.
+      # NEITHER PROJECT THIS FILE CREATES HIDES A PANEL — @project here and @unlisted below — which
+      # is what keeps this sweep rendering every panel partial through the loop in
+      # projects/show.html.erb. A `panels` override that hides one hides it from the only sweep
+      # that can see a leaked comment in it, and the coverage assertion below then reports it as
+      # rendered by no page rather than as hidden.
       #
-      # BOTH, NOT EITHER, AND THAT IS MEASURED RATHER THAN REASONED: `pages` visits two project
-      # detail pages, so setting `kind: "laser"` on @project ALONE left every panel partial still
-      # covered by @unlisted's page and this sweep stayed GREEN. With it on both, the assertion
-      # goes red naming projects/_bom, _wiring, _releases and _sheets — and public/projects/_bom
-      # and _releases with them, because the visitor's page reads the SAME layout off the project
-      # (Project::Publication#visible_panels), which is the other half of this fixture's coverage.
-      # projects/_panel_slot and _panel_strip render on a project detail page whatever the kind —
+      # BOTH, NOT EITHER, AND THAT WAS MEASURED RATHER THAN REASONED: `pages` visits two project
+      # detail pages, so hiding the BOM, wiring, releases and sheets on @project ALONE left every
+      # panel partial still covered by @unlisted's page and this sweep stayed GREEN. Hidden on both,
+      # the assertion goes red naming projects/_bom, _wiring, _releases and _sheets — and
+      # public/projects/_bom and _releases with them, because the visitor's page reads the SAME
+      # layout off the project (Project::Publication#visible_panels), which is the other half of
+      # this fixture's coverage. projects/_panel_slot and _panel_strip render on a project detail
+      # page whatever its layout —
       # the slot wraps every panel, and the strip is on every slot of the edit-mode entry below —
       # so both are covered either way.
       #

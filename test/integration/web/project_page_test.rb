@@ -539,14 +539,14 @@ module Web
       assert_select "section.photos-panel .panel-head .mono", text: "3 photos"
     end
 
-    # STAGE 4, S4-7 (story 6.5): the panel list is data, and `other` — the column default — is
-    # exactly the page this project had before the column existed.
+    # STAGE 4, S4-7 (story 6.5): the panel list is data, and a project with no stored layout
+    # renders it in Project::PANELS order.
     # THE LOOP RENDERS WHAT THE HARD-CODED LIST RENDERED, IN THE SAME ORDER. Asserted as a
     # SUBSEQUENCE of the canonical list rather than as an equal array: which panels this fixture
     # reaches depends on what it seeds (no image, so no Photos; no KiCad, so no Schematics), and a
     # test that had to enumerate that would go red whenever an unrelated fixture line changed.
     # What must hold is that nothing is out of order and nothing unknown appears.
-    test "an other project renders its panels in the canonical order" do
+    test "a project with no stored layout renders its panels in the canonical order" do
       get project_path(@project)
 
       assert_response :success
@@ -599,7 +599,7 @@ module Web
       assert_select ".add-panel a.menu-item", text: "Wiring", count: 0
     end
 
-    test "a stored order reorders the DOM, and a preset does too" do
+    test "a stored order reorders the DOM, and with none the page reads in PANELS order" do
       @project.update!(panels: { "order" => %w[tasks build_log] })
 
       get project_path(@project)
@@ -608,13 +608,20 @@ module Web
                       panels.index { |c| c.include?("build-log-panel") },
                       "the stored order must move To-dos above Log"
 
-      @project.update!(panels: nil, kind: "electronics")
+      @project.update!(panels: { "order" => %w[wiring build_log] })
       @project.connections.create!(user: @user, from_label: "A", to_label: "B")
       get project_path(@project)
       panels = css_select(PANEL_SECTIONS).map { |s| s["class"] }
       assert_operator panels.index { |c| c.include?("wiring-panel") }, :<,
                       panels.index { |c| c.include?("build-log-panel") },
-                      "electronics lifts Wiring above the build log (story 6.2)"
+                      "the stored order must move Wiring above the Log"
+
+      @project.update!(panels: nil)
+      get project_path(@project)
+      panels = css_select(PANEL_SECTIONS).map { |s| s["class"] }
+      assert_operator panels.index { |c| c.include?("build-log-panel") }, :<,
+                      panels.index { |c| c.include?("wiring-panel") },
+                      "with no stored order the Log comes before Wiring, as Project::PANELS has it"
     end
 
     # THE THREE PANELS NOBODY MAY HIDE (Project::Kind::ALWAYS). Driven through a real request

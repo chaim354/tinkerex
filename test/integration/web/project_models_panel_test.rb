@@ -67,7 +67,7 @@ module Web
     end
 
     # ALWAYS ON, AND A SAVED ORDER THAT PREDATES IT DOES NOT NAME IT (a product decision, 2026-10-21):
-    # Project::Kind.layout_for keeps an unnamed fixed key in its preset tail, which on a tabbed
+    # Project::Kind.layout_for keeps an unnamed fixed key in its default tail, which on a tabbed
     # page is the LAST tab's pane. Pinned so the panel is placed there, not dropped and not doubled.
     test "a stored tabbed order that does not name models renders the panel in the last tab" do
       build, parts = Project::Kind.tab_key("3f9a1b2c4d5e"), Project::Kind.tab_key("a0c4d8e2f611")

@@ -39,8 +39,6 @@ module Projects
                                images: folder_images)
     end
 
-    def kind_label = @project.kind_label
-
     # The draft the drawer's two conversions read. A String from a form field or Parameters from a
     # JSON post; both must work. A missing draft answers nil rather than raising, and #from_draft
     # already refuses nil.

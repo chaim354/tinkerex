@@ -165,7 +165,7 @@ module Web
     test "the README is a panel in the layout's order, headed, and leaves the page when hidden" do
       get path
       assert_select ".panel-slot .readme-panel .panel-head h2", text: "README"
-      # The default order leads with the README (Project::Kind::LEAD) — asserted so that a
+      # The default order leads with the README (Project::PANELS) — asserted so that a
       # README pinned LAST inside the grid cannot pass the reordered check below by accident.
       slots = css_select(".project-panels .panel-slot .panel").map { |p| p["class"] }
       assert_operator slots.index { |c| c.include?("readme-panel") }, :<, slots.index { |c| c.include?("photos-panel") }

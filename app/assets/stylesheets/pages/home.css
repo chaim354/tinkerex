@@ -56,7 +56,7 @@
                    padding: 0; list-style-position: inside; font-size: 13px; color: var(--fg-muted); }
   .welcome-steps > li::marker { font-weight: 600; }
   .welcome-steps > li.is-current { color: var(--fg); font-weight: 600; }
-  .welcome-lede, .welcome-files, .welcome-kind, .welcome-other-way, .welcome-empty { max-width: var(--prose-measure); }
+  .welcome-lede, .welcome-files, .welcome-other-way, .welcome-empty { max-width: var(--prose-measure); }
   .welcome-lede { color: var(--fg-muted); }
   .welcome-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-4);
                      max-width: 720px; margin: var(--space-4) 0 var(--space-5); }

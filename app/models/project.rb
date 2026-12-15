@@ -31,13 +31,7 @@ class Project < ApplicationRecord
     "GPL-3.0-or-later" => "GNU GPL v3 or later"
   }.freeze
 
-  # The project's type. Suggested from the folder's contents when the app creates the project,
-  # editable afterwards, and never re-derived: re-suggesting would silently rearrange a page the
-  # maker may have arranged themselves.
-  KINDS = %w[laser print cnc electronics mixed other].freeze
-
-  # The project page's panels. This order is `other`'s preset, and `other` is the column default,
-  # so a migration alone changes no page.
+  # The project page's panels, in the order a page whose layout was never saved shows them.
   #
   # Add a panel here or it renders for nobody: projects/show.html.erb renders `projects/_<key>`
   # for each visible key, so the key must equal the partial's basename. Nothing outside this
@@ -101,8 +95,6 @@ class Project < ApplicationRecord
   # `scopes: false`: an enum scope is a class method named after its value, and `private` and
   # `public` are Ruby's own on every class, so the declaration raises with scopes on.
   enum :visibility, VISIBILITIES.index_with(&:itself), validate: true, scopes: false
-  # Not an enum: `Project.print` would replace Kernel#print, and nothing asks a kind by predicate.
-  validates :kind, inclusion: { in: KINDS }
   # No validation on `panels`, on purpose: the read (Project::Kind.layout_for) is total, and a
   # write-time validation could be bypassed by the v1 API, a console or a migration.
   validates :license, inclusion: { in: LICENSES.keys }, allow_nil: true
@@ -128,15 +120,19 @@ class Project < ApplicationRecord
     self[:cover_node_id].presence || derived_cover_node_id
   end
 
-  # The kind's preferred roles first, then the first attachment by position, else nil. Callers
-  # rendering many cards should preload with `includes(:file_attachments)`.
+  # The roles a derived cover prefers, in order: a photo says what the project is better than a
+  # model render does.
+  COVER_ROLES = %w[image model].freeze
+
+  # The first attachment of each COVER_ROLES role in turn, then the first attachment by position,
+  # else nil. Callers rendering many cards should preload with `includes(:file_attachments)`.
   #
   # It reads the relation, never the folder, and adds no query: #cover_node_id runs once per card
-  # on the index. A stored `cover_node_id` still wins: a preset is a guess, a chosen cover is an
-  # answer, and a guess must never overrule an answer.
+  # on the index. A stored `cover_node_id` still wins (#cover_node_id): a derived cover is a guess,
+  # a chosen one is an answer.
   def derived_cover_node_id
     atts = file_attachments.sort_by { |a| [ a.position, a.id ] }
-    pick = Project::Kind.hero_roles(kind).filter_map { |role| atts.find { |a| a.role == role } }.first
+    pick = COVER_ROLES.filter_map { |role| atts.find { |a| a.role == role } }.first
     (pick || atts.first)&.node_id
   end
 
@@ -146,7 +142,7 @@ class Project < ApplicationRecord
     boms.order(revision: :desc, id: :desc).first
   end
 
-  # The page's layout: this kind's preset with the project's overrides on top. The maker's page,
+  # The page's layout: the default arrangement with the project's overrides on top. The maker's page,
   # the panel slots and Project::Publication all read this, so the maker's page and a visitor's
   # cannot disagree about what is hidden.
   #
@@ -157,8 +153,7 @@ class Project < ApplicationRecord
   # panels must pass them, or their keys drop out as stale and the panels vanish. `root_repo:` is FolderListing#root_repo?. `stacks:` is never
   # passed by a caller, so no page can draw stacks against a different answer than #stacking?.
   def panel_layout(folders: [], root_repo: false) =
-    Project::Kind.layout_for(kind:, overrides: self[:panels], folders:, root_repo:,
-                                  stacks: stacking?)
+    Project::Kind.layout_for(overrides: self[:panels], folders:, root_repo:, stacks: stacking?)
 
   # The project's own choice when it made one, the owner's default otherwise. Not
   # `stack_versions?`: that is ActiveRecord's query method, where nil reads false.

@@ -36,13 +36,6 @@
   <% if project.discovered_at.present? && project.opened_at.nil? && !project.archived? %>
     <span class="badge project-new">New</span>
   <% end %>
-  <%# THE KIND, WHERE THE PROJECT IS LISTED (stage 4, S4-7). A NON-DEFAULT kind only: `other` is
-      the column default, and badging a default kind is noise. `.badge` is a component
-      (design-system rule 3); `project-kind` is a qualifier, and components.css is not touched. The
-      label comes from Project::Kind, never `kind.humanize` -- "Cnc" is not a word. %>
-  <% unless project.kind == Project::Kind::DEFAULT %>
-    <span class="badge project-kind"><%= project.kind_label %></span>
-  <% end %>
   <% if project.archived? %>
     <%= button_to "Unarchive", unarchive_project_path(project), method: :patch, class: "linkbtn" %>
   <% end %>

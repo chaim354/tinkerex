@@ -446,8 +446,7 @@
      `text-transform: capitalize` IS GONE AND MUST NOT COME BACK. It cannot know that
      `want_to_print` reads "Wanted", so it rendered "Want To Print" beside a filter chip saying
      "Wanted" — one state, two words, one screen. Labels come from a hash keyed on the enum
-     (Model::PRINT_STATUS_LABELS, Project::Kind::LABELS) so both callers read one
-     source. `.tag-chip` KEEPS `lowercase`: a tag is user-entered and lowercasing it is a real
+     (Model::PRINT_STATUS_LABELS) so both callers read one source. `.tag-chip` KEEPS `lowercase`: a tag is user-entered and lowercasing it is a real
      normalisation, not a display trick. Since the 2026-10-08 redesign a `.badge` is
      square-shouldered (`--radius-control`) where a `.chip` stays round: shape says
      fixed-versus-removable, face and case stay shared. */

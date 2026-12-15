@@ -199,7 +199,7 @@ module Web
     test "the Details form says cover, never hero, and the unlisted link explains itself in plain words" do
       get edit_project_path(@project)
       refute_match(/\bhero\b/i, css_select("form.project-form").text)
-      assert_select ".field-hint", text: /which kind\s+of file it uses as the cover/
+      assert_select "form.project-form .field > span", text: "Cover image"
 
       @user.update!(handle: "lamp-maker")
       @project.update!(visibility: "unlisted")

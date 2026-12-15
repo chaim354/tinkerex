@@ -10,17 +10,6 @@
     <span>Name</span>
     <%= f.text_field :name, required: true, autofocus: true %>
   </label>
-  <% if track == "models" %>
-    <p class="welcome-kind">This will be a 3D printing project. You can change its type later, from
-      the project's Edit page.</p>
-  <% else %>
-    <label class="field">
-      <span>Type</span>
-      <%= f.select :kind, options_for_select(WelcomeController::FILES_KINDS.map { |k| [ Project::Kind.label(k), k ] },
-                                             @project.kind) %>
-      <span class="field-hint muted">Sets which panels the project's page shows. You can change it later.</span>
-    </label>
-  <% end %>
   <p class="muted welcome-other-way">A folder you put directly inside <code>Projects/</code> becomes a
     project on its own, too.</p>
   <div class="welcome-nav">

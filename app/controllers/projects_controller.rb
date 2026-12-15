@@ -35,11 +35,8 @@ class ProjectsController < ApplicationController
     # The Files search idiom, so SearchController's "See all" link narrows the same way. `ESCAPE '\'`
     # is required: SQLite has no default LIKE escape, so sanitize_sql_like alone is inert there.
     @q = params[:q].to_s.strip.first(QUERY_MAX).presence
-    # `presence_in` makes an unknown value read as no filter rather than an empty page.
-    @kind = params[:kind].presence_in(Project::KINDS)
     scope = current_user.projects.includes(:file_attachments)
     scope = scope.tagged_with(@tag) if @tag
-    scope = scope.where(kind: @kind) if @kind
     if @q
       # `projects.name`, not bare `name`: tagged_with joins tags, which has a `name` too.
       scope = scope.where("LOWER(projects.name) LIKE ? ESCAPE '\\'",
@@ -55,10 +52,6 @@ class ProjectsController < ApplicationController
     @project_tags = current_user.tags.joins(:taggings)
                                 .where(taggings: { taggable_type: "Project" })
                                 .distinct.order(:name).pluck(:name)
-    # The kinds this user has, for the chips. `other` is the column default, so a chip for it filters
-    # nothing useful. Asked of all projects rather than `scope`, or filtering by one kind would leave
-    # no way back.
-    @project_kinds = current_user.projects.distinct.order(:kind).pluck(:kind) - [ "other" ]
   end
 
   def show
@@ -237,7 +230,7 @@ class ProjectsController < ApplicationController
   # stays, written by the v1 API, and Readme.template_for starts a new README from it.
   def project_params
     attrs = params.require(:project).permit(:name, :cover_node_id, :tag_list,
-                                            :visibility, :license, :autofile, :kind, :stack_versions)
+                                            :visibility, :license, :autofile, :stack_versions)
     attrs[:cover_node_id] = nil if params[:project][:cover_clear] == "1"
     # "Use my default" is blank and must store NULL, never false: NULL follows the owner's setting
     # (Project#stacking?).
