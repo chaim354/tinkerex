@@ -59,7 +59,7 @@ class Project < ApplicationRecord
   PANEL_LABELS = {
     "readme" => "README",
     "attachments" => "Files", "photos" => "Photos", "models" => "3D models", "schematics" => "Schematics",
-    "build_log" => "Build log", "tasks" => "Tasks", "bom" => "Bill of materials",
+    "build_log" => "Log", "tasks" => "To-dos", "bom" => "Bill of materials",
     "wiring" => "Wiring", "releases" => "Releases", "sheets" => "Sheets", "calculations" => "Calculations"
   }.freeze
 

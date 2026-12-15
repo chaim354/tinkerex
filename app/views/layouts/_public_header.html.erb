@@ -30,6 +30,6 @@
   <% if author %>
     <%= link_to "@#{author}", public_user_path(author), class: "public-author" %>
   <% else %>
-    <p class="public-intro muted"><%= content_for(:public_intro).presence || "Projects makers have published — the files, the photos and the build log." %></p>
+    <p class="public-intro muted"><%= content_for(:public_intro).presence || "Projects makers have published — the files, the photos and the log." %></p>
   <% end %>
 </header>

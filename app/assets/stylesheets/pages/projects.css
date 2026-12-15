@@ -255,28 +255,30 @@
   @media (max-width: 719px) { .project-files .col-section, .project-files .col-modified { display: none; } }
   @media (max-width: 479px) { .project-files .col-size { display: none; } }
 
-  /* --- Tasks: a state mark, the transitions as tiny buttons, the composer last --- */
-  .tasks-group { margin-top: 10px; }
+  /* --- To-dos: a checklist. Open rows, the always-visible add field, then the done rows folded
+     under "N done". The check box is a plain button (no `.btn`); its done look is drawn from the
+     row's `task-row--done`. --- */
   .task-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .task-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .status-done .task-title { text-decoration: line-through; color: var(--fg-muted); }
-  .task-state { width: 14px; height: 14px; flex: 0 0 auto; border-radius: 50%; border: 1.5px solid var(--fg-muted); position: relative; }
-  .task-state--doing { background: linear-gradient(90deg, var(--info) 50%, transparent 50%); border-color: var(--info); }
-  .task-state--done { background: var(--ok); border-color: var(--ok); }
-  .task-state--done::after { content: ""; position: absolute; left: 4px; top: 1px; width: 3px; height: 7px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-  .task-actions { display: flex; gap: 4px; align-items: center; }
-  .task-actions form { margin: 0; }
-  .task-move { min-height: 22px; padding: 0 7px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--fg-muted); font: 500 11px/1 var(--font-ui); cursor: pointer; }
-  .task-move:hover { color: var(--fg); border-color: var(--line-strong); }
+  .task-row--done .task-title { text-decoration: line-through; color: var(--fg-muted); }
+  .task-row form { margin: 0; }
+  .task-check { display: block; width: 16px; height: 16px; flex: 0 0 auto; padding: 0; position: relative; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); cursor: pointer; }
+  .task-check:hover { border-color: var(--fg); }
+  .task-row--done .task-check { background: var(--fg); border-color: var(--fg); }
+  .task-row--done .task-check::after { content: ""; position: absolute; left: 4.5px; top: 1.5px; width: 4px; height: 8px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .task-count { font-size: 12px; }
+  .tasks-done { margin-top: 10px; }
+  .tasks-done > summary { cursor: pointer; font-size: 12px; color: var(--fg-muted); }
+  .tasks-done > summary:hover { color: var(--fg); }
   /* Delete is `linkbtn danger small` like every destructive control on the hub (2026-11-02); this
      only sizes it to the row's other buttons. */
   .task-delete { min-height: 22px; padding: 0 6px; }
-  .task-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
-  .task-form .field { flex: 1; min-width: 12em; margin: 0; }
+  .task-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 0; }
+  .task-form input[type="text"] { flex: 1; min-width: 12em; }
   .task-form .task-error { flex-basis: 100%; }
   .task-error { margin: 8px 0 0; }
 
-  /* --- Build log: composer, then the timeline with its dates in a column --- */
+  /* --- Log (the build_log panel): composer, then the timeline with its dates in a column --- */
   .build-log-panel details.composer { margin: 0 0 8px; }
   .log-timeline { list-style: none; padding: 0; margin: 8px 0 0; }
   .log-entry { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 14px; padding: 10px 0; border-top: 1px solid var(--line); }

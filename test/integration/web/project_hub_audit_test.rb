@@ -56,7 +56,7 @@ module Web
     end
 
     # THE STATS LINE COUNTS ONLY WHAT THE PAGE SHOWS (C1/C7): "1 sheet" over a page with no Sheets
-    # panel, and "0 of 0 tasks done · 0 log entries" over a page with neither panel. MUTATION-CHECKED:
+    # panel, and "0 of 0 to-dos done · 0 log entries" over a page with neither panel. MUTATION-CHECKED:
     # replacing the `panel_on_page?` guard around the sheets span with `true` reddens it: `the sheet
     # is in a hidden panel. Expected /sheet/ to not match "0 files 1 sheet".`
     test "the stats line counts the panels on the page, not the hidden or absent ones" do
@@ -69,12 +69,12 @@ module Web
       stats = css_select("p.project-stats").text.squish
       assert_match(/0 files/, stats)
       assert_no_match(/sheet/, stats, "the sheet is in a hidden panel")
-      assert_no_match(/task/, stats, "Tasks is absent while empty")
-      assert_no_match(/log entr/, stats, "the build log is absent while empty")
+      assert_no_match(/to-do/, stats, "To-dos is absent while empty")
+      assert_no_match(/log entr/, stats, "the log is absent while empty")
 
       project.tasks.create!(user: @user, title: "Cut the box", status: "done")
       get project_path(project)
-      assert_match(/1 of 1 task done/, css_select("p.project-stats").text.squish)
+      assert_match(/1 of 1 to-do done/, css_select("p.project-stats").text.squish)
     end
 
     # A PANEL THE MAKER HID IS THEIR CHOICE, MADE IN THE LAYOUT EDITOR (Project::Kind

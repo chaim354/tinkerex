@@ -492,7 +492,7 @@ class ProjectKindTest < ActiveSupport::TestCase
     )
 
     assert_equal "Prints", layout.title_for(key(MODELS), "models")
-    assert_equal "Tasks", layout.title_for("tasks", "Tasks"), "an empty title is no title"
+    assert_equal "To-dos", layout.title_for("tasks", "To-dos"), "an empty title is no title"
     assert_equal "Prints", layout.titles[key(MODELS)]
     refute layout.titles.key?("nope")
     assert_equal Project::Kind::TITLE_MAX, layout.title_for("bom", "BOM").length

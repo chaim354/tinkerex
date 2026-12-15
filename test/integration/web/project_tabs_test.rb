@@ -25,7 +25,7 @@ module Web
                                  "titles" => { tk(TAB_A) => "Build", tk(TAB_B) => "Parts" } })
     end
 
-    # A ROW IN EACH TAB'S PANELS (slice 6): an empty Build log or BOM is absent from the maker's page
+    # A ROW IN EACH TAB'S PANELS (slice 6): an empty Log or BOM is absent from the maker's page
     # now, and a tab holding nothing that renders drops out (the next test). Seeded so both tabs are
     # on the page to be asserted.
     def rows_in_both_tabs!
@@ -263,7 +263,7 @@ module Web
     test "a tab whose name yields no slug, or collides, is addressed by its key" do
       @project.update!(panels: { "order" => [ "attachments", tk(TAB_A), "build_log", tk(TAB_B), "tasks", "publish" ],
                                  "titles" => { tk(TAB_A) => "Build!", tk(TAB_B) => "build?" } })
-      # A row, so tab A's Build log renders and its pane is on the page (slice 6).
+      # A row, so tab A's Log renders and its pane is on the page (slice 6).
       @project.build_log_entries.create!(user: @user, body: "Glued the base.", logged_at: Time.current)
       get project_path(@project)
       assert_select "section.tab-pane#tab-#{TAB_A}", 1

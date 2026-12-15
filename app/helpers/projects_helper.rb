@@ -43,7 +43,7 @@ module ProjectsHelper
 
   # What "Also in this project" calls one hidden panel: its rows in the maker's words, and the BOM
   # under its own heading, because "3 lines" alone names nothing.
-  HIDDEN_ROW_NOUNS = { "build_log" => "build log entry", "tasks" => "task", "wiring" => "connection",
+  HIDDEN_ROW_NOUNS = { "build_log" => "log entry", "tasks" => "to-do", "wiring" => "connection",
                        "releases" => "release", "sheets" => "sheet", "calculations" => "saved calculation" }.freeze
 
   def hidden_row_label(entry, layout)

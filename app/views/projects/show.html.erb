@@ -110,7 +110,7 @@
 <p class="project-stats">
   <span><b><%= @hub.listing.total %></b> <%= "file".pluralize(@hub.listing.total) %></span>
   <% if panel_on_page?(@hub.panel_layout, "tasks", @hub.absent_panels) %>
-    <span><b><%= done %> of <%= @hub.tasks.size %></b> <%= "task".pluralize(@hub.tasks.size) %> done</span>
+    <span><b><%= done %> of <%= @hub.tasks.size %></b> <%= "to-do".pluralize(@hub.tasks.size) %> done</span>
   <% end %>
   <% if panel_on_page?(@hub.panel_layout, "build_log", @hub.absent_panels) %>
     <span><b><%= @hub.entries.size %></b> log <%= "entry".pluralize(@hub.entries.size) %></span>
@@ -211,7 +211,7 @@
   <%# THE GROUPED SHAPE (2026-09-09, tabs; spec §6): projects/_panel_groups renders today's one grid
       when the layout has no tab, and the top group, the bar and the panes when it has.
       MINUS THE ABSENT ON-DEMAND PANELS (slice 6): the keys are narrowed HERE, not in the layout the
-      public page shares, so an empty Build log, Tasks, BOM, Wiring, Releases or Sheets is never
+      public page shares, so an empty Log, To-dos, BOM, Wiring, Releases or Sheets is never
       yielded at all. A tab left holding none of its keys drops out with its bar link, because
       _panel_groups renders only the panes something rendered into. %>
   <%# ONE `panel-at` FOR EVERY PANEL (2026-11-24, click-through panels): a folder link or a view

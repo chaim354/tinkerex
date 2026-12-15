@@ -306,7 +306,7 @@
      is a LABEL, and mono was doing so much chrome work that it had stopped distinguishing anything
      — 22 mono leaf elements on the project page, 20 on inventory. Uppercase and the letter-spacing
      stay: they are what makes this read as a group head, and they do that in either face. */
-  .attachment-group-head, .tasks-group h3, .group-head {
+  .attachment-group-head, .group-head {
     margin: 0 0 var(--space-2); font: 600 11px/16px var(--font-ui); text-transform: uppercase; letter-spacing: .08em; color: var(--fg-muted);
   }
   .attachment-group-head { cursor: pointer; }

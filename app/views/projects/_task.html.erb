@@ -1,18 +1,19 @@
-<%# One task row. The state mark is CSS-drawn from the status (todo hollow, doing half, done
-    filled with a tick); the buttons are the same status transitions as before, plus delete.
+<%# One to-do row: a check button, the title, Delete. The check button sends `done` for an open
+    to-do and `todo` for a done one; the web never sends `doing` (a doing task, which only the
+    desktop client makes, is open here and checks off like any other). The button is named for what
+    pressing it does ("Check off" or "Reopen"), so it carries no pressed state as well: a label that
+    changes with the state and a state announced beside it say the same thing twice. The tick is
+    drawn from the row's `task-row--done`.
     DELETE IS THE PAGE'S ONE DESTRUCTIVE SHAPE (2026-11-02, the UX audit's C4): `linkbtn danger
-    small` with its word, where a bare "✕" and a confirm reading only "Delete task?" named nothing;
-    the confirm names the task now (§H). `task-delete` stays for pages/projects.css and the tests. %>
-<div class="task-row">
-  <span class="task-state task-state--<%= task.status %>" aria-hidden="true"></span>
+    small` with its word, and a confirm that names the to-do. `task-delete` stays for
+    pages/projects.css and the tests. %>
+<% done = task.done? %>
+<div class="task-row<%= " task-row--done" if done %>">
+  <%= button_to task_path(task), method: :patch, params: { task: { status: done ? "todo" : "done" } },
+                class: "task-check", form_class: "task-check-form",
+                "aria-label": "#{done ? "Reopen" : "Check off"} the to-do #{task.title}" do %><% end %>
   <span class="task-title"><%= task.title %></span>
-  <div class="task-actions">
-    <% (Task::STATUSES - [ task.status ]).each do |to| %>
-      <%= button_to to.capitalize, task_path(task), method: :patch,
-                    params: { task: { status: to } }, class: "task-move" %>
-    <% end %>
-    <%= button_to "Delete", task_path(task), method: :delete, class: "linkbtn danger small task-delete",
-                  "aria-label": "Delete the task #{task.title}",
-                  form: { data: { turbo_confirm: "Delete the task “#{task.title}”?" } } %>
-  </div>
+  <%= button_to "Delete", task_path(task), method: :delete, class: "linkbtn danger small task-delete",
+                "aria-label": "Delete the to-do #{task.title}",
+                form: { data: { turbo_confirm: "Delete the to-do “#{task.title}”?" } } %>
 </div>

@@ -253,7 +253,7 @@ there — the same rule `LIKE_EXT` records. Guards: `files_search_test.rb`,
     feed, its bundle and its BOM CSV through `Project::Publication#layout`, so "empty means absent"
     put there would change what a visitor sees and what the downloads carry; the public page already
     omits an empty panel in each of its own partials. `Project::Hub::ON_DEMAND` names the
-    panels that leave the maker's normal page while they hold no row (Build log, Tasks, BOM, Wiring,
+    panels that leave the maker's normal page while they hold no row (Log, To-dos, BOM, Wiring,
     Releases, Sheets, Calculations), and `panel_has_rows?` answers from data `#show` already loaded,
     so the decision costs no query. Three things not to undo. **A panel the maker hid stays hidden**:
     the layout's `visible?` is asked first, so neither `?add=` nor the add menu can bring it back.
@@ -270,7 +270,9 @@ there — the same rule `LIKE_EXT` records. Guards: `files_search_test.rb`,
     appear after Show and Save). A panel the maker hid is not named and still costs no query — they
     hid it themselves, in the layout editor — and the stats line counts only panels on the page.
     Every panel's composer is a `details.composer` in its `.panel-head`, opened by "Add…", its submit
-    naming the thing and never `primary` (the accent is the top bar's Upload).
+    naming the thing and never `primary` (the accent is the top bar's Upload). **To-dos is the one
+    exception**: a checklist is typed into, so its "Add a to-do" field is always visible below the
+    open rows, outside any `details`, and the done rows fold under a closed "N done".
     **Every panel is half a column by default** (`Project::Kind.default_width`): Files, Photos and
     the folder panels included, the README excepted, and **a panel stays full while it holds a
     repository** — a folder panel that is a working tree, and Files while the project's folder is one

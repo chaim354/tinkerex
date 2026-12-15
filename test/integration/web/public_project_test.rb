@@ -828,7 +828,7 @@ module Web
     # hidden — a maker who hid Wiring did not hide it only from themselves. The fixture already
     # seeds two connections, which is what makes the panel present in the first place.
     # THE PAGE, NOT EVERY PUBLIC DOOR (found in review): the Atom feed, the bundle manifest and the
-    # BOM CSV never consult the layout, so a hidden Build log or BOM is still one click away from
+    # BOM CSV never consult the layout, so a hidden Log or BOM is still one click away from
     # this page through them. Recorded as open work rather than widened here.
     test "a hidden panel is hidden from the visitor's page too" do
       get path

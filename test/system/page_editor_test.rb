@@ -37,12 +37,12 @@ class PageEditorTest < ApplicationSystemTestCase
 
   test "Down then Save persists the order, and the keyboard alone can do it" do
     open_editor
-    within(slot("tasks")) { find("button[aria-label='Move Tasks down']").click }
+    within(slot("tasks")) { find("button[aria-label='Move To-dos down']").click }
     # FOCUS SURVIVES THE MOVE: `before()`/`after()` re-inserts the slot, which blurs the button, and
     # the controller refocuses it so a second press goes where the first did (found in review).
-    assert_equal "Move Tasks down", page.evaluate_script("document.activeElement.getAttribute('aria-label')")
+    assert_equal "Move To-dos down", page.evaluate_script("document.activeElement.getAttribute('aria-label')")
     moved = order_on_page
-    assert_equal moved.index("tasks"), moved.index("bom") + 1, "Tasks moved below BOM"
+    assert_equal moved.index("tasks"), moved.index("bom") + 1, "To-dos moved below BOM"
 
     click_on "Save layout"
     assert_current_path project_path(@project)

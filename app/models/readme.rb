@@ -43,7 +43,7 @@ class Readme < Data.define(:html, :note)
 
       ## Files
 
-      ## Build log
+      ## Log
     MD
   end
 

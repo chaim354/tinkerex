@@ -19,7 +19,7 @@
   </nav>
 <% end %>
 
-<div class="page-head"><h1><%= params[:entry_id].present? ? "Add a photo to a build log entry" : "Attach a file to #{@project.name}" %></h1></div>
+<div class="page-head"><h1><%= params[:entry_id].present? ? "Add a photo to a log entry" : "Attach a file to #{@project.name}" %></h1></div>
 
 <%# entry_id must survive a search, or the Attach buttons below fall back to attaching to the
     PROJECT instead of the build-log entry the picker was opened for. It rides along as a hidden

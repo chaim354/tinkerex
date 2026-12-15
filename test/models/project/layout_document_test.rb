@@ -182,7 +182,7 @@ class LayoutDocumentTest < ActiveSupport::TestCase
       "layout: 1\npanels:\n  - panel: tasks\n    hidden: yes please\n"  => /Entry 1: hidden must be true or false/,
       "layout: 1\npanels:\n  - tasks\n"                                 => /Entry 1 is not a mapping/,
       "layout: 1\npanels:\n  - width: full\n"                           => /Entry 1 names none of `panel`, `folder`, `block` or `tab`/,
-      "layout: 1\npanels:\n  - panel: tasks\n  - panel: tasks\n"        => /Entry 2 names Tasks a second time/,
+      "layout: 1\npanels:\n  - panel: tasks\n  - panel: tasks\n"        => /Entry 2 names To-dos a second time/,
       "layout: 2\npanels: []\n"                                         => /newer than this server/,
       "layout: 2.0\npanels: []\n"                                       => /newer than this server/,
       "panels: []\n"                                                    => /`layout: 1` is required/,
@@ -488,7 +488,7 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     result = doc.parse("layout: 1\npanels:\n  - panel: tasks\n  - panel: tasks\n    hiden: true\n")
     refute result.ok?
     assert_includes result.errors, "Entry 2: unknown attribute “hiden”."
-    assert_includes result.errors, "Entry 2 names Tasks a second time."
+    assert_includes result.errors, "Entry 2 names To-dos a second time."
   end
 
   test "an image block whose picture is not in the folder is left out of the text and said so in the header" do
