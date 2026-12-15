@@ -32,14 +32,14 @@
   <div class="layout-bar-actions">
     <%# ADD TAB (2026-09-09, tabs; spec §2): a new, empty tab lands at the BOTTOM — a new separator at
         the top would swallow every panel into one tab. Disabled at
-        Project::Kind::TAB_CAP with the door's own number — AND THE REASON IS
+        Project::PanelLayout::TAB_CAP with the door's own number — AND THE REASON IS
         TEXT ON THE PAGE, NOT A `title` (the UX audit's C10): a tooltip on a disabled button is
         unreachable by keyboard and by touch, the two places a dead control most needs explaining. %>
-    <% tabs_at_cap = @hub.panel_layout.tabs.size >= Project::Kind::TAB_CAP %>
+    <% tabs_at_cap = @hub.panel_layout.tabs.size >= Project::PanelLayout::TAB_CAP %>
     <button type="button" class="btn small" data-action="layout-editor#addTab" <%= "disabled" if tabs_at_cap %>
             <% unless tabs_at_cap %>title="A new tab at the bottom; move panels under it, or move it up."<% end %>>Add tab</button>
     <% if tabs_at_cap %>
-      <span class="muted layout-add-cap layout-tab-cap">This page has <%= Project::Kind::TAB_CAP %> tabs, the most it can hold.</span>
+      <span class="muted layout-add-cap layout-tab-cap">This page has <%= Project::PanelLayout::TAB_CAP %> tabs, the most it can hold.</span>
     <% end %>
     <%# "AS TEXT", NOT "AS YAML" (the UX audit's §H): the format's name is the app's business. What a
         maker needs to know is that the arrangement can be copied out and pasted back. %>

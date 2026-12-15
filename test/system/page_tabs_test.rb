@@ -19,7 +19,7 @@ class PageTabsTest < ApplicationSystemTestCase
 
   def slot(k) = "div.panel-slot[data-key='#{k}']"
   def tab_slot = "div.panel-slot--tab[data-key^='tab:new-']"
-  def tk(hex) = Project::Kind.tab_key(hex)
+  def tk(hex) = Project::PanelLayout.tab_key(hex)
   def slot_keys = all("div.panel-slot").map { |s| s["data-key"] }
 
   def open_editor
@@ -181,7 +181,7 @@ class PageTabsTest < ApplicationSystemTestCase
     a = tk("3f9a1b2c4d5e")
     @project.update!(panels: { "order" => [ "attachments", "photos", a, "tasks", "publish" ], "titles" => { a => "Build" } })
     open_editor
-    # `build_log` rather than `photos`: photos is in Project::Kind::ALWAYS, so its strip offers
+    # `build_log` rather than `photos`: photos is in Project::PanelLayout::ALWAYS, so its strip offers
     # no Hide at all.
     # HIDDEN PANELS STILL COUNT IN THE TAB'S HINT: build_log is in this tab (the layout appends the
     # unnamed panels after Tasks), and hiding it must not change "n panels" (found in review).

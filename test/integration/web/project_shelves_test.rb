@@ -30,7 +30,7 @@ module Web
       @user.shelves.create!(name: "docs")
     end
 
-    def folder_key(node_id) = Project::Kind.folder_key(node_id)
+    def folder_key(node_id) = Project::PanelLayout.folder_key(node_id)
 
     # One grid's children, in order: a heading reads `head:<text>`, a folder panel its folder's
     # name, anything else its section's id — so the sibling order is what the assertion compares.

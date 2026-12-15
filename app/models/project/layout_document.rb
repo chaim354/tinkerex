@@ -77,7 +77,7 @@ class Project::LayoutDocument
     return { "key" => key, "kind" => "tab", "name" => @layout.tab_name_for(key) } if @layout.tab?(key)
 
     e = { "key" => key, "hidden" => @layout.hidden?(key), "width" => @layout.width_for(key) }
-    e["view"] = @layout.view_for(key) if Project::Kind.offered_views(key).any?
+    e["view"] = @layout.view_for(key) if Project::PanelLayout.offered_views(key).any?
     e["title"] = @layout.titles[key] if @layout.titles[key]
     e["intro"] = @layout.intros[key] if @layout.intros[key]
     e

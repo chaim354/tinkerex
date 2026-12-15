@@ -240,7 +240,7 @@ module Web
       # `d-pcb` covers its tiles arm.
       #
       # `views` HIDES NOTHING, which is what keeps it compatible with the no-hidden-panels rule
-      # stated further down: Project::Kind.layout_for reads `order` and `hidden` off the
+      # stated further down: Project::PanelLayout.layout_for reads `order` and `hidden` off the
       # overrides and neither is set here, so every panel this sweep needs still renders.
       models_dir = @user.nodes.create!(node_id: "d-models", name: "models", kind: "dir",
                                        parent_node_id: folder.node_id)

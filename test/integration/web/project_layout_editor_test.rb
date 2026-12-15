@@ -25,7 +25,7 @@ module Web
 
     def dir!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "dir", parent_node_id: parent, mtime: 1, size: 0)
     def file!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "file", parent_node_id: parent, mtime: 1, size: 3)
-    def models_key = Project::Kind.folder_key(@models.node_id)
+    def models_key = Project::PanelLayout.folder_key(@models.node_id)
     def order = @project.panel_layout(folders: [ [ @models.node_id, false ] ]).order
 
     # --- the edit page ---------------------------------------------------------------------------
@@ -87,7 +87,7 @@ module Web
         assert_select "button[data-action='layout-editor#view']", count: 0
         assert_select "button[data-action='layout-editor#toggleHidden']", 1
         assert_select "button[data-action='layout-editor#width'][data-width=half].active", 1
-        assert_select "details.panel-strip-edit input[maxlength=?]", Project::Kind::TITLE_MAX.to_s
+        assert_select "details.panel-strip-edit input[maxlength=?]", Project::PanelLayout::TITLE_MAX.to_s
       end
       assert_select "div.panel-slot[data-key=publish] .panel-strip button[data-action='layout-editor#up']", count: 0
       # NO HANDLE ON PUBLISH (spec decision 11): nothing to grab, so the controller's filter is the
@@ -157,7 +157,7 @@ module Web
       firmware = dir!("firmware", @folder.node_id)
       dir!(".git", firmware.node_id)
       file!("main.c", firmware.node_id)
-      firmware_key = Project::Kind.folder_key(firmware.node_id)
+      firmware_key = Project::PanelLayout.folder_key(firmware.node_id)
 
       get project_path(@project)
       assert_select "div.panel-slot.panel--full > turbo-frame.panel-frame > section.folder-panel[id=?]", firmware_key, 1

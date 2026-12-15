@@ -64,7 +64,7 @@
 
       `bundle.any?` IS THE ONLY CONDITION AND NO PANEL GATE JOINS IT (hardening, 2026-09-08;
       tinkerex#283). The three other side documents are gated on the panel they belong to; this one
-      has no panel to be hidden by, because `attachments` is in Project::Kind::ALWAYS and no
+      has no panel to be hidden by, because `attachments` is in Project::PanelLayout::ALWAYS and no
       override may hide the folder. So the empty test covers the one case that exists -- a folder
       with nothing to zip -- and a second condition here would be a branch nothing can take (the
       argument in full at Project::Publication#bundle_files). The BOM inside the zip IS gated: the

@@ -89,9 +89,9 @@
 
 <%#
   THE PANELS, AS DATA (stage 4, S4-7; story 6.5). Ten hard-coded renders became one loop over
-  Project::Kind::Layout#visible — the default arrangement with this project's overrides on top.
+  Project::PanelLayout::Layout#visible — the default arrangement with this project's overrides on top.
   The key IS the partial's basename, and Project::PANELS is the only place a FIXED key may
-  come from: Project::Kind.layout_for intersects the stored column with it and
+  come from: Project::PanelLayout.layout_for intersects the stored column with it and
   Projects::PanelsController intersects every write, so this render can never be handed a partial
   name that does not exist.
 
@@ -150,7 +150,7 @@
        data-layout-editor-yaml-url-value="<%= yaml_project_layout_path(@project) %>"
        data-layout-editor-parse-url-value="<%= parse_project_layout_path(@project) %>"
        data-layout-editor-panel-url-value="<%= layout_panel_project_path(@project) %>"
-       data-layout-editor-tab-cap-value="<%= Project::Kind::TAB_CAP %>">
+       data-layout-editor-tab-cap-value="<%= Project::PanelLayout::TAB_CAP %>">
     <%= render "projects/layout_bar" %>
     <%= render "projects/page_intro" %>
     <div class="project-panels layout-editing" data-controller="masonry" data-layout-editor-target="grid">

@@ -5,7 +5,7 @@ module Projects
   # against this project's keys and what that panel offers, and a document goes through
   # Project::LayoutDocument, which merges into the current layout and so can only name keys it
   # already holds. That keeps projects/show.html.erb's `render "projects/#{key}"` from ever being
-  # handed an arbitrary partial name. Project::Kind.layout_for filters again on the way out, for
+  # handed an arbitrary partial name. Project::PanelLayout.layout_for filters again on the way out, for
   # rows this door did not write.
   #
   # One PATCH, two shapes: `view[<key>]=<view>` is a panel's toggle and saves at once;
@@ -90,7 +90,7 @@ module Projects
     # #rekey. The key's presence in the order is the tab.
     def mint_tab_keys(draft)
       draft["panels"].filter_map do |e|
-        [ e["key"], Project::Kind.tab_key(Project::Kind.new_tab_key) ] if e["kind"] == "tab" && e["key"].to_s.match?(Project::Kind::NEW_TAB_KEY)
+        [ e["key"], Project::PanelLayout.tab_key(Project::PanelLayout.new_tab_key) ] if e["kind"] == "tab" && e["key"].to_s.match?(Project::PanelLayout::NEW_TAB_KEY)
       end.to_h
     end
 
@@ -153,12 +153,12 @@ module Projects
 
       pairs = raw.to_unsafe_h
       # Exactly one pair; with two, one would be silently dropped. The value is checked against what
-      # this panel offers (Project::Kind.offered_views), not the global vocabulary.
+      # this panel offers (Project::PanelLayout.offered_views), not the global vocabulary.
       return [ nil, nil ] unless pairs.size == 1
 
       key, view = pairs.first
       # `current_layout.order` is the vocabulary, so the door and the document read one list.
-      return [ nil, nil ] unless current_layout.order.include?(key.to_s) && Project::Kind.offered_views(key).include?(view.to_s)
+      return [ nil, nil ] unless current_layout.order.include?(key.to_s) && Project::PanelLayout.offered_views(key).include?(view.to_s)
 
       [ key.to_s, view.to_s ]
     end

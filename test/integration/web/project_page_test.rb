@@ -624,7 +624,7 @@ module Web
                       "with no stored order the Log comes before Wiring, as Project::PANELS has it"
     end
 
-    # THE THREE PANELS NOBODY MAY HIDE (Project::Kind::ALWAYS). Driven through a real request
+    # THE THREE PANELS NOBODY MAY HIDE (Project::PanelLayout::ALWAYS). Driven through a real request
     # rather than asserted on the constant, because the thing that must hold is what the PAGE does
     # with a column someone wrote by hand.
     test "Files stays on the page however hard the column tries to hide it" do
@@ -665,14 +665,14 @@ module Web
       project
     end
 
-    def folder_key(node_id) = Project::Kind.folder_key(node_id)
+    def folder_key(node_id) = Project::PanelLayout.folder_key(node_id)
 
     def panel_ids = css_select(PANEL_SECTIONS).map { |s| s["id"].to_s }
 
     def panel_classes = css_select(PANEL_SECTIONS).map { |s| s["class"].to_s }
 
     # THE HEADLINE: a panel per DEPTH-ONE subfolder, immediately after Files, in disk order — the
-    # placement Project::Kind's after-Files rule exists for, driven through a real request.
+    # placement Project::PanelLayout's after-Files rule exists for, driven through a real request.
     test "each depth-one subfolder is its own panel, after Files, in disk order, named and counted" do
       get project_path(folder_panel_project!)
 
@@ -692,7 +692,7 @@ module Web
       assert_select "section.folder-panel[id=?] .panel-head .mono.muted", folder_key("d-firmware"), text: "1 file"
     end
 
-    # THE DEFAULT VIEW IS WHAT THE PANEL IS (Project::Kind.default_view): a working tree opens
+    # THE DEFAULT VIEW IS WHAT THE PANEL IS (Project::PanelLayout.default_view): a working tree opens
     # in the Finder browser, everything else in tiles. Both halves in one test, because the pair is
     # what "defaults reproduce today's page" means.
     # A REPOSITORY PANEL OFF THE BROWSER RENDERS TILES, SO ITS FILES MUST REACH THE THUMBNAIL MAP
@@ -757,7 +757,7 @@ module Web
     end
 
     # CASES (a) AND (b). The images are the second control and the reason the folder is not simply
-    # dropped from the union whole: the Photos panel (always shown, Project::Kind::ALWAYS)
+    # dropped from the union whole: the Photos panel (always shown, Project::PanelLayout::ALWAYS)
     # paints every image in the folder at any depth, a hidden panel's and a browsed one's included.
     test "a hidden or browsed folder panel backfills no tile it does not draw, and still backfills its photos" do
       project = folder_panel_project!
@@ -1023,7 +1023,7 @@ module Web
     # `folder_panel_project!` RATHER THAN `@project`: the setup's project has no subfolder at all,
     # and half of what these two assert is that a FOLDER panel takes a title from the layout the
     # same way a fixed one does — the case that needs the caller-supplied default (the folder's own
-    # name), which is the whole reason Project::Kind::Layout#title_for takes one.
+    # name), which is the whole reason Project::PanelLayout::Layout#title_for takes one.
 
     test "a custom title replaces the heading and an intro renders under it, on fixed and folder panels" do
       project = folder_panel_project!

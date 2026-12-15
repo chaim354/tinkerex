@@ -11,7 +11,7 @@
 
   THE DATA ATTRIBUTES ARE THE DRAFT. layout_editor_controller.js reads its state off these slots
   and writes changes back to them; there is no second copy of the layout in the page.
-  `data-view` is present only for a panel that offers views (Project::Kind.offered_views).
+  `data-view` is present only for a panel that offers views (Project::PanelLayout.offered_views).
 
   Locals: key; extra (passed through to projects/_panel_body).
 
@@ -34,12 +34,12 @@
 <% width = @hub.panel_layout.width_for(key) %>
 <% if @editing %>
   <% hidden = @hub.panel_layout.hidden?(key) %>
-  <% offered = Project::Kind.offered_views(key) %>
+  <% offered = Project::PanelLayout.offered_views(key) %>
   <div class="panel-slot panel--<%= width %><%= " panel-slot--hidden" if hidden %>"
        data-layout-editor-target="slot" data-key="<%= key %>" data-hidden="<%= hidden %>" data-width="<%= width %>"
        <% if offered.any? %>data-view="<%= @hub.panel_layout.view_for(key) %>"<% end %>
        data-title="<%= @hub.panel_layout.titles[key] %>" data-intro="<%= @hub.panel_layout.intros[key] %>"
-       data-always="<%= Project::Kind::ALWAYS.include?(key) %>">
+       data-always="<%= Project::PanelLayout::ALWAYS.include?(key) %>">
     <%= render "projects/panel_strip", key: key, hidden: hidden, width: width, offered: offered %>
     <div class="panel-slot-body" data-layout-editor-target="body">
       <% if body.blank? %>

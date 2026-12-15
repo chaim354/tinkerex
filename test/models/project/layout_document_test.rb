@@ -8,10 +8,10 @@ class LayoutDocumentTest < ActiveSupport::TestCase
   FOLDERS = [ [ FIRMWARE, true ], [ MODELS, false ] ].freeze
   NAMES = { FIRMWARE => "firmware", MODELS => "models" }.freeze
 
-  def key(id) = Project::Kind.folder_key(id)
+  def key(id) = Project::PanelLayout.folder_key(id)
 
   def layout(overrides = nil)
-    Project::Kind.layout_for(overrides:, folders: FOLDERS)
+    Project::PanelLayout.layout_for(overrides:, folders: FOLDERS)
   end
 
   def doc(overrides = nil) = Project::LayoutDocument.new(layout(overrides), NAMES)
@@ -255,7 +255,7 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     assert_equal "half", column["widths"][key(MODELS)]
     assert_equal "half", column["widths"]["tasks"]
 
-    round = Project::Kind.layout_for(overrides: column, folders: FOLDERS)
+    round = Project::PanelLayout.layout_for(overrides: column, folders: FOLDERS)
     assert_equal result.draft, Project::LayoutDocument.new(round, NAMES).draft, "the column reads back as the same draft"
   end
 
@@ -388,7 +388,7 @@ class LayoutDocumentTest < ActiveSupport::TestCase
 
   TAB_A = "3f9a1b2c4d5e".freeze
   TAB_B = "a0c4d8e2f611".freeze
-  def tk(hex) = Project::Kind.tab_key(hex)
+  def tk(hex) = Project::PanelLayout.tab_key(hex)
 
   def tabbed
     doc({ "order" => [ "attachments", "photos", tk(TAB_A), "build_log", "tasks", tk(TAB_B), key(MODELS), "publish" ],

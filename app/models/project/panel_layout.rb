@@ -24,7 +24,7 @@
 #     shelf default, then .default_view.
 #
 # `folders:` defaults to `[]`, so a caller with no listing gets the fixed-key layout.
-module Project::Kind
+module Project::PanelLayout
   # The panels no override may hide: `attachments` is the folder, which is the truth, and `photos`
   # omits itself when empty, so hiding it could only be invisible or wrong.
   ALWAYS = %w[attachments photos].freeze
@@ -78,7 +78,7 @@ module Project::Kind
       super(shelf_views:, shelf_groups:, root_repo:, stacks:, **rest)
 
     # Does this panel draw its versions as stacks? Every panel that can, when the project stacks.
-    def stacked?(key) = Project::Kind.stacks?(key) && stacks
+    def stacked?(key) = Project::PanelLayout.stacks?(key) && stacks
 
     def visible = order - hidden
     # `to_s` like `folder?` and `view_for` below, so a Symbol asks the same question a String does.
@@ -103,7 +103,7 @@ module Project::Kind
         end
       end
       names = found.map { |k, _| tab_name_for(k) }
-      slugs = Project::Kind.tab_slugs(found.map(&:first), names)
+      slugs = Project::PanelLayout.tab_slugs(found.map(&:first), names)
       Groups.new(top:, tabs: found.each_with_index.map { |(k, ks), i| Tab.new(key: k, name: names[i], slug: slugs[i], keys: ks) })
     end
 
@@ -111,7 +111,7 @@ module Project::Kind
     # guard matters: without it a fixed key would be looked up among node ids.
     def view_for(key)
       views[key.to_s] || shelf_views[key.to_s] ||
-        Project::Kind.default_view(key.to_s, repo: folder?(key) && repo_ids.include?(folder_id(key)))
+        Project::PanelLayout.default_view(key.to_s, repo: folder?(key) && repo_ids.include?(folder_id(key)))
     end
 
     # The name of the group the folder's shelf is in; nil for an ungrouped shelf, a folder no
@@ -120,7 +120,7 @@ module Project::Kind
 
     # The width is data, not a stylesheet rule: both pages render `panel--<width>` from this, so a
     # layout can carry widths and be shared as YAML.
-    def width_for(key) = widths[key.to_s] || Project::Kind.default_width(key, repo: holds_repo?(key))
+    def width_for(key) = widths[key.to_s] || Project::PanelLayout.default_width(key, repo: holds_repo?(key))
 
     # Does this panel hold a repository? A folder key asks `repo_ids` (behind the same `folder?`
     # guard as #view_for); Files asks `root_repo`.

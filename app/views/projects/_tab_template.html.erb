@@ -10,4 +10,4 @@
   A `<template>` IS INERT: its contents are a DocumentFragment, so nothing inside registers as a
   Stimulus target until the browser clones it into the grid.
 %>
-<template data-layout-editor-target="tabTemplate"><%= render "projects/tab_slot", key: Project::Kind.tab_key("new-__N__"), name: "" %></template>
+<template data-layout-editor-target="tabTemplate"><%= render "projects/tab_slot", key: Project::PanelLayout.tab_key("new-__N__"), name: "" %></template>

@@ -35,7 +35,7 @@ class Project < ApplicationRecord
   #
   # Add a panel here or it renders for nobody: projects/show.html.erb renders `projects/_<key>`
   # for each visible key, so the key must equal the partial's basename. Nothing outside this
-  # constant may reach that loop: Project::Kind.layout_for and Projects::PanelsController both
+  # constant may reach that loop: Project::PanelLayout.layout_for and Projects::PanelsController both
   # intersect with it, so `render` is never handed a partial that does not exist.
   #
   # `publish` is not a panel (its settings live on the Publishing tab); a stored order naming it
@@ -49,7 +49,7 @@ class Project < ApplicationRecord
 
   # The chooser's label for each panel. Its own map rather than `key.humanize`, because the labels
   # must match the panels' headings and several do not humanize (`attachments` is "Files").
-  # Totality pinned in project_kind_test.rb.
+  # Totality pinned in project/panel_layout_test.rb.
   PANEL_LABELS = {
     "readme" => "README",
     "attachments" => "Files", "photos" => "Photos", "models" => "3D models", "schematics" => "Schematics",
@@ -95,7 +95,7 @@ class Project < ApplicationRecord
   # `scopes: false`: an enum scope is a class method named after its value, and `private` and
   # `public` are Ruby's own on every class, so the declaration raises with scopes on.
   enum :visibility, VISIBILITIES.index_with(&:itself), validate: true, scopes: false
-  # No validation on `panels`, on purpose: the read (Project::Kind.layout_for) is total, and a
+  # No validation on `panels`, on purpose: the read (Project::PanelLayout.layout_for) is total, and a
   # write-time validation could be bypassed by the v1 API, a console or a migration.
   validates :license, inclusion: { in: LICENSES.keys }, allow_nil: true
   validate :publishing_needs_a_handle
@@ -153,7 +153,7 @@ class Project < ApplicationRecord
   # panels must pass them, or their keys drop out as stale and the panels vanish. `root_repo:` is FolderListing#root_repo?. `stacks:` is never
   # passed by a caller, so no page can draw stacks against a different answer than #stacking?.
   def panel_layout(folders: [], root_repo: false) =
-    Project::Kind.layout_for(overrides: self[:panels], folders:, root_repo:, stacks: stacking?)
+    Project::PanelLayout.layout_for(overrides: self[:panels], folders:, root_repo:, stacks: stacking?)
 
   # The project's own choice when it made one, the owner's default otherwise. Not
   # `stack_versions?`: that is ActiveRecord's query method, where nil reads false.
@@ -161,7 +161,7 @@ class Project < ApplicationRecord
 
   # The panels a caller may render by key, with tab separators filtered out. The two pages read
   # Layout#groups instead.
-  def visible_panels(folders: []) = panel_layout(folders:).visible.reject { |k| k.start_with?(Project::Kind::TAB_PREFIX) }
+  def visible_panels(folders: []) = panel_layout(folders:).visible.reject { |k| k.start_with?(Project::PanelLayout::TAB_PREFIX) }
 
   def archive!
     update!(status: "archived")

@@ -199,7 +199,7 @@ class ProjectsController < ApplicationController
     return if @editing || !request.accepts.include?(Mime[:turbo_stream])
 
     key = @hub.panel_layout.visible.find { |k| k == params[:panel] }
-    key if key && Project::Kind.offered_views(key).any?
+    key if key && Project::PanelLayout.offered_views(key).any?
   end
 
   # The switched panel, replaced by id: the Files panel by its layout key, a folder panel by its

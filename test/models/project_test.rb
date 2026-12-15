@@ -227,8 +227,8 @@ class ProjectTest < ActiveSupport::TestCase
   end
 
   # FOLDER PANELS (2026-09-08; spec decision 3). The model's whole job is to THREAD `folders:`
-  # through to Project::Kind.layout_for — the layout RULES are pinned in
-  # project_kind_test.rb — and the `[]` default is what keeps every caller that holds no listing
+  # through to Project::PanelLayout.layout_for — the layout RULES are pinned in
+  # project/panel_layout_test.rb — and the `[]` default is what keeps every caller that holds no listing
   # (the chooser before it builds one) on the page it already had.
   test "panel_layout threads the folders it is given, and with none reads the fixed keys alone" do
     project = @user.projects.create!(name: "Threaded",

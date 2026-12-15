@@ -62,7 +62,7 @@ class Project::Hub
     @draft_panel = @draft && begin
       asked, wanted = @draft
       key = saved_layout.order.find { |k| k == asked }
-      raise ActiveRecord::RecordNotFound unless key && Project::Kind.offered_views(key).include?(wanted)
+      raise ActiveRecord::RecordNotFound unless key && Project::PanelLayout.offered_views(key).include?(wanted)
 
       key
     end
@@ -71,7 +71,7 @@ class Project::Hub
   # What the chooser calls each panel: the fixed labels and each folder's own name.
   def panel_labels
     @panel_labels ||= Project::PANEL_LABELS.merge(
-      walk.panel_folder_names.to_h { |id, name| [ Project::Kind.folder_key(id), name ] }
+      walk.panel_folder_names.to_h { |id, name| [ Project::PanelLayout.folder_key(id), name ] }
     )
   end
 
@@ -278,7 +278,7 @@ class Project::Hub
   # A real object, because Action Text's rich_text_area reads its value from the form's object.
   def new_entry = @new_entry ||= project.build_log_entries.new
 
-  # Which on-demand panels leave the page. Decided here and never in Project::Kind.layout_for: the
+  # Which on-demand panels leave the page. Decided here and never in Project::PanelLayout.layout_for: the
   # layout is shared with the public page, its feed, bundle and BOM CSV, which treat empty panels
   # their own way. A panel the maker hid stays hidden; `add` opens one visible on-demand panel for
   # this request and writes nothing. The editor shows every panel, so it has none.
@@ -313,7 +313,7 @@ class Project::Hub
   # and a panel in the browser view. The panel's view decides, never `repo?` alone.
   def untiled_panel_ids
     @untiled_panel_ids ||= walk.panel_folder_names.keys.select do |id|
-      key = Project::Kind.folder_key(id)
+      key = Project::PanelLayout.folder_key(id)
       (!editing? && !panel_layout.visible?(key)) || panel_layout.view_for(key) == "browser"
     end
   end
@@ -362,7 +362,7 @@ class Project::Hub
     skipped = dirs_without_tiles.flat_map(&:subtree_dir_ids).to_set
     owner = {}
     listing.tree.each do |dir|
-      key = Project::Kind.folder_key(dir.node_id)
+      key = Project::PanelLayout.folder_key(dir.node_id)
       next if skipped.include?(dir.node_id) || !panel_layout.stacked?(key)
 
       stacking_dirs(dir, skipped).each { |id| owner[id] = key }

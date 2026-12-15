@@ -63,6 +63,6 @@ module Project::Publication::HiddenFolders
     return @hidden_dirs[dir_id] if @hidden_dirs.key?(dir_id)
 
     depth_one = self.class.depth_one_dir(dir_id, tree:, folder_node_id: listing.folder_id)
-    @hidden_dirs[dir_id] = !depth_one.nil? && layout.hidden?(Project::Kind.folder_key(depth_one))
+    @hidden_dirs[dir_id] = !depth_one.nil? && layout.hidden?(Project::PanelLayout.folder_key(depth_one))
   end
 end

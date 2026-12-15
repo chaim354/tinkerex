@@ -187,7 +187,7 @@ module Web
     # ONE SETTING FOR THE WHOLE PROJECT (2026-11-24): the per-panel switch is gone, and whether a
     # panel stacks is Project#stacking? — the project's own choice, else the owner's default.
     test "a project's folder panel draws its stacks, and the project's setting turns them off" do
-      key = Project::Kind.folder_key(laser.node_id)
+      key = Project::PanelLayout.folder_key(laser.node_id)
       get project_path(@project)
       assert_response :success
       panel = css_select("section[id='#{key}']").sole
@@ -206,12 +206,12 @@ module Web
       assert_select "section[id=?] .stack-item", key, 0
       # With the project's stacks off, laser's backup is back in Backups, and no other panel stacks.
       assert_select "#attachments .attachment-group summary", text: /Backups/
-      assert_select "section[id=?] .stack-item", Project::Kind.folder_key(@dirs.fetch("design").node_id), 0,
+      assert_select "section[id=?] .stack-item", Project::PanelLayout.folder_key(@dirs.fetch("design").node_id), 0,
                     "the setting is the whole project's, not one panel's"
     end
 
     test "a project with no choice of its own follows the account's default" do
-      key = Project::Kind.folder_key(laser.node_id)
+      key = Project::PanelLayout.folder_key(laser.node_id)
       @user.update!(stack_versions: false)
       get project_path(@project)
       assert_select "section[id=?] .stack-item", key, 0
@@ -222,7 +222,7 @@ module Web
     end
 
     test "the panels door no longer takes a stack switch" do
-      patch project_panels_path(@project), params: { stack: { Project::Kind.folder_key(laser.node_id) => "0" } }
+      patch project_panels_path(@project), params: { stack: { Project::PanelLayout.folder_key(laser.node_id) => "0" } }
       assert_response :bad_request
       assert_nil @project.reload.panels
     end

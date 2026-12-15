@@ -13,7 +13,7 @@ class Project::LayoutDocument
         # A tab is two lines: `next out` leaves before the width/view/hidden tail, which a tab lacks.
         if e["kind"] == "tab"
           out["tab"] = e["name"]
-          out["id"] = e["key"].delete_prefix(Project::Kind::TAB_PREFIX) unless new_key?(e["key"])
+          out["id"] = e["key"].delete_prefix(Project::PanelLayout::TAB_PREFIX) unless new_key?(e["key"])
           next out
         end
         if @layout.folder?(e["key"])

@@ -94,7 +94,7 @@ class Project::LayoutDocument
           base_entry = current[key] || { "key" => key, "kind" => "tab", "name" => nil }
           listed << [ key, apply_tab(base_entry, raw, source, n, errors) ]
         else
-          base_entry = current[key] || { "key" => key, "hidden" => false, "width" => Project::Kind.default_width(key) }
+          base_entry = current[key] || { "key" => key, "hidden" => false, "width" => Project::PanelLayout.default_width(key) }
           listed << [ key, apply(base_entry, raw, key, n, notes, errors) ]
         end
       end
@@ -111,8 +111,8 @@ class Project::LayoutDocument
         as_written = tabs.find { |e| e["name"].to_s.downcase == dup.first }["name"]
         return Result.new(draft: draft, notes: notes, errors: [ "Two tabs are named “#{as_written}”; tab names must differ." ])
       end
-      if tabs.size > Project::Kind::TAB_CAP
-        return Result.new(draft: draft, notes: notes, errors: [ "This page can hold #{Project::Kind::TAB_CAP} tabs; this would leave #{tabs.size}." ])
+      if tabs.size > Project::PanelLayout::TAB_CAP
+        return Result.new(draft: draft, notes: notes, errors: [ "This page can hold #{Project::PanelLayout::TAB_CAP} tabs; this would leave #{tabs.size}." ])
       end
       Result.new(draft: { "layout" => VERSION, "page" => page_out, "panels" => ordered }, notes: notes, errors: errors)
     end
@@ -133,13 +133,13 @@ class Project::LayoutDocument
         # By id, then by name, then new. `current` is the base draft, so an unsaved tab is
         # matchable by name too.
         id = raw["id"].to_s
-        return [ Project::Kind.tab_key(id), "tab" ] if id.present? && current[Project::Kind.tab_key(id)]&.dig("kind") == "tab"
+        return [ Project::PanelLayout.tab_key(id), "tab" ] if id.present? && current[Project::PanelLayout.tab_key(id)]&.dig("kind") == "tab"
 
         name = text(raw["tab"])
         twin = name.empty? ? nil : current.values.find { |e| e["kind"] == "tab" && e["name"].to_s.casecmp?(name) }
         return [ twin["key"], "tab" ] if twin
 
-        return [ Project::Kind.tab_key("new-#{allocate.call}"), "tab" ]
+        return [ Project::PanelLayout.tab_key("new-#{allocate.call}"), "tab" ]
       end
       if raw.key?("panel")
         key = raw["panel"].to_s
@@ -152,7 +152,7 @@ class Project::LayoutDocument
       if raw.key?("folder")
         name = raw["folder"].to_s
         id = @names.key(name)
-        return [ Project::Kind.folder_key(id), nil ] if id && @layout.order.include?(Project::Kind.folder_key(id))
+        return [ Project::PanelLayout.folder_key(id), nil ] if id && @layout.order.include?(Project::PanelLayout.folder_key(id))
 
         notes << "This project has no folder named “#{name}”; that entry was skipped."
         return nil
@@ -211,7 +211,7 @@ class Project::LayoutDocument
       e = base.dup
       if raw.key?("title")
         title = text(raw["title"])
-        errors << "Entry #{n}: the title is over #{Project::Kind::TITLE_MAX} characters." if title.length > Project::Kind::TITLE_MAX
+        errors << "Entry #{n}: the title is over #{Project::PanelLayout::TITLE_MAX} characters." if title.length > Project::PanelLayout::TITLE_MAX
         if title.empty?
           e.delete("title")
         else
@@ -220,7 +220,7 @@ class Project::LayoutDocument
       end
       if raw.key?("intro")
         intro = text(raw["intro"])
-        errors << "Entry #{n}: the intro is over #{Project::Kind::INTRO_MAX} characters." if intro.length > Project::Kind::INTRO_MAX
+        errors << "Entry #{n}: the intro is over #{Project::PanelLayout::INTRO_MAX} characters." if intro.length > Project::PanelLayout::INTRO_MAX
         if intro.empty?
           e.delete("intro")
         else
@@ -229,7 +229,7 @@ class Project::LayoutDocument
       end
       if raw.key?("width")
         width = raw["width"].to_s
-        if Project::Kind::WIDTHS.include?(width)
+        if Project::PanelLayout::WIDTHS.include?(width)
           e["width"] = width
         else
           errors << "Entry #{n}: width must be full or half."
@@ -239,7 +239,7 @@ class Project::LayoutDocument
       # offers none. Accepted cost: a hand-typed bare `view:` silently does nothing.
       if raw.key?("view") && !raw["view"].nil?
         view = raw["view"].to_s
-        offered = Project::Kind.offered_views(key)
+        offered = Project::PanelLayout.offered_views(key)
         if offered.empty?
           errors << "Entry #{n}: #{label(key)} has no view."
         elsif offered.include?(view)
@@ -251,7 +251,7 @@ class Project::LayoutDocument
       if raw.key?("hidden")
         hidden = raw["hidden"]
         if [ true, false ].include?(hidden)
-          if hidden && Project::Kind::ALWAYS.include?(key)
+          if hidden && Project::PanelLayout::ALWAYS.include?(key)
             notes << "#{label(key)} is always shown; `hidden` was ignored."
             e["hidden"] = false
           else
@@ -269,7 +269,7 @@ class Project::LayoutDocument
     def apply_tab(base, raw, source, n, errors)
       name = text(source == :yaml ? raw["tab"] : raw["name"])
       errors << "Entry #{n}: a tab needs a name." if name.empty?
-      errors << "Entry #{n}: the tab name is over #{Project::Kind::TAB_NAME_MAX} characters." if name.length > Project::Kind::TAB_NAME_MAX
+      errors << "Entry #{n}: the tab name is over #{Project::PanelLayout::TAB_NAME_MAX} characters." if name.length > Project::PanelLayout::TAB_NAME_MAX
       { "key" => base["key"], "kind" => "tab", "name" => name.presence }
     end
 

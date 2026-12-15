@@ -52,7 +52,7 @@
 %>
 <% view = @hub.panel_layout.view_for("attachments") %>
 <%# `id="attachments"`: the view toggle below redirects to this panel's anchor, and a dead anchor
-    is worse than no panel (Project::Kind's own argument for ALWAYS; found in review).
+    is worse than no panel (Project::PanelLayout's own argument for ALWAYS; found in review).
     IT IS ALSO WHAT A VIEW SWITCH REPLACES (2026-11-16): the stream ProjectsController#show answers
     a press with targets this section by its layout key, so the id and the key must stay one. %>
 <section class="panel attachments-panel" id="attachments">

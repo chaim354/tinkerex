@@ -174,7 +174,7 @@ class Project::FolderListing
   #
   # `shelf` is the folder's Shelf::Catalog::Entry by name, or nil. Order: ungrouped folders first
   # by name, then each group's folders together by group position, so a group's panels are adjacent
-  # by default. A maker's saved order still wins (Project::Kind.stored_order). One memoised query.
+  # by default. A maker's saved order still wins (Project::PanelLayout.stored_order). One memoised query.
   #
   # Built off the walk, not `tree`, because the layout is built from this and the rows must not
   # load before #shown!.

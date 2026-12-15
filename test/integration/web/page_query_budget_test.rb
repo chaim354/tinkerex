@@ -187,7 +187,7 @@ module Web
       # with N below. The three views are three different bodies — `browser` is one empty div,
       # `tiles` is a cell per file, `list` is projects/_file_rows — and only a stored override
       # reaches the third, because a plain folder defaults to tiles and a repository to the browser
-      # (Project::Kind.default_view). Without this panel `_file_rows` renders on this page in
+      # (Project::PanelLayout.default_view). Without this panel `_file_rows` renders on this page in
       # no view at all and a per-row lookup inside it would be invisible here. ONE folder growing in
       # FILES rather than one per iteration: what a row partial can cost is per ROW, and the number
       # of list PANELS is already covered by the tiles ones below.
@@ -456,7 +456,7 @@ module Web
       sign_in = -> { sign_in_web!(@user, password: PASSWORD) }
 
       measure = lambda do |n|
-        keys = (1..n).map { |i| Project::Kind.tab_key(format("%012x", i)) }
+        keys = (1..n).map { |i| Project::PanelLayout.tab_key(format("%012x", i)) }
         order = [ "attachments", "photos" ] +
                 keys.flat_map.with_index { |k, i| [ k, Project::PANELS[2 + i] ].compact } + %w[publish]
         project.update!(panels: { "order" => order.uniq, "titles" => keys.to_h { |k| [ k, "T#{k.last(2)}" ] } })
@@ -1019,7 +1019,7 @@ module Web
                               -> { add_stacks!("ps", SMALL, parent: laser); add_stacks!("pr", SMALL, parent: folder) },
                               -> { add_stacks!("pl", LARGE - SMALL, parent: laser); add_stacks!("pq", LARGE - SMALL, parent: folder) },
                               "projects#show (stacked)")
-      assert_select "section[id=?] .stack-item", Project::Kind.folder_key(laser.node_id), LARGE
+      assert_select "section[id=?] .stack-item", Project::PanelLayout.folder_key(laser.node_id), LARGE
     end
 
     test "search#index with version stacks does not grow with stacks or their members" do

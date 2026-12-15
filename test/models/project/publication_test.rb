@@ -30,7 +30,7 @@ class PublicProjectTest < ActiveSupport::TestCase
     assert_includes loose, "README.md"
     assert_not_includes loose, ".env"
 
-    models = pub.folder_dir(Project::Kind.folder_key(@f[:models].node_id))
+    models = pub.folder_dir(Project::PanelLayout.folder_key(@f[:models].node_id))
     names = pub.folder_sections(models).map(&:first)
     # FOLDER-RELATIVE, not the library path: a visitor never reads "Projects/desk-lamp/…".
     assert_equal 2, names.size, "the panel's own rows, then its nested deep/"
@@ -308,7 +308,7 @@ class PublicProjectTest < ActiveSupport::TestCase
       node.update!(content_hash: "h-#{node.node_id}")
       ready_preview!(@user, node)
     end
-    @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:models].node_id) ] })
+    @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
     page = pub
 
     assert_equal %w[README.md driver.kicad_sch firmware/README.md photos/pic.png],
@@ -339,7 +339,7 @@ class PublicProjectTest < ActiveSupport::TestCase
     nested_pic = make_file!(@user, "nested.jpg", @f[:deep], body: PNG_BYTES)
     nested_repo = make_dir!(@user, "fw", @f[:deep])
     make_dir!(@user, Library::RepoMetadata::DIR_NAME, nested_repo)
-    @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:models].node_id) ] })
+    @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
     @user.nodes.find_by!(node_id: @f[:folder].parent_node_id).update_columns(deleted: true)
     page = pub
 

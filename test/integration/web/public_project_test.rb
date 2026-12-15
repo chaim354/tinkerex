@@ -361,7 +361,7 @@ module Web
     end
 
     # THE ORDER IS THE MAKER'S OWN, AND THE DEFAULT PUTS THE FOLDERS AFTER FILES IN DISK ORDER —
-    # the arrangement a maker who has never touched the chooser gets (Project::Kind's
+    # the arrangement a maker who has never touched the chooser gets (Project::PanelLayout's
     # after-Files rule), read here off the rendered page rather than off the layout.
     test "each depth-one subfolder is its own panel, after Files and in disk order" do
       get path
@@ -412,7 +412,7 @@ module Web
       assert_select ".repo-browser", count: 0
       assert_select "[data-controller*=filebrowser]", count: 0
 
-      @project.update!(panels: { "views" => { Project::Kind.folder_key(@f[:models].node_id) => "browser" } })
+      @project.update!(panels: { "views" => { Project::PanelLayout.folder_key(@f[:models].node_id) => "browser" } })
 
       get path
       models = css_select("section.folder-panel").find { |s| s.css("h2").text == "models" }
@@ -422,7 +422,7 @@ module Web
     end
 
     test "a stored view of list renders that panel as a table and leaves the others as tiles" do
-      @project.update!(panels: { "views" => { Project::Kind.folder_key(@f[:models].node_id) => "list" } })
+      @project.update!(panels: { "views" => { Project::PanelLayout.folder_key(@f[:models].node_id) => "list" } })
 
       get path
 
@@ -437,7 +437,7 @@ module Web
     # The FILES go with it, nested ones included; the direct link still delivers, which is that
     # suite's half.
     test "a hidden folder panel and its whole subtree are absent from the visitor's page" do
-      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:models].node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
 
       get path
 
@@ -448,7 +448,7 @@ module Web
     end
 
     test "a stored order can lift a folder panel above the build log" do
-      key = Project::Kind.folder_key(@f[:firmware].node_id)
+      key = Project::PanelLayout.folder_key(@f[:firmware].node_id)
       @project.update!(panels: { "order" => [ key, "build_log", "attachments" ] })
 
       get path
@@ -489,7 +489,7 @@ module Web
     # pictures one panel down. The entry photo lives outside the folder and stays.
     test "a hidden folder's images are not in the visitor's Photos panel" do
       photos_dir = @user.nodes.present.find_by!(name: "photos", kind: "dir")
-      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(photos_dir.node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(photos_dir.node_id) ] })
 
       get path
 
@@ -503,7 +503,7 @@ module Web
     # library path, the README and a public link into the folder), the Schematics panel (whose
     # first row is the KiCanvas embed's file) and the hero (the page's largest picture).
     test "a hidden repository folder shows no repo card to a visitor" do
-      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:firmware].node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:firmware].node_id) ] })
 
       get path
 
@@ -514,7 +514,7 @@ module Web
     test "a hidden folder's board leaves the visitor's Schematics panel and its embed" do
       make_file!(@user, "board.kicad_sch", @f[:models], body: "(kicad_sch (version 1))")
       Library::Scanner.call(@user, root: @root.to_s)
-      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:models].node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
 
       get path
 
@@ -526,7 +526,7 @@ module Web
     test "a hidden folder's image is not the visitor's hero" do
       photos_dir = @user.nodes.present.find_by!(name: "photos", kind: "dir")
       @project.update_column(:cover_node_id, @f[:pic].node_id)
-      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(photos_dir.node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(photos_dir.node_id) ] })
 
       get path
 
@@ -549,7 +549,7 @@ module Web
       end
       late = make_file!(@user, "z.jpg", @f[:photos], body: PublicFixture::PNG_BYTES)
       @project.update_column(:cover_node_id, late.node_id)
-      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:photos].node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:photos].node_id) ] })
       assert_nil Project::FolderListing.new(@user, @project.reload).row_for(late.node_id),
                  "the precondition: the capped listing does not hold the picture"
 
@@ -571,7 +571,7 @@ module Web
     test "a visit backfills thumbnails for what the page paints, never a hidden folder's file or a backup" do
       backup = make_file!(@user, "sign_backup.lbrn2", @f[:folder], body: "<LightBurnProject/>")
       [ @f[:pic], @f[:deep_file], backup ].each { |node| node.update!(content_hash: "h-#{node.node_id}") }
-      @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:models].node_id) ] })
+      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
 
       get path
 
@@ -902,8 +902,8 @@ module Web
       make_file!(@user, "base.stl", models, body: "solid base")
       project.build_log_entries.create!(user: @user, body: "Cut the base tonight.",
                                         logged_at: Time.zone.local(2026, 5, 1, 12, 0, 0))
-      folder_key = Project::Kind.folder_key(models.node_id)
-      # BOTH WIDTHS ARE THE OPPOSITE OF THEIR DEFAULT (Project::Kind.default_width: a folder is full,
+      folder_key = Project::PanelLayout.folder_key(models.node_id)
+      # BOTH WIDTHS ARE THE OPPOSITE OF THEIR DEFAULT (Project::PanelLayout.default_width: a folder is full,
       # build_log is half), so each assertion below fails if the width class is written from the
       # default rather than from the maker's own layout.
       project.update!(panels: { "titles" => { folder_key => "Prints", "build_log" => "Diary" },
