@@ -63,6 +63,9 @@
         that folder is the page's own subject, where a subfolder's path is the news. %>
     <%= link_to dir.path, files_path(folder: dir.node_id), class: "panel-path mono muted" %>
     <% if dir.repo? %><span class="badge">repo</span><% end %>
+    <%# SAID ON THE FOLDER, where its files are: the Publishing tab's checklist
+        (Project#hidden_folder_ids) is what leaves it off the visitor's page and the bundle. %>
+    <% if @project.folder_hidden?(dir.node_id) %><span class="muted folder-panel-unpublished">Hidden from the public page</span><% end %>
     <div class="panel-actions">
       <% if dir.repo? %>
         <%= link_to "Commits", repo_commit_path(dir.node_id), class: "linkbtn", data: { turbo_prefetch: false } %>

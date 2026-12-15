@@ -437,7 +437,7 @@ module Web
     # The FILES go with it, nested ones included; the direct link still delivers, which is that
     # suite's half.
     test "a hidden folder panel and its whole subtree are absent from the visitor's page" do
-      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
+      @project.update!(hidden_folder_ids: [ @f[:models].node_id ])
 
       get path
 
@@ -445,6 +445,21 @@ module Web
       [ @f[:base], @f[:deep_file] ].each do |node|
         assert_select "a[href=?]", public_file_view_path("ada", @project.slug, node.node_id), count: 0
       end
+
+      get public_file_path("ada", @project.slug, @f[:deep_file].node_id)
+      assert_response :success, "hidden is not unpermitted: the file still answers its own link"
+    end
+
+    # HIDING A FOLDER'S PANEL IN THE LAYOUT EDITOR ARRANGES THE MAKER'S PAGE ONLY. The Publishing
+    # tab's list (Project#hidden_folder_ids) is what takes a folder off this page, so a layout save
+    # can never publish or unpublish one.
+    test "a folder whose panel is hidden in the layout only is still on the visitor's page" do
+      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
+
+      get path
+
+      assert_equal %w[firmware models photos], css_select("section.folder-panel h2").map(&:text)
+      assert_select "a[href=?]", public_file_view_path("ada", @project.slug, @f[:base].node_id)
     end
 
     test "a stored order can lift a folder panel above the build log" do
@@ -489,7 +504,7 @@ module Web
     # pictures one panel down. The entry photo lives outside the folder and stays.
     test "a hidden folder's images are not in the visitor's Photos panel" do
       photos_dir = @user.nodes.present.find_by!(name: "photos", kind: "dir")
-      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(photos_dir.node_id) ] })
+      @project.update!(hidden_folder_ids: [ photos_dir.node_id ])
 
       get path
 
@@ -503,7 +518,7 @@ module Web
     # library path, the README and a public link into the folder), the Schematics panel (whose
     # first row is the KiCanvas embed's file) and the hero (the page's largest picture).
     test "a hidden repository folder shows no repo card to a visitor" do
-      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:firmware].node_id) ] })
+      @project.update!(hidden_folder_ids: [ @f[:firmware].node_id ])
 
       get path
 
@@ -514,7 +529,7 @@ module Web
     test "a hidden folder's board leaves the visitor's Schematics panel and its embed" do
       make_file!(@user, "board.kicad_sch", @f[:models], body: "(kicad_sch (version 1))")
       Library::Scanner.call(@user, root: @root.to_s)
-      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
+      @project.update!(hidden_folder_ids: [ @f[:models].node_id ])
 
       get path
 
@@ -526,7 +541,7 @@ module Web
     test "a hidden folder's image is not the visitor's hero" do
       photos_dir = @user.nodes.present.find_by!(name: "photos", kind: "dir")
       @project.update_column(:cover_node_id, @f[:pic].node_id)
-      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(photos_dir.node_id) ] })
+      @project.update!(hidden_folder_ids: [ photos_dir.node_id ])
 
       get path
 
@@ -549,7 +564,7 @@ module Web
       end
       late = make_file!(@user, "z.jpg", @f[:photos], body: PublicFixture::PNG_BYTES)
       @project.update_column(:cover_node_id, late.node_id)
-      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:photos].node_id) ] })
+      @project.update!(hidden_folder_ids: [ @f[:photos].node_id ])
       assert_nil Project::FolderListing.new(@user, @project.reload).row_for(late.node_id),
                  "the precondition: the capped listing does not hold the picture"
 
@@ -571,7 +586,7 @@ module Web
     test "a visit backfills thumbnails for what the page paints, never a hidden folder's file or a backup" do
       backup = make_file!(@user, "sign_backup.lbrn2", @f[:folder], body: "<LightBurnProject/>")
       [ @f[:pic], @f[:deep_file], backup ].each { |node| node.update!(content_hash: "h-#{node.node_id}") }
-      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
+      @project.update!(hidden_folder_ids: [ @f[:models].node_id ])
 
       get path
 

@@ -188,6 +188,10 @@ class Project::FolderListing
   # names the panels before the rows load.
   def panel_folder_names = depth_one.to_h { |d| [ d.node_id, d.name ] }
 
+  # The project folder's own subfolders, by name: `[[node_id, name], …]`. Off the walk, so it
+  # loads no row.
+  def subfolders = depth_one.map { |dir| [ dir.node_id, dir.name ] }
+
   # The dirs from one walked dir down to another beneath it, both ends included; [from] when equal,
   # nil when `to_id` is not beneath `from_id` in the walk. Answers before the rows load; a panel's
   # `?at=` that this cannot place falls back to the panel's own folder rather than a 404. The walk

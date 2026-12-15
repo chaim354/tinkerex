@@ -359,6 +359,23 @@ module Web
       assert_redirected_to edit_layout_project_path(@project)
     end
 
+    # WHICH FOLDERS A VISITOR SEES IS NOT THE LAYOUT'S (Project#hidden_folder_ids). A Save that shows
+    # the folder's panel and a Reset that clears every map must both leave it off the public page:
+    # a layout write that touched the column would publish a folder the maker never chose to.
+    test "Save and Reset leave the folders left off the public page as they were" do
+      @project.update!(hidden_folder_ids: [ @models.node_id ])
+
+      draft = { layout: 1, panels: [ { key: models_key, hidden: false, width: "full" } ] }
+      patch project_panels_path(@project), params: { layout: draft.to_json }
+      assert_redirected_to project_path(@project)
+      assert_equal [ @models.node_id ], @project.reload.hidden_folder_ids, "Save left the list alone"
+
+      delete project_panels_path(@project)
+      assert_redirected_to project_path(@project)
+      assert_nil @project.reload[:panels], "the control: Reset did clear the layout"
+      assert_equal [ @models.node_id ], @project.hidden_folder_ids, "Reset left the list alone"
+    end
+
     test "a bare PATCH with neither a view nor a document is a 400, and Reset clears every map" do
       patch project_panels_path(@project)
       assert_response :bad_request

@@ -308,9 +308,15 @@ class PublicProjectTest < ActiveSupport::TestCase
       node.update!(content_hash: "h-#{node.node_id}")
       ready_preview!(@user, node)
     end
-    @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
+    @project.update!(hidden_folder_ids: [ @f[:models].node_id ])
     page = pub
 
+    shown = page.shown_rows.map(&:node_id)
+    assert_includes shown, @f[:pic].node_id, "the control: a visible folder's file is shown"
+    assert_not_includes shown, @f[:base].node_id
+    assert_not_includes shown, @f[:deep_file].node_id
+    assert_not_includes page.visible_panels, Project::PanelLayout.folder_key(@f[:models].node_id)
+    assert_includes page.visible_panels, Project::PanelLayout.folder_key(@f[:photos].node_id)
     assert_equal %w[README.md driver.kicad_sch firmware/README.md photos/pic.png],
                  page.bundle_files.map(&:path), "nothing under models/ is in the zip, nested files included"
     assert_nil page.bundle_path_for(@f[:deep_file].node_id), "a hidden file has no path in the zip"
@@ -327,6 +333,22 @@ class PublicProjectTest < ActiveSupport::TestCase
     [ @f[:deep_file], nested_pic, board ].each { |node| assert page.permits?(node), node.name }
   end
 
+  # HIDING A FOLDER'S PANEL IN THE LAYOUT EDITOR ARRANGES THE MAKER'S PAGE AND PUBLISHES NOTHING:
+  # which folders a visitor sees is Project#hidden_folder_ids alone. A fixed panel the layout hides
+  # is still hidden from visitors, the control that the layout is being read at all.
+  test "a folder hidden in the layout only stays on the visitor's page and in the bundle" do
+    key = Project::PanelLayout.folder_key(@f[:models].node_id)
+    @project.update!(panels: { "hidden" => [ key, "bom" ] })
+    page = pub
+
+    assert page.layout.hidden?(key), "the precondition: the layout does hide the panel"
+    assert_includes page.visible_panels, key
+    assert page.panel_visible?(key)
+    assert_not page.panel_visible?("bom"), "the control: a fixed panel the layout hides stays hidden"
+    assert_includes page.shown_rows.map(&:node_id), @f[:deep_file].node_id
+    assert_includes page.bundle_files.map(&:path), "models/base.stl"
+  end
+
   # HIDING IS DECIDED FROM THE PROJECT FOLDER DOWN, NEVER FROM THE LIBRARY ROOT (review of #430).
   # A dir ABOVE the project folder can go missing from the catalog while the folder stays live:
   # here `Projects/` is tombstoned. Every row's chain to the root is then broken, and
@@ -339,7 +361,7 @@ class PublicProjectTest < ActiveSupport::TestCase
     nested_pic = make_file!(@user, "nested.jpg", @f[:deep], body: PNG_BYTES)
     nested_repo = make_dir!(@user, "fw", @f[:deep])
     make_dir!(@user, Library::RepoMetadata::DIR_NAME, nested_repo)
-    @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
+    @project.update!(hidden_folder_ids: [ @f[:models].node_id ])
     @user.nodes.find_by!(node_id: @f[:folder].parent_node_id).update_columns(deleted: true)
     page = pub
 

@@ -135,9 +135,10 @@
 
 <%#
   THE PANELS, IN THE OWNER'S OWN ORDER (stage 4, S4-7; story 6.5). The visitor sees the page the
-  maker arranged: a panel they hid is hidden here too, and a panel they moved is moved here too --
-  one layout, read off the project through Project::Publication#visible_panels, so the maker's page
-  and a visitor's cannot disagree about what is hidden.
+  maker arranged: a fixed panel they hid is hidden here too, and a panel they moved is moved here
+  too -- one layout, read off the project through Project::Publication#visible_panels. A FOLDER is
+  the exception: hiding its panel in the editor arranges the maker's own page only, and a folder
+  leaves this page when the Publishing tab lists it (Project#hidden_folder_ids).
 
   THE MAP IS THE WHOLE DEFINITION OF "HAS A PUBLIC FACE". `tasks`, `sheets` and `publish` are
   absent from it and are therefore absent from a visitor's page WHATEVER the order says, which is
@@ -166,8 +167,8 @@
 
   A FOLDER KEY IS THE THIRD BRANCH (2026-09-08, folder panels; spec §5). Every DEPTH-ONE subfolder
   of the project folder is a panel of its own, in the maker's own order, with the view the maker
-  chose — so `attachments` above is the folder ROOT alone (spec decision 4) and a hidden folder
-  leaves this page entirely, along with the bundle. The key carries the node id, `pub.folder_dir`
+  chose — so `attachments` above is the folder ROOT alone (spec decision 4), and a folder the
+  Publishing tab hides leaves this page entirely, along with the bundle. The key carries the node id, `pub.folder_dir`
   resolves it against the same listing the layout was built from, and the map below never sees it.
 %>
 <% public_panels = { "readme"      => "public/projects/readme",

@@ -228,9 +228,13 @@ class ProjectsController < ApplicationController
   #
   # `description` IS NOT PERMITTED EITHER (2026-12-11): the README is the description. The column
   # stays, written by the v1 API, and Readme.template_for starts a new README from it.
+  #
+  # `hidden_folder_ids` is the Publishing tab's checklist, which always sends the key (an empty
+  # field first); the Details form sends none, so saving it leaves the list alone.
   def project_params
     attrs = params.require(:project).permit(:name, :cover_node_id, :tag_list,
-                                            :visibility, :license, :autofile, :stack_versions)
+                                            :visibility, :license, :autofile, :stack_versions,
+                                            hidden_folder_ids: [])
     attrs[:cover_node_id] = nil if params[:project][:cover_clear] == "1"
     # "Use my default" is blank and must store NULL, never false: NULL follows the owner's setting
     # (Project#stacking?).

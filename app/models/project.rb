@@ -144,7 +144,7 @@ class Project < ApplicationRecord
 
   # The page's layout: the default arrangement with the project's overrides on top. The maker's page,
   # the panel slots and Project::Publication all read this, so the maker's page and a visitor's
-  # cannot disagree about what is hidden.
+  # cannot disagree about the arrangement. Which folders a visitor sees is #hidden_folder_ids.
   #
   # Not memoized: a memo on a mutable attribute goes stale for a caller that writes `panels` and
   # reads the layout back in the same request, which Projects::PanelsController does.
@@ -154,6 +154,20 @@ class Project < ApplicationRecord
   # passed by a caller, so no page can draw stacks against a different answer than #stacking?.
   def panel_layout(folders: [], root_repo: false) =
     Project::PanelLayout.layout_for(overrides: self[:panels], folders:, root_repo:, stacks: stacking?)
+
+  # The top-level folders left off the public page and the bundle, as folder node ids. Its own
+  # column, never part of `panels`: a layout save, a reset and pasted layout text must not be able
+  # to publish a folder. The read is total, like `panels`: the column is JSON nothing validates.
+  # An id naming no current folder hides nothing, and a folder the list does not name is public.
+  HIDDEN_FOLDER_CAP = 200
+
+  def hidden_folder_ids = Array(self[:hidden_folder_ids]).grep(String)
+
+  def hidden_folder_ids=(ids)
+    self[:hidden_folder_ids] = Array(ids).map(&:to_s).reject(&:blank?).uniq.first(HIDDEN_FOLDER_CAP)
+  end
+
+  def folder_hidden?(node_id) = hidden_folder_ids.include?(node_id.to_s)
 
   # The project's own choice when it made one, the owner's default otherwise. Not
   # `stack_versions?`: that is ActiveRecord's query method, where nil reads false.

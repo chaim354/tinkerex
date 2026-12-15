@@ -56,7 +56,8 @@ class Project::Publication
   def folder_dir(key) = listing.tree.find { |dir| dir.node_id == layout.folder_id(key) }
 
   # The owner's panel layout, honoured for a visitor. Delegated rather than recomputed, so the
-  # maker's page and a visitor's cannot disagree about what is hidden.
+  # maker's page and a visitor's cannot disagree about the arrangement or which fixed panels are
+  # hidden. Which folders a visitor sees is not the layout's: see #visible_panels.
   #
   # Which panels have a public face is the template's question: public/projects/_page.html.erb's
   # partial map, whose absent keys define "private only".
@@ -66,7 +67,14 @@ class Project::Publication
   # totality rule would silently drop those panels from the visitor's page.
   def layout = @layout ||= project.panel_layout(folders: listing.panel_folders, root_repo: listing.root_repo?)
 
-  def visible_panels = layout.visible
+  # The layout's order, tabs kept, minus the fixed panels the layout hides and the folder panels
+  # the project hides (Project#hidden_folder_ids). A folder panel hidden in the layout editor stays
+  # here: hiding one there arranges the maker's own page, and publishing is the Publishing tab's.
+  def visible_panels
+    @visible_panels ||= layout.order.reject do |key|
+      layout.folder?(key) ? project.folder_hidden?(layout.folder_id(key)) : layout.hidden?(key)
+    end
+  end
 
   # Step one of the README: read and parse, so `#thumbs` can fold its image regions into the page's
   # one thumbnail query. `defined?` because nil (no README) is a real answer.
@@ -223,8 +231,9 @@ class Project::Publication
   end
 
   # Whether one panel has a public face, asked by the documents beside the page (the feed, the
-  # bundle manifest, the BOM CSV). A panel the maker hid must be hidden from those too.
-  def panel_visible?(key) = layout.visible?(key.to_s)
+  # bundle manifest, the BOM CSV). A panel the maker hid must be hidden from those too. It reads
+  # #visible_panels, so a folder key gets the project's answer rather than the layout's.
+  def panel_visible?(key) = visible_panels.include?(key.to_s)
 
   private
 

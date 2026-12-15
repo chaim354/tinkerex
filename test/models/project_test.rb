@@ -270,4 +270,33 @@ class ProjectTest < ActiveSupport::TestCase
 
     assert_equal "mdl", project.cover_node_id
   end
+
+  # THE READ IS TOTAL, like `panels`: the column is JSON nothing validates, so a console or a
+  # migration can store anything. A Hash, a number or nil must read as a list of ids, never raise.
+  test "hidden_folder_ids reads nil, a Hash and a non-string member as a list of string ids" do
+    project = @user.projects.create!(name: "Lamp")
+
+    project.update_column(:hidden_folder_ids, nil)
+    assert_equal [], project.reload.hidden_folder_ids
+    project.update_column(:hidden_folder_ids, { "folder" => "abc" })
+    assert_equal [], project.reload.hidden_folder_ids
+    project.update_column(:hidden_folder_ids, [ "abc", 7, nil ])
+    assert_equal %w[abc], project.reload.hidden_folder_ids
+    assert project.folder_hidden?("abc")
+    assert_not project.folder_hidden?("7")
+  end
+
+  # The checklist sends an empty first value so unticking every box clears the list; that blank,
+  # a repeated id and a list past the cap must not reach the column.
+  test "hidden_folder_ids= drops blanks and duplicates and keeps at most the cap" do
+    project = @user.projects.create!(name: "Lamp", hidden_folder_ids: [ "", "abc", "abc", nil, "def" ])
+    assert_equal %w[abc def], project.reload.hidden_folder_ids
+
+    project.update!(hidden_folder_ids: [ "" ])
+    assert_equal [], project.reload.hidden_folder_ids
+
+    many = (1..(Project::HIDDEN_FOLDER_CAP + 5)).map { |i| "d-#{i}" }
+    project.update!(hidden_folder_ids: many)
+    assert_equal many.first(Project::HIDDEN_FOLDER_CAP), project.reload.hidden_folder_ids
+  end
 end

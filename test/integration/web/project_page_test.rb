@@ -692,6 +692,20 @@ module Web
       assert_select "section.folder-panel[id=?] .panel-head .mono.muted", folder_key("d-firmware"), text: "1 file"
     end
 
+    # SAID ON THE FOLDER: the Publishing tab's list (Project#hidden_folder_ids) takes a folder off the
+    # visitor's page, so the maker's own panel for it says so, and no other panel does.
+    test "a folder left off the public page says so in its panel head" do
+      project = folder_panel_project!
+      project.update!(hidden_folder_ids: [ "d-models" ])
+
+      get project_path(project)
+
+      assert_select "section.folder-panel[id=?] .panel-head .folder-panel-unpublished", folder_key("d-models"),
+                    text: "Hidden from the public page"
+      assert_select "section.folder-panel[id=?] .folder-panel-unpublished", folder_key("d-firmware"), 0
+      assert_select ".folder-panel-unpublished", 1
+    end
+
     # THE DEFAULT VIEW IS WHAT THE PANEL IS (Project::PanelLayout.default_view): a working tree opens
     # in the Finder browser, everything else in tiles. Both halves in one test, because the pair is
     # what "defaults reproduce today's page" means.

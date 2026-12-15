@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_15_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_140000) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -399,6 +399,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_130000) do
     t.integer "user_id", null: false
     t.string "visibility", default: "private", null: false
     t.boolean "stack_versions"
+    t.json "hidden_folder_ids"
     t.index ["unlisted_token"], name: "index_projects_on_unlisted_token", unique: true
     t.index ["user_id", "folder_node_id"], name: "index_projects_on_user_id_and_folder_node_id", unique: true, where: "folder_node_id IS NOT NULL"
     t.index ["user_id", "slug"], name: "index_projects_on_user_id_and_slug", unique: true

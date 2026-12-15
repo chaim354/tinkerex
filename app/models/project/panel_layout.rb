@@ -17,8 +17,9 @@
 #   * A folder the stored order does not name lands right after `attachments`, in disk order,
 #     never appended after the stored keys: Files is the folder's root, so its subfolders read
 #     next.
-#   * A folder is hideable; `ALWAYS` is not. Hiding a folder also removes it from the visitor's
-#     page and the bundle.
+#   * A folder is hideable; `ALWAYS` is not. Hiding a folder panel arranges the maker's own page
+#     only: which folders a visitor sees, and which go in the bundle, is
+#     Project#hidden_folder_ids (Project::Publication#visible_panels), never this.
 #   * `views`, `widths`, `titles` and `intros` are per panel. A key outside the vocabulary or a
 #     value outside its set is dropped, never raised on. #view_for falls back to the folder's
 #     shelf default, then .default_view.
@@ -37,8 +38,8 @@ module Project::PanelLayout
   # id, not path: a path breaks on every rename and, on chunk_remote, every move. On share and s3
   # a renamed directory still gets a new node id (the scan pairs files, not dirs), so its
   # placement, view and hidden state reset to defaults; totality makes that a reset, not a stale
-  # key. The reset is a disclosure path, not a cosmetic one: a folder the maker had hidden comes
-  # back onto the visitor's page and into the bundle until they hide it again.
+  # key. Project#hidden_folder_ids holds node ids too, so the same rename brings a folder the maker
+  # had left off the public page back onto it and into the bundle until they tick it again.
   FOLDER_PREFIX = "folder:".freeze
 
   # `tab:<key>`: a separator in the flat order. Twelve hex characters minted on Save, with no row:
