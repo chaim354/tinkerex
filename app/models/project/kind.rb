@@ -8,9 +8,9 @@
 # MissingPartial, a 500 on the maker's own page. Filtering on the read cannot be bypassed by the
 # v1 API, a console or a migration; a write-time validation could.
 #
-# A panel is a fixed key, a folder or a block. The vocabulary is Project::PANELS plus
-# `folder:<node_id>` for the project's current depth-one folders (the caller's `folders:`, from
-# Project::FolderListing#panel_folders) plus `block:<key>` for its content blocks (`blocks:`).
+# A panel is a fixed key or a folder. The vocabulary is Project::PANELS plus `folder:<node_id>` for
+# the project's current depth-one folders (the caller's `folders:`, from
+# Project::FolderListing#panel_folders).
 #
 #   * Totality is against the folders that exist now, which is why it is computed on the way out:
 #     a key naming a folder that was deleted or nested deeper drops out of every map, and the
@@ -23,9 +23,8 @@
 #   * `views`, `widths`, `titles` and `intros` are per panel. A key outside the vocabulary or a
 #     value outside its set is dropped, never raised on. #view_for falls back to the folder's
 #     shelf default, then .default_view.
-#   * An unnamed block lands first; a key whose row is gone drops out.
 #
-# `folders:` and `blocks:` default to `[]`, so a caller with no listing gets the fixed-key layout.
+# `folders:` defaults to `[]`, so a caller with no listing gets the fixed-key layout.
 #
 # Nothing here touches the port: #suggest reads roles off filenames and one boolean, in memory
 # over a listing built from `nodes`, so it behaves identically on all three backends.
@@ -151,10 +150,6 @@ module Project::Kind
   # back onto the visitor's page and into the bundle until they hide it again.
   FOLDER_PREFIX = "folder:".freeze
 
-  # `block:<key>`: a content block. The key is the row's own twelve-hex `key`, never its id.
-  BLOCK_PREFIX = "block:".freeze
-  BLOCK_DEFAULT_WIDTHS = { "text" => "full", "link" => "half", "image" => "full" }.freeze
-
   # `tab:<key>`: a separator in the flat order. Twelve hex characters minted on Save, with no row:
   # the key's presence in the stored order is the tab, and its name is its `titles` entry. A tab
   # has no width, view or intro and cannot be hidden. A browser placeholder (`tab:new-1`) or a
@@ -174,8 +169,7 @@ module Project::Kind
   # One project page's panel list. `order` is a permutation of the vocabulary plus the tab keys the
   # stored order carries; `hidden` is a subset of it with ALWAYS removed. `views`, `widths`,
   # `titles` and `intros` hold only vocabulary keys with valid values. `repo_ids` are the folder
-  # node ids that are working trees; `block_kinds` maps each block key to its kind. `visible` is
-  # what the loop renders.
+  # node ids that are working trees. `visible` is what the loop renders.
   #
   # A tab key is in `order` and `titles` (its name) and in no other map: a hidden or half-width
   # tab is not a page anything could render, so a stray entry is dropped.
@@ -185,7 +179,7 @@ module Project::Kind
   #
   # `root_repo` is whether the project's folder is itself a working tree, so Files keeps the full
   # width its repository card needs. `stacks` is Project#stacking?, one answer for the whole page.
-  Layout = Data.define(:order, :hidden, :views, :widths, :titles, :intros, :repo_ids, :block_kinds,
+  Layout = Data.define(:order, :hidden, :views, :widths, :titles, :intros, :repo_ids,
                        :shelf_views, :shelf_groups, :root_repo, :stacks) do
     # Shelves, the root repository and stacking are optional: a caller with none of them gets the
     # shipped defaults.
@@ -201,9 +195,6 @@ module Project::Kind
     def hidden?(key) = hidden.include?(key.to_s)
     def folder?(key) = key.to_s.start_with?(FOLDER_PREFIX)
     def folder_id(key) = key.to_s.delete_prefix(FOLDER_PREFIX)
-    def block?(key) = key.to_s.start_with?(BLOCK_PREFIX)
-    # The kind of a block key, nil for anything else — what `width_for` and the strip ask.
-    def block_kind(key) = block_kinds[key.to_s]
 
     def tab?(key) = key.to_s.start_with?(TAB_PREFIX)
     def tabs = order.select { |k| tab?(k) }
@@ -238,7 +229,7 @@ module Project::Kind
 
     # The width is data, not a stylesheet rule: both pages render `panel--<width>` from this, so a
     # layout can carry widths and be shared as YAML.
-    def width_for(key) = widths[key.to_s] || Project::Kind.default_width(key, block_kind: block_kinds[key.to_s], repo: holds_repo?(key))
+    def width_for(key) = widths[key.to_s] || Project::Kind.default_width(key, repo: holds_repo?(key))
 
     # Does this panel hold a repository? A folder key asks `repo_ids` (behind the same `folder?`
     # guard as #view_for); Files asks `root_repo`.
@@ -259,10 +250,8 @@ module Project::Kind
   def self.hero_roles(kind) = HERO_ROLES.fetch(kind.to_s, DEFAULT_HERO_ROLES)
 
   # The panel key for a subfolder. The one place the prefix is spelled besides
-  # Layout#folder?/#folder_id, so callers cannot disagree about it. The same holds for block_key.
+  # Layout#folder?/#folder_id, so callers cannot disagree about it.
   def self.folder_key(node_id) = "#{FOLDER_PREFIX}#{node_id}"
-
-  def self.block_key(key) = "#{BLOCK_PREFIX}#{key}"
 
   def self.tab_key(key) = "#{TAB_PREFIX}#{key}"
   def self.new_tab_key = SecureRandom.hex(6)
@@ -308,12 +297,11 @@ module Project::Kind
   # every panel's width.
   FULL_BY_DEFAULT = %w[readme].freeze
 
-  def self.default_width(key, block_kind: nil, repo: false)
+  def self.default_width(key, repo: false)
     k = key.to_s
     # A tab has no width at all: it is not a grid cell, so a caller rendering
     # `panel--#{width_for(key)}` must not get a class.
     return nil if k.start_with?(TAB_PREFIX)
-    return BLOCK_DEFAULT_WIDTHS.fetch(block_kind.to_s, "full") if k.start_with?(BLOCK_PREFIX)
 
     repo || FULL_BY_DEFAULT.include?(k) ? "full" : "half"
   end
@@ -327,7 +315,7 @@ module Project::Kind
   #
   # An unknown kind falls back to `other`'s preset rather than raising, so an old or future row
   # still renders.
-  def self.layout_for(kind:, overrides:, folders: [], blocks: [], root_repo: false, stacks: true)
+  def self.layout_for(kind:, overrides:, folders: [], root_repo: false, stacks: true)
     preset = PRESETS.fetch(kind.to_s, PRESETS.fetch(DEFAULT))
     over = overrides.is_a?(Hash) ? overrides : {}
     folder_keys = Array(folders).map { |id, _repo| folder_key(id) }
@@ -338,24 +326,20 @@ module Project::Kind
       [ folder_key(id), shelf.view ] if shelf&.view && Project::VIEWS.include?(shelf.view)
     end.to_h
     shelf_groups = Array(folders).filter_map { |id, _repo, shelf| [ folder_key(id), shelf.group ] if shelf&.group }.to_h
-    block_keys = Array(blocks).map { |k, _kind| block_key(k) }
-    block_kinds = Array(blocks).to_h { |k, kind| [ block_key(k), kind.to_s ] }
     # A tab is vocabulary because the order says so. `panel_vocabulary` excludes tabs, for the maps
     # that do not apply to one.
     tab_keys = tab_keys_in(over["order"])
-    vocabulary = Project::PANELS + folder_keys + block_keys + tab_keys
+    vocabulary = Project::PANELS + folder_keys + tab_keys
     panel_vocabulary = vocabulary - tab_keys
 
     order = stored_order(known(over["order"], vocabulary), folder_keys) + preset_order(preset, folder_keys)
-    # A block the stored order does not name lands first, where the editor puts a new one.
-    order = (block_keys - order) + order
     hidden = (over.key?("hidden") ? known(over["hidden"], panel_vocabulary) : preset[:hidden]) - ALWAYS
     ordered = order & vocabulary
     Layout.new(order: ordered, hidden:, views: stored_views(over["views"], panel_vocabulary),
                widths: stored_widths(over["widths"], panel_vocabulary),
                titles: stored_text(over["titles"], vocabulary, TITLE_MAX),
                intros: stored_text(over["intros"], panel_vocabulary, INTRO_MAX),
-               repo_ids:, block_kinds:, shelf_views:, shelf_groups:, root_repo: root_repo == true,
+               repo_ids:, shelf_views:, shelf_groups:, root_repo: root_repo == true,
                stacks: stacks != false)
   end
 

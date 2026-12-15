@@ -133,10 +133,6 @@ class TenantCleanupTest < ActiveSupport::TestCase
       u.projects.first.connections.create!(user: u, from_label: "Driver", to_label: "Motor")
     },
 
-    "project_blocks" => ->(u) {
-      u.project_blocks.create!(project: u.projects.first, kind: "text", body: "x")
-    },
-
     "releases" => ->(u) {
       u.projects.first.releases.create!(user: u, version: "v0.1.0", published_at: Time.current)
     },
@@ -167,7 +163,7 @@ class TenantCleanupTest < ActiveSupport::TestCase
     addon_states
     print_runs taggings file_attachments collection_items repo_edits
     build_log_entries sheets boms inventory_items
-    inventory_transactions bom_lines connections calculations project_blocks
+    inventory_transactions bom_lines connections calculations
     releases release_files pins stack_exclusions
   ].freeze
 

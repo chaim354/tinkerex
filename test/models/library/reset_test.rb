@@ -55,7 +55,6 @@ module Library
       bom = @project.boms.create!(user: @user)
       @file_line = bom.lines.create!(user: @user, node_id: @file.node_id, quantity: 2)
       @dangling_line = bom.lines.create!(user: @user, node_id: SecureRandom.uuid, quantity: 1)
-      @block = @user.project_blocks.create!(project: @project, kind: "image", node_id: @file.node_id)
 
       @auto = @user.models.create!(title: "Bracket", origin: "auto", auto_node_id: @dir.node_id,
                                          folder_node_id: @dir.node_id)
@@ -152,7 +151,6 @@ module Library
       assert Item.exists?(@item.id), "the item"
       assert AddonState.exists?(@addon_state.id), "the addon state"
       assert_equal @file.node_id, @release_file.reload.node_id, "a release file is history by design"
-      assert_equal @file.node_id, @block.reload.node_id, "an image block requires its id"
     end
 
     test "the scan bookkeeping is cleared: the next scan is the library's first" do

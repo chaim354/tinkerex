@@ -231,12 +231,11 @@ module Web
       make_file!(@user, "case.f3d", @f[:models])
       hex = make_file!(@user, "boot.hex", @f[:firmware])
       make_file!(@user, "pinout.xlsx", @f[:folder])
-      @project.blocks.create!(user: @user, kind: "image", node_id: hex.node_id)
 
       get path
 
-      # A folder drawn as tiles, a folder drawn as a list, the root files table and a picture block:
-      # the four call sites that name their file.
+      # A folder drawn as tiles, a folder drawn as a list and the root files table: the three call
+      # sites that name their file.
       assert_select "a.file-cell[title=?] .thumb-icon[title=?]", "case.f3d", "Preview not supported", text: "F3D"
       assert_select "a.file-cell[title=?] .thumb-spinner", "case.f3d", count: 0
       [ [ "boot.hex", "HEX" ], [ "pinout.xlsx", "XLSX" ] ].each do |name, badge|
@@ -245,8 +244,6 @@ module Web
         assert_equal [ badge ], row.css(".thumb-icon[title=\"Preview not supported\"]").map { |icon| icon.text.strip }
         assert_empty row.css(".thumb-spinner"), "#{name} still shows the pending ring"
       end
-      assert_select ".block-thumb .thumb-icon[title=?]", "Preview not supported", text: "HEX"
-      assert_select ".block-thumb .thumb-spinner", count: 0
       assert_select "a.file-cell[title=?] .thumb-spinner", "base.stl", count: 1
       assert_select "a.file-cell[title=?] .thumb-icon", "base.stl", count: 0
       # A CALLER THAT NAMES NO FILE KEEPS THE RING: the entry photo, which is always an image.
@@ -539,19 +536,18 @@ module Web
     # HIDDEN IS DECIDED BY ANCESTRY, NEVER BY THE CAPPED LISTING (F-S14-1). The listing stops at
     # FILE_CAP, so a picture in a hidden folder whose name sorts past its folder's share of the cap
     # is not in it. The fillers go in THAT folder: the cap is shared between folders (2026-11-12),
-    # so 300 of them anywhere else would leave the photos folder its whole share and the picture in. The hero (`find_by`) and an image block (`page_nodes`)
-    # resolve nodes outside the listing, so a rule built from the listing never saw them: the hidden
-    # folder's picture became the page's largest image. The audit traced this and this test drives
+    # so 300 of them anywhere else would leave the photos folder its whole share and the picture in.
+    # The hero (`find_by`) resolves nodes outside the listing, so a rule built from the listing never
+    # saw them: the hidden folder's picture became the page's largest image. The audit traced this and this test drives
     # it. The rows are plain, with no bytes, because only the cap is under test, the same seeding
     # public_bundle_test.rb uses. The picture is real, because the last request downloads it: the
     # file stays permitted.
-    test "a hidden folder's picture past FILE_CAP is neither the hero nor an image block, and still delivers" do
+    test "a hidden folder's picture past FILE_CAP is not the hero, and still delivers" do
       Project::FolderListing::FILE_CAP.times do |i|
         @user.nodes.create!(node_id: "cap-#{i}", name: format("cap-%03d.stl", i), kind: "file",
                             parent_node_id: @f[:photos].node_id, size: 1, mtime: 1)
       end
       late = make_file!(@user, "z.jpg", @f[:photos], body: PublicFixture::PNG_BYTES)
-      block = @project.blocks.create!(user: @user, kind: "image", node_id: late.node_id)
       @project.update_column(:cover_node_id, late.node_id)
       @project.update!(panels: { "hidden" => [ Project::Kind.folder_key(@f[:photos].node_id) ] })
       assert_nil Project::FolderListing.new(@user, @project.reload).row_for(late.node_id),
@@ -561,8 +557,6 @@ module Web
 
       assert_response :success
       assert_select ".project-hero", { count: 0 }, "a hidden folder's picture must not be the hero past the cap either"
-      assert_select "section.block-panel[id=?]", block.layout_key, { count: 0 },
-                    "nor an image block, which would be the Photos leak with a caption under it"
 
       get public_file_path("ada", @project.slug, late.node_id)
       assert_response :success, "hidden is not unpermitted: the file still answers its own link"
@@ -932,47 +926,6 @@ module Web
       assert_equal slots.size, css_select("div.project-panels > div.panel-slot > section.panel").size,
                    "a panel that renders nothing must render no slot"
       assert_operator slots.size, :>, 0, "and the count is not vacuously zero"
-    end
-
-    # --- content blocks travel too (2026-09-09; spec §6) ------------------------------------------
-    #
-    # ITS OWN PROJECT, for the reason the test above states, plus one of its own: this one needs a
-    # HIDDEN folder holding an image, which the shared fixture has no reason to carry.
-    test "a visitor sees text and link blocks, an image block only when its file is public, and never a hidden one" do
-      project = @user.projects.create!(name: "Blocks Rig", visibility: "public")
-      folder = make_project_folder!(@user, project)
-      photos = make_dir!(@user, "photos", folder)
-      side = make_file!(@user, "side.jpg", photos, body: "x")
-      secret = make_dir!(@user, "secret", folder)
-      hidden_img = make_file!(@user, "hidden.jpg", secret, body: "x")
-      project.blocks.create!(user: @user, kind: "text", heading: "Why", body: "**shade**")
-      project.blocks.create!(user: @user, kind: "link", heading: "P", url: "https://p.example", line: "l")
-      shown = project.blocks.create!(user: @user, kind: "image", node_id: side.node_id, caption: "c")
-      in_hidden = project.blocks.create!(user: @user, kind: "image", node_id: hidden_img.node_id)
-      hidden_block = project.blocks.create!(user: @user, kind: "text", body: "hidden")
-      project.update!(panels: { "hidden" => [ hidden_block.layout_key, Project::Kind.folder_key(secret.node_id) ] })
-
-      get public_project_path("ada", project.slug)
-
-      assert_response :success
-      assert_select "div.panel-slot.panel--full > section.block-panel.block--text h2", text: "Why"
-      assert_select "section.block-panel.block--text .markdown strong", text: "shade"
-      # A RELATIVE LINK RESOLVES THROUGH THE SEAM (found in review): the README's rule, the README's lambda.
-      linked = project.blocks.create!(user: @user, kind: "text", body: "See [side](photos/side.jpg) and [gone](photos/nope.jpg).")
-      get public_project_path(@user.handle, project.slug)
-      assert_select "section.block-panel[id=?] .markdown a[href=?]", linked.layout_key, public_file_path(@user.handle, project.slug, side.node_id), text: "side"
-      assert_select "section.block-panel[id=?] .markdown a", linked.layout_key, count: 1
-      assert_select "section.block-panel.block--link a.block-link-card[href=?][rel='noopener nofollow']", "https://p.example"
-      assert_select "section.block-panel.block--image[id=?] figure img", shown.layout_key, 1
-      # AN IMAGE BLOCK INSIDE A HIDDEN FOLDER RENDERS NOTHING AT ALL, which is the derived-content
-      # rule the hero already follows: hiding a folder takes its pictures off this page, and a
-      # block naming one would be the Photos leak with a caption under it.
-      assert_select "section.block-panel.block--image[id=?]", in_hidden.layout_key, count: 0
-      assert_select "section.block-panel[id=?]", hidden_block.layout_key, count: 0
-      slots = css_select("div.project-panels > div.panel-slot")
-      assert_equal slots.size, css_select("div.project-panels > div.panel-slot > section.panel").size
-      assert_operator slots.size, :>, 0, "and the count is not vacuously zero"
-      assert_no_private_urls
     end
   end
 end

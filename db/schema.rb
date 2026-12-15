@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_15_120000) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -378,23 +378,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_200000) do
     t.index ["user_id"], name: "index_print_runs_on_user_id"
   end
 
-  create_table "project_blocks", force: :cascade do |t|
-    t.text "body"
-    t.string "caption"
-    t.datetime "created_at", null: false
-    t.string "heading"
-    t.string "key", null: false
-    t.string "kind", null: false
-    t.string "line"
-    t.string "node_id"
-    t.integer "project_id", null: false
-    t.datetime "updated_at", null: false
-    t.string "url"
-    t.integer "user_id", null: false
-    t.index ["project_id", "key"], name: "index_project_blocks_on_project_id_and_key", unique: true
-    t.index ["user_id", "project_id"], name: "index_project_blocks_on_user_id_and_project_id"
-  end
-
   create_table "projects", force: :cascade do |t|
     t.datetime "archived_at"
     t.boolean "autofile", default: true, null: false
@@ -628,7 +611,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_200000) do
   add_foreign_key "filing_rules", "users"
   add_foreign_key "nodes", "users"
   add_foreign_key "pins", "users"
-  add_foreign_key "project_blocks", "users"
   add_foreign_key "release_files", "users"
   add_foreign_key "releases", "users"
   add_foreign_key "remote_manifest_chunks", "users"

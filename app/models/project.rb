@@ -76,9 +76,6 @@ class Project < ApplicationRecord
   # `:destroy`, not `:nullify`: the row validates `project_belongs_to_user`, so a nulled pointer
   # would be an unsaveable row (§14d). The same holds for releases below.
   has_many :calculations, -> { ordered }, foreign_key: :project_id, dependent: :destroy
-  # Row order is creation order; the layout orders blocks on the page.
-  has_many :blocks, -> { order(:id) },
-           class_name: "ProjectBlock", foreign_key: :project_id, dependent: :destroy
   # Newest first, stated once here for every panel that lists releases.
   has_many :releases, -> { order(published_at: :desc, id: :desc) }, foreign_key: :project_id, dependent: :destroy
   # `:nullify` is the only option that works; do not normalise it to `:destroy`. The ledger
@@ -156,12 +153,11 @@ class Project < ApplicationRecord
   # Not memoized: a memo on a mutable attribute goes stale for a caller that writes `panels` and
   # reads the layout back in the same request, which Projects::PanelsController does.
   #
-  # `folders:` (Project::FolderListing#panel_folders) and `blocks:` (`[[key, kind], …]`) default
-  # to `[]`. A caller that renders folder panels or blocks must pass them, or their keys drop out
-  # as stale and the panels vanish. `root_repo:` is FolderListing#root_repo?. `stacks:` is never
+  # `folders:` (Project::FolderListing#panel_folders) defaults to `[]`. A caller that renders folder
+  # panels must pass them, or their keys drop out as stale and the panels vanish. `root_repo:` is FolderListing#root_repo?. `stacks:` is never
   # passed by a caller, so no page can draw stacks against a different answer than #stacking?.
-  def panel_layout(folders: [], blocks: [], root_repo: false) =
-    Project::Kind.layout_for(kind:, overrides: self[:panels], folders:, blocks:, root_repo:,
+  def panel_layout(folders: [], root_repo: false) =
+    Project::Kind.layout_for(kind:, overrides: self[:panels], folders:, root_repo:,
                                   stacks: stacking?)
 
   # The project's own choice when it made one, the owner's default otherwise. Not
@@ -170,7 +166,7 @@ class Project < ApplicationRecord
 
   # The panels a caller may render by key, with tab separators filtered out. The two pages read
   # Layout#groups instead.
-  def visible_panels(folders: [], blocks: []) = panel_layout(folders:, blocks:).visible.reject { |k| k.start_with?(Project::Kind::TAB_PREFIX) }
+  def visible_panels(folders: []) = panel_layout(folders:).visible.reject { |k| k.start_with?(Project::Kind::TAB_PREFIX) }
 
   def archive!
     update!(status: "archived")

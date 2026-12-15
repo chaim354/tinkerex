@@ -11,17 +11,9 @@
   C10): each Full/Half and view button carries `aria-pressed`, and layout_editor_controller.js's
   `activate` flips it with the `active` class, so the two can never disagree.
 
-  A BLOCK'S STRIP IS THE SAME STRIP MINUS TWO CONTROLS (2026-09-09, content blocks; spec §2): no
-  pencil, because a block's title and intro ARE its content and its own editor holds them, and no
-  view switch, because a block has no views to offer. It gains Delete, the one control a panel has
-  no use for — a panel can only be hidden, a block can be gone.
-
-  Locals: key, hidden, width, offered (Project::Kind.offered_views(key)); optionally label and
-  blockish, which projects/_block_templates passes because a TEMPLATE's key (`block:new-__N__`)
-  names no row — @hub.panel_labels cannot answer for it and @hub.panel_layout has never heard of it.
+  Locals: key, hidden, width, offered (Project::Kind.offered_views(key)).
 %>
-<% label = local_assigns.fetch(:label) { @hub.panel_labels.fetch(key) } %>
-<% blockish = local_assigns.fetch(:blockish) { @hub.panel_layout.block?(key) } %>
+<% label = @hub.panel_labels.fetch(key) %>
 <% always = Project::Kind::ALWAYS.include?(key) %>
 <div class="panel-strip">
   <span class="panel-strip-handle" title="Drag to move" aria-hidden="true">⋮⋮</span>
@@ -54,15 +46,6 @@
         <% end %>
       </span>
     <% end %>
-    <% if blockish %>
-      <%# DELETE IS A DRAFT EDIT, NOT A WRITE: the slot leaves the page (after a question, when the
-          block holds anything — layout_editor_controller.js#deleteBlock), Cancel brings it back,
-          and only Save makes it final — the same rule every other control on this strip follows,
-          which is why it is a plain button and not a button_to. %>
-      <button type="button" class="linkbtn small danger" data-action="layout-editor#deleteBlock"
-              aria-label="Delete <%= label %>">Delete</button>
-    <% end %>
-    <% unless blockish %>
     <details class="panel-strip-edit">
       <summary class="linkbtn small" aria-label="Rename <%= label %>">✎</summary>
       <div class="panel-strip-popover">
@@ -74,6 +57,5 @@
                  placeholder="One line under the heading" data-action="input->layout-editor#intro"></label>
       </div>
     </details>
-    <% end %>
   </span>
 </div>

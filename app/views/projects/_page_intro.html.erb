@@ -1,13 +1,12 @@
 <%#
-  THE PAGE INTRO, IN EDIT MODE (2026-09-09, content blocks; spec §3). The cover is the one thing
+  THE PAGE INTRO, IN EDIT MODE (2026-09-09; spec §3). The cover is the one thing
   above the grid that a maker could not change from this page, and it is drafted here like
   everything else: layout_editor_controller.js reads `data-cover` off this card into the draft's
   `page` mapping, and the ONE Save writes it beside the layout. Outside edit mode nothing changes —
   projects/_hero renders exactly as it did. There is no description here (2026-12-11, the pared
   project page, change 5): the README is what a project says about itself.
 
-  THE PICKER LISTS THE FOLDER'S IMAGES AND NOTHING ELSE (spec decision 4), the same set an image
-  block picks from: the YAML names a picture by its path UNDER the project folder, and a file
+  THE PICKER LISTS THE FOLDER'S IMAGES AND NOTHING ELSE (spec decision 4): the YAML names a picture by its path UNDER the project folder, and a file
   elsewhere in the library has no such path. A cover set from a file's own page from outside the
   folder KEEPS WORKING — it is a raw column and this card never clears it — the picker simply
   cannot choose one, and the export says so rather than dropping it silently

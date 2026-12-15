@@ -303,8 +303,6 @@ class PublicProjectTest < ActiveSupport::TestCase
     board = make_file!(@user, "board.kicad_sch", deep, body: "(kicad_sch (version 1))")
     nested_repo = make_dir!(@user, "fw", deep)
     make_dir!(@user, Library::RepoMetadata::DIR_NAME, nested_repo)
-    hidden_block = @project.blocks.create!(user: @user, kind: "image", node_id: nested_pic.node_id)
-    shown_block = @project.blocks.create!(user: @user, kind: "image", node_id: @f[:pic].node_id)
     @project.update_column(:cover_node_id, nested_pic.node_id)
     [ @f[:deep_file], @f[:pic] ].each do |node|
       node.update!(content_hash: "h-#{node.node_id}")
@@ -322,8 +320,6 @@ class PublicProjectTest < ActiveSupport::TestCase
     assert_not_includes page.photo_rows.map(&:node_id), nested_pic.node_id
     assert_equal [ @f[:firmware].node_id ], page.repo_cards.keys, "the nested repository has no card"
     assert_nil page.cover_node, "a hidden folder's picture is not the hero"
-    assert_nil page.block_image_node(hidden_block)
-    assert_equal @f[:pic].node_id, page.block_image_node(shown_block)&.node_id
     assert page.thumbs.thumb(@f[:pic].node_id), "the control: a painted file's ready row is in the map"
     assert_nil page.thumbs.thumb(@f[:deep_file].node_id),
                "the map is what the page PAINTS, and a hidden folder's file is painted nowhere"

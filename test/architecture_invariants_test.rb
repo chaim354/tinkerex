@@ -1450,7 +1450,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   ENUM_ATTRIBUTES = [
     %w[BuildLogEntry entry_type], %w[FileLink kind], %w[Item item_type], %w[Item origin],
     %w[Model origin], %w[Model print_status], %w[Preview kind], %w[Preview source],
-    %w[PrintRun outcome], %w[Project status], %w[Project visibility], %w[ProjectBlock kind],
+    %w[PrintRun outcome], %w[Project status], %w[Project visibility],
     %w[Task status]
   ].freeze
   OFF_LIST = "not-in-the-list".freeze

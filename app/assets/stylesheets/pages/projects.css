@@ -242,14 +242,6 @@
   .markdown pre { padding: 8px 10px; border-radius: var(--radius-control); background: var(--raised); overflow-x: auto; }
   .markdown code { font-family: var(--font-mono); font-size: 0.9em; }
   .markdown img { max-width: 100%; }
-  /* A TEXT BLOCK IS THE PAGE'S OWN PROSE, NOT A README PREVIEW (2026-09-09, content blocks): the
-     360px cap and its scrollbar are right for a repository's README inside a card and wrong for
-     something the maker wrote to be read here. It lives in THIS sheet, not beside the other block
-     rules in components.css, and that is not a slip: across cascade LAYERS specificity is never
-     consulted and `pages` is declared after `components`, so `.block-panel .markdown` there would
-     lose to the bare `.markdown` above however specific it looked (the same trap the folder-panel
-     view toggle records). */
-  .block-panel .markdown, .block-preview.markdown { max-height: none; overflow: visible; margin-top: 0; }
 
   /* --- The list view (stage 3, S3-1): `.table` is the component (components.css);
      `.project-files` carries only this page's column drops, the same split table.files/
@@ -492,14 +484,4 @@
   .danger-zone-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
   .danger-zone-actions form { margin: 0; }
   .danger-zone-actions p { margin: 0; font-size: 12px; }
-
-  /* --- A File block (2026-11-19, embedded files; shared/_file_embed). The heading opens the file's
-     page. A same-origin frame of the file's preview area, at a fixed height the maker can drag taller
-     (`resize` on the box, the frame filling it); an HTML file's own frame is `.preview-html`'s. --- */
-  .block-file-heading { margin: 0 0 10px; }
-  .block-file-heading a { color: inherit; }
-  .embed-frame { height: 32rem; min-height: 240px; resize: vertical; overflow: hidden;
-                 border: 1px solid var(--line); border-radius: 6px; }
-  .embed-frame-view { display: block; width: 100%; height: 100%; border: 0; }
-  .block-panel .preview-html { height: 70vh; }
 }

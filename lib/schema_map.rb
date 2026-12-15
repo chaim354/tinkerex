@@ -71,7 +71,7 @@ module SchemaMap
     { "label" => "Models & projects", "group" => "maker",
       "tables" => %w[models print_runs projects build_log_entries
                      sheets shelves shelf_groups filing_rules
-                     connections project_blocks releases release_files
+                     connections releases release_files
                      calculations] },
     { "label" => "Inventory & BOM", "group" => "maker",
       "tables" => %w[boms bom_lines inventory_items
@@ -135,9 +135,6 @@ module SchemaMap
     # The repository a release's tag was verified in, a dir node written by Release::Snapshot only
     # when the tag resolved there. Soft like every arrow into `nodes`.
     [ "releases.repo_node_id",        "nodes.node_id",      "app", "tagged in" ],
-    # An image block points at the picture it shows, softly: the file can be deleted later, and the
-    # block keeps its row and renders nothing rather than being swept.
-    [ "project_blocks.node_id",       "nodes.node_id",      "app", "pictures" ],
     [ "pins.node_id",                 "nodes.node_id",      "app", "pins" ],
     # A file pulled out of its version stack. Soft: a tombstoned file keeps its row through the grace
     # window (StackExclusion).
@@ -153,11 +150,6 @@ module SchemaMap
     # A saved calculation is meaningless without its project, so Project's `dependent: :destroy`
     # takes it (structural_orphan_test.rb).
     [ "calculations.project_id",                "projects.id",        "app", "worked out for" ],
-    # A content block's project pointer is structural (Project's `dependent: :destroy`, checked by
-    # structural_orphan_test.rb). Its node pointer, above, is soft: a tombstoned picture leaves the
-    # row alone, which is why that one is drawn but not a structural case (the orphan guard derives
-    # its set from edges whose parent is a real `.id`).
-    [ "project_blocks.project_id",              "projects.id",        "app", "placed on" ],
     [ "releases.project_id",                    "projects.id",        "app", "released from" ],
     [ "releases.bom_id",                        "boms.id",            "app", "BOM revision recorded" ],
     [ "release_files.release_id",               "releases.id",        "app", "file of" ],

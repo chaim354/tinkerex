@@ -1,5 +1,5 @@
 # Server-rendered web UI for the file library: list, view, upload, edit, delete. The bytes, the
-# embed and inspector, the polls, the scan, the two-phase upload, rename, move and history are
+# inspector, the polls, the scan, the two-phase upload, rename, move and history are
 # their own controllers under app/controllers/files/.
 #
 # Bytes never flow through Rails (CLAUDE.md §15): a chunk_remote upload goes browser -> storage

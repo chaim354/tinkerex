@@ -18,23 +18,15 @@ module Projects
 
     def set_project
       @project = current_user.projects.find_by!(slug: params[:project_id])
-      # Includes files, because the document names an image block by its path under the folder.
+      # Includes files, because the document names the cover by its path under the folder.
       @listing = @project.folder_listing
     end
 
-    # One read for two uses: the layout's `blocks:` pairs and the document's block rows must come
-    # from the same array. Read twice, a block created in between would reach the layout with no
-    # kind, and `render "projects/#{key}"` with a `block:` key.
-    def blocks = @blocks ||= @project.blocks.to_a
+    def current_layout = @project.panel_layout(folders: @listing.panel_folders, root_repo: @listing.root_repo?)
 
-    def current_layout
-      @project.panel_layout(folders: @listing.panel_folders, blocks: blocks.map { |b| [ b.key, b.kind ] },
-                            root_repo: @listing.root_repo?)
-    end
-
-    # The folder's image files by path relative to the folder: what an image block or the cover may
-    # name. The path comes off `path_index`, never rebuilt here, because that is the listing's one
-    # definition of a row's library path and a second spelling would let export and resolution drift.
+    # The folder's image files by path relative to the folder: what the cover may name. The path
+    # comes off `path_index`, never rebuilt here, because that is the listing's one definition of a
+    # row's library path and a second spelling would let export and resolution drift.
     def folder_images
       prefix = "#{@listing.path}/"
       images = @listing.all_rows.select { |row| row.role == "image" }.map(&:node_id).to_set
@@ -44,7 +36,7 @@ module Projects
     def document
       # The cover comes off the row (Project::Page#layout_document).
       @project.layout_document(current_layout, @listing.tree.to_h { |dir| [ dir.node_id, dir.name ] },
-                               blocks: blocks, images: folder_images, files: @listing.folder_file_paths)
+                               images: folder_images)
     end
 
     def kind_label = @project.kind_label

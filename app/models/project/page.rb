@@ -40,8 +40,8 @@ module Project::Page
 
   # The page editor's grammar (Project::LayoutDocument) over `layout`, with the cover read off this
   # row.
-  def layout_document(layout, folder_names, blocks: [], images: {}, files: {})
-    Project::LayoutDocument.new(layout, folder_names, blocks:, images:, files:,
+  def layout_document(layout, folder_names, images: {})
+    Project::LayoutDocument.new(layout, folder_names, images:,
                                 # The stored column, not the reader: `Project#cover_node_id` derives a
                                 # cover when none is chosen, and drafting that would save the guess as an
                                 # answer on every Save.

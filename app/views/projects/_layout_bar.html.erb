@@ -30,34 +30,9 @@
     <noscript><span class="layout-bar-noscript">The page editor needs JavaScript.</span></noscript>
   </div>
   <div class="layout-bar-actions">
-    <%#
-      ADD BLOCK (2026-09-09, content blocks; spec §2). The new block lands FIRST in the grid with
-      its editor open, which is why this sits in the BAR rather than as an insertion point between
-      panels: one control, one destination, and dragging is how it gets anywhere else.
-
-      DISABLED AT THE CAP, SAID OUT LOUD. Project::LayoutDocument refuses a document over
-      ProjectBlock::CAP and Save refuses again — but a button that silently does nothing is
-      the worse failure, so the door's own number is rendered here rather than spelled a second time.
-
-      `details.menu` IS THE APP'S OVERFLOW MENU and its `.menu-list`/`.menu-item` classes are
-      components.css's; `data-controller="menu"` is what closes it on an outside click.
-    %>
-    <% at_cap = @hub.blocks.size >= ProjectBlock::CAP %>
-    <details class="menu layout-add" data-controller="menu" data-layout-editor-target="addMenu">
-      <summary class="btn small">Add block ▾</summary>
-      <div class="menu-list">
-        <% { "text" => "Text", "link" => "Link", "image" => "Image", "file" => "File" }.each do |kind, name| %>
-          <button type="button" class="menu-item" data-action="layout-editor#addBlock"
-                  data-kind="<%= kind %>" <%= "disabled" if at_cap %>><%= name %></button>
-        <% end %>
-        <% if at_cap %>
-          <p class="muted layout-add-cap">This page has <%= ProjectBlock::CAP %> blocks, the most it can hold.</p>
-        <% end %>
-      </div>
-    </details>
     <%# ADD TAB (2026-09-09, tabs; spec §2): a new, empty tab lands at the BOTTOM — a new separator at
         the top would swallow every panel into one tab. Disabled at
-        Project::Kind::TAB_CAP with the door's own number, like Add block — AND THE REASON IS
+        Project::Kind::TAB_CAP with the door's own number — AND THE REASON IS
         TEXT ON THE PAGE, NOT A `title` (the UX audit's C10): a tooltip on a disabled button is
         unreachable by keyboard and by touch, the two places a dead control most needs explaining. %>
     <% tabs_at_cap = @hub.panel_layout.tabs.size >= Project::Kind::TAB_CAP %>

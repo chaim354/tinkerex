@@ -152,7 +152,7 @@ module Web
         assert_select "button[data-action='layout-editor#deleteTab']", text: "Delete"
       end
       assert_select "button[data-action='layout-editor#addTab']:not([disabled])", text: "Add tab"
-      assert_select "template[data-layout-editor-target=blockTemplate][data-kind=tab]", 1
+      assert_select "template[data-layout-editor-target=tabTemplate]", 1
       assert_match(/tab:new-__N__/, response.body)
       # THE ORDER OF SLOTS IS THE ORDER, separators included.
       keys = css_select("div.project-panels.layout-editing > div.panel-slot").map { |s| s["data-key"] }

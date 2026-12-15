@@ -70,13 +70,11 @@ class Project::PageTest < ActiveSupport::TestCase
     seen = nil
     answer = @answer # a local: define_method runs the lambda with the stubbed class as self
     replacing(Project::LayoutDocument, :new, ->(*args, **kw) { seen = [ args, kw ]; answer }) do
-      assert_same @answer, @project.layout_document(:layout, { "d" => "models" }, blocks: [ :b ], images: { "i" => "x.png" },
-                                                                                   files: { "f" => "y.stl" })
+      assert_same @answer, @project.layout_document(:layout, { "d" => "models" }, images: { "i" => "x.png" })
     end
 
     assert_equal [ [ :layout, { "d" => "models" } ],
-                   { blocks: [ :b ], images: { "i" => "x.png" }, files: { "f" => "y.stl" },
-                     page: { "cover" => "n-cover" } } ], seen,
+                   { images: { "i" => "x.png" }, page: { "cover" => "n-cover" } } ], seen,
                  "the cover and nothing else: the README is the description, and the page never drafts the column"
   end
 

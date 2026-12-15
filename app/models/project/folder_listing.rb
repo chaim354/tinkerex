@@ -241,15 +241,6 @@ class Project::FolderListing
     @path_index ||= all_rows.index_by { |row| "#{path_for(row.node)}/#{row.node.name}" }.transform_values(&:node_id)
   end
 
-  # node_id => path relative to the project folder, for every file strictly inside it: what a File
-  # block may name and its picker lists. A linked file elsewhere is left out, since its full path
-  # could not round-trip through the layout text. Sorted by path, the picker's order.
-  def folder_file_paths
-    prefix = "#{path}/"
-    @folder_file_paths ||= path_index.filter_map { |full, id| [ id, full.delete_prefix(prefix) ] if full.start_with?(prefix) }
-                                     .sort_by { |_id, rel| rel.downcase }.to_h
-  end
-
   # The node's full library path, not scoped to this folder (unlike `Row#section`), for Linked
   # rows. No extra query: the tree indexes every live dir the user owns.
   def path_for(node) = @tree.path_for(node.parent_node_id)

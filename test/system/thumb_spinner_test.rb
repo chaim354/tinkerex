@@ -13,7 +13,7 @@ require "application_system_test_case"
 # COMPUTED animation name, because only a browser resolves the cascade.
 #
 # MUTATION-CHECKED both ways: `animation` back on the bare `.thumb-spinner` reddens the public half
-# (the build-log photo and the image block turn); dropping the cell-scoped rule reddens the Library
+# (the build-log photo turns); dropping the cell-scoped rule reddens the Library
 # half.
 class ThumbSpinnerTest < ApplicationSystemTestCase
   setup do
@@ -41,15 +41,14 @@ class ThumbSpinnerTest < ApplicationSystemTestCase
     @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Project::Folders::ROOT)
     folder.update!(storage_path: File.join(Project::Folders::ROOT, project.slug))
     @root.join(folder.storage_path).mkpath
-    # THREE PUBLIC RENDER SITES: a loose file at the folder's root (`.public-files`, on the old list),
-    # a build-log photo (`.entry-photos`) and an image block (`a.block-thumb`), the two it missed.
+    # TWO PUBLIC RENDER SITES: a loose file at the folder's root (`.public-files`, on the old list)
+    # and a build-log photo (`.entry-photos`), the one it missed.
     bracket = create_node!(@user, node_id: SecureRandom.uuid, name: "bracket.stl", kind: "file",
                            parent_node_id: folder.node_id, mtime: 1, size: 1)
     shot = create_node!(@user, node_id: SecureRandom.uuid, name: "shot.png", kind: "file",
                         parent_node_id: folder.node_id, mtime: 1, size: 1)
     entry = project.build_log_entries.create!(user: @user, body: "Cut the base.", logged_at: Time.current)
     entry.file_attachments.create!(user: @user, node_id: shot.node_id, role: "image", position: 0)
-    project.blocks.create!(user: @user, kind: "image", node_id: bracket.node_id)
 
     visit files_path(view: "grid")
     assert_selector ".files-grid [data-thumbs-target~='cell'] .thumb-spinner"
@@ -59,7 +58,7 @@ class ThumbSpinnerTest < ApplicationSystemTestCase
     # The visitor's page, then the owner's preview, which renders the same body inside the shell.
     [ public_project_path(@user.handle, project.slug), preview_project_path(project) ].each do |path|
       visit path
-      %w[.public-files .entry-photos .block-thumb].each { |site| assert_selector "#{site} .thumb-spinner" }
+      %w[.public-files .entry-photos].each { |site| assert_selector "#{site} .thumb-spinner" }
       seen = spinners
       turning = seen.reject { |_, name| name == "none" }
       assert_empty turning, "#{path} turns a spinner nothing on it will ever resolve: #{seen.inspect}"

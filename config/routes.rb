@@ -100,8 +100,6 @@ root to: "home#index"
     end
     member do
       get "blob", to: "files/blobs#show"
-      # The file page's preview area alone, in a bare layout: what a project's File block frames.
-      get "embed", to: "files/embeds#show"
       # KiCanvas identifies a schematic or board by the fetched URL's own trailing extension, not by
       # the bytes, so the plain `blob` route (no extension) is never recognised. Same node, same
       # auth, same action; `:filename` is never looked up. `format: false`, or Rails slices
@@ -240,8 +238,6 @@ root to: "home#index"
     resource :layout, only: [], module: :projects do
       post :yaml, to: "layout_texts#create"
       post :parse, to: "layout_drafts#create"
-      # A text block's preview: Markdown in, sanitised HTML out, read-only.
-      post :preview, to: "block_previews#create"
     end
     # The README as a door, not a file: singular and taking no node id, it resolves the row from the
     # project's own listing, which is what confines the git-editing exception to documentation
@@ -286,9 +282,6 @@ root to: "home#index"
     # The Measure payload, report-only: a poll a stranger can issue must never be a write (§14h). The
     # page enqueues on the render.
     get "u/:handle/:slug/files/:id/geometry",     to: "files/geometries#show", as: :file_geometry, constraints: { handle: /[a-z0-9][a-z0-9-]*/i }
-    # The visitor's preview area alone, framed by a published project's File block. Above the byte
-    # route for `view`'s reason.
-    get "u/:handle/:slug/files/:id/embed",        to: "files/embeds#show", as: :file_embed, constraints: { handle: /[a-z0-9][a-z0-9-]*/i }
     # A file's derived asset (thumbnail or Measure payload), through the project's permission and
     # then a short-lived service URL, so a picture stops answering when the project stops being
     # public. A public page must never emit `url_for(preview.asset)`, which never expires. Above the

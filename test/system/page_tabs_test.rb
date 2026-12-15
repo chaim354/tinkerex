@@ -5,9 +5,8 @@ require "application_system_test_case"
 # one pane shows at a time, that a deep link opens the right pane, and that a pane opened by click is
 # packed.
 #
-# ROWS ONLY, NEVER THE PORT (project_folder_rows!), for the reason page_blocks_test's header gives:
-# the editor and the page read `nodes` and fetch no bytes, so this fixture runs on all three backend
-# legs. Nothing here puts a picture on a page, so `assert_no_console_errors` costs nothing.
+# ROWS ONLY, NEVER THE PORT (project_folder_rows!): the editor and the page read `nodes` and fetch
+# no bytes, so this fixture runs on all three backend legs. Nothing here puts a picture on a page, so `assert_no_console_errors` costs nothing.
 class PageTabsTest < ApplicationSystemTestCase
   include WebHelpers
 
@@ -37,9 +36,8 @@ class PageTabsTest < ApplicationSystemTestCase
 
   # SLICE 1'S POINTER SEQUENCE WITH THE ELEMENT ORIGINS TAKEN OUT, AND THE REMOVAL IS THE POINT.
   # Sortable runs `forceFallback: true`, so `drag_to`'s HTML5 events move nothing and a drag has to
-  # be real pointer events; the `move_by(0, 40)` is what passes `fallbackTolerance`. What differs
-  # from page_blocks_test's helper is that the target is reached by a MEASURED PIXEL DELTA rather
-  # than by `move_to(target.native)`.
+  # be real pointer events; the `move_by(0, 40)` is what passes `fallbackTolerance`. The target is
+  # reached by a MEASURED PIXEL DELTA rather than by `move_to(target.native)`.
   #
   # MEASURED, because the element-origin version dropped every drop silently: chromedriver resolves
   # an element origin by scrolling that element into view FIRST, and that scroll moves every other
@@ -55,34 +53,6 @@ class PageTabsTest < ApplicationSystemTestCase
     hx, hy = centre(handle_selector)
     tx, ty = centre(target_selector)
     browser.action.move_by((tx - hx).round, (ty - hy - 40).round).move_by(0, 2).release.perform
-  end
-
-  # A TAB IS NOT A BLOCK, AND THE BROWSER'S BLOCK LIMIT COUNTED IT AS ONE. A tab's slot carries
-  # data-kind="tab" and the editor counted every slot with a kind, so each tab took one of the forty
-  # block places: with one tab and thirty-nine blocks it refused a fortieth block that the server
-  # accepts (Project::LayoutDocument counts block kinds by name, and says why). The second half is the
-  # other direction: the limit still holds at forty, tabs or no tabs.
-  test "a tab does not take up one of the page's block places, and the limit still holds" do
-    cap = ProjectBlock::CAP
-    (cap - 1).times { |i| @project.blocks.create!(user: @user, kind: "text", heading: "Block #{i}", body: "x") }
-    new_blocks = "div.panel-slot[data-kind='text'][data-key^='block:new-']"
-    add_text_block = lambda do
-      find("details.layout-add > summary").click
-      find("details.layout-add button[data-kind='text']").click
-    end
-
-    open_editor
-    click_on "Add tab"
-    assert_selector tab_slot
-    add_text_block.call
-
-    assert_selector new_blocks, count: 1
-    assert_no_text "the most it can hold"
-
-    add_text_block.call
-
-    assert_text "This page has #{cap} blocks, the most it can hold."
-    assert_selector new_blocks, count: 1
   end
 
   test "Add tab lands an empty tab at the bottom; a panel dragged under it is in its group after Save" do
@@ -133,22 +103,29 @@ class PageTabsTest < ApplicationSystemTestCase
 
   test "one pane at a time: clicking a tab shows its pane, packs it, and writes the hash; deep links open the right pane" do
     a, b = tk("3f9a1b2c4d5e"), tk("a0c4d8e2f611")
-    tall = @project.blocks.create!(user: @user, kind: "text", body: (1..30).map { |i| "line #{i}" }.join("\n\n"))
-    short = @project.blocks.create!(user: @user, kind: "text", body: "short")
-    third = @project.blocks.create!(user: @user, kind: "text", body: "third")
+    # THE NOTES PANE HOLDS THREE ON-DEMAND PANELS, each given a row so none is absent: the Log, tall
+    # (one entry of thirty paragraphs, what proves the re-pack below), and Wiring and Calculations,
+    # short.
+    notes = %w[build_log wiring calculations]
+    @project.build_log_entries.create!(user: @user, logged_at: Time.current,
+                                       body: (1..30).map { |i| "<p>line #{i}</p>" }.join)
+    @project.connections.create!(user: @user, from_label: "Driver", to_label: "Motor")
+    @project.calculations.create!(user: @user, label: "Shelf depth", expression: "3 ft to mm", result: 914.4, unit: "mm")
     # EVERY KEY IS NAMED, and that is not tidiness: a panel the stored order does not mention is
-    # appended by the layout and so joins the LAST tab, which would put six more panels in the Notes
-    # pane and make the span sweep below a claim about them rather than about the blocks.
-    top = Project::PANELS - %w[tasks publish]
+    # appended by the layout and so joins the LAST tab, which would put more panels in the Notes
+    # pane and make the span sweep below a claim about them rather than about these three.
+    top = Project::PANELS - %w[tasks] - notes
     @project.update!(panels: {
-      "order" => top + [ a, "tasks", b, tall.layout_key, short.layout_key, third.layout_key, "publish" ],
+      "order" => top + [ a, "tasks", b ] + notes,
       "titles" => { a => "Build", b => "Notes" },
-      "widths" => { tall.layout_key => "half", short.layout_key => "half", third.layout_key => "half" } })
+      "widths" => notes.index_with("half") })
+    in_notes = "section.tab-pane#tab-notes section.build-log-panel, section.tab-pane#tab-notes section.wiring-panel, " \
+               "section.tab-pane#tab-notes section.calculations-panel"
 
     visit project_path(@project)
     assert_selector "div.tabs.tabs-ready"
     assert_selector "section.tab-pane#tab-build section.tasks-panel"
-    assert_no_selector "section.tab-pane#tab-notes section.block--text"
+    assert_no_selector in_notes
     # THE HEADINGS ARE STILL RENDERED AND MERELY HIDDEN, which is decision 8's whole mechanism: a
     # page whose script never ran shows both. `visible: :hidden` is the claim; `assert_no_selector`
     # with the default visibility is "nothing on screen".
@@ -157,7 +134,7 @@ class PageTabsTest < ApplicationSystemTestCase
 
     history_before = page.evaluate_script("history.length")
     click_on "Notes"
-    assert_selector "section.tab-pane#tab-notes section.block--text", count: 3
+    assert_selector in_notes, count: 3
     assert_no_selector "section.tab-pane#tab-build section.tasks-panel"
     assert_equal "#tab-notes", page.evaluate_script("window.location.hash")
     # NO HISTORY ENTRY PER CLICK (spec §6): replaceState, not pushState — Back leaves the page rather
@@ -167,14 +144,14 @@ class PageTabsTest < ApplicationSystemTestCase
     spans = page.evaluate_script("Array.from(document.querySelectorAll('#tab-notes .panel-slot')).map((s) => s.style.gridRowEnd)")
     assert_equal 3, spans.size, "the pane's own slots: #{spans.inspect}"
     # A HIDDEN PANE MEASURES ZERO AND STILL READS `span 16` (masonry's GAP floor), so "not span 1" is
-    # true before the click too (found in review). The tall block is what proves the re-pack.
+    # true before the click too (found in review). The tall Log is what proves the re-pack.
     assert_operator spans.map { |s| s[/\d+/].to_i }.max, :>, 200, "the opened pane is packed after the click: #{spans.inspect}"
 
     # A HASH NAMING NOTHING HERE, ON AN OPEN PAGE, CHANGES NOTHING (spec §7): a stale slug or a link to
     # a hidden panel must not yank the reader back to the first tab (found in review: every deep
     # link in this suite was a full load, so the hashchange arm was never driven).
     page.execute_script("window.location.hash = '#nowhere'")
-    assert_selector "section.tab-pane#tab-notes section.block--text", count: 3
+    assert_selector in_notes, count: 3
     assert_no_selector "section.tab-pane#tab-build section.tasks-panel"
 
     # THE KEYBOARD, ONCE: Left from the second tab lands on the first, selected and shown.
@@ -188,14 +165,14 @@ class PageTabsTest < ApplicationSystemTestCase
     # the index is what makes the next visit a real page load.
     visit projects_path
     visit project_path(@project, anchor: "tab-notes")
-    assert_selector "section.tab-pane#tab-notes section.block--text"
+    assert_selector "section.tab-pane#tab-notes section.wiring-panel"
     assert_no_selector "section.tab-pane#tab-build section.tasks-panel"
 
-    # A HASH NAMING AN ELEMENT INSIDE A PANE, not the pane: a block's section carries its layout key
-    # as its id, the same anchor the page head links to, and it must open the tab it now lives in.
+    # A HASH NAMING AN ELEMENT INSIDE A PANE, not the pane: a panel's section carries its own id
+    # (`project-wiring`, the anchor "+ Add panel" links to), and it must open the tab it lives in.
     visit projects_path
-    visit "#{project_path(@project)}##{short.layout_key}"
-    assert_selector "section.tab-pane#tab-notes section.block--text"
+    visit "#{project_path(@project)}#project-wiring"
+    assert_selector "section.tab-pane#tab-notes section.wiring-panel"
     assert_no_selector "section.tab-pane#tab-build section.tasks-panel"
     assert_no_console_errors
   end

@@ -44,8 +44,6 @@ class User < ApplicationRecord
   has_many :connections, dependent: :destroy
   # Also destroyed with their project; this line is the tenant sweep's own door.
   has_many :calculations, dependent: :destroy
-  # Also destroyed with their project; this line is the tenant sweep's own door.
-  has_many :project_blocks, dependent: :destroy
   has_many :pins, dependent: :destroy
   has_many :stack_exclusions, dependent: :destroy
   has_many :releases, dependent: :destroy

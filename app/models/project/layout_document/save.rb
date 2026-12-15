@@ -1,5 +1,5 @@
-# What Save writes: #column (the six maps the layout reads back), #blocks_from (a row's worth of
-# attributes per block) and #page_from (the cover node id).
+# What Save writes: #column (the six maps the layout reads back) and #page_from (the cover node
+# id).
 #
 # Nested inside `class Project::LayoutDocument`, not `module Project::LayoutDocument::…`: the
 # methods read the document's constants by bare name, and constant lookup is lexical.
@@ -9,9 +9,7 @@ class Project::LayoutDocument
 
     def column(draft)
       panels = draft["panels"]
-      # A block's own content is not a panel override: a link's `title` is its label and belongs in
-      # its row, so the sparse text maps skip blocks. `order`, `hidden` and `widths` do carry block
-      # keys, since those are the arrangement.
+      # An entry with a kind (a tab) is not a panel: the sparse panel maps skip it.
       arranged = panels.reject { |e| e["kind"] }
       # A tab is in `order` and `titles` (its name) and nowhere else.
       tabs = panels.select { |e| e["kind"] == "tab" }
@@ -29,18 +27,6 @@ class Project::LayoutDocument
     end
 
     # --- what Save writes beside the column -------------------------------------------------------
-
-    # One hash per block in the draft's order, keyed as the draft keys it; Save mints the real key
-    # for a `new-` one. Every field is present, nil included, so a cleared attribute is written as
-    # a clear rather than left behind.
-    def blocks_from(draft)
-      draft["panels"].select { |e| ProjectBlock::KINDS.include?(e["kind"]) }.map do |e|
-        { "key" => e["key"], "kind" => e["kind"],
-          # A link's `title` is the row's `heading`: one column, so a kind change keeps its label.
-          "heading" => e["kind"] == "link" ? e["title"] : e["heading"],
-          "body" => e["body"], "url" => e["url"], "line" => e["line"], "caption" => e["caption"], "node_id" => e["file"] }
-      end
-    end
 
     # nil means "this document says nothing about the page", not a cleared cover: Save must then
     # leave the project's cover alone. The description is not the page's (2026-12-11): Save never

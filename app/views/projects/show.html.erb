@@ -152,7 +152,7 @@
   panel's queries), so it renders quiet — which is the honest ghost.
 %>
 <%#
-  THE GRID PACKS ON WIDE SCREENS (2026-09-09, content blocks; spec §7). `masonry` is on ALL THREE
+  THE GRID PACKS ON WIDE SCREENS (2026-09-09, spec §7). `masonry` is on ALL THREE
   renders — this page, edit mode, and the visitor's — because a gap under a short half-width panel
   is the same gap wherever it is drawn. Below the two-column breakpoint, and with no JavaScript at
   all, the grid is exactly today's: the controller measures nothing and adds no class.
@@ -162,9 +162,6 @@
        data-layout-editor-yaml-url-value="<%= yaml_project_layout_path(@project) %>"
        data-layout-editor-parse-url-value="<%= parse_project_layout_path(@project) %>"
        data-layout-editor-panel-url-value="<%= layout_panel_project_path(@project) %>"
-       data-layout-editor-preview-url-value="<%= preview_project_layout_path(@project) %>"
-       data-layout-editor-block-cap-value="<%= ProjectBlock::CAP %>"
-       data-layout-editor-block-kinds-value="<%= ProjectBlock::KINDS.to_json %>"
        data-layout-editor-tab-cap-value="<%= Project::Kind::TAB_CAP %>">
     <%= render "projects/layout_bar" %>
     <%= render "projects/page_intro" %>
@@ -174,7 +171,7 @@
       <% end %>
     </div>
     <%= render "projects/layout_drawer" %>
-    <%= render "projects/block_templates" %>
+    <%= render "projects/tab_template" %>
   </div>
 <% else %>
   <%# THE GROUPED SHAPE (2026-09-09, tabs; spec §6): projects/_panel_groups renders today's one grid

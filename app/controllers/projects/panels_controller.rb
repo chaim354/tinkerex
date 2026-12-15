@@ -9,9 +9,8 @@ module Projects
   # rows this door did not write.
   #
   # One PATCH, two shapes: `view[<key>]=<view>` is a panel's toggle and saves at once;
-  # `layout=<draft JSON>` is the editor's Save. Save also writes content (`project_blocks` rows and
-  # the cover) in one transaction, so one bad block leaves every row as it was. Reset
-  # touches only the arrangement, never the maker's writing.
+  # `layout=<draft JSON>` is the editor's Save. Save also writes the cover, in one update with the
+  # arrangement. Reset touches only the arrangement, never the cover.
   class PanelsController < ApplicationController
     include LayoutScoped
 
@@ -41,15 +40,13 @@ module Projects
       return refuse(result.errors) unless result.ok?
 
       held = held_by_browser(result.draft, posted)
+      keys = mint_tab_keys(held)
+      attrs = { panels: doc.column(held).transform_values { |value| rekey(value, keys) } }
+      if (page = doc.page_from(held))
+        attrs[:cover_node_id] = page["cover_node_id"]
+      end
       begin
-        @project.transaction do
-          keys = write_blocks(doc.blocks_from(held)).merge(mint_tab_keys(held))
-          attrs = { panels: doc.column(held).transform_values { |value| rekey(value, keys) } }
-          if (page = doc.page_from(held))
-            attrs[:cover_node_id] = page["cover_node_id"]
-          end
-          @project.update!(attrs)
-        end
+        @project.update!(attrs)
       rescue ActiveRecord::RecordInvalid => e
         return refuse([ e.record.errors.full_messages.join(", ") ])
       end
@@ -81,42 +78,16 @@ module Projects
     end
 
     # LayoutDocument#merge keeps entries a document does not name, so a pasted layout never deletes
-    # a block by omission. The editor, though, posts every slot it holds, so a kinded entry (a block
-    # or a tab) missing from the posted draft was deleted on purpose and is dropped here. Entries with
-    # no kind (panels, folders) are untouched. One filtered draft feeds the rows, the column and the
-    # page, so the order cannot name a block the rows no longer hold.
+    # a tab by omission. The editor, though, posts every slot it holds, so a kinded entry (a tab)
+    # missing from the posted draft was deleted on purpose and is dropped here. Entries with no kind
+    # (panels, folders) are untouched. One filtered draft feeds the column and the page.
     def held_by_browser(draft, posted)
       held = Array(posted["panels"]).filter_map { |e| e["key"].to_s if e.is_a?(Hash) && e["kind"].present? }.to_set
       draft.merge("panels" => draft["panels"].reject { |e| e["kind"] && !held.include?(e["key"]) })
     end
 
-    # Creates rows for new keys, updates existing ones, destroys the rest, inside the caller's
-    # transaction. Returns { "block:new-1" => "block:<minted key>" } so the column's placeholder keys
-    # can be rewritten to real rows. `blocks` must be the pre-write read (LayoutScoped memoises it and
-    # `document` has already forced it).
-    def write_blocks(drafted)
-      existing = blocks.index_by(&:layout_key)
-      keys = {}
-      drafted.each do |b|
-        attrs = b.except("key")
-        if existing.key?(b["key"])
-          existing.delete(b["key"]).update!(attrs)
-        else
-          keys[b["key"]] = @project.blocks.create!(attrs.merge("user" => current_user)).layout_key
-        end
-      end
-      existing.each_value(&:destroy!)
-      # Backs up the document's own cap check, raising like every other refusal so one rescue covers all.
-      if @project.blocks.count > ProjectBlock::CAP
-        over = @project.blocks.new(kind: "text")
-        over.errors.add(:base, "That would leave more than #{ProjectBlock::CAP} blocks on the page.")
-        raise ActiveRecord::RecordInvalid.new(over)
-      end
-      keys
-    end
-
-    # A new tab has no row, so its key is minted here: `tab:new-N` becomes `tab:<12 hex>` through the
-    # same rekey as a block. The key's presence in the order is the tab.
+    # A new tab has no row, so its key is minted here: `tab:new-N` becomes `tab:<12 hex>` through
+    # #rekey. The key's presence in the order is the tab.
     def mint_tab_keys(draft)
       draft["panels"].filter_map do |e|
         [ e["key"], Project::Kind.tab_key(Project::Kind.new_tab_key) ] if e["kind"] == "tab" && e["key"].to_s.match?(Project::Kind::NEW_TAB_KEY)

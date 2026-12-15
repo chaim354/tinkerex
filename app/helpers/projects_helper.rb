@@ -2,14 +2,6 @@
 # visitor's. The layout is an argument: the maker's page holds @hub.panel_layout, the public page
 # `pub.layout`, and the shared projects/_wiring partial is handed whichever it renders for.
 module ProjectsHelper
-  # A File block's sandbox frame on the maker's own page: the sandbox URL under a fresh owner token
-  # for an HTML file, nil for any other (which frames Files::EmbedsController#show instead).
-  def file_block_frame_url(node)
-    return nil unless FileAttachment.html?(node.name)
-
-    sandbox_path(HtmlSandbox.token_for(owner: current_user, node:), node.name)
-  end
-
   # Where "+ Add panel" lands: each on-demand panel's element id, so the link opens the panel and
   # scrolls to it. `project-tasks` is also Projects::TasksController's turbo-stream target and must
   # not be renamed. Keyed exactly as Project::Hub::ON_DEMAND, which `fetch` holds it to.
@@ -71,14 +63,6 @@ module ProjectsHelper
     safe_join(parts)
   end
 
-  # A text block's Markdown on the maker's page: relative links resolve against the project folder,
-  # a link opens the file's page and a picture loads its bytes, through the same
-  # Readme.render_markdown the README panel uses, so the two cannot disagree.
-  def project_markdown(text, listing)
-    Readme.render_markdown(text.to_s, base_path: listing.path, index: listing.path_index,
-                                  link: RepoCard::DEFAULT_LINK, image_link: maker_image_link(listing, @hub.page_thumbs))
-  end
-
   # The maker's picture of a file, by node: an image file is its bytes (the blob route); any other
   # file is its showable thumbnail. nil drops the <img>, which is why Live::ImageLine writes a link
   # while no thumbnail is ready. `thumbs` is the page's one ThumbnailMap; with none, every non-image
@@ -100,17 +84,6 @@ module ProjectsHelper
   def panel_intro(layout, key)
     intro = layout.intro_for(key)
     content_tag(:p, intro, class: "panel-intro muted") if intro
-  end
-
-  # A link block's host, as written: where the link goes is the one thing a title cannot lie about.
-  # `www.` is kept, so the card and the address bar agree.
-  #
-  # Total: a row written by a console or an older version must still render, so an unparseable URL
-  # is an empty host, never a 500 (as layout_editor_controller.js's drawLinkCard does).
-  def link_host(url)
-    URI.parse(url.to_s).host.to_s
-  rescue URI::Error
-    ""
   end
 
   # A folder panel's Turbo Frame id. Not the layout key itself: the section inside keeps that id,

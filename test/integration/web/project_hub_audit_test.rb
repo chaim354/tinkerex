@@ -112,18 +112,6 @@ module Web
       assert_select ".readme-panel .markdown a[href=?]", file_path(base.node_id), text: "base"
     end
 
-    # A text block resolves through the same two arms (ProjectsHelper#project_markdown).
-    test "a text block's picture loads from the blob route too" do
-      project = @user.projects.create!(name: "Desk Lamp")
-      folder = project_folder_rows!(@user, project)
-      docs = @user.nodes.create!(node_id: SecureRandom.uuid, name: "docs", kind: "dir", parent_node_id: folder.node_id, mtime: 1, size: 0)
-      plate = @user.nodes.create!(node_id: SecureRandom.uuid, name: "plate.svg", kind: "file", parent_node_id: docs.node_id, mtime: 1, size: 3)
-      project.blocks.create!(user: @user, kind: "text", body: "![plate](docs/plate.svg)")
-
-      get project_path(project)
-      assert_select ".block-panel .markdown img[src=?]", blob_file_path(plate.node_id)
-    end
-
     # --- C3: Loose says why a file stays ---------------------------------------------------------
 
     # MUTATION-CHECKED: making Project::LooseFilingNotes.for answer {} reddens this at the note:

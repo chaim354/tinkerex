@@ -62,29 +62,9 @@ class Project::Publication
   # partial map, whose absent keys define "private only".
   #
   # One memoised layout per page, so the page, the manifest, the feed and the CSV cannot disagree
-  # about an arrangement. It must know the folders, the blocks and whether the root is a
-  # repository, or the totality rule would silently drop those panels from the visitor's page.
-  def layout = @layout ||= project.panel_layout(folders: listing.panel_folders,
-                                                blocks: blocks.map { |b| [ b.key, b.kind ] },
-                                                root_repo: listing.root_repo?)
-
-  # The project's content blocks, one query, read once for both `layout` and the loop: a block
-  # created between two reads would reach the template as a key with no row.
-  def blocks = @blocks ||= project.blocks.to_a
-
-  def blocks_by_key = @blocks_by_key ||= blocks.index_by(&:layout_key)
-
-  # An image block answers to all three of the page's rules: the node must be live (from
-  # `page_nodes`), permitted, and not under a folder the maker hid (`#shown?`). Otherwise hiding a
-  # folder would leave its pictures on the page. nil makes the block render nothing.
-  def block_image_node(block)
-    node = page_nodes[block.node_id]
-    node if node && shown?(node)
-  end
-
-  # A file block's file answers to the same three rules; one method, two names, so the two kinds
-  # cannot drift.
-  alias block_file_node block_image_node
+  # about an arrangement. It must know the folders and whether the root is a repository, or the
+  # totality rule would silently drop those panels from the visitor's page.
+  def layout = @layout ||= project.panel_layout(folders: listing.panel_folders, root_repo: listing.root_repo?)
 
   def visible_panels = layout.visible
 
@@ -208,9 +188,7 @@ class Project::Publication
       ids = entries.flat_map { |e| e.file_attachments.map(&:node_id) } + bom_lines.filter_map(&:node_id) +
             # Release files must be in this union: the releases panel resolves each node here
             # before asking `permits?`, so a missing one loses its download link.
-            releases.flat_map { |r| r.files.map(&:node_id) } +
-            # Image and file blocks likewise resolve here first, or render nothing.
-            blocks.filter_map(&:node_id)
+            releases.flat_map { |r| r.files.map(&:node_id) }
       ids.empty? ? {} : owner.nodes.present.where(node_id: ids.uniq).index_by(&:node_id)
     end
   end
@@ -228,7 +206,6 @@ class Project::Publication
   #   * the hero                                → `#cover_node`
   #   * the Files panel and every folder panel  → `#shown_rows` (the Photos panel's folder images too)
   #   * the build log and the Photos panel      → the entry photos still live, out of `page_nodes`
-  #   * an image block                          → `#block_image_node`
   # Not everything the page might reference: `ThumbnailMap.for` backfills on an anonymous GET, so
   # extra ids would queue renders nobody sees. The order is the backfill budget's walk order, so
   # the hero renders first.
@@ -240,7 +217,6 @@ class Project::Publication
       owner,
       [ cover_node&.node_id ] + shown_rows.map(&:node_id) +
         entries.flat_map(&:file_attachments).map(&:node_id).select { |id| page_nodes.key?(id) } +
-        blocks.select(&:image?).filter_map { |block| block_image_node(block)&.node_id } +
         # The README's live pictures, only when its panel shows.
         (panel_visible?("readme") ? Array(readme_source&.image_node_ids) : [])
     )

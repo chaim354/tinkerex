@@ -55,11 +55,10 @@ module Web
         # THE DRAFT IS READ OFF THESE TARGETS (layout_editor_controller.js): drop one and Save posts
         # an empty document. Pinned here because the markup is this task's output.
         #
-        # SCOPED TO THE GRID SINCE CONTENT BLOCKS (2026-09-09): projects/_block_templates renders one
-        # complete slot per kind inside a `<template>`, and a template's contents are INERT in a
-        # browser (Stimulus sees no target in one) but ordinary elements to Nokogiri — so an
-        # unscoped count here reads 3 too many and would have to be written as a sum that says
-        # nothing. The grid is what the draft is read off in any case.
+        # SCOPED TO THE GRID: projects/_tab_template renders a complete tab slot inside a
+        # `<template>`, and a template's contents are INERT in a browser (Stimulus sees no target in
+        # one) but ordinary elements to Nokogiri — so an unscoped count here reads one too many. The
+        # grid is what the draft is read off in any case.
         assert_select "div.project-panels div.panel-slot[data-layout-editor-target=slot]", order.size
         assert_select "form.layout-save input[name=layout][data-layout-editor-target=draft]", 1
         assert_select "div.panel-slot[data-key=tasks][data-view]", { count: 0 }, "a panel with no views carries no data-view at all"
@@ -140,10 +139,10 @@ module Web
       assert_select ".layout-bar", count: 0
       assert_select "details.panel-chooser", count: 0
       assert_select "#panel-visibility", count: 0
-      # NOR THE PAGE INTRO, NOR THE TEMPLATES (2026-09-09, content blocks): the cover renders as the
-      # page's own hero here, not as a card with a picker in it.
+      # NOR THE PAGE INTRO, NOR THE TAB TEMPLATE: the cover renders as the page's own hero here, not
+      # as a card with a picker in it.
       assert_select "div.page-intro", count: 0
-      assert_select "template[data-layout-editor-target=blockTemplate]", count: 0
+      assert_select "template[data-layout-editor-target=tabTemplate]", count: 0
       # The editor is the edit area's Page layout tab since 2026-10-26, reached from Edit; the page
       # itself links to it nowhere (project_page_test.rb pins the one door).
       assert_select "a[href=?]", edit_layout_project_path(@project), 0

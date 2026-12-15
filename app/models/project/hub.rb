@@ -44,12 +44,6 @@ class Project::Hub
   # cover, the missing count). Building this never mints a folder.
   def listing = @listing ||= walk.shown!(shown_dir_ids)
 
-  # Content blocks: one read, used for both the layout's pairs and the index the partials render
-  # from, so a block created between two reads can never reach the loop as a key with no kind.
-  def blocks = @blocks ||= project.blocks.to_a
-
-  def blocks_by_key = @blocks_by_key ||= blocks.index_by(&:layout_key)
-
   # The saved layout, with a draft's view laid over it in memory only.
   def panel_layout
     @panel_layout ||= if draft_panel
@@ -74,12 +68,11 @@ class Project::Hub
     end
   end
 
-  # What the chooser calls each panel: the fixed labels, each folder's own name, and each block's
-  # label (its kind plus its heading, so two blocks can be told apart).
+  # What the chooser calls each panel: the fixed labels and each folder's own name.
   def panel_labels
     @panel_labels ||= Project::PANEL_LABELS.merge(
       walk.panel_folder_names.to_h { |id, name| [ Project::Kind.folder_key(id), name ] }
-    ).merge(blocks.to_h { |b| [ b.layout_key, b.label ] })
+    )
   end
 
   # { panel folder id => [dir ids from the panel's folder down to the open one] }, for each panel
@@ -134,14 +127,14 @@ class Project::Hub
     @suppliers ||= panel_layout.visible?("bom") ? user.suppliers.order(:name).pluck(:name, :id) : []
   end
 
-  # The page's one live-node index: every node an attachment, a build-log photo, a BOM file line, a
-  # block or the cover names, in one query. A missing key means "tombstoned or gone", so a dead
+  # The page's one live-node index: every node an attachment, a build-log photo, a BOM file line or
+  # the cover names, in one query. A missing key means "tombstoned or gone", so a dead
   # picture renders nothing where a poll cell would spin forever. A chosen cover is an unvalidated
   # column, which is why it is in the union.
   def page_nodes
     @page_nodes ||= user.live_nodes(
       all_attachments.map(&:node_id) + entries.flat_map { |e| e.file_attachments.map(&:node_id) } +
-      bom_lines.filter_map(&:node_id) + blocks.filter_map(&:node_id) + [ project.cover_node_id ].compact
+      bom_lines.filter_map(&:node_id) + [ project.cover_node_id ].compact
     )
   end
 
@@ -254,21 +247,18 @@ class Project::Hub
   # Photos paints every image in the folder at any depth.
   def photo_rows = @photo_rows ||= Project::Photos.rows(listing:, entries:, page_nodes:)
 
-  # The editor's image and cover pickers draw the folder's images.
+  # The editor's cover picker draws the folder's images.
   def folder_images = @folder_images ||= editing? ? listing.all_rows.select { |row| row.role == "image" } : []
-
-  def folder_files = @folder_files ||= editing? ? listing.folder_file_paths : {}
 
   # The thumbnail union is exactly what this render paints, one term per painting surface.
   # ThumbnailMap.for backfills (creates a preview row and enqueues a render) for every id it is
   # handed, from a bounded budget: an id nothing paints wastes that budget, and a painted id the
   # union misses spins and ends as a badge. The recent row goes first, because the budget is spent
-  # in order and that row tops the Files panel; model covers second. Only live block pictures and a
-  # live cover: a dead id would spend a slot on something that renders nothing.
+  # in order and that row tops the Files panel; model covers second. Only a live cover: a dead id would
+  # spend a slot on something that renders nothing.
   def page_thumbs
     @page_thumbs ||= Previews::ThumbnailMap.for(
       user, recent_files.map(&:node_id) + model_cover_ids + tile_ids + photo_rows.map(&:node_id) +
-            blocks.select(&:image?).filter_map(&:node_id).select { |id| page_nodes.key?(id) } +
             Array(readme_source&.image_node_ids) + (cover_node ? [ project.cover_node_id ] : [])
     )
   end
@@ -314,9 +304,7 @@ class Project::Hub
   def capabilities = FileLayer.current.capabilities
 
   def saved_layout
-    @saved_layout ||= project.panel_layout(folders: walk.panel_folders,
-                                           blocks: blocks.map { |b| [ b.key, b.kind ] },
-                                           root_repo: walk.root_repo?)
+    @saved_layout ||= project.panel_layout(folders: walk.panel_folders, root_repo: walk.root_repo?)
   end
 
   # The open folder of every panel that draws file cells: the folders on screen.

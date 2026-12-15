@@ -358,8 +358,9 @@
   .lbrn-table-scroll { overflow-x: auto; }
 
   /* A Markdown file's Rendered view (files/_markdown_view, UX audit D8): the page's own prose, not a
-     README preview in a card, so the card's 360px cap and scrollbar come off (the .block-panel
-     .markdown reason). Two classes so it beats the bare .markdown in pages/projects.css. */
+     README preview in a card, so the card's 360px cap and scrollbar come off. Two classes so it
+     beats the bare .markdown in pages/projects.css: both sheets are in the `pages` layer, so
+     specificity is what decides between them. */
   .markdown-view > .view-toggle { margin-bottom: 12px; }
   .markdown.markdown-rendered { max-height: none; overflow: visible; margin-top: 0; font-size: 14px; overflow-wrap: anywhere; }
   .markdown.markdown-rendered table { display: block; max-width: 100%; overflow-x: auto; }
@@ -512,9 +513,4 @@
   .preview-html { display: block; width: 100%; height: 75vh; min-height: 420px; border: 1px solid var(--line);
                   border-radius: 6px; background: var(--raised); }
   .html-frame-actions { margin: 6px 0 0; text-align: right; }
-
-  /* --- A file's preview area on its own (layouts/embed; Files::EmbedsController#show), framed by a project
-     page's File block. The frame has its own scroll, so the card's padding is the only chrome. --- */
-  .embed-preview { border: 0; padding: 0; }
-  .embed-gone { margin: 0; padding: 16px; }
 }
