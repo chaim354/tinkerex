@@ -638,11 +638,11 @@
   .filechooser-crumbs { padding: 8px 16px; border-bottom: 1px solid var(--line); color: var(--fg-muted); font: 12px/1.4 var(--font-mono); white-space: nowrap; overflow-x: auto; }
   .filechooser-cols { display: flex; flex: 1; min-height: 0; overflow-x: auto; }
   .filechooser-col { flex: 0 0 200px; min-height: 0; overflow-y: auto; border-right: 1px solid var(--line); }
-  /* THE INLINE VARIANT (mode "browse", mounted by filebrowser_controller.js into a repository's
-     section on the project page). It only undoes the modal's POSITIONING — a fixed height in the
+  /* THE INLINE VARIANT (lib/file_chooser.js's mode "browse", mounted into a container the page
+     owns). It only undoes the modal's POSITIONING — a fixed height in the
      flow instead of a centred panel capped at the viewport — so every column, row, empty-state and
-     the narrow-width rule at the end of this block go on applying unchanged. A separate
-     `.repo-browser` component would have been a second definition of all of them. */
+     the narrow-width rule at the end of this block go on applying unchanged. A separate component
+     for the host would be a second definition of all of them. */
   .filechooser--inline { position: static; width: 100%; max-height: none; height: 320px; border: 1px solid var(--line); border-radius: var(--radius-panel); }
   .filechooser-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
   /* The crumbs keep their font and take the rest of the bar; the bar already draws the divider, so

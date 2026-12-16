@@ -3,8 +3,8 @@ require_relative "../../support/fake_addon_source"
 
 module Web
   class ProjectAttachmentsTest < ActionDispatch::IntegrationTest
-    # A page render ENQUEUES (Previews::ThumbnailMap backfills), and one case below counts
-    # those jobs. Recorded, never run — the :test adapter is what `assert_enqueued_jobs` reads.
+    # A page render ENQUEUES (Previews::ThumbnailMap backfills). Recorded, never run, by the :test
+    # adapter.
     include ActiveJob::TestHelper
 
     PASSWORD = "correct horse battery staple".freeze
@@ -58,20 +58,6 @@ module Web
     def attach_folder_node(user, project, name:, node_id:, role: "model", parent: nil)
       folder_file!(user, project, name:, node_id:, parent:)
       project.file_attachments.create!(user:, node_id:, role:)
-    end
-
-    # A folder file the THUMBNAIL PATH will really act on. `Previews::ThumbnailMap` asks the
-    # port for a content token and skips any node that has none, so a token-less fixture measures
-    # NOTHING — the trap maker_page_thumbnails_test.rb and page_query_budget_test.rb both record
-    # (the latter was budgeting a path that never executed). Both columns are set, so this reads the
-    # same on every backend: `content_hash` is share's and s3's token, `current_version_id` is
-    # chunk_remote's. The name still has to be one a renderer claims, or the backfill skips it for
-    # that reason instead.
-    def previewable_folder_file!(user, project, name:, node_id:, parent: nil)
-      node = folder_file!(user, project, name:, node_id:, parent:)
-      node.update!(size: 5, mtime: 1_000_000_000,
-                   content_hash: "h-#{node_id}", current_version_id: "v-#{node_id}")
-      node
     end
 
     # A subfolder inside the project's own folder, by name — the unit this page now sections by.
@@ -238,10 +224,9 @@ module Web
     end
 
     # A NESTED REPOSITORY IS A FOLDER TILE, BADGED, AND OPENING IT SHOWS ITS CARD AND ITS FILES
-    # (2026-11-24, click-through panels). It used to be the one section that rendered closed over a
-    # Finder browser; inside a Tiles or List panel it is a folder like any other now, and the card
+    # (2026-11-24, click-through panels). Inside a panel it is a folder like any other, and the card
     # (README, latest commit, Commits/History) leads it once it is open. NESTED IS THE WHOLE FIXTURE:
-    # at DEPTH ONE a repository is a panel that opens in the browser (the case below).
+    # at DEPTH ONE a repository is a panel of its own (the case below).
     test "a nested repository is a folder tile, badged, and opening it shows its card and its files" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
@@ -264,7 +249,6 @@ module Web
         assert_select ".folder-tile a[href=?][data-turbo-frame=?]", project_path(project, at: { "d-code" => "d-firmware" }),
                       "frame-folder-d-code"
         assert_select ".attachment-tile .grid-name", { text: "main.c", count: 0 }
-        assert_select ".repo-browser", 0, "no closed browser any more"
       end
 
       get project_path(project, at: { "d-code" => "d-firmware" })
@@ -278,15 +262,14 @@ module Web
         assert_select ".folder-tile .grid-name", text: "src"
         assert_select ".attachment-tile .grid-name", text: "main.c"
         assert_select ".attachment-tile .grid-name", { text: "led.c", count: 0 }
-        assert_select ".repo-browser", 0
       end
       # No standalone Repositories group, and no closed section either.
       assert_select ".attachment-group-head", text: /Repositories/, count: 0
     end
 
-    # A REPOSITORY AT DEPTH ONE IS A PANEL (2026-09-08; spec decisions 3 and 6), and its DEFAULT
-    # VIEW is the browser, with the panel head carrying the badge and the Commits/History links.
-    test "a depth-one repository is a panel that opens in the browser, badged, with Commits and History" do
+    # A REPOSITORY AT DEPTH ONE IS A PANEL (2026-09-08; spec decision 3), drawn as tiles like any
+    # folder, with the panel head carrying the badge and the Commits/History links.
+    test "a depth-one repository is a panel of tiles, badged, with Commits and History" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
       folder = project.ensure_library_folder!
@@ -306,11 +289,12 @@ module Web
         assert_select ".panel-head .mono.muted", text: "2 files"
         assert_select ".panel-head a[href=?]", repo_commit_path(firmware.node_id)
         assert_select ".panel-head a[href=?]", repo_history_path(firmware.node_id)
-        assert_select ".repo-browser[data-filebrowser-root-value=?]", firmware.node_id
+        # ITS OWN FILE AS A TILE AND ITS SUBDIRECTORY AS A FOLDER TILE YOU OPEN; nothing beneath is
+        # unrolled, so the nested file draws no tile here.
+        assert_select ".attachments-grid .attachment-tile .grid-name", text: "main.c"
+        assert_select ".attachments-grid .folder-tile .grid-name", text: "src"
+        assert_select ".attachment-tile .grid-name", { text: "led.c", count: 0 }
       end
-      # NOT UNROLLED: no tile for its own file, and no folder tile for its subdirectory.
-      assert_select ".attachment-tile .grid-name", text: "main.c", count: 0
-      assert_select ".folder-tile", count: 0
     end
 
     test "folder files do not get Detach" do
@@ -402,8 +386,8 @@ module Web
     end
 
     # THE LIVE CASE (2026-11-23): `pc case`'s `out` panel drew 160 of its 173 files while two panels
-    # in the browser view, which draw no tiles at all, took 105 of the page's 300.
-    test "a folder in the browser view takes none of the tiles from a tiles panel beside it" do
+    # that drew no tiles took 105 of the page's 300. A panel the maker hid draws none either.
+    test "a hidden folder panel takes none of the tiles from a panel beside it" do
       user = sign_in
       project = user.projects.create!(name: "Case")
       cad = subfolder!(user, project, name: "cad", node_id: "d-cad")
@@ -415,7 +399,7 @@ module Web
             parent_node_id: parent.node_id, deleted: false, created_at: now, updated_at: now }
         end
       end)
-      project.update!(panels: { "views" => { "folder:d-cad" => "browser" } })
+      project.update!(panels: { "hidden" => [ "folder:d-cad" ] })
 
       get project_path(project)
       assert_response :success
@@ -425,10 +409,7 @@ module Web
         assert_select ".attachment-tile", 250
         assert_select ".attachments-truncated", count: 0
       end
-      assert_select "section.folder-panel[id=?]", "folder:d-cad" do
-        assert_select ".panel-head .mono.muted", text: "120 files"
-        assert_select ".repo-browser[data-filebrowser-root-value=?]", "d-cad"
-      end
+      assert_select "section.folder-panel[id=?]", "folder:d-cad", 0
       assert_select ".attachments-panel .attachments-truncated", count: 0
     end
 
@@ -586,33 +567,6 @@ module Web
       assert_select "section.attachments-panel", 1, "a section id is not a frame id"
     end
 
-    test "a list panel opens folders the same way" do
-      user = sign_in
-      project = user.projects.create!(name: "Case")
-      out = subfolder!(user, project, name: "out", node_id: "d-out")
-      itx = subfolder!(user, project, name: "itx", node_id: "d-itx", parent: out.node_id)
-      folder_file!(user, project, name: "top.stl", node_id: "n-top", parent: out.node_id)
-      folder_file!(user, project, name: "deep.stl", node_id: "n-deep", parent: itx.node_id)
-      project.update!(panels: { "views" => { "folder:d-out" => "list" } })
-
-      get project_path(project)
-      assert_select "section.folder-panel[id=?] table.project-files tbody", "folder:d-out" do
-        assert_select "tr.folder-row:first-child a[href=?][data-turbo-frame=?][data-turbo-action=advance][data-action=?][data-panel-at-panel=?]",
-                      project_path(project, at: { "d-out" => "d-itx" }), "frame-folder-d-out", "click->panel-at#follow auxclick->panel-at#follow contextmenu->panel-at#follow", "d-out",
-                      text: /itx/
-        assert_select "tr.folder-row td.col-size", text: "1 file"
-        assert_select "tr a", text: "top.stl"
-        assert_select "tr a", text: "deep.stl", count: 0
-      end
-
-      get project_path(project, at: { "d-out" => "d-itx" })
-      assert_select "section.folder-panel[id=?]", "folder:d-out" do
-        assert_select "nav.folder-path .folder-path-here", text: "itx"
-        assert_select "table.project-files tr a", text: "deep.stl"
-        assert_select "table.project-files tr.folder-row", 0
-      end
-    end
-
     test "the editor draws folder tiles that open nothing" do
       user = sign_in
       project = user.projects.create!(name: "Case")
@@ -630,21 +584,6 @@ module Web
       # NOR DOES A FRAME REQUEST: the editor's tiles cannot ask, and one that did gets the editor.
       get edit_layout_project_path(project), headers: { "Turbo-Frame" => "frame-folder-d-out" }
       assert_select "div.layout-editor[data-controller=layout-editor]", 1
-    end
-
-    test "a view switch keeps the panels where they were" do
-      user = sign_in
-      project = user.projects.create!(name: "Case")
-      out = subfolder!(user, project, name: "out", node_id: "d-out")
-      subfolder!(user, project, name: "itx", node_id: "d-itx", parent: out.node_id)
-
-      get project_path(project, at: { "d-out" => "d-itx" })
-      assert_select "section.folder-panel[id=?] .view-toggle form input[name=?][value=?]", "folder:d-out", "at[d-out]", "d-itx"
-      patch project_panels_path(project), params: { view: { "folder:d-out" => "list" }, in_place: "1", at: { "d-out" => "d-itx" } }
-      assert_redirected_to project_path(project, panel: "folder:d-out", at: { "d-out" => "d-itx" }, anchor: "folder:d-out")
-
-      get project_path(project)
-      assert_select ".view-toggle input[name^=at]", 0, "nothing open, nothing carried"
     end
 
     # THE RECENT ROW IS NOT THE CAPPED LISTING (slice 6). Its newest file here is the LAST by name,
@@ -746,7 +685,6 @@ module Web
       # NOT `response.body`: the head's cover still falls back to the first attached file wherever it
       # lives (projects/_hero), which is the cover's rule, not a group's.
       assert_select ".attachment-tile .grid-name", text: "elsewhere.stl", count: 0
-      assert_select "table.project-files td.col-name", text: "elsewhere.stl", count: 0
       assert_no_match "Linked from elsewhere", response.body
       assert_select ".tile-detach, .tile-move", count: 0
     end
@@ -925,135 +863,11 @@ module Web
       assert_select ".attachment-group-head", text: /Loose \(1\)/
     end
 
-    # --- the list view (stage 3, S3-1; per panel since 2026-09-08) --------------
-
-    # THE CHOICE IS PERSISTED ON THE ROW, NOT IN A COOKIE (spec decision 6): the page-wide
-    # `project_view` cookie and its `?view=` link retired with the page-wide toggle, so the stored
-    # view is what this drives — and it is remembered across a bare request by construction.
-    test "a panel in list view renders a table with Section and Origin cells, and the choice is remembered" do
-      user = sign_in
-      project = user.projects.create!(name: "Lamp")
-      models = subfolder!(user, project, name: "models", node_id: "d-models")
-      folder_file!(user, project, name: "bracket.stl", node_id: "n-bracket", parent: models.node_id)
-      project.update!(panels: { "views" => { "folder:d-models" => "list" } })
-
-      get project_path(project)
-      assert_response :success
-      assert_select "section.folder-panel[id=?]", "folder:d-models" do
-        assert_select "table.table.project-files"
-        assert_select "table.project-files td.col-section", text: "models"
-        assert_select "table.project-files td.col-origin", text: "—"
-        assert_select ".view-toggle button.toggle.active", text: "List"
-        # THE NAME OPENS THE FILE, the tile's own target.
-        assert_select "table.project-files td.col-name a[href=?]", file_path("n-bracket"), text: "bracket.stl"
-        assert_select "table.project-files a[href*='selected=']", 0
-      end
-
-      # A BARE `?view=list` IS INERT NOW. The old url survived in bookmarks and would otherwise
-      # half-work — it must change nothing at all, not switch the page one last time.
-      get project_path(project, view: "list")
-      assert_select "section.attachments-panel table.project-files", count: 0
-    end
-
-    # A LIST ROW CARRIES THE TILE'S RIGHT-CLICK MENU (stage 4, S4-1). The two views draw the same
-    # Row through two partials, so the menu's seven-key wire contract (docs/invariants/
-    # files-preview.md) was on the tile alone and switching to List silently lost Note, Download
-    # and "Edit in <addon>" — the same shape file_menu_wiring_test.rb records for the Files grid.
-    # Asserted on the RENDERED attributes rather than on the helper, because a row that builds the
-    # hash and never emits it looks identical to a unit test.
-    test "list rows carry the same context-menu data as tiles" do
-      user = sign_in
-      project = user.projects.create!(name: "Lamp")
-      folder_file!(user, project, name: "plate.svg", node_id: "f1")
-      project.update!(panels: { "views" => { "attachments" => "list" } })
-
-      get project_path(project)
-
-      assert_response :success
-      assert_select "table.project-files tr[data-action=?][data-note-url=?][data-download-url=?]",
-                    "contextmenu->filemenu#open", file_notes_path("f1"), blob_file_path("f1", download: 1)
-    end
-
-    # TILES IS THE DEFAULT AND THE TOGGLE IS A WRITE. Two buttons on the Files panel — `browser`
-    # is not offered here (projects/_attachments' header says why) — each posting `view[attachments]`
-    # to the panels door, which is the field name a browser will really send.
-    test "tiles is the default view, and the Files toggle posts view[attachments] to the panels door" do
-      user = sign_in
-      project = user.projects.create!(name: "Lamp")
-      folder_file!(user, project, name: "bracket.stl", node_id: "n-bracket")
-
-      get project_path(project)
-      assert_select ".attachments-panel .view-toggle button.toggle.active", text: "Tiles"
-      assert_select ".attachments-panel .attachments-grid .attachment-tile"
-      assert_select ".attachments-panel .view-toggle form[action=?]", project_panels_path(project), 2
-      assert_select ".attachments-panel input[type=hidden][name=?][value=?]", "view[attachments]", "list"
-
-      patch project_panels_path(project), params: { view: { "attachments" => "list" } }
-      get project_path(project)
-      assert_select ".attachments-panel table.project-files"
-      assert_select ".attachments-panel .view-toggle button.toggle.active", text: "List"
-    end
-
-    # --- Thumbnails inside a closed repository (2026-09-07) ---------------------
-
-    # A CLOSED REPOSITORY'S FILES ARE NOT IN THE PAGE'S THUMBNAIL UNION, AND THIS IS A REQUEST TEST
-    # BECAUSE ONLY A REQUEST CAN SEE IT. `Previews::ThumbnailMap.for` does not merely look:
-    # it BACKFILLS, creating a preview row and enqueueing a render job for every id it is handed
-    # that has none. While a repository rendered tiles that was work the page used; since it became
-    # a browser (the case above) it is a render per file for a picture the page never draws —
-    # probed at 60 jobs from a page showing none of them. The unit underneath, `Dir#subtree_file_ids`,
-    # can be perfect while the controller still hands the ids over, which is §14h's own lesson about
-    # the 172 stale LightBurn thumbnails.
-    #
-    # A CONTROL, AND WITHOUT IT THIS PASSES ON A PAGE WHOSE THUMBNAIL PATH STOPPED RUNNING
-    # ALTOGETHER: the loose file outside the repository must still get its row. A GENERATED file
-    # inside the repository gets none either, since 2026-11-19: tool output is a file in its folder
-    # like any other, and the Generated group that once tiled it wherever it sat is gone.
-    #
-    # THE FIXTURES CARRY A CONTENT TOKEN (previewable_folder_file!) — without one the port reports
-    # no content and the whole path short-circuits before any of this runs.
-    test "a repository's files enqueue no thumbnails, a generated one among them, while a loose file still does" do
-      user = sign_in
-      project = user.projects.create!(name: "Lamp")
-      folder = project.ensure_library_folder!
-      firmware = user.nodes.create!(node_id: "d-fw", name: "firmware", kind: "dir",
-                                   parent_node_id: folder.node_id)
-      user.nodes.create!(node_id: "d-fw-git", name: Library::RepoMetadata::DIR_NAME, kind: "dir",
-                         parent_node_id: firmware.node_id)
-      src = user.nodes.create!(node_id: "d-fw-src", name: "src", kind: "dir",
-                               parent_node_id: firmware.node_id)
-      # FIVE AT THE REPO'S ROOT AND FIVE ONE LEVEL DOWN: the subtree walk and the flat list are
-      # different halves, and a fixture with only root files passes against a walk that never
-      # recurses.
-      repo_ids = (1..5).map { |i| previewable_folder_file!(user, project, name: "root#{i}.stl",
-                                                           node_id: "n-root#{i}", parent: firmware.node_id).node_id } +
-                 (1..5).map { |i| previewable_folder_file!(user, project, name: "deep#{i}.stl",
-                                                           node_id: "n-deep#{i}", parent: src.node_id).node_id }
-      loose = previewable_folder_file!(user, project, name: "bracket.stl", node_id: "n-bracket").node_id
-      generated = previewable_folder_file!(user, project, name: "panel.svg", node_id: "n-panel",
-                                           parent: src.node_id).node_id
-      state = user.addon_states.create!(addon_key: "boxes", name: "front panel", data: {}, revision: 1)
-      state.files.create!(node_id: generated, role: "output", position: 0)
-
-      # EXACTLY ONE — the loose file. A count rather than `assert_no_enqueued_jobs`, which cannot be
-      # scoped to a subset of node ids and would be red on the control this case needs.
-      assert_enqueued_jobs 1, only: GeneratePreviewJob do
-        get project_path(project)
-      end
-      assert_response :success
-      assert_equal 0, user.previews.where(node_id: repo_ids).count,
-                   "a closed repository's files were given preview rows by a page that draws no " \
-                   "tile for any of them"
-      assert user.previews.exists?(node_id: loose), "the loose file's thumbnail must still backfill"
-      assert_not user.previews.exists?(node_id: generated),
-                 "a generated file inside a closed repository draws no tile, like the files beside it"
-    end
-
     # --- Tool output (no Generated group since 2026-11-19) -------------------------------
 
     # THE FIXTURE IDIOM FROM addon_origin_surfaces_test.rb: a AddonState + AddonFile tie a
     # node to a saved addon "thing". A FILE A TOOL MADE IS A FILE IN ITS FOLDER: it draws in that
-    # folder's panel, its menu offers the tool, and the list's Origin column names it.
+    # folder's panel, and its menu offers the tool.
     test "a generated file draws in its own folder's panel, and no Generated group renders" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
@@ -1073,12 +887,6 @@ module Web
       assert_no_match(/Generated \(/, response.body)
       assert_select "section.folder-panel[id=?] .attachment-tile .grid-name", "folder:d-models", text: "box.svg"
       assert_select "section.folder-panel[id=?] [data-addon-open-label=?]", "folder:d-models", "Edit in Box Generator"
-
-      # THE LIST VIEW'S ORIGIN COLUMN IS THE TOOL'S TITLE, read from the origin hash's own key —
-      # not a prefix stripped off the menu label, which a rewording would silently break (review).
-      project.update!(panels: { "views" => { "folder:d-models" => "list" } })
-      get project_path(project)
-      assert_select "section.folder-panel[id=?] td.col-origin", "folder:d-models", text: "Box Generator"
     ensure
       Addons::Source.reset!
     end

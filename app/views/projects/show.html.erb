@@ -149,7 +149,6 @@
   <div class="layout-editor" data-controller="layout-editor"
        data-layout-editor-yaml-url-value="<%= yaml_project_layout_path(@project) %>"
        data-layout-editor-parse-url-value="<%= parse_project_layout_path(@project) %>"
-       data-layout-editor-panel-url-value="<%= layout_panel_project_path(@project) %>"
        data-layout-editor-tab-cap-value="<%= Project::PanelLayout::TAB_CAP %>">
     <%= render "projects/layout_bar" %>
     <%= render "projects/page_intro" %>
@@ -168,12 +167,12 @@
       public page shares, so an empty Log, To-dos, BOM, Wiring, Releases or Sheets is never
       yielded at all. A tab left holding none of its keys drops out with its bar link, because
       _panel_groups renders only the panes something rendered into. %>
-  <%# ONE `panel-at` FOR EVERY PANEL (2026-11-24, click-through panels): a folder link or a view
-      button takes the other panels' open folders from the page's URL as it is used
+  <%# ONE `panel-at` FOR EVERY PANEL (2026-11-24, click-through panels): a folder link takes
+      the other panels' open folders from the page's URL as it is used
       (panel_at_controller.js). On this wrapper because it holds every panel, tabs and all, and no
       frame swap or stream replaces it, so an action in a panel swapped in later still finds it. A
       bare block box: the grids inside lay out exactly as they did. Not in the editor, whose tiles
-      open nothing and whose buttons carry no folder. %>
+      open nothing. %>
   <div data-controller="panel-at">
     <%= render layout: "projects/panel_groups",
                locals: { groups: @hub.panel_layout.groups(@hub.panel_layout.visible - @hub.absent_panels),

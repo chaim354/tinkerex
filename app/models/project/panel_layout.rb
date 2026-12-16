@@ -20,9 +20,9 @@
 #   * A folder is hideable; `ALWAYS` is not. Hiding a folder panel arranges the maker's own page
 #     only: which folders a visitor sees, and which go in the bundle, is
 #     Project#hidden_folder_ids (Project::Publication#visible_panels), never this.
-#   * `views`, `widths`, `titles` and `intros` are per panel. A key outside the vocabulary or a
-#     value outside its set is dropped, never raised on. #view_for falls back to the folder's
-#     shelf default, then .default_view.
+#   * `widths`, `titles` and `intros` are per panel. A key outside the vocabulary or a value
+#     outside its set is dropped, never raised on. Any other top-level key in the column is
+#     ignored the same way, and the next Save writes the column without it.
 #
 # `folders:` defaults to `[]`, so a caller with no listing gets the fixed-key layout.
 module Project::PanelLayout
@@ -36,14 +36,14 @@ module Project::PanelLayout
   # `folder:<node_id>`: a panel that is one of the project folder's own subfolders. Keyed by node
   # id, not path: a path breaks on every rename and, on chunk_remote, every move. On share and s3
   # a renamed directory still gets a new node id (the scan pairs files, not dirs), so its
-  # placement, view and hidden state reset to defaults; totality makes that a reset, not a stale
+  # placement, width and hidden state reset to defaults; totality makes that a reset, not a stale
   # key. Project#hidden_folder_ids holds node ids too, so the same rename brings a folder the maker
   # had left off the public page back onto it and into the bundle until they tick it again.
   FOLDER_PREFIX = "folder:".freeze
 
   # `tab:<key>`: a separator in the flat order. Twelve hex characters minted on Save, with no row:
   # the key's presence in the stored order is the tab, and its name is its `titles` entry. A tab
-  # has no width, view or intro and cannot be hidden. A browser placeholder (`tab:new-1`) or a
+  # has no width or intro and cannot be hidden. A browser placeholder (`tab:new-1`) or a
   # truncated key never matches TAB_KEY, so it is never vocabulary.
   TAB_PREFIX = "tab:".freeze
   TAB_KEY = /\Atab:[0-9a-f]{12}\z/
@@ -58,30 +58,29 @@ module Project::PanelLayout
   Groups = Data.define(:top, :tabs)
 
   # One project page's panel list. `order` is a permutation of the vocabulary plus the tab keys the
-  # stored order carries; `hidden` is a subset of it with ALWAYS removed. `views`, `widths`,
-  # `titles` and `intros` hold only vocabulary keys with valid values. `repo_ids` are the folder
+  # stored order carries; `hidden` is a subset of it with ALWAYS removed. `widths`, `titles` and
+  # `intros` hold only vocabulary keys with valid values. `repo_ids` are the folder
   # node ids that are working trees. `visible` is what the loop renders.
   #
   # A tab key is in `order` and `titles` (its name) and in no other map: a hidden or half-width
   # tab is not a page anything could render, so a stray entry is dropped.
   #
-  # `shelf_views` and `shelf_groups` are the folders' shelves, keyed by folder key. Neither is the
-  # maker's choice for this project, so neither is in `views`; #view_for asks `views` first.
+  # `shelf_groups` names the group each folder's shelf is in, keyed by folder key.
   #
   # `root_repo` is whether the project's folder is itself a working tree, so Files keeps the full
   # width its repository card needs. `stacks` is Project#stacking?, one answer for the whole page.
-  Layout = Data.define(:order, :hidden, :views, :widths, :titles, :intros, :repo_ids,
-                       :shelf_views, :shelf_groups, :root_repo, :stacks) do
-    # Shelves, the root repository and stacking are optional: a caller with none of them gets the
-    # shipped defaults.
-    def initialize(shelf_views: {}, shelf_groups: {}, root_repo: false, stacks: true, **rest) =
-      super(shelf_views:, shelf_groups:, root_repo:, stacks:, **rest)
+  Layout = Data.define(:order, :hidden, :widths, :titles, :intros, :repo_ids,
+                       :shelf_groups, :root_repo, :stacks) do
+    # Shelf groups, the root repository and stacking are optional: a caller with none of them gets
+    # the shipped defaults.
+    def initialize(shelf_groups: {}, root_repo: false, stacks: true, **rest) =
+      super(shelf_groups:, root_repo:, stacks:, **rest)
 
     # Does this panel draw its versions as stacks? Every panel that can, when the project stacks.
     def stacked?(key) = Project::PanelLayout.stacks?(key) && stacks
 
     def visible = order - hidden
-    # `to_s` like `folder?` and `view_for` below, so a Symbol asks the same question a String does.
+    # `to_s` like `folder?` and `width_for` below, so a Symbol asks the same question a String does.
     def visible?(key) = order.include?(key.to_s) && !hidden.include?(key.to_s)
     def hidden?(key) = hidden.include?(key.to_s)
     def folder?(key) = key.to_s.start_with?(FOLDER_PREFIX)
@@ -107,13 +106,6 @@ module Project::PanelLayout
       Groups.new(top:, tabs: found.each_with_index.map { |(k, ks), i| Tab.new(key: k, name: names[i], slug: slugs[i], keys: ks) })
     end
 
-    # The project's choice, then the shelf's default, then the automatic default. The `folder?`
-    # guard matters: without it a fixed key would be looked up among node ids.
-    def view_for(key)
-      views[key.to_s] || shelf_views[key.to_s] ||
-        Project::PanelLayout.default_view(key.to_s, repo: folder?(key) && repo_ids.include?(folder_id(key)))
-    end
-
     # The name of the group the folder's shelf is in; nil for an ungrouped shelf, a folder no
     # shelf names, and every non-folder key.
     def shelf_group_for(key) = shelf_groups[key.to_s]
@@ -122,8 +114,8 @@ module Project::PanelLayout
     # layout can carry widths and be shared as YAML.
     def width_for(key) = widths[key.to_s] || Project::PanelLayout.default_width(key, repo: holds_repo?(key))
 
-    # Does this panel hold a repository? A folder key asks `repo_ids` (behind the same `folder?`
-    # guard as #view_for); Files asks `root_repo`.
+    # Does this panel hold a repository? A folder key asks `repo_ids` (the `folder?` guard keeps a
+    # fixed key from being looked up among node ids); Files asks `root_repo`.
     def holds_repo?(key)
       k = key.to_s
       folder?(k) ? repo_ids.include?(folder_id(k)) : (k == "attachments" && root_repo)
@@ -158,29 +150,19 @@ module Project::PanelLayout
     end
   end
 
-  # Which panels draw version stacks: exactly the ones that offer views (Files and every folder
-  # panel).
-  def self.stacks?(key) = offered_views(key).any?
-
-  # Which views a panel offers. The toggles render this and the door validates against it, so a
-  # request cannot store a view no button could show. Files has no Dir of its own for the browser,
-  # so it offers tiles and list; a folder offers all three; a fixed panel none.
-  def self.offered_views(key)
+  # Which panels draw version stacks: the ones that draw files, Files and every folder panel. A
+  # fixed panel draws no file tiles, so it has nothing to stack.
+  def self.stacks?(key)
     k = key.to_s
-    return Project::VIEWS if k.start_with?(FOLDER_PREFIX)
-    k == "attachments" ? %w[tiles list] : []
+    k == "attachments" || k.start_with?(FOLDER_PREFIX)
   end
-
-  # The view a panel opens in when nobody chose: the browser for a working tree, tiles otherwise.
-  # `_key` is taken so a per-key default would change only this method.
-  def self.default_view(_key, repo:) = repo ? "browser" : "tiles"
 
   WIDTHS = %w[full half].freeze
   TITLE_MAX = 60
   INTRO_MAX = 200
   # Every panel is half a column by default, with two exceptions that stay full: a README (a
-  # table in it is unreadable at half width), and a panel holding a repository (its card and the
-  # Finder browser are unusable at half). A stored width still wins, and a layout Save writes
+  # table in it is unreadable at half width), and a panel holding a repository (its card is
+  # unusable at half). A stored width still wins, and a layout Save writes
   # every panel's width.
   FULL_BY_DEFAULT = %w[readme].freeze
 
@@ -202,11 +184,7 @@ module Project::PanelLayout
     over = overrides.is_a?(Hash) ? overrides : {}
     folder_keys = Array(folders).map { |id, _repo| folder_key(id) }
     repo_ids = Array(folders).filter_map { |id, repo| id.to_s if repo }
-    # Shelf defaults: a view only from VIEWS (the same totality as stored views), and the group's
-    # name for the headings.
-    shelf_views = Array(folders).filter_map do |id, _repo, shelf|
-      [ folder_key(id), shelf.view ] if shelf&.view && Project::VIEWS.include?(shelf.view)
-    end.to_h
+    # The shelf group's name, for the headings.
     shelf_groups = Array(folders).filter_map { |id, _repo, shelf| [ folder_key(id), shelf.group ] if shelf&.group }.to_h
     # A tab is vocabulary because the order says so. `panel_vocabulary` excludes tabs, for the maps
     # that do not apply to one.
@@ -217,11 +195,11 @@ module Project::PanelLayout
     order = stored_order(known(over["order"], vocabulary), folder_keys) + default_order(folder_keys)
     hidden = known(over["hidden"], panel_vocabulary) - ALWAYS
     ordered = order & vocabulary
-    Layout.new(order: ordered, hidden:, views: stored_views(over["views"], panel_vocabulary),
+    Layout.new(order: ordered, hidden:,
                widths: stored_widths(over["widths"], panel_vocabulary),
                titles: stored_text(over["titles"], vocabulary, TITLE_MAX),
                intros: stored_text(over["intros"], panel_vocabulary, INTRO_MAX),
-               repo_ids:, shelf_views:, shelf_groups:, root_repo: root_repo == true,
+               repo_ids:, shelf_groups:, root_repo: root_repo == true,
                stacks: stacks != false)
   end
 
@@ -244,14 +222,8 @@ module Project::PanelLayout
   end
 
   # Stringified on both sides: the column is JSON, so a symbol key or a non-string value is what
-  # a console write or an older serializer hands back, and `"tiles" != :tiles` would drop a view
+  # a console write or an older serializer hands back, and `"full" != :full` would drop a width
   # the maker really chose.
-  def self.stored_views(raw, vocabulary)
-    return {} unless raw.is_a?(Hash)
-
-    raw.to_h { |key, view| [ key.to_s, view.to_s ] }
-       .select { |key, view| vocabulary.include?(key) && Project::VIEWS.include?(view) }
-  end
   def self.stored_widths(raw, vocabulary)
     return {} unless raw.is_a?(Hash)
 
@@ -271,5 +243,5 @@ module Project::PanelLayout
       [ k, t[0, max] ] if vocabulary.include?(k) && !t.empty?
     end.to_h
   end
-  private_class_method :known, :stored_order, :default_order, :stored_views, :stored_widths, :stored_text
+  private_class_method :known, :stored_order, :default_order, :stored_widths, :stored_text
 end

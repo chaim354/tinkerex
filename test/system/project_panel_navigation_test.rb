@@ -11,7 +11,7 @@ require "application_system_test_case"
 # answer renders in this app's layouts/turbo_rails/frame, whose real <head> is what lets Turbo record
 # the promoted visit — without it Back shows the wrong folder (model_page_test.rb's lesson).
 #
-# ROWS ONLY, as in repo_browser_test.rb: `project_folder_rows!` and bare `nodes` rows, so nothing
+# ROWS ONLY: `project_folder_rows!` and bare `nodes` rows, so nothing
 # here calls the port and the file reads the same on all three backends.
 class ProjectPanelNavigationTest < ApplicationSystemTestCase
   include WebHelpers
@@ -35,7 +35,7 @@ class ProjectPanelNavigationTest < ApplicationSystemTestCase
   def dir!(id, name, parent) = @user.nodes.create!(node_id: id, name:, kind: "dir", parent_node_id: parent)
   def file!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "file", parent_node_id: parent)
 
-  # An attribute selector, because the id carries a colon (repo_browser_test.rb's own note).
+  # An attribute selector, because the id carries a colon, which a CSS id selector would need escaped.
   def panel_for(id) = "section.folder-panel[id='folder:#{id}']"
 
   # WHAT A REDRAWN PAGE CANNOT KEEP: a mark on the OTHER panel's element, which a Turbo frame swap of
@@ -86,9 +86,8 @@ class ProjectPanelNavigationTest < ApplicationSystemTestCase
     within(panel_for("d-out")) do
       assert_selector ".attachment-tile .grid-name", text: "foot.stl"
       assert_no_selector ".attachment-tile .grid-name", text: "top.stl"
-      # THE HEAD STILL DESCRIBES THE PANEL'S OWN FOLDER, and its view buttons carry where it is.
+      # THE HEAD STILL DESCRIBES THE PANEL'S OWN FOLDER.
       assert_selector ".panel-head h2", text: "out"
-      assert_selector ".view-toggle input[name='at[d-out]'][value='d-itx']", visible: :all, count: 3
     end
     assert_current_path project_path(@project, at: { "d-out" => "d-itx" })
     assert_page_was_not_redrawn
@@ -109,10 +108,9 @@ class ProjectPanelNavigationTest < ApplicationSystemTestCase
   # EVERY OTHER PANEL'S FOLDER COMES FROM THE PAGE'S URL AT THE CLICK (panel_at_controller.js), never
   # from the render that drew the link. A frame swap redraws its own panel alone, so docs's tile still
   # carries the `at` the page loaded with: before the controller, opening `sub` after `itx` wrote
-  # `?at[d-docs]=d-sub` alone, and a reload put out back at its own folder. A view button is the same
-  # case with a form: docs's buttons below were drawn by the reload, before out moved to `jig`, and
-  # the panel the switch's redirect redraws shows which `at` that redirect carried.
-  test "two panels keep each other's open folder through a click, a reload and a view switch" do
+  # `?at[d-docs]=d-sub` alone, and a reload put out back at its own folder. docs's path bar at the end
+  # was drawn by the reload, before out moved to `jig`, so the URL it follows shows which `at` it took.
+  test "two panels keep each other's open folder through a click, a reload and a link drawn before the move" do
     visit project_path(@project)
     within(panel_for("d-out")) { find(".folder-tile a", text: "itx").click }
     assert_open "itx"
@@ -136,19 +134,15 @@ class ProjectPanelNavigationTest < ApplicationSystemTestCase
     assert_open "jig"
     assert_current_path project_path(@project, at: { "d-out" => "d-jig", "d-docs" => "d-sub" })
 
-    within(panel_for("d-docs")) { click_button "List" }
-    assert_selector "#{panel_for('d-docs')} table.project-files", text: "spec.pdf"
-    within(panel_for("d-docs")) do
-      assert_selector ".folder-path-here", text: "sub"
-      # out's folder AS THE URL HAS IT, not the `itx` these buttons were drawn with.
-      assert_selector ".view-toggle input[name='at[d-out]'][value='d-jig']", visible: :all, count: 3
-      assert_selector ".view-toggle input[name='at[d-docs]'][value='d-sub']", visible: :all, count: 3
-    end
+    within(panel_for("d-docs")) { find("nav.folder-path a", text: "docs").click }
+    assert_open nil, panel: "d-docs"
+    within(panel_for("d-docs")) { assert_selector ".attachment-tile .grid-name", text: "manual.pdf" }
+    # out's folder AS THE URL HAS IT, not the `itx` this link was drawn with.
+    assert_current_path project_path(@project, at: { "d-out" => "d-jig" })
     within(panel_for("d-out")) do
       assert_selector ".folder-path-here", text: "jig"
       assert_selector ".attachment-tile .grid-name", text: "clamp.stl"
     end
-    assert_current_path project_path(@project, at: { "d-out" => "d-jig", "d-docs" => "d-sub" })
     assert_no_console_errors
   end
 

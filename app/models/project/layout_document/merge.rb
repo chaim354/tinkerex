@@ -83,8 +83,9 @@ class Project::LayoutDocument
           unknown = raw.keys - (source == :yaml ? %w[tab id] : %w[key kind name])
           errors << "Entry #{n}: a tab takes only a name (“#{unknown.first}” is not allowed)." if unknown.any?
         else
-          unknown = raw.keys - ((source == :yaml ? %w[panel folder] : %w[key]) + ATTRIBUTES)
+          unknown = raw.keys - ((source == :yaml ? %w[panel folder] : %w[key]) + ATTRIBUTES + RETIRED_ATTRIBUTES.keys)
           errors << "Entry #{n}: unknown attribute “#{unknown.first}”." if unknown.any?
+          retired_attributes(raw, notes) if source == :yaml
         end
         if listed.any? { |k, _| k == key }
           errors << "Entry #{n} names #{label(key)} a second time."
@@ -196,6 +197,12 @@ class Project::LayoutDocument
       nil
     end
 
+    # Notes each RETIRED_ATTRIBUTES key the entry names, once however many entries name it. #apply
+    # reads only ATTRIBUTES, so the value is never applied.
+    def retired_attributes(raw, notes)
+      RETIRED_ATTRIBUTES.each { |name, note| notes << note if raw.key?(name) && !notes.include?(note) }
+    end
+
     # Skips a `block:` entry the same way: one note, no key.
     def retired_block(notes)
       notes << RETIRED_BLOCK_NOTE unless notes.include?(RETIRED_BLOCK_NOTE)
@@ -233,19 +240,6 @@ class Project::LayoutDocument
           e["width"] = width
         else
           errors << "Entry #{n}: width must be full or half."
-        end
-      end
-      # A nil `view` is skipped, not an error: a draft may carry `"view": null` for a panel that
-      # offers none. Accepted cost: a hand-typed bare `view:` silently does nothing.
-      if raw.key?("view") && !raw["view"].nil?
-        view = raw["view"].to_s
-        offered = Project::PanelLayout.offered_views(key)
-        if offered.empty?
-          errors << "Entry #{n}: #{label(key)} has no view."
-        elsif offered.include?(view)
-          e["view"] = view
-        else
-          errors << "Entry #{n}: #{label(key)} does not offer the #{view} view."
         end
       end
       if raw.key?("hidden")

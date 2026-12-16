@@ -43,7 +43,7 @@ module Web
       assert_select "div.layout-editor[data-controller=layout-editor]" do
         assert_select "[data-layout-editor-yaml-url-value=?]", yaml_project_layout_path(@project)
         assert_select "[data-layout-editor-parse-url-value=?]", parse_project_layout_path(@project)
-        assert_select "[data-layout-editor-panel-url-value=?]", layout_panel_project_path(@project)
+        assert_select "[data-layout-editor-panel-url-value]", { count: 0 }, "the editor fetches no panel body"
         assert_select "div.layout-bar form.layout-save[action=?] input[name=layout]", project_panels_path(@project)
         assert_select "div.project-panels.layout-editing div.panel-slot", order.size
         assert_select "div.panel-slot[data-key=tasks].panel-slot--hidden[data-hidden=true]", 1
@@ -61,8 +61,6 @@ module Web
         # grid is what the draft is read off in any case.
         assert_select "div.project-panels div.panel-slot[data-layout-editor-target=slot]", order.size
         assert_select "form.layout-save input[name=layout][data-layout-editor-target=draft]", 1
-        assert_select "div.panel-slot[data-key=tasks][data-view]", { count: 0 }, "a panel with no views carries no data-view at all"
-        assert_select "div.panel-slot[data-key=attachments][data-view=tiles]", 1
       end
       # THE PAGE INTRO IS EDIT MODE'S ONLY ADDITION ABOVE THE GRID (2026-09-09, content blocks).
       assert_select "div.page-intro[data-layout-editor-target=page]", 1
@@ -72,19 +70,15 @@ module Web
       assert_select "section.releases-panel", 1
     end
 
-    test "the strip offers what the panel offers: a view switch for Files and folders only, no eye on always-shown" do
+    test "the strip offers what the panel offers: no eye on always-shown, and no view switch anywhere" do
       get edit_layout_project_path(@project)
 
       assert_select "div.panel-slot[data-key=attachments] .panel-strip" do
-        assert_select "button[data-action='layout-editor#view'][data-view=tiles]", 1
-        assert_select "button[data-action='layout-editor#view'][data-view=list]", 1
-        assert_select "button[data-action='layout-editor#view'][data-view=browser]", count: 0
         assert_select "button[data-action='layout-editor#toggleHidden']", count: 0
         assert_select ".panel-strip-always", 1
       end
-      assert_select "div.panel-slot[data-key=?] .panel-strip button[data-view=browser]", models_key, 1
+      assert_select "div.panel-slot[data-key=?] .panel-strip button[data-action='layout-editor#toggleHidden']", models_key, 1
       assert_select "div.panel-slot[data-key=tasks] .panel-strip" do
-        assert_select "button[data-action='layout-editor#view']", count: 0
         assert_select "button[data-action='layout-editor#toggleHidden']", 1
         assert_select "button[data-action='layout-editor#width'][data-width=half].active", 1
         assert_select "details.panel-strip-edit input[maxlength=?]", Project::PanelLayout::TITLE_MAX.to_s
@@ -216,33 +210,6 @@ module Web
       assert_response :not_found
       post parse_project_layout_path(theirs), params: { yaml: "layout: 1\npanels: []\n" }
       assert_response :not_found
-      get layout_panel_project_path(theirs, panel: "attachments", view: "list")
-      assert_response :not_found
-    end
-
-    # --- one panel's body ---------------------------------------------------------------------------
-
-    test "layout/panel renders one panel's body for a view the draft chose, and nothing else" do
-      get layout_panel_project_path(@project, panel: models_key, view: "list")
-
-      assert_response :success
-      assert_select "section.folder-panel", 1
-      assert_includes response.body, "base.stl", "the folder's file is listed"
-      assert_select ".layout-bar", count: 0
-      assert_select ".panel-strip", count: 0
-      # `{ count: 0 }` BRACED BEFORE THE MESSAGE: a bare `count: 0, "…"` parses as one hash literal
-      # whose second key has no value — a SyntaxError, not a failing assertion.
-      assert_select "div.panel-slot", { count: 0 }, "the body alone, never the slot around it"
-      assert_select "div.attachments-grid", { count: 0 }, "the list view, not the tiles the row is saved with"
-    end
-
-    test "layout/panel refuses a view the panel does not offer and a key that is not a panel" do
-      get layout_panel_project_path(@project, panel: "attachments", view: "browser")
-      assert_response :not_found
-      get layout_panel_project_path(@project, panel: "tasks", view: "list")
-      assert_response :not_found
-      get layout_panel_project_path(@project, panel: "folder:nope", view: "list")
-      assert_response :not_found
     end
 
     # --- the drawer's two conversions -------------------------------------------------------------
@@ -259,17 +226,18 @@ module Web
 
       post yaml_project_layout_path(@project), params: { draft: "not json" }
       assert_response :success
-      assert_includes response.body, "- panel: attachments\n  width: half\n  view: tiles\n"
+      assert_includes response.body, "- panel: attachments\n  width: half\n"
+      refute_includes response.body, "view:", "the text writes no view"
     end
 
     test "parse answers the draft with notes and errors as JSON, 200 either way" do
-      post parse_project_layout_path(@project), params: { yaml: "layout: 1\npanels:\n  - folder: models\n    view: list\n  - folder: enclosure\n" }, as: :json
+      post parse_project_layout_path(@project), params: { yaml: "layout: 1\npanels:\n  - folder: models\n    width: full\n  - folder: enclosure\n" }, as: :json
 
       assert_response :success
       body = response.parsed_body
       assert_equal [], body["errors"]
       assert_equal [ "This project has no folder named “enclosure”; that entry was skipped." ], body["notes"]
-      assert_equal "list", body["draft"]["panels"].find { |e| e["key"] == models_key }["view"]
+      assert_equal "full", body["draft"]["panels"].find { |e| e["key"] == models_key }["width"]
 
       post parse_project_layout_path(@project), params: { yaml: "layout: 1\npanels:\n  - panel: tsaks\n" }, as: :json
       assert_response :success
@@ -323,7 +291,9 @@ module Web
 
     # --- Save --------------------------------------------------------------------------------------
 
-    test "Save writes the whole document as six maps and lands on the page" do
+    # A DRAFT CARRYING `view` IS ACCEPTED AND THE KEY IGNORED, never refused: a page loaded from an
+    # older build may still post one, and a refusal would lose that maker's unsaved layout.
+    test "Save writes the whole document as five maps, a draft's `view` ignored, and lands on the page" do
       draft = { layout: 1, panels: [
         { key: models_key, hidden: false, width: "half", view: "list", title: "Prints", intro: "Sliced." },
         { key: "tasks", hidden: true, width: "full" },
@@ -337,7 +307,7 @@ module Web
       panels = @project.reload.panels
       assert_equal [ models_key, "tasks", "attachments" ], panels["order"].first(3)
       assert_equal %w[tasks], panels["hidden"]
-      assert_equal "list", panels["views"][models_key]
+      assert_equal %w[hidden intros order titles widths], panels.keys.sort, "no `views` map is written"
       assert_equal "half", panels["widths"][models_key]
       assert_equal "full", panels["widths"]["tasks"]
       assert_equal({ models_key => "Prints" }, panels["titles"])
@@ -379,9 +349,13 @@ module Web
       assert_equal [ @models.node_id ], @project.hidden_folder_ids, "Reset left the list alone"
     end
 
-    test "a bare PATCH with neither a view nor a document is a 400, and Reset clears every map" do
+    test "a PATCH with no document is a 400 and writes nothing, a view pair included, and Reset clears every map" do
       patch project_panels_path(@project)
       assert_response :bad_request
+      # THE VIEW DOOR IS GONE: the pair it took is not a document, so it is the same 400.
+      patch project_panels_path(@project), params: { view: { "attachments" => "list" } }
+      assert_response :bad_request
+      assert_nil @project.reload[:panels], "a view pair writes nothing"
 
       @project.update!(panels: { "hidden" => %w[tasks], "widths" => { "tasks" => "full" }, "titles" => { "tasks" => "X" } })
       delete project_panels_path(@project)

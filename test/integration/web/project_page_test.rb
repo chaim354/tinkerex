@@ -141,9 +141,10 @@ module Web
 
     # WHAT THE PAGE KEEPS CLOSED, THE ROW DOES NOT OPEN. A LightBurn rescue copy is folded into the
     # closed Backups group, and LightBurn rewrites it on every save — the newest file in a laser
-    # project, every time. A panel the maker hid takes its files off the page; a repository the page
-    # browses draws no tiles. All three are newer here than the one file that should show.
-    test "the recent row leaves out backups, a hidden panel's files and a browsed repository's" do
+    # project, every time. A panel the maker hid takes its files off the page. Both are newer here
+    # than the two files that should show; a repository's own file is one of those, because a
+    # repository panel draws tiles like any folder.
+    test "the recent row leaves out backups and a hidden panel's files, and keeps a repository's" do
       project = folder_panel_project!
       @user.nodes.find_by!(node_id: "f-loose").update_columns(updated_at: 1.day.ago)
       folder = Project::FolderListing.new(@user, project).folder_id
@@ -157,15 +158,14 @@ module Web
 
       get project_path(project)
 
-      assert_equal %w[sketch.txt], css_select(".recent-files .grid-name").map(&:text)
+      assert_equal %w[main.c sketch.txt], css_select(".recent-files .grid-name").map(&:text)
     end
 
-    # THE ROW SKIPS WHAT THE PAGE DRAWS NO TILE FOR, AND IT ASKS EACH PANEL'S VIEW, NOT "IS IT A REPOSITORY"
-    # (slice 6 review): a plain folder switched to browser view draws no tiles, so its files stay out.
-    # A REPOSITORY NESTED IN A TILES-VIEW PANEL IS A FOLDER TILE YOU OPEN since 2026-11-24 (click-through
-    # panels), not a closed browser section, and the row is decided per PANEL, never per open folder:
-    # its files are that panel's files, so they are recent (spec §1).
-    test "the recent row follows each panel's view: a browsed plain folder stays out, a folder nobody opened stays in" do
+    # THE ROW IS DECIDED PER PANEL, never per open folder or per "is it a repository": every shown
+    # panel draws tiles, so its files are recent. A REPOSITORY NESTED IN A PANEL IS A FOLDER TILE YOU
+    # OPEN since 2026-11-24 (click-through panels), and its files are that panel's files (spec §1).
+    # The stored `views` map is a row saved while panels had views: nothing reads it.
+    test "the recent row holds every shown panel's files: a repository's, a nested one's, a folder nobody opened" do
       project = folder_panel_project!
       nested = @user.nodes.create!(node_id: "d-lib", name: "lib", kind: "dir", parent_node_id: "d-firmware")
       @user.nodes.create!(node_id: "d-lib-git", name: Library::RepoMetadata::DIR_NAME, kind: "dir",
@@ -178,10 +178,10 @@ module Web
       get project_path(project)
 
       names = css_select(".recent-files .grid-name").map(&:text)
-      assert_includes names, "main.c", "a tiles-view repository's own files are tiles, so they are recent"
+      assert_includes names, "main.c", "a repository's own files are tiles, so they are recent"
       assert_includes names, "sketch.txt"
-      assert_includes names, "lib.c", "a repository nested in a tiles-view panel is one of that panel's folders"
-      refute_includes names, "base.stl", "a plain folder in browser view draws no tiles"
+      assert_includes names, "lib.c", "a repository nested in a panel is one of that panel's folders"
+      assert_includes names, "base.stl", "a stored browser view is ignored"
     end
 
     # NO "LINKED FROM ELSEWHERE" (2026-11-19, the owner's call): @linked_attachment's file lives
@@ -683,34 +683,23 @@ module Web
       assert_select ".folder-panel-unpublished", 1
     end
 
-    # THE DEFAULT VIEW IS WHAT THE PANEL IS (Project::PanelLayout.default_view): a working tree opens
-    # in the Finder browser, everything else in tiles. Both halves in one test, because the pair is
-    # what "defaults reproduce today's page" means.
-    # A REPOSITORY PANEL OFF THE BROWSER RENDERS TILES, SO ITS FILES MUST REACH THE THUMBNAIL MAP
-    # (found in review): the map's repo exclusion predates folder panels, and a tile it never
-    # backfilled spins for 41 polls and then reads "Preview not supported" over a file that renders
-    # fine. The default browser view keeps the exclusion — a repository's files must not cost a
-    # render job each from a page that shows none of them.
-    test "a repository panel switched to tiles gets its thumbnails backfilled; in the browser it does not" do
+    # A REPOSITORY PANEL DRAWS TILES, SO ITS FILES MUST REACH THE THUMBNAIL MAP (found in review): a
+    # tile the map never backfilled spins for 41 polls and then reads "Preview not supported" over a
+    # file that renders fine. The stored `browser` view is a row saved while panels had views:
+    # nothing reads it, so it changes none of this.
+    test "a repository panel's files are tiles, backfilled and in the recent row, whatever view is stored" do
       project = folder_panel_project!
-      # BOTH CONTENT COLUMNS, or the map has no token to key a row on and skips the node in every
-      # view — which would make both halves of this test pass for nothing (§14a: content_token is
+      # BOTH CONTENT COLUMNS, or the map has no token to key a row on and skips the node — which
+      # would make the backfill assertion fail for the wrong reason (§14a: content_token is
       # content_hash on share/s3 and current_version_id on chunk_remote).
       @user.nodes.create!(node_id: "f-case", name: "case.stl", kind: "file", parent_node_id: "d-firmware",
                           size: 10, mtime: 1_000_000_000, content_hash: "h-case", current_version_id: "v-case")
+      project.update!(panels: { "views" => { "folder:d-firmware" => "browser" } })
 
       get project_path(project)
-      assert_not Preview.exists?(user: @user, node_id: "f-case"),
-                 "the browser view shows no tile for it, so nothing is enqueued"
 
-      # THE RECENT ROW ASKS THE SAME QUESTION (slice 6): case.stl is the newest file in the folder,
-      # and it is in the row exactly when the repository draws tiles.
-      assert_select ".recent-files .grid-name", { text: "case.stl", count: 0 }, "a browsed repository draws no recent tile"
-
-      project.update!(panels: { "views" => { "folder:d-firmware" => "tiles" } })
-      get project_path(project)
-      assert_select "section.folder-panel[id='folder:d-firmware'] .attachment-tile", { minimum: 1 }
-      assert_select ".recent-files .grid-name", { text: "case.stl", count: 1 }, "a repository in tiles is a folder like any other"
+      assert_select "section.folder-panel[id='folder:d-firmware'] .attachment-tile .grid-name", text: "case.stl"
+      assert_select ".recent-files .grid-name", { text: "case.stl", count: 1 }, "a repository is a folder like any other"
       assert Preview.exists?(user: @user, node_id: "f-case"),
              "a tile on the page must have a row the poll can resolve"
     end
@@ -722,7 +711,7 @@ module Web
     # ids some surface on THIS render paints, no more and no fewer. The recent row and the union used
     # to answer "which subfolders draw no file cells" separately, the union keyed on `repo?`, and the
     # two disagreed in reachable cases that spent render jobs on tiles nobody drew (a hidden panel,
-    # a browsed plain folder, a repository nested in a tiles-view one). The other way round, a
+    # a repository nested in a panel). The other way round, a
     # painted id the union misses is never backfilled, which is permanent on chunk_remote, where
     # nothing but a backfill creates a row, and a ready thumbnail it misses is never drawn.
     #
@@ -747,33 +736,25 @@ module Web
       !row.nil? && enqueued_jobs.any? { |j| j[:job] == GeneratePreviewJob && j[:args].first == row.id }
     end
 
-    # CASES (a) AND (b). An image is no exception: nothing on the page paints a hidden or browsed
-    # folder's pictures, so they cost no render job either.
-    test "a hidden or browsed folder panel backfills no tile it does not draw, its images included" do
+    # CASE (a). An image is no exception: nothing on the page paints a hidden folder's pictures, so
+    # they cost no render job either.
+    test "a hidden folder panel backfills no tile it does not draw, its images included" do
       project = folder_panel_project!
       loose = previewable!("f-lamp", "lamp.stl", project.folder_node_id)
       hidden = previewable!("f-bracket", "bracket.stl", "d-models")
       hidden_photo = previewable!("f-bench", "bench.jpg", "d-models")
-      browsed = previewable!("f-clip", "clip.stl", "d-notes")
-      browsed_photo = previewable!("f-desk", "desk.jpg", "d-notes")
-      project.update!(panels: { "hidden" => [ folder_key("d-models") ],
-                                "views" => { folder_key("d-notes") => "browser" } })
+      project.update!(panels: { "hidden" => [ folder_key("d-models") ] })
 
       get project_path(project)
 
       assert_response :success
       # WHAT THIS RENDER DRAWS, read off the page, so the job assertions below are about it.
       assert_select ".attachment-tile .grid-name", { text: "bracket.stl", count: 0 }
-      assert_select "section.folder-panel[id=?] .repo-browser", folder_key("d-notes"), 1
-      assert_select ".attachment-tile .grid-name", { text: "clip.stl", count: 0 }
       assert_select ".file-cell[title=?]", "bench.jpg", 0
-      assert_select ".file-cell[title=?]", "desk.jpg", 0
 
       assert enqueued_for?(preview_row(loose)), "control: a loose tile must still backfill"
       assert_nil preview_row(hidden), "a hidden folder panel is absent from the page, so its files cost no render job"
-      assert_nil preview_row(browsed), "a plain folder in the browser view draws no tiles, so its files cost no render job"
       assert_nil preview_row(hidden_photo), "a hidden folder panel's image is painted nowhere"
-      assert_nil preview_row(browsed_photo), "a browsed folder's image is painted nowhere"
     end
 
     # A LOG PHOTO IS PAINTED FROM THE UNION, AND NO TILE PUTS IT THERE: an entry photo usually lives
@@ -801,12 +782,12 @@ module Web
       assert_select ".log-entry .entry-photo[title=?] .thumb-spinner", "glued.jpg", 0
     end
 
-    # CASE (c). The tiles-view panel draws its OWN files as tiles, and a folder beneath it — here a
+    # CASE (b). A panel draws its OWN files as tiles, and a folder beneath it — here a
     # repository — is a folder tile you open (2026-11-24, click-through panels). The union used to take
     # the outer panel's whole subtree, so a nested folder's files were backfilled for no tile at all.
     # THE NESTED FILE IS OLDER THAN EIGHT OTHERS, so the recent row (decided per panel, which does draw
     # a subfolder's files) does not paint it either: what is under test is the tile term alone.
-    test "a folder nobody opened in a tiles-view panel backfills nothing; the panel's own tiles do" do
+    test "a folder nobody opened in a panel backfills nothing; the panel's own tiles do" do
       project = folder_panel_project!
       own = previewable!("f-case", "case.stl", "d-firmware")
       @user.nodes.create!(node_id: "d-lib", name: "lib", kind: "dir", parent_node_id: "d-firmware")
@@ -815,7 +796,6 @@ module Web
       nested = previewable!("f-gear", "gear.stl", "d-lib")
       2.times { |i| @user.nodes.create!(node_id: "f-note-#{i}", name: "note#{i}.txt", kind: "file", parent_node_id: project.folder_node_id) }
       @user.nodes.where(node_id: nested).update_all(updated_at: 1.day.ago)
-      project.update!(panels: { "views" => { folder_key("d-firmware") => "tiles" } })
 
       get project_path(project)
 
@@ -823,9 +803,8 @@ module Web
       assert_select "section.folder-panel[id=?] .attachment-tile .grid-name", folder_key("d-firmware"), text: "case.stl"
       assert_select "section.folder-panel[id=?] .folder-tile .grid-name", folder_key("d-firmware"), text: "lib"
       assert_select ".attachment-tile .grid-name", { text: "gear.stl", count: 0 }
-      assert_select ".repo-browser", 0, "a nested repository is no closed browser any more"
 
-      assert enqueued_for?(preview_row(own)), "control: the tiles-view panel's own tile backfills"
+      assert enqueued_for?(preview_row(own)), "control: the panel's own tile backfills"
       assert_nil preview_row(nested), "a folder nobody opened draws no tile, so its files cost no render job"
     end
 
@@ -849,27 +828,21 @@ module Web
                       "on the editor's render the hidden panel draws its tiles, so its files are recent there too"
     end
 
-    test "the Files panel carries the anchor its own view toggle redirects to" do
-      project = folder_panel_project!
-      get project_path(project)
+    test "the Files panel carries its layout key as its anchor" do
+      get project_path(folder_panel_project!)
       assert_select "section.attachments-panel#attachments", count: 1
-      assert_select "section.attachments-panel .view-toggle form[action=?]", project_panels_path(project)
     end
 
-    test "a repo folder opens in the browser and a plain one in tiles" do
+    test "a repo folder and a plain one both draw their own files as tiles" do
       get project_path(folder_panel_project!)
 
-      assert_select "section.folder-panel[id=?]", folder_key("d-firmware") do
-        assert_select ".repo-browser[data-controller=?]", "filebrowser"
-        assert_select ".repo-browser[data-filebrowser-root-value=?]", "d-firmware"
-        assert_select ".attachments-grid", count: 0
-      end
+      assert_select "section.folder-panel[id=?] > div > .attachments-grid > .attachment-tile .grid-name",
+                    folder_key("d-firmware"), text: "main.c"
       # `> div > .attachments-grid >` IS THE PANEL'S OWN GRID. The nested old/ section renders its
       # own grid inside this panel, so an unanchored `.attachment-tile` count here answers 3 and
       # would pass just as happily if the panel drew the whole subtree flat.
       assert_select "section.folder-panel[id=?] > div > .attachments-grid > .attachment-tile",
                     folder_key("d-models"), 2
-      assert_select "section.folder-panel[id=?] .repo-browser", folder_key("d-models"), count: 0
     end
 
     # QUIET, NOT OMITTED (S4-1's rule): the maker put this folder in the layout and it is a real
@@ -948,46 +921,9 @@ module Web
                     "a hidden folder's files leave the page with it"
     end
 
-    # THE VIEW IS PER PANEL, which is the whole point (spec decision 6): one panel switched to list
-    # must not switch the others, and the repo next door keeps its browser.
-    test "a stored view renders list rows in that panel and nowhere else" do
-      project = folder_panel_project!
-      project.update!(panels: { "views" => { folder_key("d-models") => "list" } })
-
-      get project_path(project)
-
-      assert_select "section.folder-panel[id=?]", folder_key("d-models") do
-        assert_select "table.table.project-files td.col-name", text: "base.stl"
-        assert_select ".attachments-grid", count: 0
-      end
-      # WHICH PANELS HOLD A TABLE, not how many tables there are, so a count cannot pin how the
-      # panel draws its nested old/ folder rather than the thing under test.
-      listed = css_select(PANEL_SECTIONS).select { |s| s.css("table.project-files").any? }
-      assert_equal [ folder_key("d-models") ], listed.map { |s| s["id"] }, "only the models panel is a list"
-      assert_select "section.folder-panel[id=?] .repo-browser", folder_key("d-firmware"), 1
-    end
-
-    # THE TOGGLE IS A WRITE, so it is a form per button rather than a link, and the params are what
-    # Projects::PanelsController reads. ASSERT THE RENDERED FIELD NAME (CLAUDE.md section 14d) —
-    # a controller test posting a nested hash would pass whatever the markup emitted.
-    test "each folder panel head carries a three-way view toggle posting view[<key>]" do
-      get project_path(folder_panel_project!)
-
-      assert_select "section.folder-panel[id=?]", folder_key("d-models") do
-        assert_select ".view-toggle form[action=?]", project_panels_path(@user.projects.find_by(name: "Rig")), 3
-        Project::VIEWS.each do |value|
-          assert_select "input[type=hidden][name=?][value=?]", "view[folder:d-models]", value
-        end
-        assert_select ".view-toggle button.toggle.active", text: "Tiles"
-      end
-      # The Files panel gets its own two-button toggle, under its own key.
-      assert_select "section.attachments-panel input[type=hidden][name=?][value=?]", "view[attachments]", "list"
-      assert_select "section.attachments-panel input[name=?][value=?]", "view[attachments]", "browser", count: 0
-    end
-
-    # THE LAYOUT IS TOTAL ABOUT VIEWS TOO. `views` is a JSON sub-hash nothing validates on the way
-    # in, and a value outside Project::VIEWS would reach the partial's branch.
-    test "junk in the views map renders the page in the defaults" do
+    # A STORED `views` MAP IS IGNORED, junk included: it is a JSON sub-hash nothing validates on the
+    # way in, and nothing reads it, so the page draws its panels as tiles whatever it holds.
+    test "junk in a stored views map renders the page as tiles" do
       project = folder_panel_project!
       project.update_column(:panels, { "views" => { "folder:gone" => "list", folder_key("d-models") => "nonsense",
                                                     "attachments" => 5 } })
@@ -997,7 +933,6 @@ module Web
       assert_response :success
       assert_select "section.folder-panel[id=?] > div > .attachments-grid > .attachment-tile",
                     folder_key("d-models"), 2
-      assert_select "div.project-panels table.project-files", count: 0
     end
 
     # A KEY THAT IS NOT A PANEL MUST NOT REACH `render` — it would be a MissingPartial, i.e. a 500

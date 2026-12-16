@@ -42,11 +42,6 @@ class Project < ApplicationRecord
   # reads without it, and a pasted YAML naming it is skipped (LayoutDocument::RETIRED_PANELS).
   PANELS = %w[readme attachments build_log tasks bom wiring releases sheets calculations].freeze
 
-  # How one panel draws what it holds, chosen per panel and stored in `panels["views"]`.
-  # `browser` (Miller columns) needs a session, so a visitor's page reads it as `list`.
-  # This is the whole vocabulary; layout_for drops any other value.
-  VIEWS = %w[tiles list browser].freeze
-
   # The chooser's label for each panel. Its own map rather than `key.humanize`, because the labels
   # must match the panels' headings and several do not humanize (`attachments` is "Files").
   # Totality pinned in project/panel_layout_test.rb.

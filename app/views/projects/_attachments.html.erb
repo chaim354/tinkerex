@@ -43,18 +43,10 @@
   a subfolder: the root's card, Loose, and the cross-cutting Backups group,
   plus the truncation and missing-attachment notes.
 
-  `view` IS THIS PANEL'S OWN, read once here off @hub.panel_layout and passed DOWN as a required local
-  — the page-wide `project_view` cookie retired with the toggle that set it (spec decision 6), so
-  there is no ivar for a group partial to read any more. `browser` is not offered: there is no Dir
-  for the folder's own root to hand projects/_repo_browser unless the folder IS a working tree, and
-  a control that does nothing is worse than one that is absent. A `browser` value stored by hand
-  renders as tiles, which is what every group already does with anything that is not "list".
+  EVERY GROUP DRAWS TILES: a panel has no other way to draw its files.
 %>
-<% view = @hub.panel_layout.view_for("attachments") %>
-<%# `id="attachments"`: the view toggle below redirects to this panel's anchor, and a dead anchor
-    is worse than no panel (Project::PanelLayout's own argument for ALWAYS; found in review).
-    IT IS ALSO WHAT A VIEW SWITCH REPLACES (2026-11-16): the stream ProjectsController#show answers
-    a press with targets this section by its layout key, so the id and the key must stay one. %>
+<%# `id="attachments"`: the panel's anchor is its layout key, like every panel's, and a dead
+    anchor is worse than no panel (Project::PanelLayout's own argument for ALWAYS). %>
 <section class="panel attachments-panel" id="attachments">
   <div class="panel-head">
     <h2><%= panel_title(@hub.panel_layout, "attachments") %></h2>
@@ -74,12 +66,6 @@
         <%= link_to "Commits", repo_commit_path(@hub.listing.folder_id), class: "linkbtn", data: { turbo_prefetch: false } %>
         <%= link_to "History", repo_history_path(@hub.listing.folder_id), class: "linkbtn", data: { turbo_prefetch: false } %>
       <% end %>
-      <%# Tiles / List, FOR THIS PANEL (2026-09-08, folder panels). The same view-toggle component
-          the Files page uses (components.css), but the choice is a WRITE here, persisted on the
-          project row under this panel's key: projects/_view_toggle, which a folder panel renders
-          over all three of Project::VIEWS. projects/_folder_panel's header says why Files
-          omits `browser`. %>
-      <%= render "projects/view_toggle", key: "attachments", view: view, label: "View" %>
       <%# "Look at my library NOW", instead of waiting on library_scan's 15 minutes (share/s3) or
           remote_changelog_pull's 2 (chunk_remote). It scans the LIBRARY, not this folder — a scan
           cannot be aimed at a subfolder (Library::Reconciler compares against the whole catalog), so
@@ -188,13 +174,11 @@
           subfolders, so the folder's root (Loose, below) is often near-empty and the work in
           progress sits in the folder panels further down. A file can show here AND in its own
           group; this row is about when, the groups about where. WHAT THE PAGE KEEPS CLOSED STAYS
-          CLOSED: no file from a panel the maker hid, from a repository the page browses, or a
-          LightBurn backup (Project::Hub#dirs_without_tiles and the listing's backup rule).
+          CLOSED: no file from a panel the maker hid, or a LightBurn backup (Project::Hub#dirs_without_tiles and the listing's backup rule).
 
           THE SAME TILE, NEVER A SECOND PARTIAL: the listing's own Row where it holds the node, else
           the minimal folder Row the listing itself builds — a recent file past FILE_CAP is still a
-          folder file. Always tiles, whatever this panel's view, because a row of
-          tiles is what the row is. Each opens the file (projects/_file_tile).
+          folder file. Each opens the file (projects/_file_tile).
         %>
         <% if @hub.recent_files.any? %>
           <div class="recent-files">
@@ -219,7 +203,7 @@
               nothing, and their caption says so for every row at once. %>
           <% files_itself = @project.autofile? && !@hub.listing.root_repo? %>
           <% notes = files_itself ? @hub.listing.loose_filing_notes(loose) : {} %>
-          <%= render "attachment_group", key: "loose", label: "Loose", rows: loose, open: true, view:, notes: notes,
+          <%= render "attachment_group", key: "loose", label: "Loose", rows: loose, open: true, notes: notes,
                      folder_id: @hub.listing.folder_id %>
           <%# THE CAPTION MUST BE TRUE OF THIS FOLDER (stage 4, S4-1): the filing pass does not file
               a working tree's files, so promising it would be a lie about the one shape most real
@@ -238,7 +222,7 @@
             rather than gone, so nothing about the project's folder is hidden from someone looking
             for it. %>
         <% if backups.any? %>
-          <%= render "attachment_group", key: "backups", label: "Backups", rows: backups, open: false, view: %>
+          <%= render "attachment_group", key: "backups", label: "Backups", rows: backups, open: false %>
         <% end %>
       </div>
     <% end %>

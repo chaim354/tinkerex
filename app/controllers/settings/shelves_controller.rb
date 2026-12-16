@@ -22,11 +22,11 @@ module Settings
       end
     end
 
-    # The view and the group, never the name: a shelf's name is a folder inside every project on
+    # The group, never the name: a shelf's name is a folder inside every project on
     # disk, and renaming it would mean moving folders.
     def update
       shelf = current_user.shelves.find(params[:id])
-      if shelf.update(params.require(:shelf).permit(:default_view, :shelf_group_id))
+      if shelf.update(params.require(:shelf).permit(:shelf_group_id))
         redirect_to settings_shelves_path, notice: "Saved the shelf #{shelf.name}/."
       else
         @failed_shelf = shelf

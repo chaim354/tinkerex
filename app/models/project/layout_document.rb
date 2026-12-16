@@ -1,6 +1,6 @@
 # The one grammar of a page layout. Three forms of one thing meet here and nowhere else: the draft
 # the browser holds (keys), the YAML a maker copies and pastes (folder names, never node ids), and
-# the six-map column the layout reads back. The browser never parses or emits YAML.
+# the five-map column the layout reads back. The browser never parses or emits YAML.
 #
 # Apply merges, it does not replace: listed entries take the order and attributes given, missing
 # attributes keep the draft's values, and panels the text does not mention keep their settings in
@@ -14,8 +14,8 @@
 # never an error, because layout text this app once exported carries them.
 #
 # A tab (`- tab: Build` with an `id:`) resolves by id, then by name ignoring case, then is
-# created: a tab's name is its identity to a person. A tab entry naming width, hidden, view or
-# intro is an error. An entry with a `kind` is a tab, never a panel, so a separator takes no
+# created: a tab's name is its identity to a person. A tab entry naming width, hidden or intro is
+# an error. An entry with a `kind` is a tab, never a panel, so a separator takes no
 # panel override.
 #
 # A `page` mapping holds the cover. A cover names a node id in the draft and a path under the
@@ -23,14 +23,18 @@
 # too, until the README became the description (2026-12-11): a pasted `description` is skipped
 # with a note (RETIRED_PAGE_KEYS), never an error.
 #
-# Two outputs feed Save: #column (the six maps) and #page_from (the cover node id).
+# Two outputs feed Save: #column (the five maps) and #page_from (the cover node id).
 #
 # Pure: touches no row and no port, so every rule runs identically on the three backends. Psych's
 # `safe_load` with no permitted classes and a 16 KB cap is the whole parsing surface.
 class Project::LayoutDocument
   VERSION = 1
   MAX_BYTES = 16 * 1024
-  ATTRIBUTES = %w[title intro width view hidden].freeze
+  ATTRIBUTES = %w[title intro width hidden].freeze
+  # Entry attributes that left, and what pasted text still naming one is told, once: the same rule
+  # as RETIRED_PANELS, because layout text this app once exported carries `view:`. A draft entry
+  # carrying one is accepted and the key ignored, without a note.
+  RETIRED_ATTRIBUTES = { "view" => "Panels have no views now; that setting was skipped." }.freeze
   PAGE_KEYS = %w[cover].freeze
   # Page keys that left, and what a layout still naming one is told: the same rule as
   # RETIRED_PANELS, because layout text this app once exported carries `description`.
@@ -82,7 +86,6 @@ class Project::LayoutDocument
     return { "key" => key, "kind" => "tab", "name" => @layout.tab_name_for(key) } if @layout.tab?(key)
 
     e = { "key" => key, "hidden" => @layout.hidden?(key), "width" => @layout.width_for(key) }
-    e["view"] = @layout.view_for(key) if Project::PanelLayout.offered_views(key).any?
     e["title"] = @layout.titles[key] if @layout.titles[key]
     e["intro"] = @layout.intros[key] if @layout.intros[key]
     e

@@ -97,7 +97,7 @@ class PageEditorTest < ApplicationSystemTestCase
         .perform
   end
 
-  test "Half width, Hide, and a view change apply in place and persist" do
+  test "Half width and Hide apply in place and persist" do
     open_editor
     within(slot("attachments")) { click_on "Half" }
     assert_selector "#{slot('attachments')}.panel--half"
@@ -108,22 +108,13 @@ class PageEditorTest < ApplicationSystemTestCase
     within(slot("tasks")) { click_on "Hide" }
     assert_selector "#{slot('tasks')}.panel-slot--hidden"
     assert_selector "#{slot('tasks')} button", text: "Show"
-    # SCOPED TO THE STRIP, NOT THE SLOT. A folder panel carries its OWN Tiles/List/Browser toggle in
-    # its head (projects/_folder_panel), so a bare `click_on "List"` inside the slot is ambiguous —
-    # two buttons, and the panel's own one is a `button_to` that SAVES rather than editing the draft.
-    within("#{slot(key(@models))} .panel-strip") { click_on "List" }
-    assert_no_selector "#{slot(key(@models))} .attachments-grid"
-    within("#{slot(key(@models))} .panel-slot-body") { assert_text "base.stl" }
-    assert_selector "#{slot(key(@models))} .panel-strip button.toggle.active", text: "List"
-    assert_selector "#{slot(key(@models))} .panel-strip button[data-view=list][aria-pressed=true]"
-    assert_selector "#{slot(key(@models))} .panel-strip button[data-view][aria-pressed=true]", count: 1
 
     click_on "Save layout"
     assert_selector ".flash-notice", text: "Saved the page layout."
     panels = @project.reload.panels
     assert_equal "half", panels["widths"]["attachments"]
     assert_includes panels["hidden"], "tasks"
-    assert_equal "list", panels["views"][key(@models)]
+    refute panels.key?("views"), "Save writes no views"
     assert_no_selector "section.tasks-panel"
     assert_no_console_errors
   end

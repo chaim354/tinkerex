@@ -223,31 +223,21 @@ module Web
       @user.nodes.create!(node_id: "n-pcb-rev", name: "driver-rev-b.gtl", kind: "file",
                           parent_node_id: gerber_rev.node_id, mtime: 1_000_000_000, size: 5,
                           content_hash: "h-pcb-rev", current_version_id: "v-pcb-rev")
-      # A THIRD DEPTH-ONE FOLDER, HELD AT THE `list` VIEW, AND IT IS WHAT SWEEPS TWO PARTIALS' LIST
-      # ARMS AT ONCE. A folder panel has three views and this fixture has to render all of them from
-      # one page, because the view is stored on the project ROW now — there is no `?view=` a second
-      # entry in `pages` could ask for (see the retired "project detail (list)" entry below). The
-      # defaults cover two: `d-firmware` is a working tree and opens in the BROWSER, `d-pcb` is
-      # plain and opens in TILES. Only an override reaches the third, and it is the arm that renders
-      # projects/_file_rows — swept by no page at all once the page-wide view cookie retired.
-      #
-      # `views` HIDES NOTHING, which is what keeps it compatible with the no-hidden-panels rule
-      # stated further down: Project::PanelLayout.layout_for reads `order` and `hidden` off the
-      # overrides and neither is set here, so every panel this sweep needs still renders.
+      # A THIRD DEPTH-ONE FOLDER, holding a file with its next version and a subfolder, so the page
+      # draws a stack tile and a folder tile beside the plain tiles of `d-firmware` and `d-pcb`.
       models_dir = @user.nodes.create!(node_id: "d-models", name: "models", kind: "dir",
                                        parent_node_id: folder.node_id)
       file!("n-models-base", "base.stl", parent_node_id: models_dir.node_id)
-      # ITS NEXT VERSION, so the models panel's list draws a stack row (projects/_file_rows, spec §9).
+      # ITS NEXT VERSION, so the models panel draws a stack tile (projects/_stack_tile, spec §9).
       file!("n-models-base-v2", "base v2.stl", parent_node_id: models_dir.node_id)
-      # A SUBFOLDER, so the list draws its folder rows (projects/_file_rows' `folders`, 2026-11-24).
+      # A SUBFOLDER, so the panel draws a folder tile (projects/_folder_tile, 2026-11-24).
       models_old = @user.nodes.create!(node_id: "d-models-old", name: "old", kind: "dir",
                                        parent_node_id: models_dir.node_id)
       file!("n-models-old", "base v0.stl", parent_node_id: models_old.node_id)
-      @project.update!(panels: { "views" => { "folder:d-models" => "list" } })
       # ONE GENERATED FILE IN THE FOLDER, so a tile carries an addon's menu entry: a file with
       # a AddonState behind it, keyed to the `fixture` addon the sweep's ADDON_SOURCE_PATH
       # already serves (link_for answers nil for a key the source does not know, and the concern
-      # drops it). The list view of the same page sweeps _file_rows.
+      # drops it).
       generated = @user.nodes.create!(node_id: "n-generated", name: "shelf-box.svg", kind: "file",
                                       parent_node_id: folder.node_id)
       state = @user.addon_states.create!(addon_key: "fixture", name: "shelf box", data: {}, revision: 2)
@@ -561,13 +551,6 @@ module Web
         # for, and no other page renders it.
         "text file new" => new_files_text_file_path,
         "projects index" => projects_path,
-        # ONE ENTRY, NOT TWO. `project detail (list)` used to sit here as
-        # `project_path(@project, view: "list")` and was the only page that swept
-        # projects/_file_rows. The folder panels retired the page-wide `?view=`/cookie pair
-        # (2026-09-08, spec decision 6): the view is stored per PANEL on the project row, so that
-        # URL now renders byte for byte what the line above renders and the two entries were the
-        # same page visited twice. `_file_rows` is swept by `d-models`' stored `list` view in setup
-        # instead — which is a stronger claim, since it is the arm a real maker's page takes.
         "project detail" => project_path(@project),
         # ONE PANEL OPENED INTO A SUBFOLDER (2026-11-24, click-through panels): the one page that
         # reaches projects/_folder_path, the path bar above an opened folder.

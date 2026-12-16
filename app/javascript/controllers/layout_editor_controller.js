@@ -3,16 +3,15 @@ import Sortable from "sortablejs"
 
 // THE PAGE EDITOR (2026-09-09; spec docs/superpowers/specs/2026-09-09-page-editor-design.md §5).
 //
-// THE DRAFT LIVES IN THE SLOTS. Every `.panel-slot` carries data-key/-hidden/-width/-view/-title/
-// -intro (projects/_panel_slot.html.erb); this controller reads the draft off them and writes each
-// change back to them, so there is no second copy of the layout to fall out of step, and the DOM
+// THE DRAFT LIVES IN THE SLOTS. Every `.panel-slot` carries data-key/-hidden/-width/-title/-intro
+// (projects/_panel_slot.html.erb); this controller reads the draft off them and writes each change
+// back to them, so there is no second copy of the layout to fall out of step, and the DOM
 // order of the slots IS the draft's order. Save serialises the slots into the form's hidden field;
 // the drawer's text is whatever the server rendered for that same serialisation.
 //
 // THE BROWSER NEVER PARSES OR EMITS YAML (spec decision 2): the drawer refreshes by posting the
 // draft to `yamlUrl` and Apply posts the text to `parseUrl`; both answer from the one grammar,
-// Project::LayoutDocument. A view change fetches that panel's body from `panelUrl` so the preview is
-// the real tiles, list or browser.
+// Project::LayoutDocument.
 //
 // SORTABLE RUNS IN FALLBACK MODE (`forceFallback: true`): native HTML5 drag events cannot be driven
 // by Selenium, so the browser suite could not prove dragging at all with them, and the fallback is
@@ -49,10 +48,9 @@ import Sortable from "sortablejs"
 //   * A TURBO CACHE RESTORE. The page is exempt from Turbo's snapshot cache, so Back after leaving
 //     with a draft shows the saved layout, not the abandoned draft looking as if it had been saved.
 //
-// EVERY MESSAGE THIS EDITOR RAISES IS AN ALERT (B2): `toast()` takes a kind, and a refusal, a cap
-// or a preview that did not load is `flash-alert`, which components.css
-// labels "Problem" and which stays until dismissed. A `flash-notice` reads "Done" — the wrong word
-// in front of "Not saved".
+// EVERY MESSAGE THIS EDITOR RAISES IS AN ALERT (B2): `toast()` takes a kind, and a refusal or a
+// cap is `flash-alert`, which components.css labels "Problem" and which stays until dismissed. A
+// `flash-notice` reads "Done" — the wrong word in front of "Not saved".
 const YAML_DEBOUNCE_MS = 200
 const LEAVE_QUESTION = "Leave the page layout without saving?"
 const AUTOMATIC_COVER = "Chosen automatically: after Save, the page picks a cover from the project's files."
@@ -65,7 +63,7 @@ export default class extends Controller {
   static targets = ["grid", "slot", "form", "draft", "drawer", "yaml", "notes", "copy",
                     "tabTemplate", "page", "coverName", "tabCount"]
   static values = {
-    yamlUrl: String, parseUrl: String, panelUrl: String,
+    yamlUrl: String, parseUrl: String,
     tabCap: { type: Number, default: 8 }
   }
 
@@ -143,7 +141,6 @@ export default class extends Controller {
     // tab takes only a name (“hidden” is not allowed)" for every tabbed project.
     if (d.kind === "tab") return { key: d.key, kind: "tab", name: (d.name || "").trim() }
     const e = { key: d.key, hidden: d.hidden === "true", width: d.width }
-    if (d.view) e.view = d.view
     if (d.title) e.title = d.title
     if (d.intro) e.intro = d.intro
     return e
@@ -201,33 +198,6 @@ export default class extends Controller {
     slot.classList.toggle("panel--full", width === "full")
     slot.classList.toggle("panel--half", width === "half")
     this.activate(slot, "[data-width]", (b) => b.dataset.width === width)
-  }
-
-  // --- view --------------------------------------------------------------------------------------
-
-  async view(event) {
-    await this.setView(this.slotOf(event), event.currentTarget.dataset.view)
-    this.changed()
-  }
-
-  // THE DRAFT KEEPS THE CHOSEN VIEW WHATEVER THE PREVIEW DOES: a failed fetch leaves the old body
-  // on screen and says so, and Save still writes the view the maker asked for (spec §6).
-  async setView(slot, view) {
-    if (slot.dataset.view === view) return
-    slot.dataset.view = view
-    this.activate(slot, "[data-view]", (b) => b.dataset.view === view)
-    const url = new URL(this.panelUrlValue, window.location.origin)
-    url.searchParams.set("panel", slot.dataset.key)
-    url.searchParams.set("view", view)
-    try {
-      const res = await fetch(url, { credentials: "same-origin", headers: { Accept: "text/html" } })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      slot.querySelector("[data-layout-editor-target=body]").innerHTML = await res.text()
-      this.applyTitle(slot, slot.dataset.title || "")
-      this.applyIntro(slot, slot.dataset.intro || "")
-    } catch (_e) {
-      this.toast("The preview for that view did not load. The view is kept and applies on Save.", "alert")
-    }
   }
 
   // --- title and intro -------------------------------------------------------------------------
@@ -426,7 +396,7 @@ export default class extends Controller {
   }
 
   // Re-append the slots in the draft's order (a slot the draft does not name — none, the merge is
-  // total — would stay where it is), then apply every attribute, fetching bodies for changed views.
+  // total — would stay where it is), then apply every attribute.
   async adopt(draft) {
     const byKey = new Map(this.slotTargets.map((s) => [s.dataset.key, s]))
     for (const e of draft.panels) {
@@ -458,7 +428,6 @@ export default class extends Controller {
       slot.dataset.intro = e.intro || ""
       this.applyTitle(slot, slot.dataset.title)
       this.applyIntro(slot, slot.dataset.intro)
-      if (e.view) await this.setView(slot, e.view)
     }
     if (this.hasPageTarget && draft.page) this.adoptPage(draft.page)
     this.countTabs()

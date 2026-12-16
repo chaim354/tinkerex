@@ -232,17 +232,17 @@ class ProjectTest < ActiveSupport::TestCase
   # (the chooser before it builds one) on the page it already had.
   test "panel_layout threads the folders it is given, and with none reads the fixed keys alone" do
     project = @user.projects.create!(name: "Threaded",
-                                           panels: { "views" => { "folder:d-fw" => "list" } })
+                                           panels: { "widths" => { "folder:d-fw" => "half" } })
 
     assert_equal Project::PANELS, project.visible_panels
-    assert_equal({}, project.panel_layout.views, "with no folders, a folder key is not in the vocabulary")
+    assert_equal({}, project.panel_layout.widths, "with no folders, a folder key is not in the vocabulary")
 
     folders = [ [ "d-fw", true ] ]
     layout = project.panel_layout(folders:)
 
     # The folder is spliced between Files and the Log; the README leads them all (2026-11-05).
     assert_equal [ "readme", "attachments", "folder:d-fw", "build_log" ], layout.order.first(4)
-    assert_equal "list", layout.view_for("folder:d-fw")
+    assert_equal "half", layout.width_for("folder:d-fw"), "the stored width, not a working tree's full default"
     assert_includes project.visible_panels(folders:), "folder:d-fw"
   end
 

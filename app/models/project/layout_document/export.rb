@@ -10,7 +10,7 @@ class Project::LayoutDocument
     def to_yaml(draft = self.draft, project_name:)
       panels = draft["panels"].filter_map do |e|
         out = {}
-        # A tab is two lines: `next out` leaves before the width/view/hidden tail, which a tab lacks.
+        # A tab is two lines: `next out` leaves before the width/hidden tail, which a tab lacks.
         if e["kind"] == "tab"
           out["tab"] = e["name"]
           out["id"] = e["key"].delete_prefix(Project::PanelLayout::TAB_PREFIX) unless new_key?(e["key"])
@@ -29,7 +29,6 @@ class Project::LayoutDocument
         out["title"] = e["title"] if e["title"]
         out["intro"] = e["intro"] if e["intro"]
         out["width"] = e["width"]
-        out["view"] = e["view"] if e["view"]
         out["hidden"] = true if e["hidden"]
         out
       end

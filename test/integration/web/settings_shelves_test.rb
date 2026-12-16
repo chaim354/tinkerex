@@ -3,7 +3,7 @@ require "test_helper"
 module Web
   # THE SHELVES PAGE (2026-10-20): /settings/shelves (Settings::ShelvesController), one card per
   # folder the intake sweep files into inside each project (Project::Folders.folder_for,
-  # Project::Intake) -- its extensions, its default view and its group -- plus the groups
+  # Project::Intake) -- its extensions and its group -- plus the groups
   # themselves (Settings::ShelfGroupsController). Session-authed (§14d), like the
   # Suppliers/Locations lists settings_reference_test.rb pins.
   #
@@ -122,8 +122,8 @@ module Web
       get settings_shelves_path
       assert_select "form.shelf-new[action=?] input[name=?]", settings_shelves_path, "shelf[name]"
       assert_select "form.shelf-group-new[action=?] input[name=?]", settings_shelf_groups_path, "shelf_group[name]"
-      assert_select "form.shelf-settings select[name=?]", "shelf[default_view]"
       assert_select "form.shelf-settings select[name=?]", "shelf[shelf_group_id]"
+      assert_select "form.shelf-settings select[name=?]", "shelf[default_view]", { count: 0 }, "a shelf has no view to set"
       assert_select "form.shelf-group-rename[action=?] input[name=?]", settings_shelf_group_path(group), "shelf_group[name]"
     end
 
@@ -167,27 +167,27 @@ module Web
       assert_equal "Fabrication", group.reload.name
     end
 
-    test "a shelf's view and group are saved" do
+    # A SHELF HAS NO VIEW TO SET: a posted `default_view` is not permitted, so it writes nothing
+    # while the group beside it saves.
+    test "a shelf's group is saved, and a posted view writes nothing" do
       Shelf::Catalog.ensure!(@user)
       group = @user.shelf_groups.create!(name: "Fabrication")
       laser = @user.shelves.find_by!(name: "laser")
       patch settings_shelf_path(laser), params: { shelf: { default_view: "list", shelf_group_id: group.id } }
-      assert_equal [ "list", group.id ], laser.reload.then { [ _1.default_view, _1.shelf_group_id ] }
-      patch settings_shelf_path(laser), params: { shelf: { default_view: "", shelf_group_id: "" } }
-      assert_equal [ nil, nil ], laser.reload.then { [ _1.default_view, _1.shelf_group_id ] }
+      assert_equal [ nil, group.id ], laser.reload.then { [ _1.default_view, _1.shelf_group_id ] }
+      patch settings_shelf_path(laser), params: { shelf: { shelf_group_id: "" } }
+      assert_nil laser.reload.shelf_group_id
     end
 
     test "another user's group cannot be chosen, and the refusal sits on that shelf's card" do
       Shelf::Catalog.ensure!(@user)
       theirs = other_user!.shelf_groups.create!(name: "Theirs")
       laser = @user.shelves.find_by!(name: "laser")
-      patch settings_shelf_path(laser), params: { shelf: { default_view: "list", shelf_group_id: theirs.id } }
+      patch settings_shelf_path(laser), params: { shelf: { shelf_group_id: theirs.id } }
       assert_response :unprocessable_entity
       assert_nil laser.reload.shelf_group_id
       card = css_select(".filing-card").find { |c| c.at_css(".filing-folder").text.strip == "laser/" }
       assert_match(/isn't one of your groups/, card.at_css(".form-errors").text)
-      assert_equal "list", card.at_css("select[name='shelf[default_view]'] option[selected]")&.[]("value"),
-                   "the view chosen in the refused form is still chosen"
       assert_no_match(/Theirs/, response.body)
     end
 
@@ -211,7 +211,7 @@ module Web
 
     test "another user's shelf cannot be changed or removed" do
       theirs = other_user!.shelves.create!(name: "laser")
-      patch settings_shelf_path(theirs), params: { shelf: { default_view: "list" } }
+      patch settings_shelf_path(theirs), params: { shelf: { shelf_group_id: "" } }
       assert_response :not_found
       delete settings_shelf_path(theirs)
       assert_response :not_found

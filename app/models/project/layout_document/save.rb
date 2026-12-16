@@ -1,4 +1,4 @@
-# What Save writes: #column (the six maps the layout reads back) and #page_from (the cover node
+# What Save writes: #column (the five maps the layout reads back) and #page_from (the cover node
 # id).
 #
 # Nested inside `class Project::LayoutDocument`, not `module Project::LayoutDocument::…`: the
@@ -16,7 +16,6 @@ class Project::LayoutDocument
       sized = panels.reject { |e| e["kind"] == "tab" }
       { "order" => panels.map { |e| e["key"] },
         "hidden" => sized.select { |e| e["hidden"] }.map { |e| e["key"] },
-        "views" => arranged.filter_map { |e| [ e["key"], e["view"] ] if e["view"] }.to_h,
         # Widths are written for every panel, defaults included, on purpose: a Save records the
         # arrangement the maker saw, and a folder added later still falls through to default_width.
         # Titles stay sparse for the opposite reason: a maker never chose a default label, so a

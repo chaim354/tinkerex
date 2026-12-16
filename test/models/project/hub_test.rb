@@ -62,7 +62,6 @@ class Project::HubTest < ActiveSupport::TestCase
     hub = @project.hub(at: { models.node_id => deep.node_id })
 
     hub.panel_layout
-    hub.draft_panel
     hub.panel_labels
     hub.panel_paths
     hub.panel_at
@@ -102,24 +101,6 @@ class Project::HubTest < ActiveSupport::TestCase
     assert_empty @project.hub.panel_at
     assert_empty @project.hub(editing: true, at: { models.node_id => deep.node_id }).panel_at,
                  "the editor opens no folder"
-  end
-
-  test "a draft lays its view over the layout in memory and names the panel by the layout's own key" do
-    hub = @project.hub(editing: true, draft: [ "attachments", "list" ])
-
-    assert_equal "attachments", hub.draft_panel
-    assert_equal "list", hub.panel_layout.view_for("attachments")
-    assert_equal "tiles", @project.hub(editing: true).panel_layout.view_for("attachments")
-    assert_nil @project.hub(editing: true).draft_panel
-    assert_nil @project.reload.panels, "a draft writes nothing"
-  end
-
-  test "a draft naming no panel, or a view the panel does not offer, is not found" do
-    [ [ "nope", "list" ], [ "attachments", "browser" ], [ "tasks", "list" ], [ "attachments", "" ] ].each do |draft|
-      hub = @project.hub(editing: true, draft:)
-
-      assert_raises(ActiveRecord::RecordNotFound, draft.inspect) { hub.draft_panel }
-    end
   end
 
   # The gates the editor's ghost panels depend on: there a hidden panel is drawn, so its reader is
@@ -219,8 +200,9 @@ class Project::HubTest < ActiveSupport::TestCase
     entry.file_attachments.create!(user: @user, node_id: gone.node_id, role: "image")
     models = dir!("models")
     deep = file!("render.png", parent: dir!("deep", parent: models))
-    # A browsed panel draws no tile and leaves the recent row, so only the picker can paint it.
-    @project.update!(panels: { "views" => { Project::PanelLayout.folder_key(models.node_id) => "browser" } })
+    # A panel the maker hid draws no tile and leaves the recent row, so outside the editor nothing
+    # paints it.
+    @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(models.node_id) ] })
     calls = []
     real = Previews::ThumbnailMap.method(:for)
 
@@ -233,7 +215,7 @@ class Project::HubTest < ActiveSupport::TestCase
     assert_includes page, outside.node_id, "the Log's photo is painted on the page"
     refute_includes page, gone.node_id, "a dead photo is drawn by nothing"
     refute_includes page, deep.node_id, "no tile and no picker draws it outside the editor"
-    assert_includes editor, deep.node_id, "the cover picker draws it"
+    assert_includes editor, deep.node_id, "the editor draws it"
   end
 
   test "the files that carry the right-click menu are the recent row and the tiles, once each" do

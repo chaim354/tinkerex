@@ -32,17 +32,6 @@ class ShelfTest < ActiveSupport::TestCase
     assert other_user!.shelves.new(name: "laser").valid?
   end
 
-  test "the default view is automatic or one of the project views" do
-    Project::VIEWS.each do |view|
-      assert @user.shelves.new(name: "s-#{view}", default_view: view).valid?, view
-    end
-    automatic = @user.shelves.create!(name: "auto", default_view: "")
-    assert_nil automatic.default_view
-    grid = @user.shelves.new(name: "grid", default_view: "grid")
-    assert_not grid.valid?
-    assert_predicate grid.errors[:default_view], :any?
-  end
-
   # §14d: a `*_belongs_to_user` check guarded on presence, safe because ShelfGroup nullifies.
   test "another user's group is refused" do
     theirs = other_user!.shelf_groups.create!(name: "Theirs")

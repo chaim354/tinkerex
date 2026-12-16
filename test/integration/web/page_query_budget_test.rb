@@ -183,21 +183,12 @@ module Web
       # three kinds added every iteration (9 lines at SMALL=3, already past BOM_PANEL_CAP=8), a
       # deliberately reintroduced per-row node lookup in the view stayed GREEN here.
       bom = project.boms.create!(user: @user)
-      # STAGE 5, THE FOLDER PANELS (2026-09-08): ONE FOLDER HELD AT THE `list` VIEW, whose ROWS grow
-      # with N below. The three views are three different bodies — `browser` is one empty div,
-      # `tiles` is a cell per file, `list` is projects/_file_rows — and only a stored override
-      # reaches the third, because a plain folder defaults to tiles and a repository to the browser
-      # (Project::PanelLayout.default_view). Without this panel `_file_rows` renders on this page in
-      # no view at all and a per-row lookup inside it would be invisible here. ONE folder growing in
-      # FILES rather than one per iteration: what a row partial can cost is per ROW, and the number
-      # of list PANELS is already covered by the tiles ones below.
-      #
-      # `views` HIDES NOTHING, so the hidden-panel budget below is untouched by it: layout_for reads
-      # `order` and `hidden` off the overrides and this sets neither.
+      # STAGE 5, THE FOLDER PANELS (2026-09-08): ONE FOLDER whose FILES grow with N below, drawn as a
+      # tile per file. ONE folder growing in files rather than one per iteration: what a tile can
+      # cost is per FILE, and the number of PANELS is covered by the ones below.
       listed = @user.nodes.create!(node_id: "listed-dir", name: "listed", kind: "dir",
                                    parent_node_id: folder.node_id, size: 0,
                                    mtime: 1_700_000_000_000_000_000)
-      project.update!(panels: { "views" => { "folder:listed-dir" => "list" } })
       add = lambda do |prefix, count|
         count.times do |i|
           id = "#{prefix}#{i}"

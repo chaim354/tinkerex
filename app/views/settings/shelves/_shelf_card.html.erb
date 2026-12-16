@@ -69,7 +69,7 @@
 
         id: nil ON EVERY FIELD IN THIS CARD. There is one of each form per CARD, and form_with derives
         an id from the scope alone -- so the default spelling puts a dozen elements with id
-        "filing_rule_ext" (or "shelf_default_view") on one page, which is invalid HTML and hands
+        "filing_rule_ext" (or "shelf_shelf_group_id") on one page, which is invalid HTML and hands
         getElementById an arbitrary one of them. Each label WRAPS its control, so the association is
         implicit and survives having no id at all; the params are unaffected, which is why the
         rendered-field-name assertions still read the same. %>
@@ -88,15 +88,9 @@
   <% end %>
   <%# scope: :shelf is what Settings::ShelvesController#update requires. A namespaced model scopes
       to shelf on its own, which that action would refuse as a missing param (section 14d).
-      The model is the refused shelf after a refusal, so its selects keep what was chosen. %>
+      The model is the refused shelf after a refusal, so its select keeps what was chosen. %>
   <%= form_with model: shelf, url: settings_shelf_path(saved), scope: :shelf, method: :patch,
                 class: "shelf-settings" do |f| %>
-    <label class="field">
-      <span>View</span>
-      <%= f.select :default_view,
-                   [ [ "Automatic", "" ], *Project::VIEWS.map { |v| [ v.capitalize, v ] } ],
-                   {}, id: nil %>
-    </label>
     <label class="field">
       <span>Group</span>
       <%= f.select :shelf_group_id, [ [ "None", "" ], *groups.map { |g| [ g.name, g.id ] } ],

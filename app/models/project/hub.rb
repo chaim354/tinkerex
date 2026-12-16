@@ -25,15 +25,13 @@ class Project::Hub
   attr_reader :project, :user
 
   # `at` is { panel folder id => the folder open in it }, as the URL gave it. `add` names an
-  # on-demand panel to open for this request. `draft` is [panel key, view]: one panel in a view the
-  # editor has chosen and not saved.
-  def initialize(project, editing: false, at: nil, add: nil, draft: nil)
+  # on-demand panel to open for this request.
+  def initialize(project, editing: false, at: nil, add: nil)
     @project = project
     @user = project.user
     @editing = editing
     @at = at.is_a?(Hash) ? at : {}
     @add = add
-    @draft = draft
   end
 
   # Edit mode turns on chrome only; every load is the same, except that the editor opens no folder
@@ -44,28 +42,9 @@ class Project::Hub
   # cover, the missing count). Building this never mints a folder.
   def listing = @listing ||= walk.shown!(shown_dir_ids)
 
-  # The saved layout, with a draft's view laid over it in memory only.
+  # The saved layout: what the page draws and in what order.
   def panel_layout
-    @panel_layout ||= if draft_panel
-      saved_layout.with(views: saved_layout.views.merge(draft_panel => @draft.last))
-    else
-      saved_layout
-    end
-  end
-
-  # The panel a draft names, or nil with no draft. It is the layout's own element, never the
-  # caller's string, so a partial name always comes from the model. Anything other than a panel
-  # offering that view is not found: the only client is the editor's own script.
-  def draft_panel
-    return @draft_panel if defined?(@draft_panel)
-
-    @draft_panel = @draft && begin
-      asked, wanted = @draft
-      key = saved_layout.order.find { |k| k == asked }
-      raise ActiveRecord::RecordNotFound unless key && Project::PanelLayout.offered_views(key).include?(wanted)
-
-      key
-    end
+    @panel_layout ||= project.panel_layout(folders: walk.panel_folders, root_repo: walk.root_repo?)
   end
 
   # What the chooser calls each panel: the fixed labels and each folder's own name.
@@ -292,22 +271,19 @@ class Project::Hub
 
   def capabilities = FileLayer.current.capabilities
 
-  def saved_layout
-    @saved_layout ||= project.panel_layout(folders: walk.panel_folders, root_repo: walk.root_repo?)
-  end
-
   # The open folder of every panel that draws file cells: the folders on screen.
   def shown_dir_ids
     @shown_dir_ids ||= (walk.panel_folder_names.keys - untiled_panel_ids).map { |id| panel_paths.fetch(id, [ id ]).last }
   end
 
   # The depth-one panels this render draws no file cells for, as node ids off the walk: a folder
-  # panel the maker hid (except in the editor, which draws hidden panels ghosted with their tiles),
-  # and a panel in the browser view. The panel's view decides, never `repo?` alone.
+  # panel the maker hid, except in the editor, which draws hidden panels ghosted with their tiles.
+  # A repository folder draws tiles like any other.
   def untiled_panel_ids
-    @untiled_panel_ids ||= walk.panel_folder_names.keys.select do |id|
-      key = Project::PanelLayout.folder_key(id)
-      (!editing? && !panel_layout.visible?(key)) || panel_layout.view_for(key) == "browser"
+    @untiled_panel_ids ||= if editing?
+      []
+    else
+      walk.panel_folder_names.keys.reject { |id| panel_layout.visible?(Project::PanelLayout.folder_key(id)) }
     end
   end
 

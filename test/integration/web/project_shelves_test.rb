@@ -1,12 +1,11 @@
 require "test_helper"
 
 module Web
-  # A SHELF ON A PROJECT PAGE (2026-10-20; spec Part 3, 3c and 3d). The folder named like a shelf
-  # opens in that shelf's default view unless the maker chose one on this project, and a group's
-  # folder panels sit together under one full-width heading.
+  # A SHELF ON A PROJECT PAGE (2026-10-20; spec Part 3, 3d). A group's folder panels sit together
+  # under one full-width heading.
   #
   # PORT-FREE: every row is a bare `nodes.create!` under `project_folder_rows!`, so this reads the
-  # same on share, s3 and chunk_remote. Each folder holds one file so its panel draws its view
+  # same on share, s3 and chunk_remote. Each folder holds one file so its panel draws its tiles
   # rather than the quiet "Empty folder." line.
   class ProjectShelvesTest < ActionDispatch::IntegrationTest
     PASSWORD = "correct horse battery staple".freeze
@@ -64,32 +63,6 @@ module Web
 
       assert_select ".shelf-group-head", count: 0
       assert_select "section.folder-panel", 3, "the folder panels themselves still render"
-    end
-
-    test "a shelf's default view is the folder panel's view" do
-      @user.shelves.find_by!(name: "docs").update!(default_view: "list")
-
-      get project_path(@project)
-
-      # THE LIST VIEW IS projects/_file_rows' table; tiles is `.attachments-grid`. Both halves, so a
-      # panel that drew both, or neither, cannot pass.
-      assert_select "section.folder-panel[id=?]", folder_key("d-docs") do
-        assert_select "table.project-files", 1
-        assert_select ".attachments-grid", 0
-        assert_select ".view-toggle button.toggle.active", text: "List"
-      end
-      assert_select "section.folder-panel[id=?] .attachments-grid", folder_key("d-laser"), 1,
-                    "a shelf with no default view keeps the automatic tiles"
-    end
-
-    test "a view chosen on the project outranks the shelf's default" do
-      @user.shelves.find_by!(name: "docs").update!(default_view: "list")
-      @project.update!(panels: { "views" => { folder_key("d-docs") => "tiles" } })
-
-      get project_path(@project)
-
-      assert_select "section.folder-panel[id=?] .attachments-grid", folder_key("d-docs"), 1
-      assert_select "section.folder-panel[id=?] table.project-files", folder_key("d-docs"), 0
     end
 
     # THE TABS BRANCH DRAWS THE HEADING INSIDE THE PANE'S OWN GRID: each grid is a separate run, so

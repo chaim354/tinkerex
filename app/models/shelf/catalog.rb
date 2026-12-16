@@ -5,7 +5,7 @@ module Shelf::Catalog
   FALLBACK = "other".freeze
 
   # What a project page needs to know about one folder name.
-  Entry = Data.define(:view, :group, :group_position)
+  Entry = Data.define(:group, :group_position)
 
   module_function
 
@@ -45,8 +45,7 @@ module Shelf::Catalog
   # not mint rows. A folder with no shelf row is simply automatic.
   def by_name(user)
     user.shelves.left_joins(:shelf_group)
-        .pluck("shelves.name", "shelves.default_view",
-               "shelf_groups.name", "shelf_groups.position")
-        .to_h { |name, view, group, pos| [ name, Entry.new(view:, group:, group_position: pos) ] }
+        .pluck("shelves.name", "shelf_groups.name", "shelf_groups.position")
+        .to_h { |name, group, pos| [ name, Entry.new(group:, group_position: pos) ] }
   end
 end

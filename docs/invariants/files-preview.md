@@ -902,7 +902,8 @@ Files and folder panels, and Search's Files group draw it. Six things not to und
   choice is `projects.stack_versions`, NULLABLE: NULL follows the account, and the Edit page's "Use my
   default" posts blank to mean it. `Project#stacking?` resolves the two — never `stack_versions?`,
   ActiveRecord's query method, which reads NULL as false — and a panel asks only `Layout#stacked?`, so
-  no panel reads either column. There is no per-panel switch, `panels` key, checkbox or cookie: a
+  no panel reads either column. Which panels CAN stack is `Project::PanelLayout.stacks?`, by key: Files
+  and every folder panel, the panels that draw file tiles (`panel_layout_test.rb` pins it). There is no per-panel switch, `panels` key, checkbox or cookie: a
   stored per-panel key is ignored and dropped by the next layout write, and `?stacks=` is inert. A
   switch on one page would be two answers to one question.
 - **A backup that stacks leaves the Backups group.** The project page diverts LightBurn and MillMage
@@ -945,18 +946,18 @@ partials the file page renders, so the two cannot drift. Six rules:
     a model is not a file in the listing, so nothing in it goes through `with_selection` and it never
     opens this frame (`model_strip_test.rb` asserts no `data-selection-target` inside it).
   - **Recent and the project hub have no inspector, so their file tiles are never selection items**:
-    neither page mounts a `selection` controller. **Their tiles and list rows link `file_path` and
+    neither page mounts a `selection` controller. **Their tiles link `file_path` and
     open the file on a click, and in a new tab on a double-click** (the owner's choice); do not route
     them back through the Library. Their file menu's Details is the one door there: nothing on those
     pages cancels `filemenu:details`, so the entry follows `file_menu_data`'s `details_url`, the
     file's own folder with `?selected=` (a root file's carries no folder).
   - **Every link to a file page on a signed-in page opts in through `FilesHelper#file_open_data`** —
     tiles, list names, photos, the hero, BOM part names, search results, the
-    connections panel, the repo browser (`lib/file_chooser.js`) — **except rendered Markdown (a README
+    connections panel, a browse-mode row (`lib/file_chooser.js`) — **except rendered Markdown (a README
     card, a Markdown file's own Rendered view) and a `.btn` action**, and that is the
     whole exclusion list. `template_hygiene_test.rb`'s fileopen sweep goes red on any other file-page
-    link in `pages` that lacks it; never widen its two exclusions. It reads server HTML, so the repo
-    browser's JS-built rows are pinned in `repo_browser_test.rb`.
+    link in `pages` that lacks it; never widen its two exclusions. It reads server HTML, so it
+    cannot see a browse-mode row, which `lib/file_chooser.js#rowEl` builds with the opt-in itself.
   - **A browsed row's right-click menu rides the listing.** The server renders no cell there, so
     `GET /library/children?menu=1` hands each entry `file_menu_data` or `folder_menu_data`
     (`LibraryChildrenController#row_menus`), spelled as attribute names with every nil dropped, and

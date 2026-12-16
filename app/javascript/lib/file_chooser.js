@@ -15,12 +15,10 @@
 //   mode "file":   pick an existing file. Folders navigate; a file click is the selection. "Open".
 //   mode "browse": no picking at all — folders descend and a file is a REAL LINK to its file page.
 //                  Hosted INLINE by `mount(container)` rather than in the modal, with no overlay,
-//                  no footer and no promise (2026-09-07: a repository's section on the project
-//                  page, filebrowser_controller.js).
+//                  no footer and no promise. No page mounts it at present.
 //
 // WHY BROWSE LIVES HERE AND NOT IN A SECOND MILLER-COLUMNS MODULE. "Walk a folder tree column by
-// column" is one verb two surfaces now perform — the picker's modal and the project page's repo
-// section — and §14d's rule is that such a verb gets ONE module rather than a copy per caller. A
+// column" is one verb, whether a picker's modal or an inline host performs it, and §14d's rule is that such a verb gets ONE module rather than a copy per caller. A
 // second copy would have its own fetch, its own cache, its own crumbs and its own idea of what
 // `/library/children` answers, and the two would drift the first time one of them was fixed.
 //
@@ -73,7 +71,7 @@ export class FileChooser {
     // it already knows it, and "" lets it tell the top apart from a folder inside.
     this.rootId = rootId || null
     // A string containing `__ID__`, which a file row's href is built from. THE SERVER WRITES IT
-    // (projects/_repo_browser.html.erb renders `file_path("__ID__")`) so this module never learns
+    // (an inline host renders `file_path("__ID__")` into it) so this module never learns
     // a route — the same reason the children endpoint arrives as a value rather than a literal.
     this.fileUrlTemplate = fileUrlTemplate || null
     // FILTERED IN THE BROWSER, NOT BY THE SERVER, AND THAT IS THE DELIBERATE HALF OF `pickFile`.
@@ -362,7 +360,7 @@ export class FileChooser {
       // A CLICK OPENS THE FILE, A DOUBLE-CLICK OPENS IT IN A NEW TAB (2026-10-21) — the same opt-in
       // every server-rendered file link carries (FilesHelper#file_open_data). Stimulus binds the
       // action when the row is inserted; fileopen is mounted on the layout's <main>, which holds
-      // every browse-mode host (projects/_repo_browser).
+      // every page, and so every browse-mode host.
       link.dataset.action = "click->fileopen#click"
     }
     return link

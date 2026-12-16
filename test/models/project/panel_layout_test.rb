@@ -130,19 +130,16 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
   # TOTALITY AGAINST THE FOLDERS THAT EXIST NOW. A folder can be deleted between two page views,
   # so this is the case no write-time validation could have caught, and an order carrying its key
   # would hand `render` a panel with no Dir behind it.
-  test "a stored key for a folder that is gone drops out of order, hidden and views" do
+  test "a stored key for a folder that is gone drops out of order and hidden" do
     gone = key("d-vanished")
     layout = Project::PanelLayout.layout_for(
-      overrides: { "order" => [ "attachments", gone, "sheets" ], "hidden" => [ gone ],
-                   "views" => { gone => "list", key(MODELS) => "list" } },
+      overrides: { "order" => [ "attachments", gone, "sheets" ], "hidden" => [ gone, key(MODELS) ] },
       folders: FOLDERS
     )
 
     refute_includes layout.order, gone
     refute_includes layout.hidden, gone
-    refute layout.views.key?(gone)
-    assert_equal "list", layout.views[key(MODELS)], "a key whose folder IS there survives"
-    assert_equal "tiles", layout.view_for(gone), "and the stale key still answers, never raises"
+    assert_includes layout.hidden, key(MODELS), "a key whose folder IS there survives"
   end
 
   test "a folder can be hidden, and the always-shown panels still cannot be" do
@@ -156,77 +153,12 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     assert_equal [ key(MODELS), "bom" ].to_set, layout.hidden.to_set
   end
 
-  test "views keeps only vocabulary keys with values in VIEWS, stringified" do
-    layout = Project::PanelLayout.layout_for(
-      overrides: { "views" => { key(MODELS) => "list", key("d-gone") => "tiles", "attachments" => "browser",
-                                "nope" => "list", "bom" => "gallery", "sheets" => nil, :tasks => :list } },
-      folders: FOLDERS
-    )
-
-    assert_equal({ key(MODELS) => "list", "attachments" => "browser", "tasks" => "list" }, layout.views)
-  end
-
-  test "junk in views is filtered rather than raised on, exactly as the order and hidden keys are" do
-    [ nil, "browser", [], { "views" => "browser" }, 7 ].each do |junk|
-      layout = Project::PanelLayout.layout_for(overrides: { "views" => junk }, folders: FOLDERS)
-
-      assert_equal({}, layout.views, junk.inspect)
-      assert_equal "tiles", layout.view_for(key(MODELS)), junk.inspect
-    end
-  end
-
-  # TODAY'S PAGE, WRITTEN DOWN: a working tree opened in the browser and everything else in tiles
-  # before folder panels existed, and a maker who has chosen nothing must still see that.
-  test "view_for defaults to the browser for a working tree and tiles for everything else, and a stored view wins" do
-    layout = Project::PanelLayout.layout_for(overrides: nil, folders: FOLDERS)
-
-    assert_equal "browser", layout.view_for(key(FIRMWARE))
-    assert_equal "tiles", layout.view_for(key(MODELS))
-    assert_equal "tiles", layout.view_for("attachments")
-    assert_equal "tiles", layout.view_for("sheets")
-
-    chosen = Project::PanelLayout.layout_for(
-      overrides: { "views" => { key(FIRMWARE) => "tiles", key(MODELS) => "browser", "attachments" => "list" } },
-      folders: FOLDERS
-    )
-
-    assert_equal "tiles", chosen.view_for(key(FIRMWARE)), "the maker's answer beats the repository default"
-    assert_equal "browser", chosen.view_for(key(MODELS))
-    assert_equal "list", chosen.view_for("attachments")
-  end
-
   # --- shelves (2026-10-20) --------------------------------------------------------------------
   #
-  # A FOLDER'S VIEW IS, IN ORDER: the maker's choice on this project, the default of the shelf
-  # whose name is the folder's, the automatic default. `folders:` carries the shelf as a third
-  # element (Project::FolderListing#panel_folders), nil for a folder no shelf names.
+  # `folders:` carries the folder's shelf as a third element (Project::FolderListing#panel_folders),
+  # nil for a folder no shelf names. The layout reads its group.
 
-  def shelf(view: nil, group: nil, pos: nil) = Shelf::Catalog::Entry.new(view:, group:, group_position: pos)
-
-  test "a shelf's default view opens its folder's panel" do
-    layout = Project::PanelLayout.layout_for(overrides: {},
-                                           folders: [ [ "n1", false, shelf(view: "list") ] ])
-    assert_equal "list", layout.view_for("folder:n1")
-  end
-
-  test "a view chosen on the project outranks the shelf's" do
-    layout = Project::PanelLayout.layout_for(overrides: { "views" => { "folder:n1" => "browser" } },
-                                           folders: [ [ "n1", false, shelf(view: "list") ] ])
-    assert_equal "browser", layout.view_for("folder:n1")
-  end
-
-  test "an automatic shelf keeps the automatic default, browser for a working tree" do
-    layout = Project::PanelLayout.layout_for(overrides: {},
-                                           folders: [ [ "n1", true, shelf ], [ "n2", false, nil ] ])
-    assert_equal "browser", layout.view_for("folder:n1")
-    assert_equal "tiles", layout.view_for("folder:n2")
-  end
-
-  test "a shelf view outside the vocabulary is dropped, not rendered" do
-    layout = Project::PanelLayout.layout_for(overrides: {},
-                                           folders: [ [ "n1", false, shelf(view: "grid") ] ])
-    assert_equal "tiles", layout.view_for("folder:n1")
-  end
+  def shelf(group: nil, pos: nil) = Shelf::Catalog::Entry.new(group:, group_position: pos)
 
   test "a folder's shelf group is on the layout" do
     layout = Project::PanelLayout.layout_for(overrides: {},
@@ -275,7 +207,6 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
       assert_equal Project::PanelLayout.layout_for(overrides:).order, layout.order, overrides.inspect
       assert_equal Project::PANELS.sort, layout.order.sort, overrides.inspect
       assert_operator Project::PANELS.to_set, :superset?, layout.hidden.to_set, overrides.inspect
-      assert_equal({}, layout.views)
       assert_equal [], layout.repo_ids
     end
 
@@ -285,14 +216,32 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     assert_equal Project::PANELS, plain.visible
   end
 
-  # --- what a panel offers --------------------------------------------------------------------
+  # --- what a panel draws ---------------------------------------------------------------------
 
-  test "offered_views: a folder offers all three, Files two, and a fixed panel with no view none" do
-    assert_equal %w[tiles list browser], Project::PanelLayout.offered_views("folder:d-models")
-    assert_equal %w[tiles list], Project::PanelLayout.offered_views("attachments")
-    assert_equal %w[tiles list], Project::PanelLayout.offered_views(:attachments)
-    assert_empty Project::PanelLayout.offered_views("tasks")
-    assert_empty Project::PanelLayout.offered_views(nil)
+  # THE PANELS THAT DRAW FILE TILES ARE THE ONES THAT STACK, named by key: Files and every folder
+  # panel. A fixed panel or a tab draws none, so it never stacks, and a stored `views` map, which
+  # nothing reads, has no say.
+  test "stacks? is Files and every folder panel, by key, and nothing else" do
+    assert Project::PanelLayout.stacks?("attachments")
+    assert Project::PanelLayout.stacks?(:attachments)
+    assert Project::PanelLayout.stacks?("folder:d-models")
+    %w[tasks readme sheets].each { |k| refute Project::PanelLayout.stacks?(k), k }
+    refute Project::PanelLayout.stacks?(tk(TAB_A))
+    refute Project::PanelLayout.stacks?(nil)
+  end
+
+  test "a stored views map is ignored on the read: no view is laid out, and every map still reads" do
+    layout = Project::PanelLayout.layout_for(
+      overrides: { "views" => { key(MODELS) => "list", key(FIRMWARE) => "browser", "attachments" => "list" },
+                   "hidden" => [ "tasks" ] },
+      folders: FOLDERS
+    )
+
+    refute_respond_to layout, :views
+    refute_respond_to layout, :view_for
+    assert_equal %w[tasks], layout.hidden
+    assert layout.stacked?(key(FIRMWARE)), "a working tree's panel stacks like any folder"
+    assert layout.stacked?("attachments")
   end
 
   # --- widths, titles, intros (2026-09-09, the page editor; spec §3) -------------------------
@@ -436,7 +385,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
       "order" => [ "attachments", "sheets", tk(TAB_A), "build_log", "tasks", tk(TAB_B), "releases", "publish" ],
       "titles" => { tk(TAB_A) => "Build", tk(TAB_B) => "Downloads" },
       "hidden" => [ tk(TAB_A), "tasks" ], "widths" => { tk(TAB_A) => "half" },
-      "views" => { tk(TAB_A) => "list" }, "intros" => { tk(TAB_A) => "no" } })
+      "intros" => { tk(TAB_A) => "no" } })
 
     assert_equal [ tk(TAB_A), tk(TAB_B) ], l.tabs
     assert l.tab?(tk(TAB_A))
@@ -444,10 +393,9 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     assert_equal "Build", l.tab_name_for(tk(TAB_A))
     assert_equal %w[tasks], l.hidden, "a tab cannot be hidden; the stray entry is dropped"
     assert_empty l.widths.keys & l.tabs
-    assert_empty l.views.keys & l.tabs
     assert_empty l.intros.keys & l.tabs
     assert_nil l.width_for(tk(TAB_A))
-    assert_empty Project::PanelLayout.offered_views(tk(TAB_A))
+    refute Project::PanelLayout.stacks?(tk(TAB_A))
   end
 
   test "a tab key with no name reads as Tab, and a malformed or ninth tab key is dropped from the order" do
@@ -504,6 +452,8 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     off = Project::PanelLayout.layout_for(overrides: {}, stacks: false)
     refute off.stacked?("attachments")
     refute on.stacked?("tasks")
+    assert on.stacked?("folder:d-models"), "a folder panel stacks with Files"
+    refute off.stacked?("folder:d-models")
   end
 # --- weight added after review (2026-09-09): the key's shape, the cap under a repeat, the middle tab
 

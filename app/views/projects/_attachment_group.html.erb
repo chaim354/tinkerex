@@ -5,17 +5,10 @@
   the filename).
 
   Locals: key (a stable slug for the section, unused below but kept for a caller that wants one),
-  label, rows (Project::FolderListing::Row), open (Boolean), view (one of
-  Project::VIEWS — the ENCLOSING PANEL's, passed down; see below).
+  label, rows (Project::FolderListing::Row), open (Boolean).
 
   A ROW IS A FOLDER FILE: its node comes straight from the listing's own walk, so its tile is the
-  thumbnail alone.
-
-  TILES OR LIST, AS THE ENCLOSING PANEL WAS TOLD (`view`, a REQUIRED local since 2026-09-08) —
-  _file_rows.html.erb draws the same rows as a table when the panel is in list mode, so
-  Loose and Backups switch exactly the way a folder panel's own files do. It was `@view`, one
-  page-wide cookie, until the view became per panel (spec decision 6): an ivar cannot say WHICH
-  panel is asking, and a group renders inside exactly one.
+  thumbnail alone. The rows draw as tiles, as a folder panel's own files do.
 
   `open` is a real HTML attribute either way, so a closed section costs nothing at render time and
   the browser keeps the toggle state for the life of the page. It is NOT persisted across loads:
@@ -27,7 +20,6 @@
 
   `notes` (optional, { node_id => sentence }) is one line a row says about itself — Loose passes
   Project::LooseFilingNotes' "design/x.svg already exists — rename one to file it" (2026-11-02, C3).
-  Both renderings draw it, so Tiles and List say the same thing about the same file.
 %>
 <% notes = local_assigns.fetch(:notes, {}) %>
 <%# `folder_id` (optional): the folder these rows sit in, when the group's panel may stack them — only
@@ -38,18 +30,14 @@
     <summary class="attachment-group-head">
       <%= label %> <span class="muted">(<%= rows.size %>)</span>
     </summary>
-    <% if view == "list" %>
-      <%= render "file_rows", rows: rows, notes: notes, figures: figures %>
-    <% else %>
-      <div class="attachments-grid">
-        <% figures.each do |figure| %>
-          <% if figure.is_a?(ProjectsHelper::StackFigure) %>
-            <%= render "projects/stack_tile", figure: figure %>
-          <% else %>
-            <%= render "file_tile", row: figure, notes: notes %>
-          <% end %>
+    <div class="attachments-grid">
+      <% figures.each do |figure| %>
+        <% if figure.is_a?(ProjectsHelper::StackFigure) %>
+          <%= render "projects/stack_tile", figure: figure %>
+        <% else %>
+          <%= render "file_tile", row: figure, notes: notes %>
         <% end %>
-      </div>
-    <% end %>
+      <% end %>
+    </div>
   </details>
 </section>
