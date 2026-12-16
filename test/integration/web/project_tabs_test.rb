@@ -56,8 +56,8 @@ module Web
         assert_select "section.tab-pane#tab-parts section.bom-panel", 1
       end
       # NOTHING BELOW THE TABS ON THE MAKER'S PAGE SINCE 2026-10-26: Publish sat in its own grid
-      # there (spec decision 3) until it became the edit area's Publishing tab, and the maker's page
-      # passes no tail, so the foot is gone rather than an empty grid.
+      # there (spec decision 3) until it became the edit area's Publishing tab, so the foot is gone
+      # rather than an empty grid.
       assert_select "section#publish, section.publish-panel", 0
       assert_select "div.tabs ~ div.project-panels", 0
     end
@@ -111,26 +111,6 @@ module Web
       assert_select "section.tab-pane#tab-build", 0
       assert_select "section.tab-pane#tab-parts section.build-log-panel", 1
       assert_select "div.tabs ~ div.project-panels", { count: 0 }, "no empty trailing grid when there is nothing to put in it"
-    end
-
-    # THE OTHER HALF OF THE FOOT (spec §6): a repository card is not a panel of the layout, so it has
-    # no key and no group — it rides the caller's `tail` into the grid below the panes, where it is
-    # on view whichever tab is open. Rows alone make a working tree here; the card's own facts are
-    # unavailable without a real checkout, which is beside the point of where it lands.
-    test "the visitor's repository cards ride below the panes when the page has tabs" do
-      firmware = @user.nodes.create!(node_id: SecureRandom.uuid, name: "firmware", kind: "dir",
-                                     parent_node_id: @folder.node_id, mtime: 1, size: 0)
-      @user.nodes.create!(node_id: SecureRandom.uuid, name: ".git", kind: "dir",
-                          parent_node_id: firmware.node_id, mtime: 1, size: 0)
-      @project.build_log_entries.create!(user: @user, body: "Glued the base.", logged_at: Time.current)
-      @project.update!(panels: { "order" => [ "attachments", tk(TAB_A), "build_log", "publish" ],
-                                 "titles" => { tk(TAB_A) => "Build" } })
-      delete destroy_user_session_path
-
-      get public_project_path(@user.handle, @project.slug)
-      assert_response :success
-      assert_select "section.tab-pane#tab-build .repo-card", 0, "a card is not inside a pane"
-      assert_select "div.tabs + div.project-panels .repo-card", 1
     end
 
     test "the visitor's page without tabs is today's markup" do
@@ -229,8 +209,7 @@ module Web
       assert_select "div.tabs", 0
     end
 
-    # FOUND IN REVIEW: the head was keyed on the top group's KEYS where the foot is keyed on what
-    # rendered, so a visitor whose top group held only Tasks got an empty band above the bar.
+    # FOUND IN REVIEW: the head was keyed on the top group's KEYS rather than on what rendered, so a visitor whose top group held only Tasks got an empty band above the bar.
     test "an empty top group renders no grid above the bar, on the maker's page and on a visitor's whose top has no public face" do
       @project.update!(panels: { "order" => [ tk(TAB_A), "attachments", "publish" ], "titles" => { tk(TAB_A) => "Build" } })
       get project_path(@project)

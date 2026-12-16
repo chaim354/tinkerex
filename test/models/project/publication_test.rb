@@ -21,22 +21,31 @@ class PublicProjectTest < ActiveSupport::TestCase
 
   # --- shape ------------------------------------------------------------------
 
-  # `sections` IS GONE (folder panels): the visitor's Files panel is the folder ROOT and each
-  # subfolder is a panel, so the readers the page uses are `loose_rows` and `folder_sections`.
-  test "loose_rows are the folder's own files, and folder_sections name a panel's subfolders relative to it" do
-    loose = pub.loose_rows.map { |r| r.node.name }
-    # The dot-file is in the folder and NOT in the listing: Project::FolderListing applies
+  # The page's Files section is Project::FilesSection (its own suite holds the rows' rules): Loose,
+  # then a row per depth-one subfolder, file names never library paths.
+  test "files is the folder's section: Loose with the root files, then a row per subfolder" do
+    section = pub.files
+    loose = section.loose.rows.map { |r| r.node.name }
+    # The dot-file is in the folder and NOT in the section: Project::FolderListing applies
     # Node.visible_entries, the same display rule the owner's own page uses.
-    assert_includes loose, "README.md"
-    assert_not_includes loose, ".env"
-
-    models = pub.folder_dir(Project::PanelLayout.folder_key(@f[:models].node_id))
-    names = pub.folder_sections(models).map(&:first)
+    assert_equal %w[README.md driver.kicad_sch], loose.sort
+    assert_equal %w[firmware models photos], section.folders.map(&:name).sort
+    models = section.folders.find { |folder| folder.name == "models" }
     # FOLDER-RELATIVE, not the library path: a visitor never reads "Projects/desk-lamp/…".
-    assert_equal 2, names.size, "the panel's own rows, then its nested deep/"
-    assert_nil names.first, "a panel's own files carry no sub-heading"
-    assert names.compact.none? { |n| n.start_with?("Projects/") }, names.inspect
-    assert names.last.to_s.end_with?("deep"), names.inspect
+    assert_equal [ "models", "models/deep" ], models.rows.map(&:section).sort
+  end
+
+  # The folders the Publishing tab hides leave the section, with every file beneath them; the
+  # layout's hidden list is not consulted, and the top of the folder is never hidden.
+  test "files honours hidden_folder_ids and nothing else" do
+    @project.update!(hidden_folder_ids: [ @f[:models].node_id ],
+                     panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:photos].node_id) ] })
+    section = pub.files
+
+    assert_equal %w[firmware photos], section.folders.map(&:name).sort
+    assert_not_includes section.rows.map(&:node_id), @f[:deep_file].node_id
+    assert_includes section.rows.map(&:node_id), @f[:pic].node_id, "the layout hides no folder from a visitor"
+    assert_equal 4, section.total
   end
 
   test "link_params carries the token for an unlisted project and nothing for a public one" do
@@ -58,13 +67,6 @@ class PublicProjectTest < ActiveSupport::TestCase
     assert_includes url, "k=#{@project.reload.unlisted_token}"
     assert_includes url, "download=1"
     assert_includes url, "/files/#{id}/base.stl?"
-  end
-
-  test "repo_cards are keyed by the repo dir's node_id and resolve README links publicly" do
-    cards = pub.repo_cards
-
-    assert_equal [ @f[:firmware].node_id ], cards.keys
-    assert_equal "firmware", cards.values.first.dir.name
   end
 
   test "bom_lines and connections come from the project, entries newest first" do
@@ -264,13 +266,13 @@ class PublicProjectTest < ActiveSupport::TestCase
 
   # --- one "shown" answer (F-S14-1, 2026-10-19) ---------------------------------------------
   #
-  # HIDING IS DECIDED BY ANCESTRY, AGAINST THE SAVED LAYOUT: a file is hidden when the depth-one
-  # folder it sits under, at ANY depth, is a panel the maker hid. Every DERIVED reader starts from
-  # `shown_rows` or asks the same ancestry question of a node it resolved elsewhere, and the
-  # thumbnail map is built from what the page PAINTS, so no two of them can answer differently
-  # about one file.
+  # HIDING IS DECIDED BY ANCESTRY, AGAINST Project#hidden_folder_ids: a file is hidden when the
+  # depth-one folder it sits under, at ANY depth, is one the maker hid. Every DERIVED reader starts from
+  # `shown_rows`, leaves the same depth-one folder out (`files`), or asks the same ancestry question
+  # of a node it resolved elsewhere, and the thumbnail map is built from what the page PAINTS, so
+  # no two of them can answer differently about one file.
   #
-  # NESTED ON PURPOSE. `models/deep/` is not a panel; only its depth-one parent is. A rule that
+  # NESTED ON PURPOSE. `models/deep/` is not a row; only its depth-one parent is. A rule that
   # asked a file's own folder instead of its ancestry would show every file below. Each reader is
   # asserted beside a VISIBLE control, so no assertion can pass because the reader is empty.
   # The map is asked about a node with a READY, CURRENT row. With no row it would answer nil
@@ -293,15 +295,14 @@ class PublicProjectTest < ActiveSupport::TestCase
     assert_includes shown, @f[:pic].node_id, "the control: a visible folder's file is shown"
     assert_not_includes shown, @f[:base].node_id
     assert_not_includes shown, @f[:deep_file].node_id
-    assert_not_includes page.visible_panels, Project::PanelLayout.folder_key(@f[:models].node_id)
-    assert_includes page.visible_panels, Project::PanelLayout.folder_key(@f[:photos].node_id)
+    assert_not_includes page.files.rows.map(&:node_id), @f[:deep_file].node_id
+    assert_includes page.files.rows.map(&:node_id), @f[:pic].node_id
     assert_equal %w[README.md driver.kicad_sch firmware/README.md photos/pic.png],
                  page.bundle_files.map(&:path), "nothing under models/ is in the zip, nested files included"
     assert_nil page.bundle_path_for(@f[:deep_file].node_id), "a hidden file has no path in the zip"
     assert_equal "photos/pic.png", page.bundle_path_for(@f[:pic].node_id)
     assert_not_includes shown, nested_pic.node_id
     assert_not_includes shown, board.node_id
-    assert_equal [ @f[:firmware].node_id ], page.repo_cards.keys, "the nested repository has no card"
     assert_nil page.cover_node, "a hidden folder's picture is not the hero"
     assert page.thumbs.thumb(@f[:pic].node_id), "the control: a painted file's ready row is in the map"
     assert_nil page.thumbs.thumb(@f[:deep_file].node_id),
@@ -319,8 +320,8 @@ class PublicProjectTest < ActiveSupport::TestCase
     page = pub
 
     assert page.layout.hidden?(key), "the precondition: the layout does hide the panel"
-    assert_includes page.visible_panels, key
-    assert page.panel_visible?(key)
+    assert_includes page.files.folders.map(&:node_id), @f[:models].node_id
+    assert_not_includes page.visible_panels, key, "a folder key is no panel on the visitor's page"
     assert_not page.panel_visible?("bom"), "the control: a fixed panel the layout hides stays hidden"
     assert_includes page.shown_rows.map(&:node_id), @f[:deep_file].node_id
     assert_includes page.bundle_files.map(&:path), "models/base.stl"
@@ -331,8 +332,8 @@ class PublicProjectTest < ActiveSupport::TestCase
   # here `Projects/` is tombstoned. Every row's chain to the root is then broken, and
   # `Library::Tree#ancestors_of` answers nil for the whole walk. A hiding rule that needed that chain
   # read every row as shown. The listing walks DOWN from the folder, so it still holds the hidden
-  # folder's files, and they went back into the bundle, the page's rows and the repo
-  # cards. Nested files are included, and each reader keeps a visible control.
+  # folder's files, and they went back into the bundle and the page's rows. Nested files are
+  # included, and each reader keeps a visible control.
   test "a missing folder above the project folder does not unhide a hidden folder" do
     board = make_file!(@user, "board.kicad_sch", @f[:models], body: "(kicad_sch (version 1))")
     nested_pic = make_file!(@user, "nested.jpg", @f[:deep], body: PNG_BYTES)
@@ -351,7 +352,8 @@ class PublicProjectTest < ActiveSupport::TestCase
     assert_includes shown, @f[:pic].node_id, "the control: a visible folder's file is shown"
     assert_not_includes shown, board.node_id
     assert_not_includes shown, nested_pic.node_id
-    assert_equal [ @f[:firmware].node_id ], page.repo_cards.keys, "the nested repository has no card"
+    assert_not_includes page.files.rows.map(&:node_id), board.node_id
+    assert_includes page.files.rows.map(&:node_id), @f[:pic].node_id
   end
 
   # THE HIDING WALK STOPS ON A CYCLE. A cycle cannot exist on a mount, but rows can hold one

@@ -842,13 +842,8 @@ class ShellTest < ApplicationSystemTestCase
       # renders the VISITOR's shell whatever the session says (`shell_signed_in?` asks
       # `public_surface?` first), and asserting the absence of both chrome elements is what proves
       # that took effect in a real browser rather than only in an integration test's markup.
-      # MUTATION-CHECKED, AND THE ANSWER IS THE SAME ONE THIS TEST'S HEADER GIVES FOR files.css:
-      # deleting BOTH `.public-files` column drops from pages/public.css (Size at 719px, the
-      # thumbnail at 479px) leaves this GREEN — the public file table's min-content fits the 351px
-      # the phone container offers, so those two rules buy READABILITY, not overflow safety, and
-      # this sweep does not cover them. What it does cover is the shell: the two `assert_no_selector`
-      # lines below are the visitor-shell proof, and they go red the moment a public page renders
-      # the signed-in chrome.
+      # What it covers is the shell: the two `assert_no_selector` lines below are the visitor-shell
+      # proof, and they go red the moment a public page renders the signed-in chrome.
       #
       # EACH ONE ALSO NAMES A MARKER OF ITS OWN CONTENT, and that is not decoration: `visit` does
       # not fail on a 404, and a 404 renders no tabbar and no rail and does not scroll sideways --

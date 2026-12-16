@@ -229,10 +229,7 @@ module Web
       # entry in `pages` could ask for (see the retired "project detail (list)" entry below). The
       # defaults cover two: `d-firmware` is a working tree and opens in the BROWSER, `d-pcb` is
       # plain and opens in TILES. Only an override reaches the third, and it is the arm that renders
-      # projects/_file_rows — swept by no page at all once the page-wide view cookie retired. The
-      # visitor's public/projects/_folder_panel takes the same three keys and splits them two ways
-      # (`browser` reads as `list` there), so this one override covers its list arm too while
-      # `d-pcb` covers its tiles arm.
+      # projects/_file_rows — swept by no page at all once the page-wide view cookie retired.
       #
       # `views` HIDES NOTHING, which is what keeps it compatible with the no-hidden-panels rule
       # stated further down: Project::PanelLayout.layout_for reads `order` and `hidden` off the

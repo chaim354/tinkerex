@@ -21,17 +21,16 @@ class RepoCard < Data.define(:dir, :head, :tags, :readme_html, :readme_note, :re
   # `root_node` (the repo dir's own Node row) is fetched once for every repo on the page by the
   # controller, never here, so the repo count stays out of page_query_budget_test.rb.
   #
-  # `link:` is where a resolved relative href in the README points. The public project page passes
-  # its own; the default is the private page. A default because a card whose links silently
-  # pointed nowhere would look exactly like a card with no links.
+  # A resolved relative href in the README points at the maker's own file page: a card is drawn on
+  # the maker's page only.
   DEFAULT_LINK = ->(id) { Rails.application.routes.url_helpers.file_path(id) }
 
   # `readme: false` builds the root card without one: the project's README is its own panel.
   # Nested repositories keep theirs, since a nested repo's README is not the project's.
-  def self.for(user:, dir:, root_node:, listing:, capabilities:, link: DEFAULT_LINK, readme: true)
+  def self.for(user:, dir:, root_node:, listing:, capabilities:, readme: true)
     head, tags, refusal = git_facts(dir:, root_node:, capabilities:)
     # `dir.path` is the full library path, the shape `listing.path_index` keys on.
-    card_readme = readme ? Readme.for(user:, rows: dir.files, base_path: dir.path, listing:, link:) : nil
+    card_readme = readme ? Readme.for(user:, rows: dir.files, base_path: dir.path, listing:, link: DEFAULT_LINK) : nil
     new(dir:, head:, tags:, readme_html: card_readme&.html, readme_note: card_readme&.note, refusal:)
   end
 

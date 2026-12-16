@@ -572,10 +572,8 @@ module Web
         count.times do |i|
           id = "#{prefix}#{i}"
           # A SUBFOLDER PER ITERATION, with a `.git` marker and a nested dir -- the projects#show
-          # seed's shape above, and here it is what grows the number of REPO CARDS.
-          # Project::Publication#repo_cards resolves every card's root node in ONE `WHERE node_id IN (...)`;
-          # written as a lookup per repo it would be invisible on a one-repo fixture and linear on a
-          # folder that holds a few.
+          # seed's shape above. On the visitor's page it is one more row of the Files section, a
+          # repository like any folder, whose newest files come from anywhere beneath it.
           sub = @user.nodes.create!(node_id: "#{id}-dir", name: id, kind: "dir",
                                     parent_node_id: folder.node_id, size: 0,
                                     mtime: 1_700_000_000_000_000_000)
@@ -593,13 +591,10 @@ module Web
           # holds a subfolder of them — a shape the tree section renders and must not query per row.
           @user.nodes.create!(node_id: "#{id}-gtl", name: "#{id}.gtl", kind: "file",
                               parent_node_id: sub.node_id, size: 1, mtime: 1_700_000_000_000_000_000)
-          # STAGE 5, THE FOLDER PANELS (2026-09-08): A PLAIN DEPTH-ONE FOLDER PER ITERATION, so N is
-          # the number of PANELS on the visitor's page too, and BOTH arms of
-          # public/projects/_folder_panel are under measurement. `sub` above is a repository, whose
-          # view is `browser` — which a visitor reads as the LIST table (spec decision 7) — so the
-          # repo folders grow the list arm and these grow the TILES arm, a `files/_thumb` cell per
-          # file through `pub.thumbs`. Each cell asks that memoised ThumbnailMap and `permits?`,
-          # which are exactly the two places a per-row query hides on this page.
+          # A PLAIN DEPTH-ONE FOLDER PER ITERATION, so N is the number of ROWS of the visitor's Files
+          # section too: Project::FolderListing#newest_by_group must load every row's files in one
+          # query, and each tile (`files/_thumb` through `pub.thumbs`) asks that memoised
+          # ThumbnailMap, which is exactly where a per-row query hides on this page.
           plain = @user.nodes.create!(node_id: "#{id}-plain", name: "plain-#{id}", kind: "dir",
                                       parent_node_id: folder.node_id, size: 0,
                                       mtime: 1_700_000_000_000_000_000)
@@ -608,9 +603,8 @@ module Web
                                 parent_node_id: plain.node_id, size: 1, mtime: 1_700_000_000_000_000_000,
                                 content_hash: "h-#{id}-plain-#{j}", current_version_id: "v-#{id}-plain-#{j}")
           end
-          # NESTED, because a folder panel renders its subfolders as sub-headings inside itself
-          # (`pub.folder_sections`' walk) rather than as panels of their own — a walk that grows
-          # with N and must cost no query per level.
+          # NESTED, because a row holds the newest files from anywhere beneath its folder, so the
+          # walk that gathers each row's dirs grows with N and must cost no query per level.
           plain_sub = @user.nodes.create!(node_id: "#{id}-plain-sub", name: "rev", kind: "dir",
                                           parent_node_id: plain.node_id, size: 0,
                                           mtime: 1_700_000_000_000_000_000)

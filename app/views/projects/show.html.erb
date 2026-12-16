@@ -177,7 +177,7 @@
   <div data-controller="panel-at">
     <%= render layout: "projects/panel_groups",
                locals: { groups: @hub.panel_layout.groups(@hub.panel_layout.visible - @hub.absent_panels),
-                         layout: @hub.panel_layout, tail: nil } do |key| %>
+                         layout: @hub.panel_layout } do |key| %>
       <%= render "projects/panel_slot", key: key, extra: panel_locals.fetch(key, {}) %>
     <% end %>
   </div>

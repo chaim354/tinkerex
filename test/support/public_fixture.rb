@@ -145,9 +145,8 @@ module PublicFixture
     photos  = make_dir!(owner, "photos", folder)
     firmware = make_dir!(owner, "firmware", folder)
     # The `.git` MARKER is what makes `firmware` a working tree (§14b: the marker keeps its entry;
-    # only its contents are dropped). There is no real repository behind it, so RepoCard
-    # answers a refusal rather than git facts — which is the branch the public card has to render
-    # without linking anywhere private, and is what page_query_budget_test.rb's own seed does too.
+    # only its contents are dropped). There is no real repository behind it: a visitor's page draws
+    # a repository as a row of the Files section like any folder, with no card and no git facts.
     make_dir!(owner, Library::RepoMetadata::DIR_NAME, firmware)
 
     out = {

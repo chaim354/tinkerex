@@ -26,6 +26,10 @@
 #
 # `Row#section` is the display path relative to this folder, "" for a loose row, computed once
 # while building the tree. `#path_for` answers for a node outside the folder from the same tree.
+#
+# A page's Files section asks a second question of the same walk (#file_groups, #newest_by_group):
+# each depth-one folder's newest files, ranked in one windowed query. It never loads the
+# name-ordered rows, so it is cut by its own share of FILE_CAP, not by theirs.
 class Project::FolderListing
   FILE_CAP = 300   # tiles the panel will render; the rest is a count and a link to the folder
   DIR_CAP  = 500   # dirs the walk will enter; bounds the IN (...) list on SQLite
@@ -63,6 +67,13 @@ class Project::FolderListing
 
   # A flattened view of `#tree`'s repo dirs: every repository this folder holds, however deep.
   Repo = Data.define(:node_id, :name, :path)
+
+  # One row of a page's Files section before its files load: the project folder itself (its own
+  # root files) and each of its subfolders. `dir_ids` is the folder and every dir the walk entered
+  # beneath it; the root's is the root alone, since its subfolders are rows of their own.
+  Group = Data.define(:node_id, :name, :path, :repo, :dir_ids)
+  # One group's newest files, newest first, and how many files it holds in all.
+  Newest = Data.define(:total, :nodes)
 
   attr_reader :folder_id, :path, :total
 
@@ -191,6 +202,62 @@ class Project::FolderListing
   # The project folder's own subfolders, by name: `[[node_id, name], …]`. Off the walk, so it
   # loads no row.
   def subfolders = depth_one.map { |dir| [ dir.node_id, dir.name ] }
+
+  # The folder's own root first, then its subfolders by name. Off the walk: no row loads.
+  def file_groups
+    return [] unless @folder_id
+
+    @file_groups ||=
+      [ Group.new(node_id: @folder_id, name: nil, path: @path, repo: @root_repo, dir_ids: [ @folder_id ]) ] +
+      depth_one.map do |dir|
+        Group.new(node_id: dir.node_id, name: dir.name, path: @tree.path_for(dir.node_id),
+                  repo: @repo_root_ids.include?(dir.node_id), dir_ids: subtree_ids(dir.node_id))
+      end
+  end
+
+  # { group node_id => Newest } for every group holding a file, in ONE query whatever the number of
+  # folders or files: each group's newest files (`updated_at`, then node_id), ranked in the
+  # database and cut at the group's share of the tile cap. Not part of the name-ordered listing
+  # (`tree`, `all_rows`), whose cut would hide exactly the newest files of a large folder. Backups
+  # are out: a page draws them in a place of their own (`#backups`) or not at all. `skip:` group
+  # ids are left out before the cap is shared, so a hidden folder takes none of it.
+  #
+  # Each group with a file gets at least one tile, so its `total` (COUNT(*) OVER its partition,
+  # backups excluded) is read off a returned row and is never a guess.
+  def newest_by_group(skip: [])
+    skipped = skip.map(&:to_s).to_set
+    groups = file_groups.reject { |group| skipped.include?(group.node_id) }
+    sizes = groups.map { |group| group.dir_ids.sum { |id| tile_counts.fetch(id, 0) } }
+    caps = groups.zip(self.class.share(@file_cap, sizes), sizes)
+                 .filter_map { |group, share, size| [ group, [ share, 1 ].max ] if size.positive? }
+    return {} if caps.empty?
+
+    table = Node.arel_table
+    # Which group a file belongs to: the CASE every window partitions by and the outer cut reads.
+    group_of = Arel::Nodes::Case.new
+    caps.each { |group, _| group_of.when(table[:parent_node_id].in(group.dir_ids)).then(Arel::Nodes.build_quoted(group.node_id)) }
+    newest = Arel::Nodes::Window.new.partition(group_of).order(table[:updated_at].desc, table[:node_id].asc)
+    ranked = files_in(caps.flat_map { |group, _| group.dir_ids }).where.not(*backup_names_sql)
+               .select(table[Arel.star], group_of.as("files_group"),
+                       Arel::Nodes::NamedFunction.new("ROW_NUMBER", []).over(newest).as("rank_in_group"),
+                       Arel.star.count.over(Arel::Nodes::Window.new.partition(group_of)).as("group_total"))
+    limit = Arel::Nodes::Case.new(table[:files_group])
+    caps.each { |group, cap| limit.when(Arel::Nodes.build_quoted(group.node_id)).then(Arel::Nodes.build_quoted(cap)) }
+    limit.else(Arel::Nodes.build_quoted(0))
+    Node.from(ranked, :nodes).where(table[:rank_in_group].lteq(limit)).to_a
+        .group_by { |node| node[:files_group] }
+        .transform_values do |nodes|
+          ordered = nodes.sort_by { |node| node[:rank_in_group].to_i }
+          Newest.new(total: ordered.first[:group_total].to_i, nodes: ordered)
+        end
+  end
+
+  # A node's folder as a display path relative to this folder: "" at its root, "laser/tiles"
+  # beneath. What a Row carries as `section`.
+  def section_for(node)
+    dir = path_for(node).to_s
+    dir == @path ? "" : dir.delete_prefix("#{@path}/")
+  end
 
   # The dirs from one walked dir down to another beneath it, both ends included; [from] when equal,
   # nil when `to_id` is not beneath `from_id` in the walk. Answers before the rows load; a panel's
@@ -391,6 +458,17 @@ class Project::FolderListing
   def flatten_dirs(dirs)
     dirs.flat_map { |d| [ d ] + flatten_dirs(d.children) }
   end
+
+  # Files per walked dir with backups left out: what #newest_by_group shares the tile cap by. Not
+  # `@counts`, which counts backups: a backup takes no tile in a row, so sharing by it would hand a
+  # folder of backups slots it can never fill and cut another row short. One GROUP BY, on first use.
+  def tile_counts
+    @tile_counts ||= @dir_ids.empty? ? {} : files_in(@dir_ids).where.not(*backup_names_sql).group(:parent_node_id).count
+  end
+
+  # A walked dir and every dir the walk entered beneath it. The walk is a tree (#collect_dirs'
+  # `seen` set), so the recursion terminates.
+  def subtree_ids(dir_id) = [ dir_id ] + @walk_children[dir_id].flat_map { |child| subtree_ids(child.node_id) }
 
   # Breadth-first from the folder itself, which is always entered. The `seen` set guards against
   # cycles, which a row set can represent though a mount cannot.

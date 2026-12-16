@@ -58,6 +58,15 @@ module ProjectsHelper
     end
   end
 
+  # The line under a tile's name in a Files row (Project::FilesSection): the file's size, after the
+  # folder it sits in when that is beneath the row's own ("tiles · 468 KB").
+  def file_tile_sub(folder, row)
+    size = number_to_human_size(row.node.size)
+    section = row.section.to_s
+    inner = folder.loose? || section == folder.name.to_s ? "" : section.delete_prefix("#{folder.name}/")
+    inner.empty? ? size : "#{inner} · #{size}"
+  end
+
   # One muted line under the heading, or nothing. Escaped by `content_tag`; an intro is text.
   def panel_intro(layout, key)
     intro = layout.intro_for(key)

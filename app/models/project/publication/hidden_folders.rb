@@ -1,4 +1,4 @@
-# What the page shows out of the folder: the listed rows minus backups and anything under a
+# What a visitor is handed out of the folder: the listed rows minus backups and anything under a
 # depth-one folder the maker left off the public page (Project#hidden_folder_ids, set in the
 # Publishing tab). Hidden is not unpermitted: `#permits?` still answers a hidden file's own link;
 # this decides only what the page advertises.
@@ -8,11 +8,12 @@ module Project::Publication::HiddenFolders
   # Every listed row except backups and whatever sits under a folder the maker hid. A hidden folder
   # leaves the visitor's page and the bundle.
   #
-  # One list, and every derived reader starts from it (anything a visitor gets because the app
-  # walked the folder), so a new reader is right because of what it reads. Readers that resolve
-  # nodes elsewhere ask the same question through `hidden?`, or `#shown?` where the node must also
-  # be permitted. Authored content (a README's links, a BOM line's file) names a file
-  # on purpose and reads `listing` and `permits?` instead.
+  # The bundle and the BOM CSV start from this list, so a new reader of it is right because of what
+  # it reads. The page's Files section (`#files`) asks the listing its own newest-first question
+  # and leaves the same folders out by the same column (`hidden:`), at depth one, where both rules
+  # draw the line. Readers that resolve nodes elsewhere ask the same question through `hidden?`, or
+  # `#shown?` where the node must also be permitted. Authored content (a README's links, a BOM
+  # line's file) names a file on purpose and reads `listing` and `permits?` instead.
   #
   # Hidden is decided by ancestry, never by the capped listing: a picture in a hidden folder past
   # FILE_CAP must still count as hidden when the hero resolves it directly.

@@ -106,21 +106,5 @@ module Web
       grid = css_select(".tab-pane .project-panels").first
       assert_equal [ "head:Fabrication", "cnc", "laser" ], sequence(grid).first(3)
     end
-
-    # THE VISITOR'S PAGE DRAWS THEM TOO, through the same projects/_panel_groups partial and the
-    # OWNER's shelves (Project::Publication builds its listing for the owner).
-    test "the public page heads the group the same way" do
-      @user.update!(handle: "ps-#{SecureRandom.hex(4)}")
-      @project.update!(visibility: "public")
-
-      get public_project_path(@user.handle, @project.slug)
-
-      assert_response :success
-      assert_equal [ "Fabrication" ], css_select(".project-panels > .shelf-group-head").map { |h| h.text.strip }
-      seq = sequence(css_select(".project-panels").first)
-      at = seq.index("head:Fabrication")
-      assert_equal %w[cnc laser], seq[at + 1, 2]
-      assert_operator seq.index("docs"), :<, at
-    end
   end
 end
