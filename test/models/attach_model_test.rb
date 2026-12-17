@@ -1,7 +1,7 @@
 require "test_helper"
 
 # ATTACHING A MODEL BY NAME (Project::Attacher#attach_model, 2026-10-21) and the batched
-# owner lookup a model's detach and its "In projects" row read (.owners_by_node). BACKEND-NEUTRAL FIXTURES:
+# owner lookup the project page's Models panel reads (.owners_by_node). BACKEND-NEUTRAL FIXTURES:
 # a bundle attach writes attachment rows and moves nothing, so bare node rows are complete.
 class AttachModelTest < ActiveSupport::TestCase
   setup do

@@ -118,6 +118,10 @@ class StructuralOrphanTest < ActiveSupport::TestCase
       parent = u.locations.create!(name: "Cabinet")
       [ parent, u.locations.create!(name: "Shelf A", parent: parent) ]
     },
+    "shelves.shelf_group_id" => ->(u) {
+      g = u.shelf_groups.create!(name: "Fabrication")
+      [ g, u.shelves.create!(name: "laser", shelf_group: g) ]
+    },
     "print_runs.model_id" => ->(u) {
       m = u.models.create!(title: "Benchy")
       [ m, m.print_runs.create!(user: u, outcome: "success", printed_on: Date.current) ]

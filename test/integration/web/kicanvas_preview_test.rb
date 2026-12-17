@@ -2,8 +2,8 @@ require "test_helper"
 
 module Web
   # KiCad schematics and boards (stage 3, S3-2): the file page's :kicanvas branch
-  # (FilesController#preview_kind, files/show.html.erb) and the Files pages' listing.
-  # BACKEND-NEUTRAL BY CONSTRUCTION: neither reads
+  # (FilesController#preview_kind, files/show.html.erb) and the project page's Schematics section
+  # (projects/_schematics.html.erb). BACKEND-NEUTRAL BY CONSTRUCTION: neither branch reads
   # anything backend-specific, so nodes are created directly with both content columns set
   # (files_toolbar_test.rb's own pattern) rather than through a real share library.
   #
@@ -84,6 +84,35 @@ module Web
       get file_path("n-txt")
       assert_response :success
       assert_select ".kicanvas-stage", 0
+    end
+
+    test "the project page shows the Schematics panel with both files and one embed stage" do
+      project = @user.projects.create!(name: "Radio")
+      folder = project_folder_rows!(@user, project)
+      file("n-sch", "wiring.kicad_sch", parent_node_id: folder.node_id)
+      file("n-pcb", "board.kicad_pcb", parent_node_id: folder.node_id)
+
+      get project_path(project)
+      assert_response :success
+      assert_select "section.schematics-panel h2", text: "Schematics"
+      assert_select ".schematics-panel .schematics-list li", 2
+      assert_select ".schematics-panel a[href=?]", file_path("n-sch")
+      assert_select ".schematics-panel a[href=?]", file_path("n-pcb")
+      assert_select ".schematics-panel .badge", text: "schematic"
+      assert_select ".schematics-panel .badge", text: "board"
+      # ONE inline preview, "basic" controls — the file page's own is "full" (assertion above).
+      assert_select ".schematics-panel .kicanvas-stage", 1
+      assert_select ".schematics-panel .kicanvas-stage[data-kicanvas-controls-value=?]", "basic"
+    end
+
+    test "the project page shows no Schematics panel when the folder holds no KiCad files" do
+      project = @user.projects.create!(name: "Radio")
+      folder = project_folder_rows!(@user, project)
+      file("n-stl", "bracket.stl", parent_node_id: folder.node_id)
+
+      get project_path(project)
+      assert_response :success
+      assert_select ".schematics-panel", 0
     end
 
     test "the Files pages list a .kicad_sch with its extension label, no poll cell, no filter chip" do

@@ -3,7 +3,7 @@ import { Controller } from "@hotwired/stimulus"
 // A MARKDOWN FILE'S RENDERED / SOURCE TOGGLE (2026-11-02, the UX audit's D8; files/_markdown_view).
 // The server renders both panes and hides Source; this swaps which one is hidden and keeps the two
 // buttons' `aria-pressed` and `active` in step — the attribute is what a screen reader hears, the
-// class is the look (the layout editor's Full/Half buttons carry the same pair).
+// class is the look (the hub's Tiles/List toggles carry the same pair).
 //
 // CONNECT READS THE PRESSED BUTTON RATHER THAN ASSUMING "rendered": Turbo snapshots the page as it
 // was left, so a Back onto a page left on Source restores Source, and the panes must agree with it.

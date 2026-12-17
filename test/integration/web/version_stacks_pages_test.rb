@@ -2,7 +2,7 @@ require "test_helper"
 
 module Web
   # VERSION STACKS ON THE PAGES (Shop manual spec §9 and §10's stack-grouping guard, drawn): the
-  # Library's rows and tiles, a project's Files section and Search draw catan's stacks by NAME, keep
+  # Library's rows and tiles, a project's panels and Search draw catan's stacks by NAME, keep
   # `game box 2` apart from `game box`, open a stack in place, and let one file be pulled out and
   # put back. Which files group is Node::VersionStacks' and test/models/node/version_stacks_test.rb
   # pins it on the same names; this pins that the pages draw what the service found.
@@ -182,73 +182,47 @@ module Web
       assert_equal 0, StackExclusion.count
     end
 
-    # --- a project's Files section ----------------------------------------------------------------
+    # --- a project panel ------------------------------------------------------------------------
 
-    # A STACK IS ONE FIGURE OF ITS ROW: one of the five tiles drawn before "Show all", opening in
-    # place onto its members. Three versions of the lid are the newest files of `parts`, five older
-    # plain files follow, so the row's eight files are six figures: the stack and four plain ones
-    # drawn, one behind "Show all 8".
-    test "a stack is one of the five tiles of its row and opens onto its members" do
-      parts = @user.nodes.create!(node_id: "d-parts", name: "parts", kind: "dir", parent_node_id: @catan.node_id, mtime: 1, size: 0)
-      names = [ "lid v1.stl", "lid v2.stl", "lid v3.stl" ] + (1..5).map { |n| "part#{n}.stl" }
-      names.each_with_index do |name, i|
-        @user.nodes.create!(node_id: "p-#{i}", name:, kind: "file", parent_node_id: parts.node_id, size: 1, mtime: 1)
-             .update_columns(updated_at: (i < 3 ? 1 + i : 10 + i).hours.ago)
-      end
-
+    # ONE SETTING FOR THE WHOLE PROJECT (2026-11-24): the per-panel switch is gone, and whether a
+    # panel stacks is Project#stacking? — the project's own choice, else the owner's default.
+    test "a project's folder panel draws its stacks, and the project's setting turns them off" do
+      key = Project::PanelLayout.folder_key(laser.node_id)
       get project_path(@project)
       assert_response :success
-      assert_select ".files-row[data-folder=d-parts]" do
-        assert_select "> .files-row-tiles > .attachment-tile", 5
-        assert_select "> .files-row-tiles > .stack-item .stack-name", text: "lid"
-        assert_select "details.files-row-more .files-row-tiles > .attachment-tile", 1
-        assert_select "summary .files-row-show", text: "Show all 8"
-      end
-      toggle = css_select(".files-row[data-folder=d-parts] .stack-toggle").sole
-      assert_equal "stack#toggle", toggle["data-action"]
-      panel = css_select("##{toggle['aria-controls']}").sole
-      assert panel["hidden"], "the opened stack waits for its figure"
-      assert_equal %w[latest older older], panel.css(".stack-role").map { |el| el.text.strip }
-      assert_equal [ "lid v1.stl", "lid v2.stl", "lid v3.stl" ], panel.css(".grid-name").map(&:text).sort
-    end
-
-    # ONE SETTING FOR THE WHOLE PROJECT (2026-11-24): whether the Files section stacks is
-    # Project#stacking?, the project's own choice, else the owner's default. A BACKUP THAT STACKS
-    # JOINS ITS STACK in its folder's row, and is not ALSO in the Backups row.
-    test "laser's row draws its stacks, a stacking backup is in its stack not in Backups, and the setting turns them off" do
-      get project_path(@project)
-      assert_response :success
-      row = ".files-row[data-folder='#{laser.node_id}']"
-      assert_equal [ "edge test", "game box", "hex tiles", "stacking card" ], stack_names("#{row} .stack-toggle").sort
-      assert_select row do
+      panel = css_select("section[id='#{key}']").sole
+      assert_equal [ "edge test", "game box", "hex tiles", "stacking card" ],
+                   panel.css(".attachments-grid > .stack-item .stack-name").map { |el| el.text.strip }
+      assert_select "section[id=?]", key do
         assert_select ".stack-item", text: /1 backup\s+hex tiles/
-        assert_select ".stack-open .grid-name", text: "hex tiles_backup.lbrn2"
         assert_select "a[href=?]", file_path(file("laser/game box 2.lbrn2").node_id)
       end
-      assert_select ".stack-panel-switch, .stack-switch", 0, "no row carries a switch"
+      assert_select ".stack-panel-switch, .stack-switch", 0, "no panel carries a switch any more"
+      # The backup the stack holds is not ALSO in the Files panel's Backups group.
       assert_select "#attachments .attachment-group", text: /Backups/, count: 0
 
       @project.update!(stack_versions: false)
       get project_path(@project)
-      assert_select "#{row} .stack-item", 0
-      # With the project's stacks off, laser's backup is back in Backups, and no other row stacks.
+      assert_select "section[id=?] .stack-item", key, 0
+      # With the project's stacks off, laser's backup is back in Backups, and no other panel stacks.
       assert_select "#attachments .attachment-group summary", text: /Backups/
-      assert_select "#attachments .stack-item", 0, "the setting is the whole project's, not one row's"
+      assert_select "section[id=?] .stack-item", Project::PanelLayout.folder_key(@dirs.fetch("design").node_id), 0,
+                    "the setting is the whole project's, not one panel's"
     end
 
     test "a project with no choice of its own follows the account's default" do
-      row = ".files-row[data-folder='#{laser.node_id}']"
+      key = Project::PanelLayout.folder_key(laser.node_id)
       @user.update!(stack_versions: false)
       get project_path(@project)
-      assert_select "#{row} .stack-item", 0
+      assert_select "section[id=?] .stack-item", key, 0
 
       @project.update!(stack_versions: true)
       get project_path(@project)
-      assert_select "#{row} .stack-item", 4
+      assert_select "section[id=?] .stack-item", key, 4
     end
 
     test "the panels door no longer takes a stack switch" do
-      patch project_panels_path(@project), params: { stack: { "folder:#{laser.node_id}" => "0" } }
+      patch project_panels_path(@project), params: { stack: { Project::PanelLayout.folder_key(laser.node_id) => "0" } }
       assert_response :bad_request
       assert_nil @project.reload.panels
     end

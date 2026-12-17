@@ -19,8 +19,7 @@
   `project[...]`, which ProjectsController's `params.require(:project)` rejects and every
   save would silently drop (§14d, shipped twice). Asserted as RENDERED in publishing_test.rb.
 
-  Locals: project; folders — the project folder's subfolders as `[[node_id, name], …]` (empty
-  with no folder); folder_path — the project folder's path from the LISTING (nil when the project
+  Locals: project; folder_path — the project folder's path from the LISTING (nil when the project
   has no folder yet), named in the warning because permission is granted from the folder NODE
   (Project::Publication#permits?) and a path rebuilt from ROOT + slug can name a folder that is
   not it: Project::Discovery keeps the folder's own name (`Projects/Desk Lamp`) and slugifies
@@ -86,27 +85,6 @@
                      options_for_select([ [ "None", "" ] ] + Project::LICENSES.map { |id, l| [ "#{l} (#{id})", id ] },
                                         project.license) %>
       </label>
-
-      <%# FOLDERS LEFT OFF THE PUBLIC PAGE: Project#hidden_folder_ids, its own column, so no layout
-          save can publish a folder. One checkbox per subfolder of the project folder (`folders`,
-          from Project::FolderListing#subfolders). The empty hidden field comes first so unticking
-          every box still sends the key and clears the list; the Details form sends no such key and
-          leaves it alone. Ticked from the ASSIGNED value, so a refused save shows what was typed.
-          Hidden is not unpermitted (Project::Publication::HiddenFolders), and the last line says so. %>
-      <% if folders.any? %>
-        <fieldset class="publish-options publish-folders">
-          <legend>Folders left off the public page</legend>
-          <%= hidden_field_tag "project[hidden_folder_ids][]", "", id: nil %>
-          <% folders.each do |node_id, name| %>
-            <label class="publish-option">
-              <%= check_box_tag "project[hidden_folder_ids][]", node_id, project.folder_hidden?(node_id),
-                                id: "project_hidden_folder_#{node_id}" %>
-              <span class="mono"><%= name %></span>
-            </label>
-          <% end %>
-          <p class="muted publish-option-meaning">A ticked folder is not listed on the public page or in the download. A direct link to one of its files still works.</p>
-        </fieldset>
-      <% end %>
 
       <%# EVERYTHING IN THE FOLDER, NOT JUST WHAT IS ON THE PAGE — AND THE ATTACHMENTS OUTSIDE IT.
           Permission is by ANCESTRY of the folder node plus every file attached to the project or

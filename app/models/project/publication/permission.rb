@@ -66,10 +66,10 @@ module Project::Publication::Permission
     # Publication per card would grow with the projects). Returns `project.id => node_id` for the
     # covers `claimed?` admits; an absent key renders the placeholder, never the picture.
     #
-    # Permitted, not shown: this does not read Project#hidden_folder_ids, knowingly. A cover under a
-    # hidden folder still shows on the card while the project page's hero refuses it; that is left
-    # for the owner to decide. The fix would be one `next if` asking `.depth_one_dir` of the cover's
-    # parent and `project.folder_hidden?` of the answer, at no extra query.
+    # Permitted, not shown: this does not read the layout, knowingly. A cover under a hidden folder
+    # still shows on the card while the project page's hero refuses it; that is left for the owner
+    # to decide. The fix would be one `next if` asking `.depth_one_dir` of the cover's parent and the
+    # project's `panel_layout` whether that key is hidden, at no extra query.
     def permitted_cover_ids(owner, projects)
       wanted = projects.filter_map { |p| [ p.id, p.cover_node_id ] if p.cover_node_id }.to_h
       return {} if wanted.empty?

@@ -62,9 +62,9 @@ class ModelProjectChoicesTest < ActiveSupport::TestCase
     assert_equal [ @bench, @desk, @lamp ], c.available
   end
 
-  # THE OWNER RULE (Project::Attacher.owners_by_node): a project's row on a shared file is
+  # THE PANEL'S RULE (Project::Attacher.owners_by_node): a project's row on a shared file is
   # the OLDER model's link. Showing it on the newer model too put a × there whose detach deleted
-  # the older model's row.
+  # the older model's row — the one card the project's Models panel showed.
   test "a project linked through a shared file is the older model's, not the newer one's" do
     @user.nodes.create!(node_id: "n-shared", name: "shared.stl", kind: "file", mtime: 1, size: 1)
     @user.nodes.create!(node_id: "n-arm", name: "arm.stl", kind: "file", mtime: 1, size: 1)

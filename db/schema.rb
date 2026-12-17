@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_15_160000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_201000) do
   create_table "action_text_rich_texts", force: :cascade do |t|
     t.text "body"
     t.datetime "created_at", null: false
@@ -399,7 +399,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_160000) do
     t.integer "user_id", null: false
     t.string "visibility", default: "private", null: false
     t.boolean "stack_versions"
-    t.json "hidden_folder_ids"
     t.index ["unlisted_token"], name: "index_projects_on_unlisted_token", unique: true
     t.index ["user_id", "folder_node_id"], name: "index_projects_on_user_id_and_folder_node_id", unique: true, where: "folder_node_id IS NOT NULL"
     t.index ["user_id", "slug"], name: "index_projects_on_user_id_and_slug", unique: true
@@ -479,12 +478,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_160000) do
     t.index ["user_id", "project_id", "position"], name: "index_sheets_on_project_position"
   end
 
+  create_table "shelf_groups", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.string "name", null: false
+    t.integer "position", default: 0, null: false
+    t.datetime "updated_at", null: false
+    t.integer "user_id", null: false
+    t.index ["user_id", "name"], name: "index_shelf_groups_on_user_id_and_name", unique: true
+  end
+
   create_table "shelves", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "name", null: false
     t.integer "position", default: 0, null: false
     t.datetime "updated_at", null: false
     t.integer "user_id", null: false
+    t.string "default_view"
+    t.integer "shelf_group_id"
+    t.index ["shelf_group_id"], name: "index_shelves_on_shelf_group_id"
     t.index ["user_id", "name"], name: "index_shelves_on_user_id_and_name", unique: true
   end
 

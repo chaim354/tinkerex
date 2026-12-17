@@ -1,26 +1,55 @@
 <%#
-  The Files section's Backups row: every LightBurn/MillMage rescue copy in the project's folder,
-  wherever it sits, closed. A backup that stacks with a file beside it is drawn in that stack
-  instead (ProjectsHelper#stack_figures), so the caller hands only the rest.
+  One collapsible cross-cutting group of the project Files panel — Loose and Backups (a real
+  subfolder is a folder panel of its own, or a folder tile inside one — projects/_folder_panel —
+  since stage 3, S3-1 made the folder's own subfolders the unit rather than a role derived from
+  the filename).
 
-  Locals: label, rows (Project::FolderListing::Row), open (Boolean).
+  Locals: key (a stable slug for the section, unused below but kept for a caller that wants one),
+  label, rows (Project::FolderListing::Row), open (Boolean), view (one of
+  Project::VIEWS — the ENCLOSING PANEL's, passed down; see below).
+
+  A ROW IS A FOLDER FILE: its node comes straight from the listing's own walk, so its tile is the
+  thumbnail alone.
+
+  TILES OR LIST, AS THE ENCLOSING PANEL WAS TOLD (`view`, a REQUIRED local since 2026-09-08) —
+  _file_rows.html.erb draws the same rows as a table when the panel is in list mode, so
+  Loose and Backups switch exactly the way a folder panel's own files do. It was `@view`, one
+  page-wide cookie, until the view became per panel (spec decision 6): an ivar cannot say WHICH
+  panel is asking, and a group renders inside exactly one.
 
   `open` is a real HTML attribute either way, so a closed section costs nothing at render time and
   the browser keeps the toggle state for the life of the page. It is NOT persisted across loads:
-  that would need a cookie per section per project, and closed is the answer for almost every visit.
+  that would need a cookie per section per project, and the panel's default (everything open but
+  Backups) is the answer for almost every visit.
 
-  NATIVE <details>, NOT A STIMULUS CONTROLLER: collapsing is what the element is for, and it works
-  before any JavaScript loads.
+  NATIVE <details>, NOT A STIMULUS CONTROLLER: collapsing is what the element is for, it works
+  before any JavaScript loads, and `models/_file_tree.html.erb` already uses it for exactly this.
+
+  `notes` (optional, { node_id => sentence }) is one line a row says about itself — Loose passes
+  Project::LooseFilingNotes' "design/x.svg already exists — rename one to file it" (2026-11-02, C3).
+  Both renderings draw it, so Tiles and List say the same thing about the same file.
 %>
+<% notes = local_assigns.fetch(:notes, {}) %>
+<%# `folder_id` (optional): the folder these rows sit in, when the group's panel may stack them — only
+    Loose passes it (ProjectsHelper#stack_figures). Backups never stack. %>
+<% figures = local_assigns.key?(:folder_id) ? stack_figures(rows, folder_id: folder_id) : rows %>
 <section class="attachment-group">
   <details <%= "open" if open %>>
     <summary class="attachment-group-head">
       <%= label %> <span class="muted">(<%= rows.size %>)</span>
     </summary>
-    <div class="attachments-grid">
-      <% rows.each do |row| %>
-        <%= render "projects/file_tile", row: row %>
-      <% end %>
-    </div>
+    <% if view == "list" %>
+      <%= render "file_rows", rows: rows, notes: notes, figures: figures %>
+    <% else %>
+      <div class="attachments-grid">
+        <% figures.each do |figure| %>
+          <% if figure.is_a?(ProjectsHelper::StackFigure) %>
+            <%= render "projects/stack_tile", figure: figure %>
+          <% else %>
+            <%= render "file_tile", row: figure, notes: notes %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
   </details>
 </section>

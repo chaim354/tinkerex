@@ -166,15 +166,22 @@ module Web
       @project.file_attachments.create!(user: @user, node_id: "n-stl", role: "model", position: 0)
       @project.file_attachments.create!(user: @user, node_id: "n-bak", role: "laser", position: 1)
       ghost_attachment!(@project, user: @user, node_id: "gone", role: "model", label: "ghost.stl", position: 2)
-      # ONE REPOSITORY INSIDE THE PROJECT'S FOLDER, so a repository's Files row renders its "repo",
-      # Commits and History. A dir with a `.git` marker child under the folder is what marks it —
-      # the same argument the `d-laser` comment two attachments up makes for models/_file_tree.
+      # ONE REPOSITORY INSIDE THE PROJECT'S FOLDER, so a repository's panel renders (S3-1: a working
+      # tree is a folder of the tree, not a group of its own). A dir with a
+      # `.git` marker child under the folder is what marks it — the same argument the `d-laser`
+      # comment two attachments up makes for models/_file_tree.
       folder = project_folder_rows!(@user, @project)
       firmware = @user.nodes.create!(node_id: "d-firmware", name: "firmware", kind: "dir",
                                      parent_node_id: folder.node_id)
       @user.nodes.create!(node_id: "d-firmware-git", name: Library::RepoMetadata::DIR_NAME,
                           kind: "dir", parent_node_id: firmware.node_id)
-      # A README inside the repository: a file of its row like any other.
+      # STAGE 3, S3-2: A README.md NODE, OR projects/_repo_card's readme branch never renders —
+      # without one, `card.readme_note` and `card.readme_html` are both nil and the whole `readme`
+      # `<details>`/note paragraph is skipped. This node has no real storage_path behind it (like every other one
+      # this fixture seeds), so it renders the "README unavailable" line rather than rendered
+      # markdown — still the branch that needs sweeping, and still real coverage: the card itself,
+      # its facts line and its refusal/no-tag wording are exercised by `firmware` having no real
+      # git repository behind it either.
       @user.nodes.create!(node_id: "n-firmware-readme", name: "README.md", kind: "file",
                           parent_node_id: firmware.node_id)
       # STAGE 4, S4-1: A README AT THE FOLDER'S OWN ROOT, or `projects/_readme`'s note branch never renders.
@@ -184,11 +191,16 @@ module Web
       # partial's NOTE branch is what gets swept — the same argument the firmware README two lines
       # up makes for the repo card's.
       file!("n-readme", "README.md", parent_node_id: folder.node_id)
-      # STAGE 3, S3-2 (Task B): ONE .kicad_sch FILE, so its file page sweeps files/viewers/_kicanvas
-      # ("file detail (kicanvas)" below). A plain node with no real bytes is enough for a
-      # server-rendered request test: the viewer only mounts a `data-controller="kicanvas"` div, and
-      # the bytes are fetched CLIENT-SIDE, which this test never runs (test/system/kicanvas_test.rb is
-      # where a real KiCad file matters — test/support/kicad_fixture.rb, Task B's).
+      # STAGE 3, S3-2 (Task B): ONE .kicad_sch FILE, OR projects/_schematics's POPULATED branch
+      # never runs. Its own doc comment says the partial "renders nothing when the folder holds
+      # none" — and show.html.erb calls render UNCONDITIONALLY (the partial decides), so the FILE
+      # already counted as "covered" without this node; what was missing is the list/badge/
+      # kicanvas-embed markup inside the `if kicad_rows.any?` branch, which is exactly where a
+      # leaked ERB comment would show up and exactly what the empty-folder case cannot exercise. A
+      # plain node with no real bytes is enough for a server-rendered request test: the partial
+      # only links to the file and mounts a `data-controller="kicanvas"` div, and the bytes are
+      # fetched CLIENT-SIDE, which this test never runs (test/system/kicanvas_test.rb is where a
+      # real KiCad file matters — test/support/kicad_fixture.rb, Task B's).
       @user.nodes.create!(node_id: "n-schematic", name: "driver.kicad_sch", kind: "file",
                           parent_node_id: folder.node_id, mtime: 1_000_000_000, size: 5,
                           content_hash: "h-schematic", current_version_id: "v-schematic")
@@ -205,37 +217,55 @@ module Web
                             mtime: 1_000_000_000, size: 5,
                             content_hash: "h-pcb-#{i}", current_version_id: "v-pcb-#{i}")
       end
-      # A FOLDER INSIDE A FOLDER, so the Files section draws a nested file's tile with the sub-line
-      # naming the folder it sits in (projects/_files_row, ProjectsHelper#file_tile_sub).
+      # A FOLDER INSIDE A FOLDER, OR projects/_folder_tile AND _folder_path ARE RENDERED BY NO PAGE
+      # HERE (2026-11-24, click-through panels). Every DEPTH-ONE subfolder is a PANEL, so a folder
+      # tile is reached ONLY from a panel's `children`, and the path bar only once `?at=` opens one
+      # ("project detail (a panel opened)" in `pages`, and its frame request in `frame_pages`).
+      # `d-pcb` stays at its TILES default, so what is swept is the tiles arm; the list arm's folder
+      # rows are `d-models` below.
       gerber_rev = @user.nodes.create!(node_id: "d-pcb-rev-b", name: "rev-b", kind: "dir",
                                        parent_node_id: pcb.node_id)
       @user.nodes.create!(node_id: "n-pcb-rev", name: "driver-rev-b.gtl", kind: "file",
                           parent_node_id: gerber_rev.node_id, mtime: 1_000_000_000, size: 5,
                           content_hash: "h-pcb-rev", current_version_id: "v-pcb-rev")
-      # A THIRD DEPTH-ONE FOLDER, holding a file with its next version and a subfolder, so the page
-      # draws a stack tile beside the plain tiles of `d-firmware` and `d-pcb`.
+      # A THIRD DEPTH-ONE FOLDER, HELD AT THE `list` VIEW, AND IT IS WHAT SWEEPS TWO PARTIALS' LIST
+      # ARMS AT ONCE. A folder panel has three views and this fixture has to render all of them from
+      # one page, because the view is stored on the project ROW now — there is no `?view=` a second
+      # entry in `pages` could ask for (see the retired "project detail (list)" entry below). The
+      # defaults cover two: `d-firmware` is a working tree and opens in the BROWSER, `d-pcb` is
+      # plain and opens in TILES. Only an override reaches the third, and it is the arm that renders
+      # projects/_file_rows — swept by no page at all once the page-wide view cookie retired. The
+      # visitor's public/projects/_folder_panel takes the same three keys and splits them two ways
+      # (`browser` reads as `list` there), so this one override covers its list arm too while
+      # `d-pcb` covers its tiles arm.
+      #
+      # `views` HIDES NOTHING, which is what keeps it compatible with the no-hidden-panels rule
+      # stated further down: Project::PanelLayout.layout_for reads `order` and `hidden` off the
+      # overrides and neither is set here, so every panel this sweep needs still renders.
       models_dir = @user.nodes.create!(node_id: "d-models", name: "models", kind: "dir",
                                        parent_node_id: folder.node_id)
       file!("n-models-base", "base.stl", parent_node_id: models_dir.node_id)
-      # ITS NEXT VERSION, so the models panel draws a stack tile (projects/_stack_tile, spec §9).
+      # ITS NEXT VERSION, so the models panel's list draws a stack row (projects/_file_rows, spec §9).
       file!("n-models-base-v2", "base v2.stl", parent_node_id: models_dir.node_id)
-      # A SUBFOLDER, so the panel draws a folder tile (projects/_folder_tile, 2026-11-24).
+      # A SUBFOLDER, so the list draws its folder rows (projects/_file_rows' `folders`, 2026-11-24).
       models_old = @user.nodes.create!(node_id: "d-models-old", name: "old", kind: "dir",
                                        parent_node_id: models_dir.node_id)
       file!("n-models-old", "base v0.stl", parent_node_id: models_old.node_id)
+      @project.update!(panels: { "views" => { "folder:d-models" => "list" } })
       # ONE GENERATED FILE IN THE FOLDER, so a tile carries an addon's menu entry: a file with
       # a AddonState behind it, keyed to the `fixture` addon the sweep's ADDON_SOURCE_PATH
       # already serves (link_for answers nil for a key the source does not know, and the concern
-      # drops it).
+      # drops it). The list view of the same page sweeps _file_rows.
       generated = @user.nodes.create!(node_id: "n-generated", name: "shelf-box.svg", kind: "file",
                                       parent_node_id: folder.node_id)
       state = @user.addon_states.create!(addon_key: "fixture", name: "shelf box", data: {}, revision: 2)
       state.files.create!(node_id: generated.node_id, role: "output", position: 0)
       @project.tasks.create!(user: @user, title: "Cut the base", status: "todo", position: 0)
-      # STAGE 3, S3-4: AN IMAGE IN THE FOLDER *AND* ATTACHED TO THE ENTRY, so the Log's photo
-      # markup renders on both pages (`projects/_log_entry`, `public/projects/_build_log`).
-      # `.png`, not the `.svg` two blocks up: `role_for` answers "vector" for svg, and the hero's
-      # image branch below needs an "image" role.
+      # STAGE 3, S3-4: AN IMAGE IN THE FOLDER *AND* ONE ATTACHED TO THE ENTRY, because the public
+      # page reads the two through different code (`public/projects/_photos` unions the folder's
+      # image-role rows with the entries' live attachments, and `public/projects/_build_log`
+      # renders the entry's own). `.png`, not the `.svg` two blocks up: `role_for` answers "vector"
+      # for svg and only an "image" role reaches the photos panel.
       photo = file!("n-photo", "shot.png", parent_node_id: folder.node_id)
       # STAGE 4, S4-5: TWO MORE FILE PAGES, because eight viewer branches that used to be inline in
       # files/show.html.erb are now eight TEMPLATES — and the coverage assertion below counts
@@ -247,7 +277,7 @@ module Web
       file!("n-pdf", "manual.pdf", parent_node_id: folder.node_id)
       file!("n-other", "telemetry.bin", parent_node_id: folder.node_id)
       # ITS NEXT VERSION, so Loose draws a stack figure in tiles (projects/_stack_tile, spec §9); the
-      # models folder panel above draws one as a list row.
+      # models panel above draws one as a list row.
       file!("n-other-v2", "telemetry v2.bin", parent_node_id: folder.node_id)
       # 2026-10-21: the workbook viewer, files/viewers/_spreadsheet. The page renders only the shell
       # (the grid fetches its data), so a row with a content token is all it needs.
@@ -260,7 +290,8 @@ module Web
       entry.file_attachments.create!(user: @user, node_id: photo, role: "image", position: 0)
       # STAGE 4, S4-1: THE SAME IMAGE ATTACHED TO THE PROJECT, which makes it the DERIVED cover
       # (Project#derived_cover_node_id prefers an image) and so drives `projects/_hero`'s
-      # IMAGE branch — the one that renders the picture itself rather than a poll cell.
+      # IMAGE branch — the one that renders the picture itself rather than a poll cell. It is
+      # already a folder image, so `projects/_photos` renders it either way.
       @project.file_attachments.create!(user: @user, node_id: photo, role: "image", position: 3)
       # 2026-11-19: an HTML file, whose page renders the sandbox frame (files/_html_view →
       # files/viewers/_html) for the maker and for a visitor; both pages are in the sweep below.
@@ -397,14 +428,7 @@ module Web
       # sweep stayed green over the gap; a comment terminator leaked into that branch would have been
       # invisible. `project_folder_rows!` is rows only, no mkdir (§ test_helper), so the listing is
       # available on every leg and the project page renders the card with its editor.
-      unlisted_folder = project_folder_rows!(@user, @unlisted)
-      # THE ROOT'S REPOSITORY CARD AND THE BACKUPS ROW, or projects/_repo_card and
-      # projects/_attachment_group render on no page here: a `.git` marker at the folder's own root
-      # (the card is the root's alone), and a LightBurn backup that stacks with no file beside it
-      # (one that did would join its stack instead of the Backups row).
-      @user.nodes.create!(node_id: "d-unlisted-git", name: Library::RepoMetadata::DIR_NAME, kind: "dir",
-                          parent_node_id: unlisted_folder.node_id)
-      file!("n-unlisted-bak", "lost_backup.lbrn2", parent_node_id: unlisted_folder.node_id)
+      project_folder_rows!(@user, @unlisted)
       # STAGE 4, S4-2: OR projects/_attachments' sweep-note NEVER RENDERS — the populated branch
       # needs both a count and a timestamp. `update_columns`, matching Project::Intake#record_sweep!:
       # no `updated_at` bump, so nothing above re-orders. The autofile-off branch is the other arm
@@ -414,7 +438,9 @@ module Web
       # STAGE 4, S4-8: THE CONNECTED PANEL'S FOUR POPULATED BRANCHES, or `files/_connections`
       # renders only its two doors and none of the four lists' markup is ever swept. The partial
       # itself is rendered unconditionally by files/show, so the coverage assertion below was
-      # already satisfied by the EMPTY panel — which is exactly the gap these rows close.
+      # already satisfied by the EMPTY panel — which is exactly the gap these rows close, the same
+      # argument projects/_schematics' fixture makes for a partial that "renders nothing when the
+      # folder holds none".
       #
       # `n-stl` is the page `pages` visits as "file detail (3d)", and it sits at BOTH ends of a
       # derived_from plus the far end of a photo_of, so its page renders three of the four:
@@ -437,6 +463,13 @@ module Web
       # keeps (it is neither a dot-dir, the `.git` marker, nor a Library::BuildOutput name).
       # Verified by a rendered assertion when this landed, not by reading the slug.
       @user.notes.create!(node_id: "n-stl", body: "<div>Cut on the lamp jig.</div>")
+
+      # THE SHELVES PAGE'S TWO GROUP BRANCHES (2026-10-20): a group holding one shelf renders its
+      # cards under its heading, and an empty one renders the "No shelves in this group yet" line.
+      # The page makes every other shelf itself on the visit (Shelf::Catalog.ensure!), ungrouped.
+      fabrication = @user.shelf_groups.create!(name: "Fabrication", position: 0)
+      @user.shelf_groups.create!(name: "Paperwork", position: 1)
+      @user.shelves.create!(name: "laser", shelf_group: fabrication)
     end
 
     teardown do
@@ -490,7 +523,11 @@ module Web
     # rendered prose and ERB delimiters cover these; the page-head and fileopen sweeps do not, because
     # a frame carries no page head and its file links are the pane's own `.btn`s.
     def frame_pages
-      { "model detail (pane, frame request)" => [ model_path(@model, file: "n-stl"), "model_stage" ] }
+      { "model detail (pane, frame request)" => [ model_path(@model, file: "n-stl"), "model_stage" ],
+        # projects/panel_frame (2026-11-24, click-through panels): one folder panel for its frame,
+        # what a folder tile or a path-bar link asks for.
+        "project detail (a folder panel, frame request)" =>
+          [ project_path(@project, at: { "d-pcb" => "d-pcb-rev-b" }), "frame-folder-d-pcb" ] }
     end
 
     def pages
@@ -536,7 +573,17 @@ module Web
         # for, and no other page renders it.
         "text file new" => new_files_text_file_path,
         "projects index" => projects_path,
+        # ONE ENTRY, NOT TWO. `project detail (list)` used to sit here as
+        # `project_path(@project, view: "list")` and was the only page that swept
+        # projects/_file_rows. The folder panels retired the page-wide `?view=`/cookie pair
+        # (2026-09-08, spec decision 6): the view is stored per PANEL on the project row, so that
+        # URL now renders byte for byte what the line above renders and the two entries were the
+        # same page visited twice. `_file_rows` is swept by `d-models`' stored `list` view in setup
+        # instead — which is a stronger claim, since it is the arm a real maker's page takes.
         "project detail" => project_path(@project),
+        # ONE PANEL OPENED INTO A SUBFOLDER (2026-11-24, click-through panels): the one page that
+        # reaches projects/_folder_path, the path bar above an opened folder.
+        "project detail (a panel opened)" => project_path(@project, at: { "d-pcb" => "d-pcb-rev-b" }),
         # THE PAGE EDITOR'S OWN RENDER (2026-09-09): the same action with `editing` on, and the ONLY
         # page that reaches projects/_panel_strip, _layout_bar and _layout_drawer. It earns its
         # entry rather than merely filling the coverage assertion: the strip's comment quotes ERB,
@@ -556,6 +603,9 @@ module Web
         # so the visibility form renders rather than the inline claim.
         "project publishing" => publishing_project_path(@project),
         "project attachment new" => new_project_attachment_path(@project),
+        # 2026-10-21: the Add-model picker. @model ("Bracket") is catalogued, so the results arm
+        # renders, not the empty one.
+        "project model new" => new_project_model_path(@project),
         "project sheet" => sheet_path(@sheet),
         "projects/boms" => project_bom_path(@project),
         # Stage 2, S2-5. @project wears "laser" (setup above), so this renders shared/_result_group
@@ -819,7 +869,7 @@ module Web
       "ONE BUTTON, TWO FLOWS",
       "TWO CONTROLS, ONE JOB EACH",
       "THERE IS NO BACK HERE",
-      "BACKUPS ARE THEIR OWN ROW",
+      "BACKUPS COME OUT FIRST",
       "NO HARDCODED CARDS"
     ].freeze
 

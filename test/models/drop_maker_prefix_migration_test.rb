@@ -1,7 +1,6 @@
 require "test_helper"
 require_relative "../support/tables_before_the_rename"
 require Rails.root.join("db/migrate/20261215120000_drop_project_blocks").to_s
-require Rails.root.join("db/migrate/20261215160000_drop_shelf_views_and_groups").to_s
 
 # The migration is driven directly (`.new.up`), not through the migrator: the test database is
 # loaded from db/schema.rb, so it is already past it. Each test first walks the database back with
@@ -72,13 +71,12 @@ class DropMakerPrefixMigrationTest < ActiveSupport::TestCase
   private
     def connection = ActiveRecord::Base.connection
 
-    # The database this migration was written for: `project_blocks` and `shelf_groups` are among its
-    # TABLES, and later migrations (DropProjectBlocks, DropShelfViewsAndGroups) dropped them, so
-    # walking back past this one walks those back first. The test's transaction rolls them all away.
+    # The database this migration was written for: `project_blocks` is one of its TABLES, and a
+    # later migration (DropProjectBlocks) dropped it, so walking back past this one walks that one
+    # back first. The test's transaction rolls both away.
     def migrate(direction)
       ActiveRecord::Migration.suppress_messages do
         DropProjectBlocks.new.down if direction == :down && !connection.table_exists?("project_blocks")
-        DropShelfViewsAndGroups.new.down if direction == :down && !connection.table_exists?("shelf_groups")
         DropMakerPrefix.new.public_send(direction)
       end
       connection.schema_cache.clear!

@@ -226,16 +226,24 @@ class ProjectTest < ActiveSupport::TestCase
     assert_equal Project::PANELS, project.visible_panels
   end
 
-  # A FOLDER IS NO PANEL: the layout reads the stored column alone, and a folder key left in it
-  # (saved while folders were panels) is outside the vocabulary — the layout RULES are pinned in
-  # project/panel_layout_test.rb.
-  test "panel_layout reads the stored column, and a folder key in it is no panel" do
+  # FOLDER PANELS (2026-09-08; spec decision 3). The model's whole job is to THREAD `folders:`
+  # through to Project::PanelLayout.layout_for — the layout RULES are pinned in
+  # project/panel_layout_test.rb — and the `[]` default is what keeps every caller that holds no listing
+  # (the chooser before it builds one) on the page it already had.
+  test "panel_layout threads the folders it is given, and with none reads the fixed keys alone" do
     project = @user.projects.create!(name: "Threaded",
-                                     panels: { "order" => [ "folder:d-fw", "tasks" ], "widths" => { "folder:d-fw" => "half" } })
+                                           panels: { "views" => { "folder:d-fw" => "list" } })
 
-    assert_equal Project::PANELS.sort, project.visible_panels.sort
-    assert_equal "tasks", project.visible_panels.first
-    assert_equal({}, project.panel_layout.widths)
+    assert_equal Project::PANELS, project.visible_panels
+    assert_equal({}, project.panel_layout.views, "with no folders, a folder key is not in the vocabulary")
+
+    folders = [ [ "d-fw", true ] ]
+    layout = project.panel_layout(folders:)
+
+    # The folder is spliced between Files and Photos; the README leads them all (2026-11-05).
+    assert_equal [ "readme", "attachments", "folder:d-fw", "photos" ], layout.order.first(4)
+    assert_equal "list", layout.view_for("folder:d-fw")
+    assert_includes project.visible_panels(folders:), "folder:d-fw"
   end
 
   # A DERIVED COVER IS A GUESS; A CHOSEN COVER IS AN ANSWER. Asserted through #cover_node_id (the
@@ -261,34 +269,5 @@ class ProjectTest < ActiveSupport::TestCase
     project.file_attachments.create!(user: @user, node_id: "mdl", role: "model", position: 1)
 
     assert_equal "mdl", project.cover_node_id
-  end
-
-  # THE READ IS TOTAL, like `panels`: the column is JSON nothing validates, so a console or a
-  # migration can store anything. A Hash, a number or nil must read as a list of ids, never raise.
-  test "hidden_folder_ids reads nil, a Hash and a non-string member as a list of string ids" do
-    project = @user.projects.create!(name: "Lamp")
-
-    project.update_column(:hidden_folder_ids, nil)
-    assert_equal [], project.reload.hidden_folder_ids
-    project.update_column(:hidden_folder_ids, { "folder" => "abc" })
-    assert_equal [], project.reload.hidden_folder_ids
-    project.update_column(:hidden_folder_ids, [ "abc", 7, nil ])
-    assert_equal %w[abc], project.reload.hidden_folder_ids
-    assert project.folder_hidden?("abc")
-    assert_not project.folder_hidden?("7")
-  end
-
-  # The checklist sends an empty first value so unticking every box clears the list; that blank,
-  # a repeated id and a list past the cap must not reach the column.
-  test "hidden_folder_ids= drops blanks and duplicates and keeps at most the cap" do
-    project = @user.projects.create!(name: "Lamp", hidden_folder_ids: [ "", "abc", "abc", nil, "def" ])
-    assert_equal %w[abc def], project.reload.hidden_folder_ids
-
-    project.update!(hidden_folder_ids: [ "" ])
-    assert_equal [], project.reload.hidden_folder_ids
-
-    many = (1..(Project::HIDDEN_FOLDER_CAP + 5)).map { |i| "d-#{i}" }
-    project.update!(hidden_folder_ids: many)
-    assert_equal many.first(Project::HIDDEN_FOLDER_CAP), project.reload.hidden_folder_ids
   end
 end

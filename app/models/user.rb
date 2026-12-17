@@ -55,6 +55,7 @@ class User < ApplicationRecord
   has_many :models, dependent: :destroy
   has_many :print_runs, through: :models, source: :print_runs
   has_many :shelves, dependent: :destroy
+  has_many :shelf_groups, dependent: :destroy
   has_many :identities, class_name: "UserIdentity", dependent: :destroy
 
   # Web sign-in (CLAUDE.md §8). Device tokens are a separate layer (Device) that none of these

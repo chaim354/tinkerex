@@ -28,6 +28,12 @@ require "application_system_test_case"
 #   - Deleting `.lexxy-content { color: inherit; }` from vendor-overrides.css reddens test 5:
 #     `lexxy-content.css's own colour survived: oklch(0.2 0 0) inside a rgb(228, 231, 236) parent`
 #     — the vendor near-black is back inside the page's light text (2026-09-04).
+#   - Dropping the write from `Projects::PanelsController#update_view` (so the PATCH still
+#     redirects to the panel's anchor but `panels["views"]` is never merged) reddens test 6 at its
+#     first assertion after the click: `expected to find css "table.project-files" but there were
+#     no matches`. That is the mutation the 2026-09-08 rewrite of this test replaced the old one
+#     with — the old bullet named `ProjectsController#resolve_project_view`, a method the folder
+#     panels deleted along with the page-wide `project_view` cookie it wrote.
 #   - Deleting `.model-card .thumb { height: auto; aspect-ratio: 1 / 1; }` from pages/models.css
 #     reddens the square-card test at its equality: `Expected: 176  Actual: 120` — the card's cover
 #     falls back to `.project-card .thumb`'s fixed 120px height (2026-10-20).
@@ -137,6 +143,45 @@ class ProjectsModelsPagesTest < ApplicationSystemTestCase
     JS
     assert_equal colours[1], colours[0],
                  "lexxy-content.css's own colour survived: #{colours[0]} inside a #{colours[1]} parent"
+    assert_no_console_errors
+  end
+
+  # THE FILES PANEL'S OWN VIEW TOGGLE (stage 3, S3-1; rebuilt 2026-09-08 for the folder panels) — a
+  # real click, so this is the one place that proves the control in the panel head works end to end.
+  #
+  # IT IS A `button_to` NOW, NOT A LINK, AND THE CHOICE LIVES ON THE PROJECT ROW. Until the folder
+  # panels landed the toggle was an `?view=list` link and the answer was remembered in a page-wide
+  # `project_view` COOKIE that ProjectsController#resolve_project_view read and rewrote; every panel
+  # on the page shared it. A view is a WRITE now — three buttons per panel, each POSTing
+  # `view[<key>]=<value>` to Projects::PanelsController#update_view, which merges the pair into
+  # `panels["views"]` under that panel's own key and redirects to its anchor. So "remembers the
+  # choice" is a database assertion here, not a cookie one, and it is made directly on the row as
+  # well as through a second visit: a redirect that rendered the list for one request while writing
+  # nothing would satisfy the render assertions alone.
+  #
+  # THE FILES PANEL'S KEY IS `attachments`, the folder ROOT — the loose file below sits there, not
+  # in a subfolder, so this drives the panel that has no folder key at all. A depth-one subfolder's
+  # own toggle (including its third value, the browser, which Files does not offer) is
+  # repo_browser_test.rb's.
+  test "the Files panel's List button switches it and the choice is stored on the project" do
+    folder = project_folder_rows!(@user, @project)
+    create_node!(@user, node_id: SecureRandom.uuid, name: "bracket.stl", kind: "file",
+                parent_node_id: folder.node_id)
+    visit project_path(@project)
+    # THE LOOSE GROUP'S TILES. The Recently changed row above it (slice 6) is tiles in either view —
+    # a row of the newest files, not the panel's listing — so it is not what the toggle switches.
+    assert_selector ".attachments-panel .attachment-group .attachments-grid .attachment-tile .grid-name", text: "bracket.stl"
+    assert_no_selector "table.project-files"
+
+    within(".attachments-panel .view-toggle") { click_on "List" }
+    assert_selector "table.project-files td.col-name", text: "bracket.stl"
+    assert_no_selector ".attachments-panel .attachment-group .attachments-grid .attachment-tile"
+    assert_equal "list", @project.reload.panels.dig("views", "attachments")
+
+    # A FRESH VISIT WITH NO PARAMS AT ALL. The row is the only thing left that could carry the
+    # answer, so the table rendering here is what says the write is what the page reads.
+    visit project_path(@project)
+    assert_selector "table.project-files"
     assert_no_console_errors
   end
 end

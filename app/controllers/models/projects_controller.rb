@@ -2,17 +2,18 @@ module Models
   # Attaching a model to projects, and detaching it.
   #
   # Attach is a link, never a move: the model's live files become the project's attachment rows, so
-  # the model stays where it is and can be in several projects.
+  # the model stays where it is and can be in several projects. The project's Models panel is
+  # derived from those rows (Project::Models).
   #
   # Detach deletes only this project's rows for the files the model owns: nothing moves or leaves the
-  # library. The model page posts both (models/_projects).
+  # library. Both the model page and the project page's picker (`return_to=project`) post here.
   class ProjectsController < ApplicationController
     before_action :set_model
 
-    # POST /models/:model_id/projects { project_id (slug) }
+    # POST /models/:model_id/projects { project_id (slug), return_to? }
     #
     # A dismissed model is refused: every list of models leaves it out, so an attach would write rows
-    # for a model no list draws. Its page offers no dropdown; this catches a stale page or a
+    # for a card the panel never draws. Its page offers no dropdown; this catches a stale page or a
     # crafted POST.
     def create
       if @model.dismissed_at.present?
@@ -32,7 +33,11 @@ module Models
       end
 
       notice = result.created ? "Attached #{@model.title} to #{project.name}." : "#{@model.title} is already in #{project.name}."
-      redirect_back_or_to model_path(@model), notice:
+      if params[:return_to] == "project"
+        redirect_to project_path(project, anchor: "models"), notice:
+      else
+        redirect_back_or_to model_path(@model), notice:
+      end
     end
 
     # DELETE /models/:model_id/projects/:id (the project's slug)
@@ -44,7 +49,7 @@ module Models
       # `attachable_type` is not redundant: a project and a model can share an id, and without it this
       # would delete the model's own rows.
       #
-      # Only the files this model owns (the oldest model per file, Project::Attacher's rule): a
+      # Only the files this model owns (the oldest model per file, the rule the Models panel uses): a
       # file shared with an older model belongs to that model's link and stays. Tombstoned files
       # included, since their rows are still this model's to clean up.
       node_ids = @model.file_attachments.pluck(:node_id)

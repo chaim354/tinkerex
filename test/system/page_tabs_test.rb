@@ -179,10 +179,10 @@ class PageTabsTest < ApplicationSystemTestCase
 
   test "Delete merges a tab's panels into the group above; Save with a blank tab name is refused and loses nothing" do
     a = tk("3f9a1b2c4d5e")
-    @project.update!(panels: { "order" => [ "attachments", a, "tasks", "publish" ], "titles" => { a => "Build" } })
+    @project.update!(panels: { "order" => [ "attachments", "photos", a, "tasks", "publish" ], "titles" => { a => "Build" } })
     open_editor
-    # `build_log` rather than `attachments`: attachments is in Project::PanelLayout::ALWAYS, so its
-    # strip offers no Hide at all.
+    # `build_log` rather than `photos`: photos is in Project::PanelLayout::ALWAYS, so its strip offers
+    # no Hide at all.
     # HIDDEN PANELS STILL COUNT IN THE TAB'S HINT: build_log is in this tab (the layout appends the
     # unnamed panels after Tasks), and hiding it must not change "n panels" (found in review).
     count = within(slot(a)) { find(".tab-slot-count").text }
@@ -224,7 +224,7 @@ class PageTabsTest < ApplicationSystemTestCase
   # projects/_tab_slot turns the first `find` red.
   test "a tab moves up and down by its own buttons, and the panels below it join it" do
     a = tk("3f9a1b2c4d5e")
-    @project.update!(panels: { "order" => [ "attachments", "tasks", a, "build_log" ], "titles" => { a => "Build" } })
+    @project.update!(panels: { "order" => [ "attachments", "photos", "tasks", a, "build_log" ], "titles" => { a => "Build" } })
     open_editor
     within(slot(a)) { find("button[aria-label='Move this tab up']").click }
     assert_equal "Move this tab up", page.evaluate_script("document.activeElement.getAttribute('aria-label')")

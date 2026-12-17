@@ -41,8 +41,8 @@ class ThumbSpinnerTest < ApplicationSystemTestCase
     @user.nodes.find_by!(node_id: folder.parent_node_id).update!(storage_path: Project::Folders::ROOT)
     folder.update!(storage_path: File.join(Project::Folders::ROOT, project.slug))
     @root.join(folder.storage_path).mkpath
-    # TWO PUBLIC RENDER SITES: a file in the Files section's Loose row (`.files-row`) and a
-    # build-log photo (`.entry-photos`), the one the old list missed.
+    # TWO PUBLIC RENDER SITES: a loose file at the folder's root (`.public-files`, on the old list)
+    # and a build-log photo (`.entry-photos`), the one it missed.
     bracket = create_node!(@user, node_id: SecureRandom.uuid, name: "bracket.stl", kind: "file",
                            parent_node_id: folder.node_id, mtime: 1, size: 1)
     shot = create_node!(@user, node_id: SecureRandom.uuid, name: "shot.png", kind: "file",
@@ -58,7 +58,7 @@ class ThumbSpinnerTest < ApplicationSystemTestCase
     # The visitor's page, then the owner's preview, which renders the same body inside the shell.
     [ public_project_path(@user.handle, project.slug), preview_project_path(project) ].each do |path|
       visit path
-      %w[.files-row .entry-photos].each { |site| assert_selector "#{site} .thumb-spinner" }
+      %w[.public-files .entry-photos].each { |site| assert_selector "#{site} .thumb-spinner" }
       seen = spinners
       turning = seen.reject { |_, name| name == "none" }
       assert_empty turning, "#{path} turns a spinner nothing on it will ever resolve: #{seen.inspect}"

@@ -1,8 +1,11 @@
-# One user's shelves. Two reads, and only the settings page's may write.
+# One user's shelves. Three reads, and only the settings page's may write.
 module Shelf::Catalog
   # Where an extension with no rule files (Project::Folders.folder_for). No seeded rule
   # names it -- no extension carries the `other` role -- so it is added here by name.
   FALLBACK = "other".freeze
+
+  # What a project page needs to know about one folder name.
+  Entry = Data.define(:view, :group, :group_position)
 
   module_function
 
@@ -36,5 +39,14 @@ module Shelf::Catalog
     return Project::Folders::ROLE_FOLDERS.values.uniq.size if names.empty?
 
     (names | [ FALLBACK ]).size
+  end
+
+  # The project page's read: folder name => Entry, one query, and no write; a GET of a project must
+  # not mint rows. A folder with no shelf row is simply automatic.
+  def by_name(user)
+    user.shelves.left_joins(:shelf_group)
+        .pluck("shelves.name", "shelves.default_view",
+               "shelf_groups.name", "shelf_groups.position")
+        .to_h { |name, view, group, pos| [ name, Entry.new(view:, group:, group_position: pos) ] }
   end
 end

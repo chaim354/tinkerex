@@ -1194,7 +1194,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
     # 2026-09-08). Public::BaseController stands on ActionController::Base, but Rails still puts
     # ApplicationHelper in its view context, so `preview_src` — the ONE private spelling, `url_for`
     # over the asset — is callable from a public template; measured, swapping one public call site
-    # to it rendered a blob URL into the public page with this guard and the whole project-page
+    # to it rendered a blob URL into the Photos panel with this guard and the whole project-page
     # suite green. Scanning only the shared partials guarded the emitters that shipped and not the
     # next one a public panel would copy.
     #
@@ -1351,7 +1351,7 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # THE THREE EXTENSION LISTS ARE ONE OBJECT, NOT TWO EQUAL ONES (stage 4, S4-5). FilePreview owns
   # them because constant lookup inside a module method is lexical; FilesController re-exposes them
   # because places outside that file cite `FilesController::KICANVAS_EXTS` and friends —
-  # GerberArchive, Previews::Gerber and the test suites. An
+  # FilesHelper#kicad?, GerberArchive, Project::Publication and three test suites. An
   # `assert_equal` here would pass over a re-literal, which is exactly the drift the alias exists to
   # prevent — so this asserts IDENTITY. `SAFE_INLINE_TYPES` gets the same treatment for the same
   # reason (files_controller.rb argues it in prose; this is the guard behind the prose).
