@@ -191,6 +191,12 @@ module FilesHelper
     "Turn one off first — at most #{FilesController::MAX_EXTS} types at a time."
   end
 
+  # A KiCad schematic or board. Reads FilesController::KICANVAS_EXTS rather than a second copy, so
+  # the Schematics section and the :kicanvas preview can never name different formats.
+  def kicad?(name)
+    FilesController::KICANVAS_EXTS.include?(File.extname(name).downcase.delete("."))
+  end
+
   # The one wire shape gerber_controller.js reads for a zipped export: the zip's name and URL,
   # `archive: true`, and the member paths the browser extracts with JSZip. Built here so no second
   # spelling of these keys exists. Its loose-layer sibling is FilePreview#gerber_layer_for.

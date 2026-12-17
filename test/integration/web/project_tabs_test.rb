@@ -21,7 +21,7 @@ module Web
     def tk(hex) = Project::PanelLayout.tab_key(hex)
 
     def tabbed!
-      @project.update!(panels: { "order" => [ "attachments", tk(TAB_A), "build_log", "tasks", tk(TAB_B), "bom", "publish" ],
+      @project.update!(panels: { "order" => [ "attachments", "photos", tk(TAB_A), "build_log", "tasks", tk(TAB_B), "bom", "publish" ],
                                  "titles" => { tk(TAB_A) => "Build", tk(TAB_B) => "Parts" } })
     end
 
@@ -56,8 +56,8 @@ module Web
         assert_select "section.tab-pane#tab-parts section.bom-panel", 1
       end
       # NOTHING BELOW THE TABS ON THE MAKER'S PAGE SINCE 2026-10-26: Publish sat in its own grid
-      # there (spec decision 3) until it became the edit area's Publishing tab, so the foot is gone
-      # rather than an empty grid.
+      # there (spec decision 3) until it became the edit area's Publishing tab, and the maker's page
+      # passes no tail, so the foot is gone rather than an empty grid.
       assert_select "section#publish, section.publish-panel", 0
       assert_select "div.tabs ~ div.project-panels", 0
     end
@@ -68,11 +68,13 @@ module Web
     # ?add= brings the tab back with it for that visit.
     test "a tab holding only empty on-demand panels has no pane and no bar link until ?add= opens one" do
       tabbed!
-      # THE README IS NAMED IN THE TOP GROUP (2026-11-05). It always renders for the maker (the
-      # Write-a-README door is its content), and a stored order that does not name a panel puts it in
-      # the default tail — the LAST tab, Parts here, which would then never be empty. Named, Parts
-      # holds only on-demand panels again, which is this test's premise.
-      @project.update!(panels: @project.panels.merge("order" => [ "readme", "attachments", tk(TAB_A),
+      # MODELS IS NAMED IN THE TOP GROUP (2026-10-21). It always renders ("No models yet." beside
+      # Add model), and a stored order that does not name a panel puts it in the default tail — the
+      # LAST tab, Parts here, which would then never be empty. Named, Parts holds only on-demand
+      # panels again, which is this test's premise.
+      # README TOO (2026-11-05): it always renders for the maker (the Write-a-README door is its
+      # content), so unnamed it would land in the default tail — Parts — and Parts would never be empty.
+      @project.update!(panels: @project.panels.merge("order" => [ "readme", "attachments", "photos", "models", tk(TAB_A),
                                                                   "build_log", "tasks", tk(TAB_B), "bom", "publish" ]))
       @project.build_log_entries.create!(user: @user, body: "Glued the base.", logged_at: Time.current)
 
@@ -100,7 +102,7 @@ module Web
     test "the visitor's page renders the same shape, keeps a tab whose panels render nothing out of the bar, and puts repository cards beside Publish's grid" do
       tabbed!
       # `tasks` has no public face; a tab holding only Tasks must not appear for a visitor.
-      @project.update!(panels: @project.panels.merge("order" => [ "attachments", tk(TAB_A), "tasks", tk(TAB_B), "build_log", "publish" ]))
+      @project.update!(panels: @project.panels.merge("order" => [ "attachments", "photos", tk(TAB_A), "tasks", tk(TAB_B), "build_log", "publish" ]))
       @project.build_log_entries.create!(user: @user, body: "Glued the base.", logged_at: Time.current)
       delete destroy_user_session_path
 
@@ -111,6 +113,26 @@ module Web
       assert_select "section.tab-pane#tab-build", 0
       assert_select "section.tab-pane#tab-parts section.build-log-panel", 1
       assert_select "div.tabs ~ div.project-panels", { count: 0 }, "no empty trailing grid when there is nothing to put in it"
+    end
+
+    # THE OTHER HALF OF THE FOOT (spec §6): a repository card is not a panel of the layout, so it has
+    # no key and no group — it rides the caller's `tail` into the grid below the panes, where it is
+    # on view whichever tab is open. Rows alone make a working tree here; the card's own facts are
+    # unavailable without a real checkout, which is beside the point of where it lands.
+    test "the visitor's repository cards ride below the panes when the page has tabs" do
+      firmware = @user.nodes.create!(node_id: SecureRandom.uuid, name: "firmware", kind: "dir",
+                                     parent_node_id: @folder.node_id, mtime: 1, size: 0)
+      @user.nodes.create!(node_id: SecureRandom.uuid, name: ".git", kind: "dir",
+                          parent_node_id: firmware.node_id, mtime: 1, size: 0)
+      @project.build_log_entries.create!(user: @user, body: "Glued the base.", logged_at: Time.current)
+      @project.update!(panels: { "order" => [ "attachments", tk(TAB_A), "build_log", "publish" ],
+                                 "titles" => { tk(TAB_A) => "Build" } })
+      delete destroy_user_session_path
+
+      get public_project_path(@user.handle, @project.slug)
+      assert_response :success
+      assert_select "section.tab-pane#tab-build .repo-card", 0, "a card is not inside a pane"
+      assert_select "div.tabs + div.project-panels .repo-card", 1
     end
 
     test "the visitor's page without tabs is today's markup" do
@@ -134,14 +156,14 @@ module Web
       assert_match(/tab:new-__N__/, response.body)
       # THE ORDER OF SLOTS IS THE ORDER, separators included.
       keys = css_select("div.project-panels.layout-editing > div.panel-slot").map { |s| s["data-key"] }
-      assert_equal [ "attachments", tk(TAB_A), "build_log", "tasks", tk(TAB_B), "bom" ],
-                   keys.first(6)
+      assert_equal [ "attachments", "photos", tk(TAB_A), "build_log", "tasks", tk(TAB_B), "bom" ],
+                   keys.first(7)
       refute_includes keys, "publish"
     end
 
     test "Add tab is disabled at the cap" do
       eight = (1..8).map { |i| tk(format("%012x", i)) }
-      @project.update!(panels: { "order" => [ "attachments", *eight, "build_log", "publish" ], "titles" => eight.to_h { |k| [ k, k.last(4) ] } })
+      @project.update!(panels: { "order" => [ "attachments", *eight, "photos", "publish" ], "titles" => eight.to_h { |k| [ k, k.last(4) ] } })
       get edit_layout_project_path(@project)
       assert_select "button[data-action='layout-editor#addTab'][disabled]", 1
     end
@@ -155,11 +177,15 @@ module Web
         # The README panel (2026-11-05) is a slot the editor holds, so the draft names it first.
         { key: "readme", hidden: false, width: "full" },
         { key: "attachments", hidden: false, width: "full", view: "tiles" },
+        { key: "photos", hidden: false, width: "full" },
         { key: "tab:new-1", kind: "tab", name: "  Notes  " },
         { key: "build_log", hidden: false, width: "half" },
         { key: tk(TAB_B), kind: "tab", name: "Parts" },
         { key: "bom", hidden: false, width: "half" },
         { key: "tasks", hidden: false, width: "half" },
+        # The Models panel (2026-10-21) is a slot the editor holds, so the draft names it too.
+        { key: "models", hidden: false, width: "half" },
+        { key: "schematics", hidden: false, width: "full" },
         { key: "wiring", hidden: false, width: "full" },
         { key: "releases", hidden: false, width: "half" },
         { key: "sheets", hidden: false, width: "half" },
@@ -170,11 +196,11 @@ module Web
       assert_redirected_to project_path(@project)
 
       panels = @project.reload.panels
-      minted = panels["order"][2]
+      minted = panels["order"][3]
       assert_match(/\Atab:[0-9a-f]{12}\z/, minted)
       assert_equal "Notes", panels["titles"][minted]
-      assert_equal [ "readme", "attachments", minted, "build_log", tk(TAB_B), "bom", "tasks",
-                     "wiring", "releases", "sheets", "calculations" ], panels["order"]
+      assert_equal [ "readme", "attachments", "photos", minted, "build_log", tk(TAB_B), "bom", "tasks", "models",
+                     "schematics", "wiring", "releases", "sheets", "calculations" ], panels["order"]
       refute_includes panels["order"], tk(TAB_A), "a tab absent from the posted draft is removed"
       refute panels["titles"].key?(tk(TAB_A))
       refute panels["widths"].key?(minted)
@@ -209,7 +235,8 @@ module Web
       assert_select "div.tabs", 0
     end
 
-    # FOUND IN REVIEW: the head was keyed on the top group's KEYS rather than on what rendered, so a visitor whose top group held only Tasks got an empty band above the bar.
+    # FOUND IN REVIEW: the head was keyed on the top group's KEYS where the foot is keyed on what
+    # rendered, so a visitor whose top group held only Tasks got an empty band above the bar.
     test "an empty top group renders no grid above the bar, on the maker's page and on a visitor's whose top has no public face" do
       @project.update!(panels: { "order" => [ tk(TAB_A), "attachments", "publish" ], "titles" => { tk(TAB_A) => "Build" } })
       get project_path(@project)

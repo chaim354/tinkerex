@@ -2,13 +2,15 @@ require "test_helper"
 require Rails.root.join("db/migrate/20261215160000_drop_shelf_views_and_groups").to_s
 
 # The migration is driven directly (`.new.up`), not through the migrator: the test database is
-# loaded from db/schema.rb, so it is already past it. Each test first walks the database back with
-# the migration's own `down`, which restores the table and both columns.
+# loaded from db/schema.rb, so it is already past it, and past RestoreShelfViewsAndGroups, which
+# brought the table and both columns back two days later. So a test starts on the database `up`
+# was written for, with the table and the columns in place.
 #
 # THE CLAIM: a shelf's view and group go, the shelf does not. Its name is a folder in every project
 # and the key filing rules join on, so a shelf that had a view and a group keeps its name and place.
 class DropShelfViewsAndGroupsMigrationTest < ActiveSupport::TestCase
-  # The rows as they stood before `up`, through no app model: the app no longer knows the columns.
+  # The rows as they stood before `up`, through no app model, so a test says only what the
+  # database holds.
   class GroupRow < ActiveRecord::Base
     self.table_name = "shelf_groups"
   end
@@ -19,13 +21,12 @@ class DropShelfViewsAndGroupsMigrationTest < ActiveSupport::TestCase
 
   setup do
     @user = User.create!(email: "shelves@example.com", password: "correct horse battery")
-    migrate(:down)
   end
 
   # The transaction's rollback restores the schema but not the column caches, so every test leaves
-  # the table gone, as the next test in this process expects.
+  # the table in place, as the next test in this process expects.
   teardown do
-    migrate(:up) if connection.table_exists?(:shelf_groups)
+    migrate(:down) unless connection.table_exists?(:shelf_groups)
   end
 
   test "up drops the table and both columns, and a shelf keeps its name and position" do

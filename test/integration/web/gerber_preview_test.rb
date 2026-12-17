@@ -244,8 +244,9 @@ module Web
     # THE PROJECT PAGE MOUNTS NO BOARD RENDER, and since stage 4, S4-5 that is because the render
     # lives ON THE LAYER'S OWN PUBLIC PAGE rather than because a visitor cannot have one. The
     # sentence this comment used to end on — "there is no public FILE page to mount one on" — was
-    # true until S4-5 and is deleted rather than left to be relied on: a tile opens
-    # `public_file_view_path` (where the viewer is), and that page's Download names the bytes. What stays true is that a board on a project page costs no visitor a parse
+    # true until S4-5 and is deleted rather than left to be relied on: the two cells now answer two
+    # questions, the NAME opening `public_file_view_path` (where the viewer is) and Download still
+    # naming the bytes. What stays true is that a board on a project page costs no visitor a parse
     # they did not ask for, which is why the Fabrication panel went in the first place.
     test "the public page mounts no board viewer and links each layer to its own page" do
       project = @user.projects.create!(name: "Driver", visibility: "public")
@@ -259,9 +260,15 @@ module Web
       assert_select "[data-controller=?]", "gerber", 0
       assert_select "a[href=?]", public_file_view_path("gerber", project.slug, set[:gtl].node_id)
 
-      # THE LAYERS SIT IN `pcb/`, a row of the Files section: the tile opens the layer's own page,
-      # and the bytes are one click further on, the Download there, exactly as a Log photo's are.
-      assert_select "a[href=?]", public_file_path("gerber", project.slug, set[:gtl].node_id, download: 1), 0
+      # THE LAYERS SIT IN `pcb/`, AND A SUBFOLDER IS ITS OWN PANEL SINCE 2026-09-08 (folder panels)
+      # — tiles by default, where the tile opens the layer's own page and the bytes are one click
+      # further on, exactly as the Photos panel's pictures have been since S4-5. The Download cell
+      # this test has always asserted belongs to the LIST view, which is one of the three the maker
+      # picks per folder, so it is asserted there rather than deleted.
+      project.update!(panels: { "views" => { Project::PanelLayout.folder_key(dir.node_id) => "list" } })
+
+      get public_project_path("gerber", project.slug)
+      assert_select "a[href=?]", public_file_path("gerber", project.slug, set[:gtl].node_id, download: 1)
     end
 
     private

@@ -28,16 +28,11 @@ class ProjectStackingTest < ActiveSupport::TestCase
     refute @project.reload.stacking?
   end
 
-  # THE PAGE STACKS FROM THIS ONE ANSWER (Project::Hub#stacks asks it); the layout carries none.
-  test "the page's stacks follow the answer, and the layout carries no stacking flag" do
-    folder = project_folder_rows!(@user, @project)
-    %w[lid\ v1.stl lid\ v2.stl].each do |name|
-      @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "file", parent_node_id: folder.node_id, mtime: 1, size: 1)
-    end
+  test "the layout is handed the answer" do
     @project.update!(stack_versions: false)
-    assert_empty @project.hub.stacks.stacks
+    refute @project.panel_layout.stacked?("attachments")
     @project.update!(stack_versions: nil)
-    assert_equal 1, @project.reload.hub.stacks.stacks.size, "nil follows the owner's default, which stacks"
-    refute_respond_to @project.panel_layout, :stacked?
+    assert @project.reload.panel_layout.stacked?("attachments")
+    refute @project.panel_layout.stacked?("tasks"), "a panel that draws no files never stacks"
   end
 end

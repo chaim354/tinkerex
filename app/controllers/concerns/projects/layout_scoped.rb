@@ -1,7 +1,8 @@
 module Projects
   # What the panels door and the drawer's conversions (Projects::LayoutTextsController and
   # Projects::LayoutDraftsController) share: the owner's project by slug, its listing, and the one
-  # document built over them, so the doors cannot disagree about the layout they convert.
+  # document built over them. Shared so a folder key cannot exist for one door
+  # and not the other.
   #
   # Not memoized past one request: the panels door writes the column and may read the layout back.
   #
@@ -21,7 +22,7 @@ module Projects
       @listing = @project.folder_listing
     end
 
-    def current_layout = @project.panel_layout
+    def current_layout = @project.panel_layout(folders: @listing.panel_folders, root_repo: @listing.root_repo?)
 
     # The folder's image files by path relative to the folder: what the cover may name. The path
     # comes off `path_index`, never rebuilt here, because that is the listing's one definition of a
@@ -34,7 +35,8 @@ module Projects
 
     def document
       # The cover comes off the row (Project::Page#layout_document).
-      @project.layout_document(current_layout, images: folder_images)
+      @project.layout_document(current_layout, @listing.tree.to_h { |dir| [ dir.node_id, dir.name ] },
+                               images: folder_images)
     end
 
     # The draft the drawer's two conversions read. A String from a form field or Parameters from a

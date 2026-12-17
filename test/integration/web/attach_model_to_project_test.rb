@@ -1,9 +1,10 @@
 require "test_helper"
 
 module Web
-  # ATTACH A MODEL TO A PROJECT FROM THE MODEL'S PAGE (2026-10-21; docs/superpowers/specs/
-  # 2026-10-20-attach-model-to-project-design.md): Models::ProjectsController (attach, detach). Runs
-  # on the ambient backend: nothing here touches the port — a bundle attach writes rows only.
+  # ATTACH A MODEL TO A PROJECT FROM EITHER END (2026-10-21; docs/superpowers/specs/
+  # 2026-10-20-attach-model-to-project-design.md): Models::ProjectsController (attach, detach) and
+  # the project page's Add-model picker (Projects::ModelsController). Runs on the ambient backend:
+  # nothing here touches the port — a bundle attach writes rows only.
   class AttachModelToProjectTest < ActionDispatch::IntegrationTest
     setup do
       @user = sign_in_web!(User.create!(email: "amp-#{SecureRandom.hex(4)}@example.com",
@@ -36,6 +37,12 @@ module Web
                                         headers: { "HTTP_REFERER" => "http://evil.example/x" }
 
       assert_redirected_to model_path(@model)
+    end
+
+    test "attach from the picker goes to the project's Models panel" do
+      post model_projects_path(@model), params: { project_id: @project.slug, return_to: "project" }
+
+      assert_redirected_to project_path(@project, anchor: "models")
     end
 
     test "attaching twice says so and adds nothing" do
@@ -111,8 +118,8 @@ module Web
       assert_equal %w[n-twin], model.file_attachments.reload.pluck(:node_id)
     end
 
-    # A SHARED FILE IS ITS OWNER'S LINK (Project::Attacher.owners_by_node, the oldest model row per
-    # file). @model is the older row on n-stl, so the project's n-stl row is @model's link; detaching
+    # A SHARED FILE IS ITS OWNER'S LINK (Project::Attacher.owners_by_node, the Models panel's
+    # rule). @model is the older row on n-stl, so the project's n-stl row is @model's card; detaching
     # the newer model must not take it. Mutation-checked: #destroy over ALL of the model's node ids
     # leaves only n-pdf here, and this goes red.
     test "detach leaves a shared file's row to the older model that owns it" do
@@ -150,6 +157,71 @@ module Web
       delete model_project_path(@model, their_project)
       assert_response :not_found
       assert_empty node_ids
+    end
+
+    test "the picker lists catalogued models matching the title, each attaching to this project" do
+      base = @user.models.create!(title: "Lamp Base", origin: "import")
+      @user.models.create!(title: "Lamp Arm", origin: "auto", auto_node_id: "n-arm", dismissed_at: Time.current)
+
+      get new_project_model_path(@project, q: "LAMP")
+
+      assert_response :success
+      assert_select ".picker-result .picker-name", text: "Lamp Base"
+      assert_select ".picker-result .picker-name", text: "Lamp Arm", count: 0
+      assert_select ".picker-result .picker-name", text: "Shade", count: 0
+      assert_select "form[action=?] input[name='project_id'][value=?]", model_projects_path(base), @project.slug
+      assert_select "form[action=?] input[name='return_to'][value='project']", model_projects_path(base)
+    end
+
+    # HOLLOW IS Model#hollow? — an auto model with no file rows — and the picker filters it
+    # in SQL, BEFORE the limit: RECENT_LIMIT of them, all newer than Shade, would otherwise fill the
+    # no-query page and push every real model off it. An auto model WITH a file row is listed.
+    test "the picker leaves out hollow models before its limit, so they cannot crowd real ones off" do
+      @model.update_column(:updated_at, 1.day.ago)
+      Projects::ModelsController::RECENT_LIMIT.times do |i|
+        @user.models.create!(title: "Hollow #{i}", origin: "auto", auto_node_id: "d-hollow-#{i}")
+      end
+      file("n-gear", "gear.stl")
+      gear = @user.models.create!(title: "Gear", origin: "auto", auto_node_id: "n-gear")
+      gear.file_attachments.create!(user: @user, node_id: "n-gear", role: "model")
+
+      get new_project_model_path(@project)
+
+      assert_response :success
+      assert_select ".picker-result .picker-name", text: /Hollow/, count: 0
+      assert_select ".picker-result .picker-name", text: "Shade"
+      assert_select ".picker-result .picker-name", text: "Gear"
+    end
+
+    test "the picker with no query lists recent models" do
+      get new_project_model_path(@project)
+
+      assert_response :success
+      assert_select ".picker-result .picker-name", text: "Shade"
+    end
+
+    # `%` AND `_` ARE LITERALS IN A TITLE: without `ESCAPE '\'` SQLite matches sanitize_sql_like's
+    # backslash literally and "50%" finds nothing at all (the share leg is SQLite).
+    test "the picker matches LIKE wildcards in a query literally" do
+      @user.models.create!(title: "50% Shade", origin: "import")
+      @user.models.create!(title: "500 Shade", origin: "import")
+
+      get new_project_model_path(@project, q: "50%")
+
+      assert_response :success
+      assert_select ".picker-result .picker-name", text: "50% Shade"
+      assert_select ".picker-result .picker-name", count: 1
+    end
+
+    test "the picker for an archived project says so and offers no Attach" do
+      @project.update!(status: "archived")
+
+      get new_project_model_path(@project)
+
+      assert_response :success
+      assert_select "p", text: "Desk Lamp is archived — unarchive it to attach models."
+      assert_select ".picker-result", count: 0
+      assert_select "form[action=?]", model_projects_path(@model), count: 0
     end
   end
 end

@@ -25,7 +25,7 @@ module Web
       assert_select ".preview-banner", /Not published/
       assert_select "aside.rail"
       assert_select "nav.tabbar"
-      assert_select "section.files-panel .files-row"
+      assert_select ".public-files"
       # ONE breadcrumb landmark, the visitor's own (`@ada / Desk Lamp`). The shell's topbar yields a
       # `content_for :crumbs` on the signed-in branch, which the public page never takes — so a
       # crumbs block in preview.html.erb rendered a SECOND `nav.breadcrumb` with the same accessible
@@ -54,17 +54,17 @@ module Web
       assert_select "a[href=?]", public_file_path("ada", @project.slug, @f[:base].node_id)
     end
 
-    # THE FILES SECTION IS PART OF "what a visitor sees", so the preview renders it through the SAME
-    # public/projects/_files — the whole reason the page body was extracted (its header: two
-    # templates claiming to show a visitor's page are a pair that drifts, invisibly, until a maker
-    # publishes something the preview never showed them). This is also the one place the partial
-    # renders under a SESSION-AUTHED controller, where a `current_user` or a private route helper in
-    # it would work rather than raise.
-    test "the preview renders the same Files section, with the visitor's own links" do
+    # THE FOLDER PANELS ARE PART OF "what a visitor sees" (2026-09-08, folder panels; spec §5), so
+    # the preview renders them through the SAME public/projects/_folder_panel — the whole reason the
+    # page body was extracted (its header: two templates claiming to show a visitor's page are a
+    # pair that drifts, invisibly, until a maker publishes something the preview never showed them).
+    # This is also the one place the partial renders under a SESSION-AUTHED controller, where a
+    # `current_user` or a private route helper in it would work rather than raise.
+    test "the preview renders the same folder panels, with the visitor's own links" do
       get preview_project_path(@project)
 
-      assert_equal %w[Loose firmware models photos], css_select(".files-row-head h3").map(&:text).sort
-      assert_select ".files-row .files-row-tiles a[href=?]",
+      assert_equal %w[firmware models photos], css_select("section.folder-panel h2").map(&:text)
+      assert_select "section.folder-panel .public-tiles a[href=?]",
                     public_file_view_path("ada", @project.slug, @f[:base].node_id)
       # `main` IS THE VISITOR'S PAGE; the shell around it is the owner's and links into /files/.
       assert_no_private_urls(within: "main")

@@ -74,17 +74,31 @@ class ProjectsController < ApplicationController
     @editing = request.path_parameters[:editing] == "1"
     # Everything the page shows is the hub's to load (Project::Hub); this action hands it what the
     # request asked for and decides what to render.
-    @hub = @project.hub(editing: @editing, add: params[:add])
+    @hub = @project.hub(editing: @editing, at: open_folders, add: params[:add], draft: draft_view)
+    # A draft naming a panel that does not offer that view is a 404, raised here and not mid-render.
+    draft_panel = @hub.draft_panel
     # Upload targets the project's folder; with none available the top bar asks with the chooser
     # rather than guess the root. Quiet (not primary) in the editor, whose one primary is Save
     # (design-system.md rule 13).
     listing = @hub.listing
     use_folder_destination(listing.folder_id, path: listing.path, primary: !@editing) if listing.available?
+    # Set here because projects/_view_toggle reads it.
+    @switched_panel = switched_panel
     @addon_origins = addon_origins_for(@hub.menu_node_ids)
     @move_conflict = move_conflict_prompt
     # A one-shot render hint from Projects::ScansController, in the URL rather than the session so
     # the reload drops it.
     @scan_started = params[:scanning] == "1"
+
+    if draft_panel
+      render partial: "projects/panel_body", locals: { key: draft_panel, extra: {} }, layout: false
+    elsif @switched_panel
+      render turbo_stream: switched_panel_streams
+    elsif (@frame_key = frame_panel_key)
+      # A template, not a partial, so it renders in layouts/turbo_rails/frame, whose real <head>
+      # lets Turbo record the promoted visit; otherwise Back shows the wrong folder.
+      render :panel_frame
+    end
   end
 
   def new
@@ -150,6 +164,58 @@ class ProjectsController < ApplicationController
     false
   end
 
+  # `?at[<panel id>]=<node id>`: each panel's open folder, as a plain Hash for the hub. Anything
+  # that is not a set of pairs opens none.
+  def open_folders
+    raw = params[:at]
+    raw.to_unsafe_h if raw.is_a?(ActionController::Parameters)
+  end
+
+  # One panel in a view the editor's draft chose and has not saved, as [panel key, view]. Only the
+  # editor has drafts: on the page itself `panel` names the panel a view button switched.
+  def draft_view
+    [ params[:panel].to_s, params[:view].to_s ] if @editing && params[:panel].present?
+  end
+
+  # The folder panel a Turbo Frame request names (a folder tile or path-bar link), or nil for the
+  # whole page. The header is matched against each panel's frame id, so the key that reaches
+  # `render` is the layout's own element. The editor never gets one.
+  def frame_panel_key
+    id = turbo_frame_request_id
+    return if @editing || id.blank?
+
+    @hub.panel_layout.visible.find { |k| @hub.panel_layout.folder?(k) && helpers.panel_frame_id(k) == id }
+  end
+
+  # The panel a view button just switched, or nil for the whole page. Projects::PanelsController
+  # redirects here with `panel=<key>`, and Turbo follows with the form's Accept header. All three
+  # must hold, and failing any is the page, never an error:
+  #   * the request takes a stream (no JavaScript gets the page);
+  #   * the key is visible and offers views (Turbo sends that Accept on every form's redirect here,
+  #     and a stream naming a section the page lacks would silently change nothing);
+  #   * not the editor, whose own `panel` means a draft's view.
+  # `find` over the visible keys returns the layout's own string, never the parameter's.
+  def switched_panel
+    return if @editing || !request.accepts.include?(Mime[:turbo_stream])
+
+    key = @hub.panel_layout.visible.find { |k| k == params[:panel] }
+    key if key && Project::PanelLayout.offered_views(key).any?
+  end
+
+  # The switched panel, replaced by id: the Files panel by its layout key, a folder panel by its
+  # Turbo Frame id (replacing the inner section would nest a frame in the frame). Nothing else in the
+  # document changes. With `files=1` the Files panel comes too, since its recent row depends on which
+  # folders are in the browser view; it goes second, because Turbo focuses the first marked element
+  # and that must be the pressed button.
+  def switched_panel_streams
+    keys = [ @switched_panel ]
+    keys << "attachments" if params[:files] == "1" && @hub.panel_layout.folder?(@switched_panel)
+    keys.map do |key|
+      target = @hub.panel_layout.folder?(key) ? helpers.panel_frame_id(key) : key
+      turbo_stream.replace(target, partial: "projects/panel_body", locals: { key: key, extra: {} })
+    end
+  end
+
   # `cover_clear` is not a column, so it is read here rather than permitted (permitting it would
   # raise on update). Clearing wins over choosing, by the order of the two lines.
   #
@@ -162,13 +228,9 @@ class ProjectsController < ApplicationController
   #
   # `description` IS NOT PERMITTED EITHER (2026-12-11): the README is the description. The column
   # stays, written by the v1 API, and Readme.template_for starts a new README from it.
-  #
-  # `hidden_folder_ids` is the Publishing tab's checklist, which always sends the key (an empty
-  # field first); the Details form sends none, so saving it leaves the list alone.
   def project_params
     attrs = params.require(:project).permit(:name, :cover_node_id, :tag_list,
-                                            :visibility, :license, :autofile, :stack_versions,
-                                            hidden_folder_ids: [])
+                                            :visibility, :license, :autofile, :stack_versions)
     attrs[:cover_node_id] = nil if params[:project][:cover_clear] == "1"
     # "Use my default" is blank and must store NULL, never false: NULL follows the owner's setting
     # (Project#stacking?).

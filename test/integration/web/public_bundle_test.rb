@@ -278,7 +278,7 @@ module Web
       assert_includes manifest["files"].map { |f| f["path"] }, "models/base.stl",
                       "the visible arm, so the assertions below are a CHANGE and not the status quo"
 
-      @project.update!(hidden_folder_ids: [ @f[:models].node_id ])
+      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
 
       json = manifest
       assert_equal %w[README.md driver.kicad_sch firmware/README.md photos/pic.png],
@@ -295,7 +295,7 @@ module Web
     # so a URL the README or a BOM row already handed out keeps working. What a hidden folder
     # changes is only what the page and the manifest ADVERTISE.
     test "a hidden folder's file still delivers on its own link" do
-      @project.update!(hidden_folder_ids: [ @f[:models].node_id ])
+      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
 
       assert_url_delivers(public_file_path("ada", @project.slug, @f[:base].node_id, download: 1))
     end
@@ -306,7 +306,7 @@ module Web
     # for a permitted file the listing does not hold — because hidden is not unpermitted: the file
     # still delivers on its own link and its name is not a secret.
     test "a BOM line pointing into a hidden folder names the file, not a path the zip lacks" do
-      @project.update!(hidden_folder_ids: [ @f[:models].node_id ])
+      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
 
       get public_bom_path("ada", @project.slug, format: :csv)
       assert_response :success
@@ -337,7 +337,7 @@ module Web
     # `Project::Publication#bundle_files`, so this is the one assertion that says the count a
     # visitor reads is the list they will get.
     test "the button's count follows the manifest when a folder is hidden" do
-      @project.update!(hidden_folder_ids: [ @f[:models].node_id ])
+      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
 
       # THE MANIFEST FIRST: `manifest` issues its own request, so reading it after the page would
       # assert against the JSON response rather than the page that carries the button.

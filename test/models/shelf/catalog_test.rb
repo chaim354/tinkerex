@@ -36,6 +36,15 @@ class ShelvesTest < ActiveSupport::TestCase
     end
   end
 
+  test "by_name answers view and group per folder name and writes nothing" do
+    group = @user.shelf_groups.create!(name: "Fabrication", position: 2)
+    @user.shelves.create!(name: "laser", default_view: "list", shelf_group: group)
+    @user.shelves.create!(name: "docs")
+    map = assert_no_difference(-> { @user.shelves.count }) { Shelf::Catalog.by_name(@user) }
+    assert_equal Shelf::Catalog::Entry.new(view: "list", group: "Fabrication", group_position: 2), map["laser"]
+    assert_equal Shelf::Catalog::Entry.new(view: nil, group: nil, group_position: nil), map["docs"]
+  end
+
   # REMOVING EVERY SHELF BUT `other` IS A CHOICE THAT HOLDS (found in review): with no rules
   # left, FilingRule::Lookup.seed! used to read the user as never seeded and bring every
   # default back on the next read.

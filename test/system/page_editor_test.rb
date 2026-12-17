@@ -25,6 +25,7 @@ class PageEditorTest < ApplicationSystemTestCase
 
   def dir!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "dir", parent_node_id: parent, mtime: 1, size: 0)
   def file!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "file", parent_node_id: parent, mtime: 1, size: 3)
+  def key(dir) = Project::PanelLayout.folder_key(dir.node_id)
   def slot(k) = "div.panel-slot[data-key='#{k}']"
   def order_on_page = all("div.panel-slot").map { |s| s["data-key"] }
 
@@ -52,22 +53,22 @@ class PageEditorTest < ApplicationSystemTestCase
 
   test "dragging a panel by its handle reorders it, as far as the very end" do
     open_editor
-    drag(find("#{slot('sheets')} .panel-strip-handle"), find(slot("build_log")))
+    drag(find("#{slot(key(@models))} .panel-strip-handle"), find(slot("tasks")))
 
-    assert_operator order_on_page.index("sheets"), :<, order_on_page.index("bom"),
-                    "Sheets dropped up beside the Log: #{order_on_page.inspect}"
+    assert_operator order_on_page.index(key(@models)), :>, order_on_page.index("photos"),
+                    "models dropped after Photos: #{order_on_page.inspect}"
 
     # NOTHING IS PINNED ANY MORE (2026-10-26). Publish was always last (spec decision 11) and the
     # editor refused a drop onto it, so nothing could reach the end of the page; it became the edit
     # area's Publishing tab, and the last slot is an ordinary panel a drag can land past.
     assert_no_selector ".panel-slot--pinned, #{slot('publish')}"
     last = order_on_page.last
-    drag(find("#{slot('sheets')} .panel-strip-handle"), find(slot(last)))
-    assert_equal "sheets", order_on_page.last, "the drop did not land at the end: #{order_on_page.inspect}"
+    drag(find("#{slot(key(@models))} .panel-strip-handle"), find(slot(last)))
+    assert_equal key(@models), order_on_page.last, "the drop did not land at the end: #{order_on_page.inspect}"
 
     click_on "Save layout"
     assert_selector ".flash-notice", text: "Saved the page layout."
-    assert_equal "sheets", @project.reload.panels["order"].last
+    assert_equal key(@models), @project.reload.panels["order"].last
   end
 
   # SORTABLE RUNS `forceFallback: true` (layout_editor_controller.js says why), so it listens for
@@ -80,8 +81,8 @@ class PageEditorTest < ApplicationSystemTestCase
   #
   # THE HANDLE IS SCROLLED TO JUST BELOW THE TOP BAR FIRST. A W3C pointer move does not scroll, so a
   # target past the bottom of the 1400px window is MoveTargetOutOfBounds, and how far down a slot
-  # sits is the page's business, not this test's: a Files section of a few rows is enough to push
-  # Tasks out of it. With the handle near the top, the whole window below is room.
+  # sits is the page's business, not this test's — slice 6's "Recently changed" row in Files was
+  # enough to push Tasks out of it. With the handle near the top, the whole window below is room.
   def drag(handle, target)
     page.execute_script("window.scrollBy(0, arguments[0].getBoundingClientRect().top - 120)", handle.native)
     page.driver.browser.action
@@ -96,7 +97,7 @@ class PageEditorTest < ApplicationSystemTestCase
         .perform
   end
 
-  test "Half width and Hide apply in place and persist" do
+  test "Half width, Hide, and a view change apply in place and persist" do
     open_editor
     within(slot("attachments")) { click_on "Half" }
     assert_selector "#{slot('attachments')}.panel--half"
@@ -107,31 +108,41 @@ class PageEditorTest < ApplicationSystemTestCase
     within(slot("tasks")) { click_on "Hide" }
     assert_selector "#{slot('tasks')}.panel-slot--hidden"
     assert_selector "#{slot('tasks')} button", text: "Show"
+    # SCOPED TO THE STRIP, NOT THE SLOT. A folder panel carries its OWN Tiles/List/Browser toggle in
+    # its head (projects/_folder_panel), so a bare `click_on "List"` inside the slot is ambiguous —
+    # two buttons, and the panel's own one is a `button_to` that SAVES rather than editing the draft.
+    within("#{slot(key(@models))} .panel-strip") { click_on "List" }
+    assert_no_selector "#{slot(key(@models))} .attachments-grid"
+    within("#{slot(key(@models))} .panel-slot-body") { assert_text "base.stl" }
+    assert_selector "#{slot(key(@models))} .panel-strip button.toggle.active", text: "List"
+    assert_selector "#{slot(key(@models))} .panel-strip button[data-view=list][aria-pressed=true]"
+    assert_selector "#{slot(key(@models))} .panel-strip button[data-view][aria-pressed=true]", count: 1
 
     click_on "Save layout"
     assert_selector ".flash-notice", text: "Saved the page layout."
     panels = @project.reload.panels
     assert_equal "half", panels["widths"]["attachments"]
     assert_includes panels["hidden"], "tasks"
-    refute panels.key?("views"), "Save writes no views"
+    assert_equal "list", panels["views"][key(@models)]
     assert_no_selector "section.tasks-panel"
     assert_no_console_errors
   end
 
-  test "the pencil renames Files and adds an intro, live and on the saved page" do
+  test "the pencil renames a folder panel and adds an intro, live and on the saved page" do
     open_editor
-    within(slot("attachments")) do
+    within(slot(key(@models))) do
       find("details.panel-strip-edit > summary").click
       fill_in "Title", with: "Prints"
       fill_in "Intro", with: "Sliced for 0.2 mm."
     end
-    assert_selector "#{slot('attachments')} .panel-slot-body h2", text: "Prints"
-    assert_selector "#{slot('attachments')} .panel-slot-body .panel-intro", text: "Sliced for 0.2 mm."
+    assert_selector "#{slot(key(@models))} .panel-slot-body h2", text: "Prints"
+    assert_selector "#{slot(key(@models))} .panel-slot-body .panel-intro", text: "Sliced for 0.2 mm."
+    assert_selector "#{slot(key(@models))} .panel-strip .mono", text: "models/"
 
     click_on "Save layout"
-    assert_selector "section.attachments-panel > .panel-head h2", text: "Prints"
-    assert_selector "section.attachments-panel .panel-intro", text: "Sliced for 0.2 mm."
-    assert_selector ".files-row-head h3", text: "models"
+    assert_selector "section.folder-panel h2", text: "Prints"
+    assert_selector "section.folder-panel .panel-intro", text: "Sliced for 0.2 mm."
+    assert_equal "models", @models.reload.name, "a title never renames the folder"
   end
 
   test "the drawer shows the draft as YAML, follows a change, and Apply re-renders the page" do
@@ -157,7 +168,8 @@ class PageEditorTest < ApplicationSystemTestCase
       find("textarea.layout-yaml").value.include?("layout: 1")
     end
     yaml = find("textarea.layout-yaml")
-    refute_includes yaml.value, "folder:", "a folder is a row of Files, never an entry"
+    assert_includes yaml.value, "- folder: models"
+    refute_includes yaml.value, @models.node_id
 
     within(slot("tasks")) { click_on "Hide" }
     # A textarea's VALUE is not its text node, so Capybara's `text:` cannot see a refresh; poll the
@@ -169,7 +181,7 @@ class PageEditorTest < ApplicationSystemTestCase
     yaml.set(<<~YAML)
       layout: 1
       panels:
-        - panel: attachments
+        - folder: models
           title: Prints
           width: half
         - folder: enclosure
@@ -180,10 +192,10 @@ class PageEditorTest < ApplicationSystemTestCase
     # COPY FOLLOWS THE TYPED TEXT, not the server's last render (found in review).
     assert_equal yaml.value, find("[data-layout-editor-target=copy]")["data-copy-text-value"]
     click_on "Apply"
-    assert_selector ".layout-drawer-notes .layout-note", text: "Folders are rows in Files now; that entry was skipped."
+    assert_selector ".layout-drawer-notes .layout-note", text: "no folder named “enclosure”"
     assert_no_selector ".layout-note--error"
-    assert_equal "attachments", order_on_page.first
-    assert_selector "#{slot('attachments')}.panel--half .panel-slot-body h2", text: "Prints"
+    assert_equal key(@models), order_on_page.first
+    assert_selector "#{slot(key(@models))}.panel--half .panel-slot-body h2", text: "Prints"
     assert_selector "#{slot('bom')}.panel-slot--hidden"
     # A PANEL THE TEXT DID NOT MENTION KEEPS ITS STATE: Sheets is still hidden. (No message argument
     # on any of these — Capybara's `assert_selector` accepts none and raises `ArgumentError: Unused

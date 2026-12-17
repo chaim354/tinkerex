@@ -2,7 +2,8 @@
 <%# KiCad schematic/board, rendered in the browser by KiCanvas (stage 3, S3-2; the vendored
     module in vendor/javascript/kicanvas.js, kicanvas_controller.js). Imported LAZILY on
     connect, so nothing downloads it on a page with no KiCad file. controls="full" gives the
-    file page KiCanvas's own toolbar (zoom, pan, layer toggles).
+    file page KiCanvas's own toolbar (zoom, pan, layer toggles); the project page's Schematics
+    section asks for "basic" instead — see projects/_schematics.html.erb.
 
     A NAMED URL, NOT A PLAIN ONE -- KiCanvas identifies a schematic/board from the URL IT FETCHES,
     not from the bytes it receives: its own FetchFileSystem reads the trailing extension off the

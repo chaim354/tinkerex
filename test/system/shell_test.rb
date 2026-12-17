@@ -411,16 +411,19 @@ class ShellTest < ApplicationSystemTestCase
     # would log its own console error, indistinguishable at the final assert_no_console_errors
     # from an actual overflow regression. See test/support/kicad_fixture.rb.
     # PARENTED UNDER THE PROJECT FOLDER (S3-4), which the private file page above does not care
-    # about but the public page does: it puts the file in the project's listing, so both project
-    # pages draw it as a file, and `permits?` answers by ancestry.
+    # about but the public page does twice over: it is what puts the file in the project's listing
+    # (Project::Publication#kicad_rows) AND what makes it deliverable at all (`permits?` answers by
+    # ancestry), so the public Schematics panel mounts a KiCanvas that fetches the public named URL
+    # for real -- a 404 there would surface at the final assert_no_console_errors.
     kicad = write_kicad_schematic!(name: "shell-sweep.kicad_sch", parent_node_id: folder.node_id)
-    # STAGE 4, S4-1: A REAL IMAGE IN THE FOLDER, ATTACHED, so the project page renders the hero at
-    # 375px (an <img> at width 100%; the derived cover is the project's only image-role attachment)
-    # rather than the no-cover branch the sweep otherwise exercises (found by S4-1's review: it was
-    # laid out at phone width nowhere). REAL BYTES (test/fixtures/files/sample.png), the KiCanvas
-    # argument above: Chrome fetches the blob URL for real, and a 404 or an unreadable file would land
-    # in assert_no_console_errors as a resource error that has nothing to do with layout. The public
-    # page below gets the same picture through `permits?`' ancestry.
+    # STAGE 4, S4-1: A REAL IMAGE IN THE FOLDER, ATTACHED, so the project page renders its two new
+    # layouts at 375px -- the hero (an <img> at width 100%; the derived cover is the project's only
+    # image-role attachment) and the Photos panel's grid -- rather than the no-cover / no-photos
+    # branches the sweep otherwise exercises (found by S4-1's review: both layouts were laid out
+    # at phone width nowhere). REAL BYTES (test/fixtures/files/sample.png), the KiCanvas argument
+    # above: Chrome fetches the blob URL for real, and a 404 or an unreadable file would land in
+    # assert_no_console_errors as a resource error that has nothing to do with layout. The public
+    # page below gets the same photo through `permits?`' ancestry, so its gallery is exercised too.
     png = Rails.root.join("test/fixtures/files/sample.png").binread
     photo_rel = File.join(folder.storage_path, "lid.png")
     @root.join(photo_rel).binwrite(png)
@@ -455,8 +458,8 @@ class ShellTest < ApplicationSystemTestCase
     link_source = create_node!(@user, node_id: SecureRandom.uuid, kind: "file",
                                name: "lampshadebracketrevisionthreeexportedfortheworkshopcnc.lbrn2")
     # A SEPARATE NODE FROM `photo` ABOVE, which is the project's cover and lives in the folder:
-    # this one is the far end of a `photo_of`, and giving the two one row would make the hero and
-    # the Connected panel share a fixture that either could quietly stop needing.
+    # this one is the far end of a `photo_of`, and giving the two one row would make the Photos
+    # panel and the Connected panel share a fixture that either could quietly stop needing.
     link_photo = create_node!(@user, node_id: SecureRandom.uuid, kind: "file",
                               name: "workshop bench photo, second attempt.png")
     @user.file_links.create!(from_node_id: long.node_id, to_node_id: link_source.node_id,
@@ -501,10 +504,18 @@ class ShellTest < ApplicationSystemTestCase
     # 2026-09-06; there is no panel there to render them.)
     pcb_dir = gerber_dir!(name: "pcb", parent_node_id: folder.node_id)
     gerbers = write_gerber_set!(stem: "shell-sweep", parent_node_id: pcb_dir.node_id)
-    # A REPOSITORY IN THE PROJECT FOLDER, so the project page's Files section carries a repository
-    # row at 375px: a DEPTH-ONE subfolder of the project folder is a `.files-row` with its tiles,
-    # and a repository's head adds "repo", Commits and History. ROWS ONLY — nothing here needs the
-    # port. `pcb` above is the other one: two folder rows sit on this page.
+    # 2026-09-07: A REPOSITORY IN THE PROJECT FOLDER, so the project page carries the inline
+    # Miller-columns browser (projects/_repo_browser) and this sweep measures it at 375px. It is
+    # the one element on that page whose width is decided in JS after a fetch, and components.css's
+    # narrow rule (`.filechooser-col { flex-basis: 100% }` plus hiding all but the last column) is
+    # what keeps a three-deep trail from being 600px of columns on a phone. ROWS ONLY — the browser
+    # reads `nodes` and fetches no bytes, so nothing here needs the port.
+    #
+    # 2026-09-08: IT IS A PANEL NOW, WHICH IS WHY THE LOOP BELOW CLICKS NOTHING TO REACH IT. A
+    # DEPTH-ONE subfolder of the project folder is its own `section.folder-panel`, and a repository
+    # at depth one defaults to the browser view — so the columns are laid out at 375px on arrival,
+    # where they used to need a <details> opened first. `pcb` above is the other one: two folder
+    # panels sit on this page, which is also what puts two folder ROWS in the chooser the loop opens.
     repo_dir = @user.nodes.create!(node_id: SecureRandom.uuid, name: "firmware", kind: "dir",
                                    parent_node_id: folder.node_id)
     @user.nodes.create!(node_id: SecureRandom.uuid, name: Library::RepoMetadata::DIR_NAME,
@@ -592,6 +603,14 @@ class ShellTest < ApplicationSystemTestCase
       # on it to overflow, and nothing here would say so. The flag is what makes the branch's
       # absence a failure rather than a quieter test (§15).
       launched_gerber = false
+      # THE SAME GATE-ON-A-PATH ARGUMENT AS THE GERBER LEG ABOVE, and the same answer — but what the
+      # flag now guards is a MOUNT rather than a click (2026-09-08, folder panels). The repository is
+      # a depth-one folder panel and its browser mounts on connect, so there is no summary to open;
+      # the columns are still built in JS after a fetch, so a browser that failed to mount would
+      # still leave this sweep measuring an EMPTY div. It did exactly that when the panels landed —
+      # `filebrowser_controller.js` waited on an enclosing <details> that a panel does not have — and
+      # repo_browser_test.rb is where that is pinned in full.
+      saw_repo_columns = false
       # THE SAME GATE-ON-A-PATH ARGUMENT AS THE TWO ABOVE, twice more. The preview is reached only
       # by its own path match, and the README editor is a <details> that mounts CodeMirror only when
       # OPENED — an unopened one measures a closed summary and says nothing about the editor's width
@@ -612,7 +631,7 @@ class ShellTest < ApplicationSystemTestCase
       # 2026-09-08: THE FOLDER PANELS, THE SAME GATE-ON-A-PATH ARGUMENT ONCE MORE. A fixture whose
       # subfolders stopped resolving would leave this sweep measuring a project page with no folder
       # panel on it and reporting nothing.
-      saw_folder_rows = false
+      saw_folder_panels = false
       # STAGE 4, S4-8: THE SAME GATE-ON-A-PATH ARGUMENT AGAIN, TWICE. The plan for this slice
       # proposed these two as bare `if`s "because the paths are literals in the same list" — so
       # are the folder view and the preview above, and both carry a flag for the reason this file
@@ -677,31 +696,38 @@ class ShellTest < ApplicationSystemTestCase
           previewed = true
         end
         if path == project_path(project)
-          # THE FILES SECTION'S ROWS: every DEPTH-ONE subfolder of the project folder is a
-          # `.files-row` on this page — `firmware` and `pcb` here — each with its name linked, a
-          # count and, for a repository, "repo", Commits and History in its head. That head is the
-          # widest line a row asks a 375px viewport to lay out, and it is markup no other page in
-          # this sweep carries, so its absence must be a failure rather than a quieter test.
-          # `minimum: 2` rather than a literal: the number of rows is the number of folders this
-          # fixture happens to hold.
-          assert_selector ".attachments-panel .files-row", minimum: 2
-          assert_selector ".files-row-head a.linkbtn", text: "Commits", minimum: 1
-          saw_folder_rows = true
-          # STAGE 4, S4-1: the hero is ON this page, or the overflow check above measured the
-          # no-cover branch and said nothing about its layout.
+          # STAGE 5, THE FOLDER PANELS (2026-09-08): every DEPTH-ONE subfolder of the project folder
+          # is its own `section.folder-panel` on this page — `firmware` and `pcb` here — each with a
+          # heading, a path link, a count and a three-button view toggle in its head. That head is
+          # the widest row a folder panel asks a 375px viewport to lay out, and it is new markup no
+          # other page in this sweep carries, so its absence must be a failure rather than a quieter
+          # test. `minimum: 2` rather than a literal for the reason `count:` is derived below: the
+          # number of panels is the number of folders this fixture happens to hold.
+          assert_selector "section.folder-panel", minimum: 2
+          assert_selector "section.folder-panel .panel-head .view-toggle .toggle", minimum: 3
+          saw_folder_panels = true
+          # THE BROWSER MOUNTS WITH NO CLICK, because the repository is one of those panels and its
+          # default view is `browser`. Waiting for the column is what makes the overflow measurement
+          # below measure the columns rather than an empty mount point.
+          assert_selector ".folder-panel .filechooser--inline .filechooser-col", count: 1
+          saw_repo_columns = true
+          # STAGE 4, S4-1: the hero and the Photos panel are ON this page, or the overflow check above
+          # measured the no-cover and no-photos branches and said nothing about the two new layouts.
           assert_selector ".project-hero img.project-hero-img"
-          # THE HUB'S HEAD AND THE FILES ROWS. The cover sits BESIDE the name with Edit after it, and
-          # Files opens on a row per folder of its newest files — each laid out at 375px, and
+          assert_selector "section.photos-panel .photo-cell", minimum: 1
+          # SLICE 6: THE HUB'S HEAD AND ITS RECENT ROW, both new markup. The cover now sits BESIDE the
+          # name with Edit after it (the ⋯ menu that followed went behind Edit, 2026-10-26), and the
+          # Files panel opens on a row of the folder's newest files — each laid out at 375px, and
           # measured against the page's CLIENT width (the model strip's rule below: CI's Linux Chrome
           # draws a scrollbar the Mac's does not).
           assert_selector ".project-head .page-title > .project-hero img.project-hero-img"
           assert_selector ".project-head a.edit-link", visible: true
-          assert_selector ".attachments-panel .files-row .attachment-tile", minimum: 1
+          assert_selector ".attachments-panel .recent-files .attachment-tile", minimum: 1
           right = page.evaluate_script(
-            "Math.max.apply(null, Array.from(document.querySelectorAll('.project-head, .project-head *, .files-row-head, .files-row-head *, .files-row-tiles'))" \
+            "Math.max.apply(null, Array.from(document.querySelectorAll('.project-head, .project-head *, .recent-files, .recent-files *'))" \
             ".map(function (el) { return el.getBoundingClientRect().right }))")
           client = page.evaluate_script("document.documentElement.clientWidth")
-          assert_operator right, :<=, client, "the hub's head or a Files row runs past the page at 375px (right edge #{right}, client width #{client})"
+          assert_operator right, :<=, client, "the hub's head or recent row runs past the page at 375px (right edge #{right}, client width #{client})"
           # SLICE 6: "+ ADD PANEL", OPEN. This project holds no task, log entry or sheet, so the head
           # carries the menu, and its list is the one thing here a scroll check cannot see: it hangs
           # from the summary's right edge, so a summary that wraps to the head's left would push it
@@ -727,10 +753,12 @@ class ShellTest < ApplicationSystemTestCase
           opened_readme = true
           # THE PAGE EDITOR, AT PHONE WIDTH (2026-09-09): the strip is the widest thing a project
           # page asks a 375px viewport to lay out — a handle, two arrows, an eye, two segmented
-          # controls and the pencil, all on one wrapping flex row per panel. `count:` is PANELS,
-          # because edit mode renders the WHOLE order; a folder is a row of Files, never a slot.
+          # controls and the pencil, all on one wrapping flex row per panel. `count:` is derived
+          # from PANELS plus this project's folders, because edit mode renders the WHOLE order.
           visit edit_layout_project_path(project)
-          assert_selector "div.panel-slot .panel-strip", count: Project::PANELS.size
+          folder_rows = @user.nodes.where(parent_node_id: folder.node_id, kind: "dir").count
+          assert_operator folder_rows, :>=, 2, "the strips need folder panels to list"
+          assert_selector "div.panel-slot .panel-strip", count: Project::PANELS.size + folder_rows
           # "Save layout" since the three edit tabs name their submits (UX audit C6).
           assert_selector ".layout-bar input[type=submit][value='Save layout']"
           opened_panels = true
@@ -801,7 +829,8 @@ class ShellTest < ApplicationSystemTestCase
         no_sideways_scroll.call(path)
       end
       assert launched_gerber, "the sweep never launched the Gerber viewer, so its overflow check measured a poster"
-      assert saw_folder_rows, "the sweep never reached a Files row, so its head was never laid out at 375px"
+      assert saw_folder_panels, "the sweep never reached a folder panel, so its head and view toggle were never laid out at 375px"
+      assert saw_repo_columns, "the repository panel's browser never mounted, so its overflow check measured an empty mount point"
       assert previewed, "the sweep never visited the preview, so its overflow check measured nothing"
       assert opened_readme, "the sweep never opened the README editor, so its overflow check measured a closed summary"
       assert opened_panels, "the sweep never reached the page editor, so the control strips were never laid out at 375px"
@@ -817,15 +846,21 @@ class ShellTest < ApplicationSystemTestCase
       # renders the VISITOR's shell whatever the session says (`shell_signed_in?` asks
       # `public_surface?` first), and asserting the absence of both chrome elements is what proves
       # that took effect in a real browser rather than only in an integration test's markup.
-      # What it covers is the shell: the two `assert_no_selector` lines below are the visitor-shell
-      # proof, and they go red the moment a public page renders the signed-in chrome.
+      # MUTATION-CHECKED, AND THE ANSWER IS THE SAME ONE THIS TEST'S HEADER GIVES FOR files.css:
+      # deleting BOTH `.public-files` column drops from pages/public.css (Size at 719px, the
+      # thumbnail at 479px) leaves this GREEN — the public file table's min-content fits the 351px
+      # the phone container offers, so those two rules buy READABILITY, not overflow safety, and
+      # this sweep does not cover them. What it does cover is the shell: the two `assert_no_selector`
+      # lines below are the visitor-shell proof, and they go red the moment a public page renders
+      # the signed-in chrome.
       #
       # EACH ONE ALSO NAMES A MARKER OF ITS OWN CONTENT, and that is not decoration: `visit` does
       # not fail on a 404, and a 404 renders no tabbar and no rail and does not scroll sideways --
       # so without a positive assertion a broken route would satisfy all three checks below and this
-      # loop would be green over three error pages. The project page's marker is the hero's picture,
-      # an <img> on the PUBLIC byte route, so `assert_no_console_errors` at the end is covering a real
-      # fetch rather than markup nothing ever asked for.
+      # loop would be green over three error pages. The project page's marker is the KiCanvas stage
+      # reaching `ready`, which is the strongest of the three: it proves the controller mounted and
+      # started fetching the PUBLIC named URL, so `assert_no_console_errors` at the end is covering
+      # a real fetch rather than a div nothing ever asked for.
       #
       # STAGE 4, S4-5 ADDS THE FOURTH ENTRY AND THE HEADER ASSERTION. The file page's marker is
       # `.preview-code .cm-editor`, NOT `.preview-code`: the div is server-rendered around a
@@ -835,7 +870,7 @@ class ShellTest < ApplicationSystemTestCase
       # .public-header` is the visitor's only chrome and is asserted on every entry: it renders on
       # the anonymous branch of the layout for a public surface alone, so its absence here would
       # mean the layout stopped asking `public_shell?`.
-      { public_project_path(@user.handle, project.slug) => ".project-hero img.project-hero-img",
+      { public_project_path(@user.handle, project.slug) => ".kicanvas-stage[data-kicanvas-state='ready']",
         public_file_view_path(@user.handle, project.slug, notes.node_id) => ".preview-code .cm-editor",
         public_user_path(@user.handle) => "main.public-main .project-card-grid",
         public_explore_path => "main.public-main .project-card-grid" }.each do |path, marker|
@@ -846,11 +881,10 @@ class ShellTest < ApplicationSystemTestCase
         assert_no_selector "aside.rail"
         no_sideways_scroll.call(path)
       end
-      # KICANVAS_PLACEHOLDER_FETCH: a `controls="basic"` KiCanvas embed makes Chrome fetch
-      # `<page dir>/$$:0:$$` once before KiCanvas substitutes its icon sprite href — Linux Chrome
-      # logs that aborted 404 at SEVERE, macOS Chrome does not (web_helpers.rb says why). No page in
-      # this loop renders one today. Exactly that message and nothing else; a genuine 404 on any of
-      # these pages still fails.
+      # KICANVAS_PLACEHOLDER_FETCH: the Schematics preview's `controls="basic"` embed makes Chrome
+      # fetch `<page dir>/$$:0:$$` once before KiCanvas substitutes its icon sprite href — Linux
+      # Chrome logs that aborted 404 at SEVERE, macOS Chrome does not (web_helpers.rb says why).
+      # Exactly that message and nothing else; a genuine 404 on any of these pages still fails.
       assert_no_console_errors ignoring: [ KICANVAS_PLACEHOLDER_FETCH ]
     ensure
       page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")

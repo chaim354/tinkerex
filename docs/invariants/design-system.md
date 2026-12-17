@@ -270,21 +270,38 @@ there — the same rule `LIKE_EXT` records. Guards: `files_search_test.rb`,
     naming the thing and never `primary` (the accent is the top bar's Upload). **To-dos is the one
     exception**: a checklist is typed into, so its "Add a to-do" field is always visible below the
     open rows, outside any `details`, and the done rows fold under a closed "N done".
-    **Files and the README are full width by default; every other panel is half**
-    (`Project::PanelLayout::FULL_BY_DEFAULT`): Files holds every folder of the project, a row each,
-    and a README's tables are unreadable at half. A repository changes no width. A stored width wins,
-    and a layout Save writes every panel's width, so only a layout never saved re-flows
-    (`WidenTheFilesPanel` turned the `half` a Save had stored for Files while that was its default
-    into `full`). Every link to a repository's commit or history page carries
-    `data-turbo-prefetch="false"` (`git_link_prefetch_test.rb`): the half-width panels put them
-    under a panel drag's path, and their GET runs git.
-    **A folder is a row of Files, never a panel**, and **a panel has no views**: the Files section
-    draws its files as tiles, and nothing on the page or in the editor switches how a panel draws.
-    A stored `panels["views"]` or `folder:` key is ignored on the read and dropped by the next Save;
-    pasted layout text naming `view:` is skipped with a note
-    (`Project::LayoutDocument::RETIRED_ATTRIBUTES`), and so is a `folder:` entry
-    (`RETIRED_FOLDER_NOTE`). `.view-toggle` stays a component: the Files page's Tiles/List and the
-    editor's Full/Half buttons are drawn with it.
+    **Every panel is half a column by default** (`Project::PanelLayout.default_width`): Files, Photos and
+    the folder panels included, the README excepted, and **a panel stays full while it holds a
+    repository** — a folder panel that is a working tree, and Files while the project's folder is one
+    (`Layout#holds_repo?`; the layout's callers hand it `root_repo:` from their listing), because a
+    repository's card and the Finder browser are where half a column stops being usable. A stored
+    width wins, and a layout Save writes every panel's width, so only a layout never saved re-flows.
+    Every link to a repository's commit or history page carries `data-turbo-prefetch="false"`
+    (`git_link_prefetch_test.rb`): the half-width panels put them under a panel drag's path, and their
+    GET runs git.
+
+**A panel's view buttons switch it in place, and the door still renders nothing.** A press on the
+page posts `in_place` (`projects/_view_toggle`). `Projects::PanelsController#in_place` then redirects
+to the page naming the panel, and `ProjectsController#show` answers a request that takes Turbo
+Streams with a `replace` of that panel: the Files panel's section, whose id is its layout key, and a
+folder panel's turbo frame (`ProjectsHelper#panel_frame_id`), which wraps its section so a folder can
+open inside it. Turbo follows a form's redirect with the form's own Accept header, so one panel is
+replaced and the rest of the document stays the elements it was: another panel's browser keeps the
+folder it was in, another panel's open folder stays open, the window does not move. The view buttons
+carry every panel's open folder (`at`), so the switched panel stays in its own. A plain redirect would
+make Turbo visit the page again and redraw every panel. Five things not to undo. **The door never
+renders a panel**: a panel needs everything `#show` loads, and a second copy of those loads is how a
+panel would come back different from the page's own. **`panel` decides, never the Accept header
+alone**: Turbo sends the stream type on every form's redirect to this page. **A key the page cannot
+switch gets the page** (unknown, hidden, a panel with no views, the editor), because a stream naming a
+section the page does not hold changes nothing and says nothing. **A folder going into or out of the
+browser redraws the Files panel too** (`files=1`): its Recently changed row leaves out a browsed
+folder's files (`#dirs_without_tiles`). The switched panel's stream comes first, so its pressed
+button, the only one marked `autofocus`, takes the focus; a page load marks none. **The editor's copy
+of the buttons sends no `in_place`**: its slots hold a draft view, and a stream replacing the panel
+under one would leave the two disagreeing. With no JavaScript the same form lands on the page at the
+panel's anchor. `project_panels_test.rb` pins the wire; `test/system/panel_view_switch_test.rb` pins
+what the page does with it.
 
 ## The front door
 

@@ -25,6 +25,7 @@ class ModelMethodsTest < ActiveSupport::TestCase
     "Project::AttachPicker" => %w[rows],
     "Project::LooseFilingNotes" => %w[for],
     "Project::Hub" => %w[new],
+    "Project::Models" => %w[for],
     "Project::LayoutDocument" => %w[new],
     "Release::Snapshot" => %w[new],
     "Release::Tags" => %w[for],

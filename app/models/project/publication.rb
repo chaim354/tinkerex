@@ -34,25 +34,39 @@ class Project::Publication
 
   def handle = owner.handle
 
-  # The page's Files section: Loose, then a row per subfolder with its newest files, less the
-  # folders the maker left off the public page (Project#hidden_folder_ids). The same object the
-  # maker's page draws, so the two cannot disagree about what a row holds.
-  def files = @files ||= Project::FilesSection.new(listing, hidden: project.hidden_folder_ids)
+  # One folder panel's content: the dir's own files under a nil label (the panel head names the
+  # folder), then every nested subfolder holding files, labelled relative to this panel ("deep",
+  # never "models/deep" or the library path).
+  #
+  # An empty answer makes the panel omit itself. A folder holding only backups counts as empty,
+  # since backups are diverted out of `Dir#files` and a public page does not render them.
+  #
+  # Memoised per dir: the partial asks once for the emptiness test and once to render, and both
+  # must be the same list.
+  def folder_sections(dir)
+    (@folder_sections ||= {})[dir.node_id] ||=
+      (dir.files.any? ? [ [ nil, dir.files ] ] : []) + sections_under(dir.children, prefix: "#{dir.path}/")
+  end
+
+  # The folder's own root files, what the Files panel shows.
+  def loose_rows = listing.loose
+
+  # The Dir behind one `folder:<node_id>` key. Never nil for a key this page renders: the layout is
+  # built from the same `listing.tree` and drops every key outside it.
+  def folder_dir(key) = listing.tree.find { |dir| dir.node_id == layout.folder_id(key) }
 
   # The owner's panel layout, honoured for a visitor. Delegated rather than recomputed, so the
-  # maker's page and a visitor's cannot disagree about the arrangement or which panels are hidden.
-  # Which folders a visitor sees is not the layout's: see #files.
+  # maker's page and a visitor's cannot disagree about what is hidden.
   #
   # Which panels have a public face is the template's question: public/projects/_page.html.erb's
   # partial map, whose absent keys define "private only".
   #
   # One memoised layout per page, so the page, the manifest, the feed and the CSV cannot disagree
-  # about an arrangement.
-  def layout = @layout ||= project.panel_layout
+  # about an arrangement. It must know the folders and whether the root is a repository, or the
+  # totality rule would silently drop those panels from the visitor's page.
+  def layout = @layout ||= project.panel_layout(folders: listing.panel_folders, root_repo: listing.root_repo?)
 
-  # The layout's order, tabs kept, minus the panels the layout hides. Folders are rows of the Files
-  # section, and which ones a visitor sees is the Publishing tab's (Project#hidden_folder_ids).
-  def visible_panels = @visible_panels ||= layout.visible
+  def visible_panels = layout.visible
 
   # Step one of the README: read and parse, so `#thumbs` can fold its image regions into the page's
   # one thumbnail query. `defined?` because nil (no README) is a real answer.
@@ -118,6 +132,43 @@ class Project::Publication
     end
   end
 
+  # Every KiCad schematic/board in the folder, name-ordered, reading the same extension list as the
+  # private page so the two never name different formats.
+  def kicad_rows
+    # From `#shown_rows`, so never a hidden folder's board: the first row is what the KiCanvas embed
+    # loads.
+    @kicad_rows ||= shown_rows
+                    .select { |row| FilesController::KICANVAS_EXTS.include?(File.extname(row.node.name).delete(".").downcase) }
+                    .sort_by { |row| row.node.name }
+  end
+
+  # Repo cards for every working tree in the folder, keyed by dir node_id, in one batched query.
+  # The card's README links go through this page's file route, not `/files/:id`, which a visitor
+  # cannot open.
+  def repo_cards
+    @repo_cards ||= begin
+      # Not a hidden folder's repository: the card would publish the owner's library path, the
+      # README and links into the folder they hid.
+      dirs = flatten_dirs(listing.tree).select(&:repo?).reject { |dir| hidden_dir?(dir.node_id) }
+      roots = owner.nodes.present.where(node_id: dirs.map(&:node_id), kind: "dir").index_by(&:node_id)
+      dirs.index_by(&:node_id).transform_values do |dir|
+        RepoCard.for(user: owner, dir:, root_node: roots[dir.node_id], listing:,
+                            capabilities: FileLayer.current.capabilities,
+                            link: ->(id) { file_url_for(id) })
+      end
+    end
+  end
+
+  # Photos, from the shared Project::Photos definition so the two pages cannot drift.
+  def photo_rows
+    # Minus whatever sits under a hidden folder, on the visitor's page only. The Photos panel cannot
+    # be hidden, so otherwise a hidden folder's pictures would show one panel down. The maker's
+    # page keeps every photo, since hiding there arranges rather than publishes.
+    # `permitted_page_nodes`, not `page_nodes`: an entry photo the file route refuses is not shown.
+    @photo_rows ||= Project::Photos.rows(listing:, entries:, page_nodes: permitted_page_nodes)
+                                        .reject { |row| hidden?(row.node) }
+  end
+
   # The cover, permitted. A chosen cover is a raw column nothing validates, so it can name a node
   # outside the folder, a tombstone, or a file the project has no claim on. An unpermitted cover
   # renders nothing. nil is a real answer, hence `defined?`.
@@ -153,8 +204,8 @@ class Project::Publication
 
   # The thumbnail map is what this page paints, one term per surface, the hero first:
   #   * the hero                                → `#cover_node`
-  #   * the Files section                       → `#files`' rows, each row's visible tiles first
-  #   * the build log                           → the entry photos still live, out of `page_nodes`
+  #   * the Files panel and every folder panel  → `#shown_rows` (the Photos panel's folder images too)
+  #   * the build log and the Photos panel      → the entry photos still live, out of `page_nodes`
   # Not everything the page might reference: `ThumbnailMap.for` backfills on an anonymous GET, so
   # extra ids would queue renders nobody sees. The order is the backfill budget's walk order, so
   # the hero renders first.
@@ -164,7 +215,7 @@ class Project::Publication
   def thumbs
     @thumbs ||= Previews::ThumbnailMap.for(
       owner,
-      [ cover_node&.node_id ] + files.rows.map(&:node_id) +
+      [ cover_node&.node_id ] + shown_rows.map(&:node_id) +
         entries.flat_map(&:file_attachments).map(&:node_id).select { |id| page_nodes.key?(id) } +
         # The README's live pictures, only when its panel shows.
         (panel_visible?("readme") ? Array(readme_source&.image_node_ids) : [])
@@ -173,5 +224,21 @@ class Project::Publication
 
   # Whether one panel has a public face, asked by the documents beside the page (the feed, the
   # bundle manifest, the BOM CSV). A panel the maker hid must be hidden from those too.
-  def panel_visible?(key) = visible_panels.include?(key.to_s)
+  def panel_visible?(key) = layout.visible?(key.to_s)
+
+  private
+
+  # The one section walk, for `#sections` and `#folder_sections`: depth-first, a dir before its
+  # children, dirs with no files of their own skipped.
+  #
+  # Names are folder-relative: `dir.path` is the owner's library path, not the visitor's
+  # vocabulary. The caller says what prefix to strip.
+  def sections_under(dirs, prefix:)
+    dirs.flat_map do |dir|
+      (dir.files.any? ? [ [ dir.path.delete_prefix(prefix), dir.files ] ] : []) +
+        sections_under(dir.children, prefix:)
+    end
+  end
+
+  def flatten_dirs(dirs) = dirs.flat_map { |d| [ d ] + flatten_dirs(d.children) }
 end

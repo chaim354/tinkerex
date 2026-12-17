@@ -1,18 +1,21 @@
 module Projects
-  # The project page's own panel layout: the editor's Save, and reset.
+  # The project page's own panel layout: the inline view toggle, the editor's Save, and reset.
   #
-  # It writes only keys from the project's own vocabulary, structurally: a document goes through
+  # It writes only keys from the project's own vocabulary, structurally: a view pair is checked
+  # against this project's keys and what that panel offers, and a document goes through
   # Project::LayoutDocument, which merges into the current layout and so can only name keys it
   # already holds. That keeps projects/show.html.erb's `render "projects/#{key}"` from ever being
   # handed an arbitrary partial name. Project::PanelLayout.layout_for filters again on the way out, for
   # rows this door did not write.
   #
-  # PATCH takes `layout=<draft JSON>`, the editor's Save. Save also writes the cover, in one update
-  # with the arrangement. Reset touches only the arrangement, never the cover.
+  # One PATCH, two shapes: `view[<key>]=<view>` is a panel's toggle and saves at once;
+  # `layout=<draft JSON>` is the editor's Save. Save also writes the cover, in one update with the
+  # arrangement. Reset touches only the arrangement, never the cover.
   class PanelsController < ApplicationController
     include LayoutScoped
 
     def update
+      return update_view if params[:view].present?
       return replace if params[:layout].present?
 
       head :bad_request
@@ -106,5 +109,62 @@ module Projects
     rescue JSON::ParserError
       nil
     end
+
+    # One panel's view. An invalid pair writes nothing rather than raising. It merges into the stored
+    # views, because one click is about one panel.
+    def update_view
+      key, view = view_pair
+      # No anchor on a refusal: echoing an unvalidated key into the URL is what this refuses.
+      return redirect_to(project_path(@project)) unless key
+
+      # The open folders ride along so a view switch keeps every panel where it was. Strings only;
+      # Project::Hub#panel_paths re-validates each, so a hand-made entry opens nothing.
+      at = params[:at].is_a?(ActionController::Parameters) ? params[:at].to_unsafe_h.select { |_k, v| v.is_a?(String) } : {}
+      # Before the write, because #in_place asks which view the panel had.
+      back = project_path(@project, **in_place(key, view), at: at.presence, anchor: key)
+      # A stored `unstacked` is retired (Project#stacking? replaced it) and is dropped on any write.
+      @project.update!(panels: stored.except("unstacked").merge("views" => stored_views.merge(key => view)))
+      redirect_to back
+    end
+
+    # Where a press made on the page goes back to. The page's buttons send `in_place`, and the
+    # redirect names the panel so ProjectsController#show answers Turbo with a stream replacing that
+    # one section; without JavaScript it is an ordinary redirect to the anchor.
+    #
+    # This door still renders nothing: a panel needs everything #show loads, and a second copy of
+    # those loads here is how a panel would come back different from the page's own.
+    #
+    # `files` says a second panel changed: the Files panel's "Recently changed" row leaves out a
+    # browsed folder's files, so entering or leaving the browser view changes it too. The old view is
+    # the layout's answer, never the stored one.
+    #
+    # The editor's buttons send no `in_place`: a stream replacing a panel under a draft would leave
+    # the two disagreeing.
+    def in_place(key, view)
+      return {} unless params[:in_place] == "1"
+
+      browsed = (current_layout.view_for(key) == "browser") != (view == "browser")
+      browsed ? { panel: key, files: "1" } : { panel: key }
+    end
+
+    def view_pair
+      raw = params[:view]
+      return [ nil, nil ] unless raw.is_a?(ActionController::Parameters)
+
+      pairs = raw.to_unsafe_h
+      # Exactly one pair; with two, one would be silently dropped. The value is checked against what
+      # this panel offers (Project::PanelLayout.offered_views), not the global vocabulary.
+      return [ nil, nil ] unless pairs.size == 1
+
+      key, view = pairs.first
+      # `current_layout.order` is the vocabulary, so the door and the document read one list.
+      return [ nil, nil ] unless current_layout.order.include?(key.to_s) && Project::PanelLayout.offered_views(key).include?(view.to_s)
+
+      [ key.to_s, view.to_s ]
+    end
+
+    def stored = @project.panels.is_a?(Hash) ? @project.panels : {}
+
+    def stored_views = stored["views"].is_a?(Hash) ? stored["views"] : {}
   end
 end

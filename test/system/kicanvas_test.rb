@@ -2,8 +2,8 @@ require "application_system_test_case"
 require "support/kicad_fixture"
 
 # KiCanvas actually rendering a KiCad schematic in a real browser (stage 3, S3-2). Everything else
-# about the :kicanvas branch — which extensions reach it, the data attributes — is request-level
-# (test/integration/web/kicanvas_preview_test.rb, cheap
+# about the :kicanvas branch — which extensions reach it, the data attributes, the Schematics
+# panel's membership rule — is request-level (test/integration/web/kicanvas_preview_test.rb, cheap
 # and already covers the backend-neutral parts). What only a browser can see is this file's whole
 # subject: does the vendored module actually load, does it actually parse a real .kicad_sch, and
 # does the CSP (report-only, but this is the check that matters per test/system/README.md) let the
@@ -19,7 +19,7 @@ require "support/kicad_fixture"
 # actually pointed at the real cause: it was never about the SCHEMATIC CONTENT.
 #
 # THE REAL CAUSE, AND WHY THE ROUTE CHANGED (config/routes.rb, files/show.html.erb,
-# kicanvas_controller.js): KiCanvas's FetchFileSystem names a
+# projects/_schematics.html.erb, kicanvas_controller.js): KiCanvas's FetchFileSystem names a
 # fetched file from the URL'S OWN TRAILING EXTENSION, never from its bytes or a Content-Disposition
 # header — confirmed by reading vendor/javascript/kicanvas.js directly (`FetchFileSystem#load_file`
 # takes the basename of the resolved URL; `Project` only calls a fetched thing a "schematic" when

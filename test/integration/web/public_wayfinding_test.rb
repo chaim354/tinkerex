@@ -79,12 +79,13 @@ module Web
       assert_select ".explore-chips a.tag-chip[aria-current]", 1
     end
 
-    test "a build-log photo link is named by its file" do
+    test "a build-log photo link and a photo tile are named by their file" do
       seed = seed_public_project!(@user)
 
       get public_project_path("ada", seed[:project].slug)
       assert_response :success
       assert_select ".entry-photos a.photo-cell[aria-label=?]", seed[:entry_photo].name, 1
+      assert_select ".public-photos a.photo-cell[aria-label=?]", seed[:pic].name, 1
     end
 
     test "every public page's title ends with one separator and the product name" do

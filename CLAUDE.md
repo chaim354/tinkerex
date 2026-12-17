@@ -123,7 +123,7 @@ app's.
 - **Maker layer** — `projects`, `models`, `items`, `inventory_items`, `inventory_transactions`,
   `boms`, `bom_lines`, `suppliers`, `locations`, `collections`, `collection_items`, `tags`,
   `taggings`, `tasks`, `build_log_entries`, `notes`, `sheets`, `calculations`, `print_runs`,
-  `previews`, `file_attachments`, `file_links`, `filing_rules`, `pins`, `shelves`,
+  `previews`, `file_attachments`, `file_links`, `filing_rules`, `pins`, `shelves`, `shelf_groups`,
   `stack_exclusions`, `releases`, `release_files`, `repo_edits`, `connections`, `settings`,
   `addon_states`, `addon_state_revisions`, `addon_files`.
 - **Identity** — `users`, `user_identities`, `devices`.

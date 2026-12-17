@@ -4,13 +4,14 @@
   about widths, and so edit mode can hang a control strip and a ghost state on any panel without
   touching what the panel renders.
 
-  THE BODY IS CAPTURED FIRST. A panel may render NOTHING when it has nothing to show;
+  THE BODY IS CAPTURED FIRST. Photos and Schematics render NOTHING when they have nothing to show;
   on the normal page an empty slot would still occupy a grid cell, so a blank body renders no slot
   at all — exactly the page before slots existed. In edit mode the same blank body renders a
   PLACEHOLDER instead, because a panel that cannot be seen cannot be arranged.
 
   THE DATA ATTRIBUTES ARE THE DRAFT. layout_editor_controller.js reads its state off these slots
   and writes changes back to them; there is no second copy of the layout in the page.
+  `data-view` is present only for a panel that offers views (Project::PanelLayout.offered_views).
 
   Locals: key; extra (passed through to projects/_panel_body).
 
@@ -33,11 +34,13 @@
 <% width = @hub.panel_layout.width_for(key) %>
 <% if @editing %>
   <% hidden = @hub.panel_layout.hidden?(key) %>
+  <% offered = Project::PanelLayout.offered_views(key) %>
   <div class="panel-slot panel--<%= width %><%= " panel-slot--hidden" if hidden %>"
        data-layout-editor-target="slot" data-key="<%= key %>" data-hidden="<%= hidden %>" data-width="<%= width %>"
+       <% if offered.any? %>data-view="<%= @hub.panel_layout.view_for(key) %>"<% end %>
        data-title="<%= @hub.panel_layout.titles[key] %>" data-intro="<%= @hub.panel_layout.intros[key] %>"
        data-always="<%= Project::PanelLayout::ALWAYS.include?(key) %>">
-    <%= render "projects/panel_strip", key: key, hidden: hidden, width: width %>
+    <%= render "projects/panel_strip", key: key, hidden: hidden, width: width, offered: offered %>
     <div class="panel-slot-body" data-layout-editor-target="body">
       <% if body.blank? %>
         <section class="panel panel--placeholder">

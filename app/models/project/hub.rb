@@ -1,11 +1,15 @@
 # Everything the maker's own project page shows ("the hub", docs/invariants/design-system.md),
 # loaded once per request. ProjectsController#show builds one and its templates read it; what only
-# the request can say (the editor flag, the panel `?add=` opens) stays in the controller.
-# Project::Publication is the same idea for the public page.
+# the request can say (the editor flag, which panel a frame or a stream names) stays in the
+# controller. Project::Publication is the same idea for the public page.
 #
-# Every reader is memoised and loads on first use, so a reader's order is its dependencies. Two
+# Every reader is memoised and loads on first use, so a reader's order is its dependencies. Three
 # things here are rules, not arrangements:
 #
+#   * NO ROW OF THE FOLDER LOADS BEFORE THE FOLDERS ON SCREEN ARE DECLARED. #listing calls
+#     FolderListing#shown! first, so only those folders' files share the tile cap. Everything that
+#     decides which folders show (the layout, the open folders) reads `walk`, which loads no row,
+#     and #shown! raises on a late call, so a mistake here is loud.
 #   * A HIDDEN PANEL'S ROWS ARE NOT LOADED. Each panel-only reader asks the layout first and answers
 #     empty, which is also what lets the editor draw a hidden panel as a quiet ghost.
 #   * EVERY THUMBNAIL THE PAGE PAINTS COMES FROM ONE ThumbnailMap CALL (#page_thumbs), because its
@@ -20,34 +24,81 @@ class Project::Hub
 
   attr_reader :project, :user
 
-  # `add` names an on-demand panel to open for this request.
-  def initialize(project, editing: false, add: nil)
+  # `at` is { panel folder id => the folder open in it }, as the URL gave it. `add` names an
+  # on-demand panel to open for this request. `draft` is [panel key, view]: one panel in a view the
+  # editor has chosen and not saved.
+  def initialize(project, editing: false, at: nil, add: nil, draft: nil)
     @project = project
     @user = project.user
     @editing = editing
+    @at = at.is_a?(Hash) ? at : {}
     @add = add
+    @draft = draft
   end
 
-  # Edit mode turns on chrome only; every load is the same, except that the editor hides no empty
-  # panel.
+  # Edit mode turns on chrome only; every load is the same, except that the editor opens no folder
+  # and hides no empty panel.
   def editing? = @editing
 
   # The folder is what the page shows; #attachments stay the file-to-project relation (detach,
   # cover, the missing count). Building this never mints a folder.
-  def listing = @listing ||= project.folder_listing
+  def listing = @listing ||= walk.shown!(shown_dir_ids)
 
-  # The Files section: Loose, then a row per subfolder with its newest files. The maker sees every
-  # folder; Project::Publication builds the same object without the hidden ones.
-  def files = @files ||= Project::FilesSection.new(listing)
+  # The saved layout, with a draft's view laid over it in memory only.
+  def panel_layout
+    @panel_layout ||= if draft_panel
+      saved_layout.with(views: saved_layout.views.merge(draft_panel => @draft.last))
+    else
+      saved_layout
+    end
+  end
 
-  # The saved layout: what the page draws and in what order.
-  def panel_layout = @panel_layout ||= project.panel_layout
+  # The panel a draft names, or nil with no draft. It is the layout's own element, never the
+  # caller's string, so a partial name always comes from the model. Anything other than a panel
+  # offering that view is not found: the only client is the editor's own script.
+  def draft_panel
+    return @draft_panel if defined?(@draft_panel)
 
-  # What the editor calls each panel.
-  def panel_labels = Project::PANEL_LABELS
+    @draft_panel = @draft && begin
+      asked, wanted = @draft
+      key = saved_layout.order.find { |k| k == asked }
+      raise ActiveRecord::RecordNotFound unless key && Project::PanelLayout.offered_views(key).include?(wanted)
 
-  # :rich_text_body avoids a query per entry (page_query_budget_test.rb). Never skipped: the on-demand
-  # rule and the README's live regions read these whatever the Log panel does.
+      key
+    end
+  end
+
+  # What the chooser calls each panel: the fixed labels and each folder's own name.
+  def panel_labels
+    @panel_labels ||= Project::PANEL_LABELS.merge(
+      walk.panel_folder_names.to_h { |id, name| [ Project::PanelLayout.folder_key(id), name ] }
+    )
+  end
+
+  # { panel folder id => [dir ids from the panel's folder down to the open one] }, for each panel
+  # whose `at` names a folder beneath it in the walk. Anything else (stale, foreign, a file, not a
+  # String) leaves the panel at its own folder, never a 404. The editor opens none.
+  def panel_paths
+    @panel_paths ||= if editing?
+      {}
+    else
+      walk.panel_folder_names.keys.each_with_object({}) do |panel_id, out|
+        target = @at[panel_id]
+        path = target.is_a?(String) && walk.walk_path(panel_id, target)
+        out[panel_id] = path if path && path.size > 1
+      end
+    end
+  end
+
+  # Each panel's open folder.
+  def panel_at = @panel_at ||= panel_paths.transform_values(&:last)
+
+  # The Files panel's "Recently changed" row. It leaves out panels that draw no file cells: a hidden
+  # panel takes its files off the page. Decided per panel, never per open folder.
+  def recent_files = @recent_files ||= listing.recent_files(skip: dirs_without_tiles)
+
+  # :rich_text_body avoids a query per entry (page_query_budget_test.rb). Never skipped: the Photos
+  # panel reads these whatever the Log panel does.
   def entries
     @entries ||= project.build_log_entries.includes(:file_attachments, :rich_text_body)
                         .reorder(logged_at: :desc).to_a
@@ -99,6 +150,13 @@ class Project::Hub
 
   # Not silent: the panel says how many left and points at the Trash.
   def missing_attachment_count = live_and_missing_attachments.last.size
+
+  # One repository card per repo Dir in the folder's tree, keyed by node_id.
+  def repo_cards
+    @repo_cards ||= repo_dirs.index_by(&:node_id).transform_values do |dir|
+      RepoCard.for(user:, dir:, root_node: repo_roots[dir.node_id], listing:, capabilities:)
+    end
+  end
 
   # The root's own card, for a project whose folder is itself a working tree: a synthetic Dir of the
   # loose rows and the tree. Git facts only (`readme: false`); the README is its own panel on every
@@ -166,18 +224,28 @@ class Project::Hub
     end
   end
 
-  # One Node::VersionStacks result over every file the Files section draws and every backup, in one
-  # query, when the project stacks (Project#stacking?); with stacking off nothing is stacked.
-  def stacks
-    @stacks ||= Node::VersionStacks.for_records(user, project.stacking? ? (files.rows + listing.backups).map(&:node) : [])
+  def project_models
+    return @project_models if defined?(@project_models)
+
+    @project_models = if panel_layout.visible?("models")
+      project.models_panel(attached_node_ids: attachments.map(&:node_id))
+    end
   end
 
-  # A backup of a file beside it joins that file's stack instead of the Backups row; one that
-  # stacks with nothing stays in Backups. This says which, per folder.
+  # One Node::VersionStacks result over every file a stacking panel draws, in one query. Every
+  # folder beneath a stacking panel goes in, opened or not, so a folder opened with `at` finds its
+  # stacks made; other panels' rows answer "not stacked".
+  def stacks = @stacks ||= Node::VersionStacks.for_records(user, stacking_rows.map(&:node))
+
+  # In a stacking panel a backup of a file beside it joins that file's stack instead of the Backups
+  # group; one that stacks with nothing stays in Backups. This says which, per folder.
   def stacked_backups
     @stacked_backups ||= listing.backups.select { |row| stacks.stacked?(row.node_id) }
                                 .group_by { |row| row.node.parent_node_id }
   end
+
+  # Photos paints every image in the folder at any depth.
+  def photo_rows = @photo_rows ||= Project::Photos.rows(listing:, entries:, page_nodes:)
 
   # The editor's cover picker draws the folder's images.
   def folder_images = @folder_images ||= editing? ? listing.all_rows.select { |row| row.role == "image" } : []
@@ -185,22 +253,18 @@ class Project::Hub
   # The thumbnail union is exactly what this render paints, one term per painting surface.
   # ThumbnailMap.for backfills (creates a preview row and enqueues a render) for every id it is
   # handed, from a bounded budget: an id nothing paints wastes that budget, and a painted id the
-  # union misses spins and ends as a badge. The Files section's tiles go first, each row's visible
-  # five ahead of the rest (FilesSection#rows), because the budget is spent in order. Every backup
-  # is drawn, in the Backups row or in its stack. A Log entry's photos are their own term, only the
-  # live ones (the entry draws a photo only when `page_nodes` has it): they usually sit outside the
-  # folder, so no tile puts them here. The editor's cover picker paints every image in the folder
-  # at any depth, most of which no tile draws (`folder_images` is empty outside the editor). Only a
-  # live cover: a dead id would spend a slot on something that renders nothing.
+  # union misses spins and ends as a badge. The recent row goes first, because the budget is spent
+  # in order and that row tops the Files panel; model covers second. Only a live cover: a dead id would
+  # spend a slot on something that renders nothing.
   def page_thumbs
     @page_thumbs ||= Previews::ThumbnailMap.for(
-      user, tile_ids + entry_photo_ids + folder_images.map(&:node_id) +
+      user, recent_files.map(&:node_id) + model_cover_ids + tile_ids + photo_rows.map(&:node_id) +
             Array(readme_source&.image_node_ids) + (cover_node ? [ project.cover_node_id ] : [])
     )
   end
 
-  # The files whose tiles carry the right-click menu: every tile, not the Log's photos.
-  def menu_node_ids = tile_ids
+  # The files whose tiles carry the right-click menu: the recent row and the tiles, not the photos.
+  def menu_node_ids = (recent_files.map(&:node_id) + tile_ids).uniq
 
   def tasks = @tasks ||= project.tasks.order(:position, :created_at).to_a
 
@@ -228,7 +292,41 @@ class Project::Hub
 
   private
 
+  # The folder before its rows may load. Only what reads the walk may be asked of it here
+  # (`panel_folders`, `panel_folder_names`, `walk_path`, `root_repo?`); #listing is the same object
+  # once the folders on screen are declared.
+  def walk = @walk ||= project.folder_listing
+
   def capabilities = FileLayer.current.capabilities
+
+  def saved_layout
+    @saved_layout ||= project.panel_layout(folders: walk.panel_folders, root_repo: walk.root_repo?)
+  end
+
+  # The open folder of every panel that draws file cells: the folders on screen.
+  def shown_dir_ids
+    @shown_dir_ids ||= (walk.panel_folder_names.keys - untiled_panel_ids).map { |id| panel_paths.fetch(id, [ id ]).last }
+  end
+
+  # The depth-one panels this render draws no file cells for, as node ids off the walk: a folder
+  # panel the maker hid (except in the editor, which draws hidden panels ghosted with their tiles),
+  # and a panel in the browser view. The panel's view decides, never `repo?` alone.
+  def untiled_panel_ids
+    @untiled_panel_ids ||= walk.panel_folder_names.keys.select do |id|
+      key = Project::PanelLayout.folder_key(id)
+      (!editing? && !panel_layout.visible?(key)) || panel_layout.view_for(key) == "browser"
+    end
+  end
+
+  # The Dirs #untiled_panel_ids named, so the recent query can subtract them before its LIMIT and
+  # the version stacks can skip their subtrees.
+  def dirs_without_tiles
+    @dirs_without_tiles ||= begin
+      wanted = untiled_panel_ids.to_set
+      find = ->(dirs) { dirs.flat_map { |d| (wanted.include?(d.node_id) ? [ d ] : []) + find.(d.children) } }
+      find.(listing.tree)
+    end
+  end
 
   def all_attachments = @all_attachments ||= project.file_attachments.order(:position).to_a
 
@@ -236,8 +334,8 @@ class Project::Hub
     @live_and_missing_attachments ||= all_attachments.partition { |a| page_nodes.key?(a.node_id) }
   end
 
-  # Every repo? Dir beneath the folder, at any depth: the release composer's tag picker
-  # (Release::Tags.among).
+  # Every repo? Dir at any depth, as full Dirs: RepoCard needs a repo's own files to find its
+  # README, which FolderListing#repos discards.
   def repo_dirs = @repo_dirs ||= collect_repo_dirs(listing.tree)
 
   def collect_repo_dirs(dirs)
@@ -245,8 +343,7 @@ class Project::Hub
   end
 
   # The repo dirs' own nodes in one batched query, never one per repo: the number of repositories
-  # grows with N (page_query_budget_test.rb). The folder's own node, which the root card reads,
-  # rides the same query.
+  # grows with N (page_query_budget_test.rb). The folder's own node rides the same query.
   def repo_roots
     @repo_roots ||= user.nodes.present
                         .where(node_id: repo_dirs.map(&:node_id) + [ listing.folder_id ].compact, kind: "dir")
@@ -261,14 +358,39 @@ class Project::Hub
     end
   end
 
-  # Every tile the page draws: the Files section's rows, then every backup, in the Backups row or
-  # in its stack.
-  def tile_ids = @tile_ids ||= (files.rows.map(&:node_id) + listing.backups.map(&:node_id)).uniq
+  def stacking_rows
+    skipped = dirs_without_tiles.flat_map(&:subtree_dir_ids).to_set
+    owner = {}
+    listing.tree.each do |dir|
+      key = Project::PanelLayout.folder_key(dir.node_id)
+      next if skipped.include?(dir.node_id) || !panel_layout.stacked?(key)
 
-  # The Log entries' photos that are still live, the ones projects/_log_entry draws.
-  def entry_photo_ids
-    entries.flat_map(&:file_attachments).map(&:node_id).select { |id| page_nodes.key?(id) }
+      stacking_dirs(dir, skipped).each { |id| owner[id] = key }
+    end
+    owner[listing.folder_id] = "attachments" if listing.folder_id && panel_layout.stacked?("attachments")
+    listing.all_rows.select { |row| owner.key?(row.node.parent_node_id) }
+           .reject { |row| row.node_id == readme_row&.node_id }
   end
+
+  # A folder panel's dir and every dir beneath it, less any `skipped`.
+  def stacking_dirs(dir, skipped)
+    [ dir.node_id ] + dir.children.reject { |child| skipped.include?(child.node_id) }
+                         .flat_map { |child| stacking_dirs(child, skipped) }
+  end
+
+  # Tiles are the loose files, each shown folder's own files, and the backups drawn beside them; a
+  # file in a folder nobody opened draws no tile.
+  def tile_ids
+    @tile_ids ||= begin
+      on_screen = shown_dir_ids.to_set.add(listing.folder_id)
+      listing.loose.map(&:node_id) +
+        listing.backups.select { |row| !stacks.stacked?(row.node_id) || on_screen.include?(row.node.parent_node_id) }
+               .map(&:node_id) +
+        shown_dir_ids.flat_map { |id| listing.dir(id)&.files&.map(&:node_id) || [] }
+    end
+  end
+
+  def model_cover_ids = project_models ? project_models.models.filter_map(&:cover_node_id) : []
 
   # The on-demand panel `add` opens for this request, or nil.
   def add_panel
