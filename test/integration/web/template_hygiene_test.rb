@@ -166,22 +166,15 @@ module Web
       @project.file_attachments.create!(user: @user, node_id: "n-stl", role: "model", position: 0)
       @project.file_attachments.create!(user: @user, node_id: "n-bak", role: "laser", position: 1)
       ghost_attachment!(@project, user: @user, node_id: "gone", role: "model", label: "ghost.stl", position: 2)
-      # ONE REPOSITORY INSIDE THE PROJECT'S FOLDER, so a repository's panel renders (S3-1: a working
-      # tree is a folder of the tree, not a group of its own). A dir with a
-      # `.git` marker child under the folder is what marks it — the same argument the `d-laser`
-      # comment two attachments up makes for models/_file_tree.
+      # ONE REPOSITORY INSIDE THE PROJECT'S FOLDER, so a repository's Files row renders its "repo",
+      # Commits and History. A dir with a `.git` marker child under the folder is what marks it —
+      # the same argument the `d-laser` comment two attachments up makes for models/_file_tree.
       folder = project_folder_rows!(@user, @project)
       firmware = @user.nodes.create!(node_id: "d-firmware", name: "firmware", kind: "dir",
                                      parent_node_id: folder.node_id)
       @user.nodes.create!(node_id: "d-firmware-git", name: Library::RepoMetadata::DIR_NAME,
                           kind: "dir", parent_node_id: firmware.node_id)
-      # STAGE 3, S3-2: A README.md NODE, OR projects/_repo_card's readme branch never renders —
-      # without one, `card.readme_note` and `card.readme_html` are both nil and the whole `readme`
-      # `<details>`/note paragraph is skipped. This node has no real storage_path behind it (like every other one
-      # this fixture seeds), so it renders the "README unavailable" line rather than rendered
-      # markdown — still the branch that needs sweeping, and still real coverage: the card itself,
-      # its facts line and its refusal/no-tag wording are exercised by `firmware` having no real
-      # git repository behind it either.
+      # A README inside the repository: a file of its row like any other.
       @user.nodes.create!(node_id: "n-firmware-readme", name: "README.md", kind: "file",
                           parent_node_id: firmware.node_id)
       # STAGE 4, S4-1: A README AT THE FOLDER'S OWN ROOT, or `projects/_readme`'s note branch never renders.
@@ -212,19 +205,15 @@ module Web
                             mtime: 1_000_000_000, size: 5,
                             content_hash: "h-pcb-#{i}", current_version_id: "v-pcb-#{i}")
       end
-      # A FOLDER INSIDE A FOLDER, OR projects/_folder_tile AND _folder_path ARE RENDERED BY NO PAGE
-      # HERE (2026-11-24, click-through panels). Every DEPTH-ONE subfolder is a PANEL, so a folder
-      # tile is reached ONLY from a panel's `children`, and the path bar only once `?at=` opens one
-      # ("project detail (a panel opened)" in `pages`, and its frame request in `frame_pages`).
-      # `d-pcb` stays at its TILES default, so what is swept is the tiles arm; the list arm's folder
-      # rows are `d-models` below.
+      # A FOLDER INSIDE A FOLDER, so the Files section draws a nested file's tile with the sub-line
+      # naming the folder it sits in (projects/_files_row, ProjectsHelper#file_tile_sub).
       gerber_rev = @user.nodes.create!(node_id: "d-pcb-rev-b", name: "rev-b", kind: "dir",
                                        parent_node_id: pcb.node_id)
       @user.nodes.create!(node_id: "n-pcb-rev", name: "driver-rev-b.gtl", kind: "file",
                           parent_node_id: gerber_rev.node_id, mtime: 1_000_000_000, size: 5,
                           content_hash: "h-pcb-rev", current_version_id: "v-pcb-rev")
       # A THIRD DEPTH-ONE FOLDER, holding a file with its next version and a subfolder, so the page
-      # draws a stack tile and a folder tile beside the plain tiles of `d-firmware` and `d-pcb`.
+      # draws a stack tile beside the plain tiles of `d-firmware` and `d-pcb`.
       models_dir = @user.nodes.create!(node_id: "d-models", name: "models", kind: "dir",
                                        parent_node_id: folder.node_id)
       file!("n-models-base", "base.stl", parent_node_id: models_dir.node_id)
@@ -408,7 +397,14 @@ module Web
       # sweep stayed green over the gap; a comment terminator leaked into that branch would have been
       # invisible. `project_folder_rows!` is rows only, no mkdir (§ test_helper), so the listing is
       # available on every leg and the project page renders the card with its editor.
-      project_folder_rows!(@user, @unlisted)
+      unlisted_folder = project_folder_rows!(@user, @unlisted)
+      # THE ROOT'S REPOSITORY CARD AND THE BACKUPS ROW, or projects/_repo_card and
+      # projects/_attachment_group render on no page here: a `.git` marker at the folder's own root
+      # (the card is the root's alone), and a LightBurn backup that stacks with no file beside it
+      # (one that did would join its stack instead of the Backups row).
+      @user.nodes.create!(node_id: "d-unlisted-git", name: Library::RepoMetadata::DIR_NAME, kind: "dir",
+                          parent_node_id: unlisted_folder.node_id)
+      file!("n-unlisted-bak", "lost_backup.lbrn2", parent_node_id: unlisted_folder.node_id)
       # STAGE 4, S4-2: OR projects/_attachments' sweep-note NEVER RENDERS — the populated branch
       # needs both a count and a timestamp. `update_columns`, matching Project::Intake#record_sweep!:
       # no `updated_at` bump, so nothing above re-orders. The autofile-off branch is the other arm
@@ -501,11 +497,7 @@ module Web
     # rendered prose and ERB delimiters cover these; the page-head and fileopen sweeps do not, because
     # a frame carries no page head and its file links are the pane's own `.btn`s.
     def frame_pages
-      { "model detail (pane, frame request)" => [ model_path(@model, file: "n-stl"), "model_stage" ],
-        # projects/panel_frame (2026-11-24, click-through panels): one folder panel for its frame,
-        # what a folder tile or a path-bar link asks for.
-        "project detail (a folder panel, frame request)" =>
-          [ project_path(@project, at: { "d-pcb" => "d-pcb-rev-b" }), "frame-folder-d-pcb" ] }
+      { "model detail (pane, frame request)" => [ model_path(@model, file: "n-stl"), "model_stage" ] }
     end
 
     def pages
@@ -552,9 +544,6 @@ module Web
         "text file new" => new_files_text_file_path,
         "projects index" => projects_path,
         "project detail" => project_path(@project),
-        # ONE PANEL OPENED INTO A SUBFOLDER (2026-11-24, click-through panels): the one page that
-        # reaches projects/_folder_path, the path bar above an opened folder.
-        "project detail (a panel opened)" => project_path(@project, at: { "d-pcb" => "d-pcb-rev-b" }),
         # THE PAGE EDITOR'S OWN RENDER (2026-09-09): the same action with `editing` on, and the ONLY
         # page that reaches projects/_panel_strip, _layout_bar and _layout_drawer. It earns its
         # entry rather than merely filling the coverage assertion: the strip's comment quotes ERB,
@@ -837,7 +826,7 @@ module Web
       "ONE BUTTON, TWO FLOWS",
       "TWO CONTROLS, ONE JOB EACH",
       "THERE IS NO BACK HERE",
-      "BACKUPS COME OUT FIRST",
+      "BACKUPS ARE THEIR OWN ROW",
       "NO HARDCODED CARDS"
     ].freeze
 

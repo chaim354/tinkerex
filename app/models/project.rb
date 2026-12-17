@@ -143,12 +143,7 @@ class Project < ApplicationRecord
   #
   # Not memoized: a memo on a mutable attribute goes stale for a caller that writes `panels` and
   # reads the layout back in the same request, which Projects::PanelsController does.
-  #
-  # `folders:` (Project::FolderListing#panel_folders) defaults to `[]`. A caller that renders folder
-  # panels must pass them, or their keys drop out as stale and the panels vanish. `root_repo:` is FolderListing#root_repo?. `stacks:` is never
-  # passed by a caller, so no page can draw stacks against a different answer than #stacking?.
-  def panel_layout(folders: [], root_repo: false) =
-    Project::PanelLayout.layout_for(overrides: self[:panels], folders:, root_repo:, stacks: stacking?)
+  def panel_layout = Project::PanelLayout.layout_for(overrides: self[:panels])
 
   # The top-level folders left off the public page and the bundle, as folder node ids. Its own
   # column, never part of `panels`: a layout save, a reset and pasted layout text must not be able
@@ -170,7 +165,7 @@ class Project < ApplicationRecord
 
   # The panels a caller may render by key, with tab separators filtered out. The two pages read
   # Layout#groups instead.
-  def visible_panels(folders: []) = panel_layout(folders:).visible.reject { |k| k.start_with?(Project::PanelLayout::TAB_PREFIX) }
+  def visible_panels = panel_layout.visible.reject { |k| k.start_with?(Project::PanelLayout::TAB_PREFIX) }
 
   def archive!
     update!(status: "archived")

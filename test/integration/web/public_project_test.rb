@@ -452,7 +452,7 @@ module Web
     # A FOLDER KEY LEFT IN A STORED LAYOUT IS NO PANEL. Hiding it there does not take its row off,
     # and ordering it does not draw it: which folders a visitor sees is the Publishing tab's alone.
     test "a folder key in the stored layout neither hides nor draws anything" do
-      key = Project::PanelLayout.folder_key(@f[:models].node_id)
+      key = "folder:#{@f[:models].node_id}"
       @project.update!(panels: { "hidden" => [ key ], "order" => [ key, "build_log", "attachments" ] })
 
       get path
@@ -877,17 +877,17 @@ module Web
       make_file!(@user, "base.stl", models, body: "solid base")
       project.build_log_entries.create!(user: @user, body: "Cut the base tonight.",
                                         logged_at: Time.zone.local(2026, 5, 1, 12, 0, 0))
-      # BOTH WIDTHS ARE THE OPPOSITE OF THEIR DEFAULT (Project::PanelLayout.default_width: Files and
-      # build_log are half), so each assertion below fails if the width class is written from the
+      # BOTH WIDTHS ARE THE OPPOSITE OF THEIR DEFAULT (Project::PanelLayout.default_width: Files is
+      # full, build_log half), so each assertion below fails if the width class is written from the
       # default rather than from the maker's own layout.
       project.update!(panels: { "titles" => { "attachments" => "Prints", "build_log" => "Diary" },
                                 "intros" => { "attachments" => "Sliced." },
-                                "widths" => { "attachments" => "full", "build_log" => "full" } })
+                                "widths" => { "attachments" => "half", "build_log" => "full" } })
 
       get public_project_path("ada", project.slug)
 
       assert_response :success
-      assert_select "div.project-panels > div.panel-slot.panel--full > section.files-panel h2", text: "Prints"
+      assert_select "div.project-panels > div.panel-slot.panel--half > section.files-panel h2", text: "Prints"
       assert_select "section.files-panel p.panel-intro", text: "Sliced."
       assert_select "div.panel-slot.panel--full > section.build-log-panel h2", text: "Diary"
       assert_select "div.panel-slot > section.releases-panel", { count: 0 }, "no releases, no slot"

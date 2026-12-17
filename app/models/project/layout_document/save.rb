@@ -17,7 +17,7 @@ class Project::LayoutDocument
       { "order" => panels.map { |e| e["key"] },
         "hidden" => sized.select { |e| e["hidden"] }.map { |e| e["key"] },
         # Widths are written for every panel, defaults included, on purpose: a Save records the
-        # arrangement the maker saw, and a folder added later still falls through to default_width.
+        # arrangement the maker saw, and a panel added later still falls through to default_width.
         # Titles stay sparse for the opposite reason: a maker never chose a default label, so a
         # PANEL_LABELS change must still reach a saved project. Do not unify the two.
         "widths" => sized.to_h { |e| [ e["key"], e["width"] ] },

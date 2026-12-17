@@ -8,9 +8,10 @@
 # query, so the cost is constant in files and folders (page_query_budget_test.rb pins it).
 #
 # FILE_CAP is shared between folders, never spent in name order across the whole folder, or a
-# folder whose files sort late gets none of the budget and reads as empty. #allocate splits it at
-# every level with `.share`, and each Dir's `hidden_count` lets a panel count what the folder
-# really holds. Once the page names the folders on screen (#shown!), only their files share it.
+# folder whose files sort late gets none of the budget and reads as empty. #allocate splits it
+# tree-fair, at every level with `.share`, for the name-ordered listing (`tree`, `loose`,
+# `all_rows`) that README links, Backups, the bundle and releases read. Each Dir's `hidden_count`
+# says how many of its own files that cut left out.
 #
 # A dir is skipped when it is dot-prefixed or build output (Library::BuildOutput), the display
 # rules Node.visible_entries applies (never a scan skip, §14b). A dir with a `.git` marker child is
@@ -21,17 +22,18 @@
 # map (Project::Folders / FilingRule::Lookup) is read only by the sweep, never here.
 #
 # Backups are the one exception to "a section is a real subfolder": a LightBurn/MillMage rescue
-# copy stays where it is on disk but is diverted into the flat `#backups` list, so the panel can
+# copy stays where it is on disk but is diverted into the flat `#backups` list, so a page can
 # fold them into one closed section.
 #
 # `Row#section` is the display path relative to this folder, "" for a loose row, computed once
 # while building the tree. `#path_for` answers for a node outside the folder from the same tree.
 #
 # A page's Files section asks a second question of the same walk (#file_groups, #newest_by_group):
-# each depth-one folder's newest files, ranked in one windowed query. It never loads the
-# name-ordered rows, so it is cut by its own share of FILE_CAP, not by theirs.
+# each depth-one folder's newest files, ranked in one windowed query and sharing one FILE_CAP
+# between the rows, the smallest filled first. It never loads the name-ordered rows, so it is cut
+# by its own share of the cap, not by theirs.
 class Project::FolderListing
-  FILE_CAP = 300   # tiles the panel will render; the rest is a count and a link to the folder
+  FILE_CAP = 300   # files a listing loads, and tiles a Files section draws; the rest is a count
   DIR_CAP  = 500   # dirs the walk will enter; bounds the IN (...) list on SQLite
 
   # One tile/row. `attachment` is nil for a folder file (the folder is the relation); a Linked row
@@ -50,19 +52,6 @@ class Project::FolderListing
   # `hidden_count` is how many of its own files FILE_CAP left out (0 for a hand-built Dir).
   Dir = Data.define(:node_id, :name, :path, :repo?, :children, :files, :hidden_count) do
     def initialize(hidden_count: 0, **fields) = super(hidden_count:, **fields)
-
-    # The files the cap left out anywhere in this subtree: what a panel adds to the files it drew to
-    # count the folder, and the "Showing X of Y" it prints when this is not zero.
-    def subtree_hidden_count = hidden_count + children.sum(&:subtree_hidden_count)
-
-    # Whole-subtree answers, in memory over the tree already built. A repository renders closed
-    # with a browser inside it, so its summary must count the whole repo, not its own files.
-    # Backups are in neither answer, correctly: they are diverted to `#backups`, which the Files
-    # panel renders wherever they sit.
-    def subtree_file_ids = files.map(&:node_id) + children.flat_map(&:subtree_file_ids)
-    # This dir and every dir beneath it — what #recent_files leaves out for a dir it is told to skip.
-    def subtree_dir_ids = [ node_id ] + children.flat_map(&:subtree_dir_ids)
-    def subtree_file_count = files.size + children.sum(&:subtree_file_count)
   end
 
   # A flattened view of `#tree`'s repo dirs: every repository this folder holds, however deep.
@@ -94,52 +83,19 @@ class Project::FolderListing
     # #allocate divides the budget over, each dir appearing once even if `nodes` holds a cycle.
     @walk_children = Hash.new { |h, k| h[k] = [] }
     dir_ids = @folder_id ? collect_dirs(@folder_id) : []
-    # Kept for #recent_files, which asks the same subtree a second, differently ordered question.
+    # Kept for the Files section's question (#tile_counts), which asks the same subtree again.
     @dir_ids = dir_ids
     # The root itself: collect_dirs flags only children, so a project whose folder is the working
     # tree must be asked separately or it shows no repository card.
     @root_repo = @folder_id ? working_tree?(@folder_id) : false
     @dir_ids_set = dir_ids.to_set
-    # Files per walked dir, one GROUP BY: the true counts every panel heading reads, and what
-    # #allocate divides FILE_CAP by.
+    # Files per walked dir, one GROUP BY: what #allocate divides FILE_CAP by, and the section's
+    # file count (`total`).
     @counts = dir_ids.empty? ? {} : files_in(dir_ids).group(:parent_node_id).count
     @total = @counts.values.sum
-    # Rows load on first read, not here, so the page can declare the folders on screen (#shown!)
-    # after building its layout, which needs this walk. nil splits the cap across the whole tree.
-    @shown = nil
-  end
-
-  # The folders this render draws files for, declared before any row loads. A folder panel shows
-  # one folder at a time, so only the shown folders' own files split FILE_CAP; every other folder
-  # loads from a second FILE_CAP, because repository cards, README links, Backups and the
-  # editor's cover picker still read those rows. The project's own folder is always shown. Refuses after a read, which would
-  # change a listing someone already saw.
-  def shown!(dir_ids)
-    raise ArgumentError, "shown! after the rows loaded" if @rows_loaded
-
-    @shown = dir_ids.to_set.intersection(@dir_ids_set)
-    @shown << @folder_id if @folder_id
-    self
   end
 
   def available? = !@folder_id.nil?
-
-  # The newest files anywhere under the folder: one query over the same subtree as `files_in`,
-  # ordered by `updated_at` with `node_id` as tiebreak. Not part of the capped, name-ordered
-  # listing, because the newest files may sort past FILE_CAP. [] without a query when the folder
-  # is unavailable.
-  #
-  # Two kinds of file stay out, both in the query so the limit counts only showable files:
-  #   * `skip:` Dirs from `#tree` whose whole subtree draws no tile on the page.
-  #   * Backups: LightBurn rewrites `<stem>_backup.lbrn2` on every save, so they would crowd the
-  #     row. #backup_names_sql is that rule in SQL.
-  def recent_files(limit = 8, skip: [])
-    dirs = @dir_ids - skip.flat_map(&:subtree_dir_ids)
-    return [] if dirs.empty?
-
-    files_in(dirs).where.not(*backup_names_sql)
-                  .order(updated_at: :desc, node_id: :asc).limit(limit).to_a
-  end
 
   # Is the project's folder itself a working tree? False when the folder is not available.
   def root_repo? = @root_repo
@@ -149,7 +105,7 @@ class Project::FolderListing
     @truncated
   end
 
-  # The walk ran out of DIR_CAP before it ran out of tree — the panel words that differently from
+  # The walk ran out of DIR_CAP before it ran out of tree — the page words that differently from
   # "more files than tiles", since `total` counts only the dirs that were walked.
   def dir_cap_hit? = @dir_cap_hit
 
@@ -168,36 +124,6 @@ class Project::FolderListing
   # { node_id => sentence } for the loose `rows` the next filing pass will leave where they are —
   # Project::LooseFilingNotes, asked for this listing's user.
   def loose_filing_notes(rows) = Project::LooseFilingNotes.for(user: @user, listing: self, rows:)
-
-  # The project folder's own files and how many the cap left out: the root has no Dir to carry a
-  # `hidden_count`. Not `truncated?`, which also reads a cut in folders nobody opened. A backup at
-  # the root counts here though #loose diverts it, because the Files panel draws it in Backups.
-  def loose_total = @folder_id ? @counts.fetch(@folder_id, 0) : 0
-
-  def loose_hidden_count
-    load_rows!
-    loose_total - @loaded.fetch(@folder_id, 0)
-  end
-
-  # The panel layout's vocabulary of folders: `[[node_id, repo?, shelf], …]` for the depth-one
-  # subfolders only. A nested folder renders inside its parent's panel, so its key must never reach
-  # the layout.
-  #
-  # `shelf` is the folder's Shelf::Catalog::Entry by name, or nil. Order: ungrouped folders first
-  # by name, then each group's folders together by group position, so a group's panels are adjacent
-  # by default. A maker's saved order still wins (Project::PanelLayout.stored_order). One memoised query.
-  #
-  # Built off the walk, not `tree`, because the layout is built from this and the rows must not
-  # load before #shown!.
-  def panel_folders
-    depth_one.each_with_index
-             .sort_by { |d, i| e = shelf_entries[d.name]; [ e&.group ? 1 : 0, e&.group_position || 0, e&.group.to_s, i ] }
-             .map { |d, _i| [ d.node_id, @repo_root_ids.include?(d.node_id), shelf_entries[d.name] ] }
-  end
-
-  # node_id => name of each depth-one folder, off the walk like #panel_folders, for a caller that
-  # names the panels before the rows load.
-  def panel_folder_names = depth_one.to_h { |d| [ d.node_id, d.name ] }
 
   # The project folder's own subfolders, by name: `[[node_id, name], …]`. Off the walk, so it
   # loads no row.
@@ -259,25 +185,6 @@ class Project::FolderListing
     dir == @path ? "" : dir.delete_prefix("#{@path}/")
   end
 
-  # The dirs from one walked dir down to another beneath it, both ends included; [from] when equal,
-  # nil when `to_id` is not beneath `from_id` in the walk. Answers before the rows load; a panel's
-  # `?at=` that this cannot place falls back to the panel's own folder rather than a 404. The walk
-  # is a tree (its `seen` set), so the recursion terminates.
-  def walk_path(from_id, to_id)
-    return [ from_id ] if from_id == to_id
-
-    @walk_children[from_id].each do |child|
-      rest = walk_path(child.node_id, to_id)
-      return [ from_id ] + rest if rest
-    end
-    nil
-  end
-
-  # One Dir of the loaded tree by node id, or nil (the folder itself has none: its files are #loose).
-  def dir(node_id) = (@dirs_by_id ||= flatten_dirs(tree).index_by(&:node_id))[node_id]
-
-  def shelf_entries = @shelf_entries ||= Shelf::Catalog.by_name(@user)
-
   # Every backup-flagged Row anywhere in the folder, pulled out of `tree`/`loose`. Each keeps its
   # own `section`, where it really sits, because Backups is a cross-cutting group.
   def backups
@@ -291,7 +198,7 @@ class Project::FolderListing
   def all_rows = @all_rows ||= loose + backups + flatten_files(tree)
 
   # Every node_id this listing holds anywhere. ThumbnailMap/AddonOrigins need this for every tile
-  # the panel can render, backups included.
+  # a page can render, backups included.
   def node_ids = @node_ids ||= all_rows.map(&:node_id)
   def node_id_set = @node_id_set ||= node_ids.to_set
 
@@ -356,26 +263,16 @@ class Project::FolderListing
     @tree_dirs = @folder_id ? build_dirs(@folder_id, by_parent, "") : []
   end
 
-  # The walk's first level, by name: the depth-one folders, which are the page's folder panels.
+  # The walk's first level, by name: the depth-one folders, each a row of the Files section.
   def depth_one = @folder_id ? @walk_children[@folder_id].sort_by { |d| d.name.to_s } : []
 
-  # dir node_id => how many of its own files to load. With nothing declared (#shown! never called),
-  # the folder starts with FILE_CAP and at each dir `.share` splits it between the dir's own files
-  # and each child's subtree, so every level is fair. `dir_ids` is breadth-first, parents before
-  # children, which lets one pass do it.
-  #
-  # Two pots once #shown! was called: the shown folders' own files split one FILE_CAP, and every
-  # other dir shares a second by the tree-fair rule. A shown dir gets nothing from the second pot,
-  # so no dir loads twice.
+  # dir node_id => how many of its own files to load. The folder starts with FILE_CAP and at each
+  # dir `.share` splits it between the dir's own files and each child's subtree, so every level is
+  # fair. `dir_ids` is breadth-first, parents before children, which lets one pass do it.
   def allocate(dir_ids)
     return {} if dir_ids.empty?
-    return spread(dir_ids, { dir_ids.first => @file_cap }, @counts) if @shown.nil?
 
-    shown = dir_ids.select { |id| @shown.include?(id) }
-    own = shown.zip(self.class.share(@file_cap, shown.map { |id| @counts.fetch(id, 0) })).to_h
-    rest = @counts.reject { |id, _| @shown.include?(id) }
-    spread(dir_ids, { dir_ids.first => @file_cap }, rest).each { |id, n| own[id] = own.fetch(id, 0) + n }
-    own
+    spread(dir_ids, { dir_ids.first => @file_cap }, @counts)
   end
 
   # Hands each dir in `grant` its budget and passes it down the walk: a dir's own files (`counts`)

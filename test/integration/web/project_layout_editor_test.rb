@@ -8,10 +8,8 @@ module Web
   class ProjectLayoutEditorTest < ActionDispatch::IntegrationTest
     PASSWORD = "correct horse battery staple".freeze
 
-    # EVERY PANEL IN A SLOT, a folder panel's section one level down in its turbo frame since
-    # 2026-11-24 (click-through panels) — a `slot > section` selector alone drops every folder panel.
-    PANEL_SECTIONS = "div.project-panels > div.panel-slot > section.panel, " \
-                     "div.project-panels > div.panel-slot > turbo-frame.panel-frame > section.panel".freeze
+    # EVERY PANEL IN A SLOT: each is a section directly inside its slot.
+    PANEL_SECTIONS = "div.project-panels > div.panel-slot > section.panel".freeze
 
     setup do
       @user = User.create!(email: "editor-#{SecureRandom.hex(4)}@example.com",
@@ -25,8 +23,8 @@ module Web
 
     def dir!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "dir", parent_node_id: parent, mtime: 1, size: 0)
     def file!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "file", parent_node_id: parent, mtime: 1, size: 3)
-    def models_key = Project::PanelLayout.folder_key(@models.node_id)
-    def order = @project.panel_layout(folders: [ [ @models.node_id, false ] ]).order
+    def models_key = "folder:#{@models.node_id}"
+    def order = @project.panel_layout.order
 
     # --- the edit page ---------------------------------------------------------------------------
 
@@ -49,7 +47,8 @@ module Web
         assert_select "div.panel-slot[data-key=tasks].panel-slot--hidden[data-hidden=true]", 1
         # NO PUBLISH SLOT SINCE 2026-10-26: it is the edit area's Publishing tab, not a panel.
         assert_select "div.panel-slot[data-key=publish], .panel-slot--pinned", 0
-        assert_select "div.panel-slot[data-key=?][data-width=half]", models_key, 1
+        assert_select "div.panel-slot[data-key^='folder:']", { count: 0 }, "a folder is a row of Files, not a slot"
+        assert_select "div.panel-slot[data-key=attachments][data-width=full]", 1
         assert_select "div.panel-slot[data-key=tasks][data-width=half]", 1
         assert_select "aside.layout-drawer[hidden] textarea[data-layout-editor-target=yaml]", 1
         # THE DRAFT IS READ OFF THESE TARGETS (layout_editor_controller.js): drop one and Save posts
@@ -77,7 +76,6 @@ module Web
         assert_select "button[data-action='layout-editor#toggleHidden']", count: 0
         assert_select ".panel-strip-always", 1
       end
-      assert_select "div.panel-slot[data-key=?] .panel-strip button[data-action='layout-editor#toggleHidden']", models_key, 1
       assert_select "div.panel-slot[data-key=tasks] .panel-strip" do
         assert_select "button[data-action='layout-editor#toggleHidden']", 1
         assert_select "button[data-action='layout-editor#width'][data-width=half].active", 1
@@ -90,10 +88,13 @@ module Web
       assert_select "div.panel-slot[data-key=tasks] .panel-strip-handle", 1
     end
 
-    # THE README OF A PROJECT WITH NO FOLDER RENDERS NOTHING (projects/_readme): no README to show and
-    # no door to write one, so it is the panel that exercises the empty slot.
+    # THE README OF A PROJECT WHOSE FOLDER IS GONE RENDERS NOTHING (projects/_readme): no README to
+    # show and no door to write one, so it is the panel that exercises the empty slot. The folder id
+    # names no live dir, which every backend reads the same way: a project with NO folder id would
+    # have one minted by the page on a backend that can make it (chunk_remote), and the README panel
+    # would then draw its "Write a README" door there and nowhere else.
     test "a panel that renders nothing gets a placeholder in edit mode and no slot on the page" do
-      bare = @user.projects.create!(name: "Bare")
+      bare = @user.projects.create!(name: "Bare", folder_node_id: "d-bare-gone")
       get edit_layout_project_path(bare)
       assert_select "div.panel-slot[data-key=readme] section.panel--placeholder h2", text: "README"
 
@@ -121,17 +122,16 @@ module Web
       @project.tasks.create!(user: @user, title: "Cut the base")
       get project_path(@project)
 
-      # EVERY PANEL HALF BY DEFAULT, FILES AND FOLDERS INCLUDED (2026-11-19).
-      assert_select "div.project-panels > div.panel-slot.panel--half > section.attachments-panel", 1
+      # FILES FULL BY DEFAULT, every other panel but the README half.
+      assert_select "div.project-panels > div.panel-slot.panel--full > section.attachments-panel", 1
       assert_select "div.project-panels > div.panel-slot.panel--half > section.tasks-panel", 1
-      assert_select "div.project-panels > div.panel-slot.panel--half > turbo-frame.panel-frame > section.folder-panel", 1
 
       # A STORED WIDTH, THE OPPOSITE OF EACH DEFAULT, so `default_width` alone cannot pass this
       # (found in review: every width above is a default).
-      @project.update!(panels: { "widths" => { "tasks" => "full", "attachments" => "full" } })
+      @project.update!(panels: { "widths" => { "tasks" => "full", "attachments" => "half" } })
       get project_path(@project)
       assert_select "div.project-panels > div.panel-slot.panel--full > section.tasks-panel", 1
-      assert_select "div.project-panels > div.panel-slot.panel--full > section.attachments-panel", 1
+      assert_select "div.project-panels > div.panel-slot.panel--half > section.attachments-panel", 1
       assert_select ".panel-strip", count: 0
       assert_select ".layout-bar", count: 0
       assert_select "details.panel-chooser", count: 0
@@ -145,33 +145,15 @@ module Web
       assert_select "a[href=?]", edit_layout_project_path(@project), 0
     end
 
-    # A PANEL STAYS FULL WHILE IT HOLDS A REPOSITORY (2026-11-19; the Shop manual spec §4): a
-    # folder panel that is a working tree, and Files while the project's folder is one, because the
-    # card and the browser are where half a column stops being usable. Through the real listing — a
-    # `.git` directory node is what makes a folder a working tree (Project::FolderListing) — so a
-    # caller that forgot to hand the layout `root_repo:` goes red here and not only in the unit test.
-    test "a panel holding a repository is full by default, and a plain one beside it half" do
-      firmware = dir!("firmware", @folder.node_id)
-      dir!(".git", firmware.node_id)
-      file!("main.c", firmware.node_id)
-      firmware_key = Project::PanelLayout.folder_key(firmware.node_id)
-
-      get project_path(@project)
-      assert_select "div.panel-slot.panel--full > turbo-frame.panel-frame > section.folder-panel[id=?]", firmware_key, 1
-      assert_select "div.panel-slot.panel--half > turbo-frame.panel-frame > section.folder-panel[id=?]", models_key, 1
-      assert_select "div.panel-slot.panel--half > section.attachments-panel", 1, "the project's folder is no repository yet"
-
+    # A REPOSITORY CHANGES NO WIDTH: Files is full because it holds every folder, whether or not the
+    # project's folder is a working tree, and the editor's slots carry the same answer.
+    test "Files is full whether or not the project's folder is a repository" do
       dir!(".git", @folder.node_id)
       get project_path(@project)
-      assert_select "div.panel-slot.panel--full > section.attachments-panel", 1, "the project's folder is a working tree now"
-      assert_select "div.panel-slot.panel--half > turbo-frame.panel-frame > section.folder-panel[id=?]", models_key, 1
+      assert_select "div.panel-slot.panel--full > section.attachments-panel", 1
 
-      # THE EDITOR'S SLOTS CARRY THE SAME ANSWER (projects/_panel_slot's `data-width`), so a Save
-      # writes `full` for the repository rather than the plain default.
       get edit_layout_project_path(@project)
       assert_select "div.panel-slot[data-key=attachments][data-width=full]", 1
-      assert_select "div.panel-slot[data-key=?][data-width=full]", firmware_key, 1
-      assert_select "div.panel-slot[data-key=?][data-width=half]", models_key, 1
     end
 
     # THE EDITOR IS THE EDIT AREA'S THIRD TAB (2026-10-26; spec 2026-10-26-project-edit-area §3): the
@@ -222,22 +204,23 @@ module Web
       assert_equal "text/plain", response.media_type
       assert_includes response.body, "# Desk Lamp, page layout."
       assert_includes response.body, "- panel: tasks\n  width: full\n  hidden: true\n"
-      assert_includes response.body, "- folder: models\n"
+      refute_includes response.body, "folder:", "the text writes no folder entry"
 
       post yaml_project_layout_path(@project), params: { draft: "not json" }
       assert_response :success
-      assert_includes response.body, "- panel: attachments\n  width: half\n"
+      assert_includes response.body, "- panel: attachments\n  width: full\n"
       refute_includes response.body, "view:", "the text writes no view"
     end
 
     test "parse answers the draft with notes and errors as JSON, 200 either way" do
-      post parse_project_layout_path(@project), params: { yaml: "layout: 1\npanels:\n  - folder: models\n    width: full\n  - folder: enclosure\n" }, as: :json
+      post parse_project_layout_path(@project), params: { yaml: "layout: 1\npanels:\n  - folder: models\n    width: full\n  - panel: tasks\n    width: full\n  - folder: enclosure\n" }, as: :json
 
       assert_response :success
       body = response.parsed_body
       assert_equal [], body["errors"]
-      assert_equal [ "This project has no folder named “enclosure”; that entry was skipped." ], body["notes"]
-      assert_equal "full", body["draft"]["panels"].find { |e| e["key"] == models_key }["width"]
+      assert_equal [ "Folders are rows in Files now; that entry was skipped." ], body["notes"]
+      assert_equal "full", body["draft"]["panels"].find { |e| e["key"] == "tasks" }["width"]
+      assert body["draft"]["panels"].none? { |e| e["key"].start_with?("folder:") }
 
       post parse_project_layout_path(@project), params: { yaml: "layout: 1\npanels:\n  - panel: tsaks\n" }, as: :json
       assert_response :success
@@ -295,7 +278,7 @@ module Web
     # older build may still post one, and a refusal would lose that maker's unsaved layout.
     test "Save writes the whole document as five maps, a draft's `view` ignored, and lands on the page" do
       draft = { layout: 1, panels: [
-        { key: models_key, hidden: false, width: "half", view: "list", title: "Prints", intro: "Sliced." },
+        { key: "build_log", hidden: false, width: "half", view: "list", title: "Prints", intro: "Sliced." },
         { key: "tasks", hidden: true, width: "full" },
         { key: "attachments", hidden: false, width: "full", view: "tiles" }
       ] }
@@ -305,22 +288,26 @@ module Web
       assert_redirected_to project_path(@project)
       assert_equal "Saved the page layout.", flash[:notice]
       panels = @project.reload.panels
-      assert_equal [ models_key, "tasks", "attachments" ], panels["order"].first(3)
+      assert_equal %w[build_log tasks attachments], panels["order"].first(3)
       assert_equal %w[tasks], panels["hidden"]
       assert_equal %w[hidden intros order titles widths], panels.keys.sort, "no `views` map is written"
-      assert_equal "half", panels["widths"][models_key]
+      assert_equal "half", panels["widths"]["build_log"]
       assert_equal "full", panels["widths"]["tasks"]
-      assert_equal({ models_key => "Prints" }, panels["titles"])
-      assert_equal({ models_key => "Sliced." }, panels["intros"])
+      assert_equal({ "build_log" => "Prints" }, panels["titles"])
+      assert_equal({ "build_log" => "Sliced." }, panels["intros"])
       refute_includes panels["order"], "publish"
     end
 
-    test "Save drops a folder key that left the vocabulary, with a notice, and refuses a bad document" do
-      draft = { layout: 1, panels: [ { key: "folder:gone", hidden: false, width: "full" }, { key: "tasks", hidden: true, width: "half" } ] }
+    # A DRAFT HOLDING A FOLDER KEY (an editor tab opened while folders were panels) saves with the
+    # note, and writes no folder key.
+    test "Save skips a draft's folder key with the note, and refuses a bad document" do
+      draft = { layout: 1, panels: [ { key: models_key, hidden: false, width: "full" }, { key: "tasks", hidden: true, width: "half" } ] }
       patch project_panels_path(@project), params: { layout: draft.to_json }
 
       assert_redirected_to project_path(@project)
-      assert_match(/changed on disk/, flash[:notice])
+      assert_includes flash[:notice], "Folders are rows in Files now; that entry was skipped."
+      assert @project.reload.panels.values.flatten.none? { |v| v.to_s.start_with?("folder:") }
+      assert @project.panels["widths"].keys.none? { |k| k.start_with?("folder:") }
       assert_equal %w[tasks], @project.reload.panels["hidden"]
 
       patch project_panels_path(@project), params: { layout: { layout: 1, panels: [ { key: "../etc" } ] }.to_json }
@@ -332,8 +319,8 @@ module Web
       assert_redirected_to edit_layout_project_path(@project)
     end
 
-    # WHICH FOLDERS A VISITOR SEES IS NOT THE LAYOUT'S (Project#hidden_folder_ids). A Save that shows
-    # the folder's panel and a Reset that clears every map must both leave it off the public page:
+    # WHICH FOLDERS A VISITOR SEES IS NOT THE LAYOUT'S (Project#hidden_folder_ids). A Save naming the
+    # folder and a Reset that clears every map must both leave it off the public page:
     # a layout write that touched the column would publish a folder the maker never chose to.
     test "Save and Reset leave the folders left off the public page as they were" do
       @project.update!(hidden_folder_ids: [ @models.node_id ])

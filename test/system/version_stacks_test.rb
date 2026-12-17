@@ -5,7 +5,7 @@ require "application_system_test_case"
 # the server draws; this drives what only a browser does: stack_controller.js showing a row's
 # members or a figure's opened panel and hiding them again, Close handing the focus back, the Pull
 # out button round trip, and the page at 375px with a stack open in the Library's rows, its tiles
-# and a project panel.
+# and a project's Files row.
 #
 # THE STACK'S NAME IS UNDERSCORE-JOINED, narrow_names_test.rb's reason: an underscore is not a break
 # opportunity, so eighty characters are one word whose min-content width is the whole name, the shape
@@ -78,7 +78,7 @@ class VersionStacksTest < ApplicationSystemTestCase
     assert_no_selector "button", text: "Put back"
   end
 
-  test "an opened stack fits a phone in the Library's rows and tiles and in a project panel" do
+  test "an opened stack fits a phone in the Library's rows and tiles and in a project's Files row" do
     page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride",
                                     width: 375, height: 812, deviceScaleFactor: 1, mobile: false)
     visit files_path(folder: @laser.node_id, view: "list")
@@ -93,10 +93,11 @@ class VersionStacksTest < ApplicationSystemTestCase
     assert_no_sideways_scroll "the Library's tiles with a stack open"
 
     visit project_path(@project)
-    find("section[id='#{Project::PanelLayout.folder_key(@laser.node_id)}'] button.stack").click
-    assert_selector ".attachments-grid > .stack-open", visible: true
-    assert_fits ".attachments-grid > .stack-open h3", "the opened stack's name in a panel"
-    assert_no_sideways_scroll "a project panel with a stack open"
+    row = ".files-row[data-folder='#{@laser.node_id}']"
+    find("#{row} button.stack").click
+    assert_selector "#{row} .files-row-tiles > .stack-open", visible: true
+    assert_fits "#{row} .files-row-tiles > .stack-open:not([hidden]) h3", "the opened stack's name in a Files row"
+    assert_no_sideways_scroll "a Files row with a stack open"
     assert_no_console_errors
   ensure
     page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")

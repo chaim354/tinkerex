@@ -49,7 +49,7 @@ module Web
     # --- C3: Loose says why a file stays ---------------------------------------------------------
 
     # MUTATION-CHECKED: making Project::LooseFilingNotes.for answer {} reddens this at the note:
-    # `Expected at least 1 element matching ".attachments-panel .attachment-group .attachment-tile
+    # `Expected at least 1 element matching ".attachments-panel .files-row .attachment-tile
     # .tile-note", found 0.` — and the caption it replaced comes back promising the next scan for a
     # file that can never be filed.
     test "a loose file whose destination is taken says so on its row, and the caption promises nothing for it" do
@@ -62,7 +62,7 @@ module Web
 
       get project_path(project)
 
-      assert_select ".attachments-panel .attachment-group .attachment-tile .tile-note",
+      assert_select ".attachments-panel .files-row[data-folder=loose] .attachment-tile .tile-note",
                     text: "#{design.name}/harbor.svg already exists — rename one to file it."
       assert_select ".attachments-panel p.loose-note", 0
       assert_no_match(/sweep/i, css_select(".attachments-panel").text)

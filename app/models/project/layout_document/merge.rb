@@ -56,7 +56,7 @@ class Project::LayoutDocument
     def failure(message) = Result.new(draft: draft, notes: [], errors: [ message ])
 
     # The merge, shared by both doors. `source` says how an entry names its panel: `:yaml` by
-    # `panel:`/`folder:` (names), `:draft` by `key`. Everything after the key is one code path.
+    # `panel:`, `:draft` by `key`. Everything after the key is one code path.
     def merge(raw_entries, source, base = nil, page: nil)
       notes, errors = [], []
       base_draft = base || draft
@@ -83,7 +83,7 @@ class Project::LayoutDocument
           unknown = raw.keys - (source == :yaml ? %w[tab id] : %w[key kind name])
           errors << "Entry #{n}: a tab takes only a name (“#{unknown.first}” is not allowed)." if unknown.any?
         else
-          unknown = raw.keys - ((source == :yaml ? %w[panel folder] : %w[key]) + ATTRIBUTES + RETIRED_ATTRIBUTES.keys)
+          unknown = raw.keys - ((source == :yaml ? %w[panel] : %w[key]) + ATTRIBUTES + RETIRED_ATTRIBUTES.keys)
           errors << "Entry #{n}: unknown attribute “#{unknown.first}”." if unknown.any?
           retired_attributes(raw, notes) if source == :yaml
         end
@@ -118,16 +118,16 @@ class Project::LayoutDocument
       Result.new(draft: { "layout" => VERSION, "page" => page_out, "panels" => ordered }, notes: notes, errors: errors)
     end
 
-    # `[key, kind]`, with `kind` nil for a panel or a folder — the one place a tab entry is told
+    # `[key, kind]`, with `kind` nil for a panel — the one place a tab entry is told
     # apart from an arrangement entry, so everything after it is one code path.
     def key_from_yaml(raw, n, notes, errors, current, allocate)
       # Before every other check, a retired panel's rule: text this app once exported must apply,
       # so nothing about a block entry is read, its attributes included.
       return retired_block(notes) if raw.key?("block")
+      return retired_folder(notes) if raw.key?("folder")
 
-      named = %w[panel folder tab].select { |k| raw.key?(k) }
-      if named.size > 1
-        errors << "Entry #{n} names more than one of `panel`, `folder` and `tab`; use one."
+      if raw.key?("panel") && raw.key?("tab")
+        errors << "Entry #{n} names both `panel` and `tab`; use one."
         return nil
       end
       if raw.key?("tab")
@@ -150,15 +150,7 @@ class Project::LayoutDocument
         errors << "Entry #{n}: unknown panel “#{key}”."
         return nil
       end
-      if raw.key?("folder")
-        name = raw["folder"].to_s
-        id = @names.key(name)
-        return [ Project::PanelLayout.folder_key(id), nil ] if id && @layout.order.include?(Project::PanelLayout.folder_key(id))
-
-        notes << "This project has no folder named “#{name}”; that entry was skipped."
-        return nil
-      end
-      errors << "Entry #{n} names none of `panel`, `folder` or `tab`."
+      errors << "Entry #{n} names neither `panel` nor `tab`."
       nil
     end
 
@@ -174,16 +166,12 @@ class Project::LayoutDocument
       end
       # A browser that loaded the editor before blocks left may still post one.
       return retired_block(notes) if key.start_with?(RETIRED_BLOCK_PREFIX)
+      # A browser that loaded the editor while folders were panels may still post one.
+      return retired_folder(notes) if key.start_with?(RETIRED_FOLDER_PREFIX)
       return [ key, nil ] if @layout.order.include?(key)
       return retired(key, notes) if RETIRED_PANELS.key?(key)
 
-      if @layout.folder?(key)
-        # A folder renamed on disk mid-edit (share/s3 mint a new dir id on rename) left the
-        # vocabulary between the page render and this Save.
-        notes << "A folder changed on disk while you were editing; its panel keeps its defaults."
-      else
-        errors << "Entry #{n}: unknown panel “#{key}”."
-      end
+      errors << "Entry #{n}: unknown panel “#{key}”."
       nil
     end
 
@@ -206,6 +194,12 @@ class Project::LayoutDocument
     # Skips a `block:` entry the same way: one note, no key.
     def retired_block(notes)
       notes << RETIRED_BLOCK_NOTE unless notes.include?(RETIRED_BLOCK_NOTE)
+      nil
+    end
+
+    # Skips a `folder:` entry the same way: one note, no key.
+    def retired_folder(notes)
+      notes << RETIRED_FOLDER_NOTE unless notes.include?(RETIRED_FOLDER_NOTE)
       nil
     end
 
@@ -308,7 +302,7 @@ class Project::LayoutDocument
       # A tab has no panel label; it is named by what it is ("Entry 4 names the tab a second time").
       return "the tab" if @layout.tab?(key)
 
-      @layout.folder?(key) ? @names.fetch(@layout.folder_id(key), key) : Project::PANEL_LABELS.fetch(key, key)
+      Project::PANEL_LABELS.fetch(key, key)
     end
   end
 end

@@ -74,7 +74,7 @@ class ProjectsController < ApplicationController
     @editing = request.path_parameters[:editing] == "1"
     # Everything the page shows is the hub's to load (Project::Hub); this action hands it what the
     # request asked for and decides what to render.
-    @hub = @project.hub(editing: @editing, at: open_folders, add: params[:add])
+    @hub = @project.hub(editing: @editing, add: params[:add])
     # Upload targets the project's folder; with none available the top bar asks with the chooser
     # rather than guess the root. Quiet (not primary) in the editor, whose one primary is Save
     # (design-system.md rule 13).
@@ -85,12 +85,6 @@ class ProjectsController < ApplicationController
     # A one-shot render hint from Projects::ScansController, in the URL rather than the session so
     # the reload drops it.
     @scan_started = params[:scanning] == "1"
-
-    if (@frame_key = frame_panel_key)
-      # A template, not a partial, so it renders in layouts/turbo_rails/frame, whose real <head>
-      # lets Turbo record the promoted visit; otherwise Back shows the wrong folder.
-      render :panel_frame
-    end
   end
 
   def new
@@ -154,23 +148,6 @@ class ProjectsController < ApplicationController
 
     project.errors.add(:base, DEMO_PUBLISH_REFUSAL)
     false
-  end
-
-  # `?at[<panel id>]=<node id>`: each panel's open folder, as a plain Hash for the hub. Anything
-  # that is not a set of pairs opens none.
-  def open_folders
-    raw = params[:at]
-    raw.to_unsafe_h if raw.is_a?(ActionController::Parameters)
-  end
-
-  # The folder panel a Turbo Frame request names (a folder tile or path-bar link), or nil for the
-  # whole page. The header is matched against each panel's frame id, so the key that reaches
-  # `render` is the layout's own element. The editor never gets one.
-  def frame_panel_key
-    id = turbo_frame_request_id
-    return if @editing || id.blank?
-
-    @hub.panel_layout.visible.find { |k| @hub.panel_layout.folder?(k) && helpers.panel_frame_id(k) == id }
   end
 
   # `cover_clear` is not a column, so it is read here rather than permitted (permitting it would

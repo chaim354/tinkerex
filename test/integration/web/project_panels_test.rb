@@ -28,17 +28,18 @@ module Web
                           parent_node_id: models.node_id, size: 10, mtime: 1_000_000_000)
       @user.nodes.create!(node_id: "f-main", name: "main.c", kind: "file",
                           parent_node_id: firmware.node_id, size: 10, mtime: 1_000_000_000)
-      [ Project::PanelLayout.folder_key("d-models"), Project::PanelLayout.folder_key("d-firmware") ]
     end
 
     # --- a stored layout that names views ---------------------------------------------------------
 
-    # A ROW SAVED WHILE PANELS HAD VIEWS still holds `panels["views"]`, and nothing rewrites it. The
-    # page and the editor both ignore it: every panel draws tiles, the working tree included, no
-    # panel offers a view button, and Files and a folder panel still draw their version stacks
-    # (Project::PanelLayout.stacks?, by key).
+    # A ROW SAVED WHILE PANELS HAD VIEWS still holds `panels["views"]` (folder keys among them), and
+    # nothing rewrites it. The page and the editor both ignore it: the Files section draws tiles in
+    # every row, the working tree's included, offers no view button, and draws version stacks in
+    # Loose and in a folder's row alike.
     test "a stored list and browser view draw tiles, stacks and no view buttons, on the page and in the editor" do
-      models, firmware = seed_folders!
+      seed_folders!
+      models = "folder:d-models"
+      firmware = "folder:d-firmware"
       # A FILE AND ITS NEXT VERSION, in the models folder and loose at the project folder's root, so
       # each of the two kinds of panel that stacks has a stack to draw.
       @user.nodes.create!(node_id: "f-base-v2", name: "base v2.stl", kind: "file",
@@ -52,13 +53,12 @@ module Web
         get path
         assert_response :success
 
-        assert_select "section.folder-panel[id=?] .attachments-grid .attachment-tile .grid-name", firmware, { text: "main.c" },
+        assert_select ".files-row[data-folder=d-firmware] .files-row-tiles .attachment-tile .grid-name", { text: "main.c" },
                       "the working tree draws its file as a tile at #{path}"
-        assert_select "section.folder-panel[id=?] .attachments-grid .stack-item", models, { count: 1 },
-                      "the models panel draws base.stl and its next version as one stack at #{path}"
-        assert_select "section#attachments .attachment-group .attachments-grid .stack-item", { count: 1 },
-                      "Files draws the loose lamp.stl and its next version as one stack at #{path}"
-        assert_select "section#attachments .attachments-grid", { minimum: 1 }, "Files draws tiles at #{path}"
+        assert_select ".files-row[data-folder=d-models] .files-row-tiles .stack-item", { count: 1 },
+                      "the models row draws base.stl and its next version as one stack at #{path}"
+        assert_select "section#attachments .files-row[data-folder=loose] .files-row-tiles .stack-item", { count: 1 },
+                      "Loose draws lamp.stl and its next version as one stack at #{path}"
         assert_select ".repo-browser, [data-controller~=filebrowser]", { count: 0 }, "no column browser at #{path}"
         assert_select "input[name^='view['], [data-view]", { count: 0 }, "no view button at #{path}"
         assert_select ".panel-head .view-toggle", { count: 0 }, "no panel head holds a toggle at #{path}"

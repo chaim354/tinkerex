@@ -501,11 +501,10 @@ class ShellTest < ApplicationSystemTestCase
     # 2026-09-06; there is no panel there to render them.)
     pcb_dir = gerber_dir!(name: "pcb", parent_node_id: folder.node_id)
     gerbers = write_gerber_set!(stem: "shell-sweep", parent_node_id: pcb_dir.node_id)
-    # A REPOSITORY IN THE PROJECT FOLDER, so the project page carries a repository panel at 375px:
-    # a DEPTH-ONE subfolder of the project folder is its own `section.folder-panel`, drawn as tiles
-    # like any folder. ROWS ONLY — nothing here needs the port. `pcb` above is the other one: two
-    # folder panels sit on this page, which is also what puts two folder ROWS in the chooser the loop
-    # opens.
+    # A REPOSITORY IN THE PROJECT FOLDER, so the project page's Files section carries a repository
+    # row at 375px: a DEPTH-ONE subfolder of the project folder is a `.files-row` with its tiles,
+    # and a repository's head adds "repo", Commits and History. ROWS ONLY — nothing here needs the
+    # port. `pcb` above is the other one: two folder rows sit on this page.
     repo_dir = @user.nodes.create!(node_id: SecureRandom.uuid, name: "firmware", kind: "dir",
                                    parent_node_id: folder.node_id)
     @user.nodes.create!(node_id: SecureRandom.uuid, name: Library::RepoMetadata::DIR_NAME,
@@ -613,7 +612,7 @@ class ShellTest < ApplicationSystemTestCase
       # 2026-09-08: THE FOLDER PANELS, THE SAME GATE-ON-A-PATH ARGUMENT ONCE MORE. A fixture whose
       # subfolders stopped resolving would leave this sweep measuring a project page with no folder
       # panel on it and reporting nothing.
-      saw_folder_panels = false
+      saw_folder_rows = false
       # STAGE 4, S4-8: THE SAME GATE-ON-A-PATH ARGUMENT AGAIN, TWICE. The plan for this slice
       # proposed these two as bare `if`s "because the paths are literals in the same list" — so
       # are the folder view and the preview above, and both carry a flag for the reason this file
@@ -678,32 +677,31 @@ class ShellTest < ApplicationSystemTestCase
           previewed = true
         end
         if path == project_path(project)
-          # STAGE 5, THE FOLDER PANELS (2026-09-08): every DEPTH-ONE subfolder of the project folder
-          # is its own `section.folder-panel` on this page — `firmware` and `pcb` here — each with a
-          # heading, a path link, a count and, for a repository, Commits and History in its head.
-          # That head is the widest row a folder panel asks a 375px viewport to lay out, and it is
-          # markup no other page in this sweep carries, so its absence must be a failure rather than a quieter
-          # test. `minimum: 2` rather than a literal for the reason `count:` is derived below: the
-          # number of panels is the number of folders this fixture happens to hold.
-          assert_selector "section.folder-panel", minimum: 2
-          assert_selector "section.folder-panel .panel-head a.linkbtn", text: "Commits", minimum: 1
-          saw_folder_panels = true
+          # THE FILES SECTION'S ROWS: every DEPTH-ONE subfolder of the project folder is a
+          # `.files-row` on this page — `firmware` and `pcb` here — each with its name linked, a
+          # count and, for a repository, "repo", Commits and History in its head. That head is the
+          # widest line a row asks a 375px viewport to lay out, and it is markup no other page in
+          # this sweep carries, so its absence must be a failure rather than a quieter test.
+          # `minimum: 2` rather than a literal: the number of rows is the number of folders this
+          # fixture happens to hold.
+          assert_selector ".attachments-panel .files-row", minimum: 2
+          assert_selector ".files-row-head a.linkbtn", text: "Commits", minimum: 1
+          saw_folder_rows = true
           # STAGE 4, S4-1: the hero is ON this page, or the overflow check above measured the
           # no-cover branch and said nothing about its layout.
           assert_selector ".project-hero img.project-hero-img"
-          # SLICE 6: THE HUB'S HEAD AND ITS RECENT ROW, both new markup. The cover now sits BESIDE the
-          # name with Edit after it (the ⋯ menu that followed went behind Edit, 2026-10-26), and the
-          # Files panel opens on a row of the folder's newest files — each laid out at 375px, and
+          # THE HUB'S HEAD AND THE FILES ROWS. The cover sits BESIDE the name with Edit after it, and
+          # Files opens on a row per folder of its newest files — each laid out at 375px, and
           # measured against the page's CLIENT width (the model strip's rule below: CI's Linux Chrome
           # draws a scrollbar the Mac's does not).
           assert_selector ".project-head .page-title > .project-hero img.project-hero-img"
           assert_selector ".project-head a.edit-link", visible: true
-          assert_selector ".attachments-panel .recent-files .attachment-tile", minimum: 1
+          assert_selector ".attachments-panel .files-row .attachment-tile", minimum: 1
           right = page.evaluate_script(
-            "Math.max.apply(null, Array.from(document.querySelectorAll('.project-head, .project-head *, .recent-files, .recent-files *'))" \
+            "Math.max.apply(null, Array.from(document.querySelectorAll('.project-head, .project-head *, .files-row-head, .files-row-head *, .files-row-tiles'))" \
             ".map(function (el) { return el.getBoundingClientRect().right }))")
           client = page.evaluate_script("document.documentElement.clientWidth")
-          assert_operator right, :<=, client, "the hub's head or recent row runs past the page at 375px (right edge #{right}, client width #{client})"
+          assert_operator right, :<=, client, "the hub's head or a Files row runs past the page at 375px (right edge #{right}, client width #{client})"
           # SLICE 6: "+ ADD PANEL", OPEN. This project holds no task, log entry or sheet, so the head
           # carries the menu, and its list is the one thing here a scroll check cannot see: it hangs
           # from the summary's right edge, so a summary that wraps to the head's left would push it
@@ -729,12 +727,10 @@ class ShellTest < ApplicationSystemTestCase
           opened_readme = true
           # THE PAGE EDITOR, AT PHONE WIDTH (2026-09-09): the strip is the widest thing a project
           # page asks a 375px viewport to lay out — a handle, two arrows, an eye, two segmented
-          # controls and the pencil, all on one wrapping flex row per panel. `count:` is derived
-          # from PANELS plus this project's folders, because edit mode renders the WHOLE order.
+          # controls and the pencil, all on one wrapping flex row per panel. `count:` is PANELS,
+          # because edit mode renders the WHOLE order; a folder is a row of Files, never a slot.
           visit edit_layout_project_path(project)
-          folder_rows = @user.nodes.where(parent_node_id: folder.node_id, kind: "dir").count
-          assert_operator folder_rows, :>=, 2, "the strips need folder panels to list"
-          assert_selector "div.panel-slot .panel-strip", count: Project::PANELS.size + folder_rows
+          assert_selector "div.panel-slot .panel-strip", count: Project::PANELS.size
           # "Save layout" since the three edit tabs name their submits (UX audit C6).
           assert_selector ".layout-bar input[type=submit][value='Save layout']"
           opened_panels = true
@@ -805,7 +801,7 @@ class ShellTest < ApplicationSystemTestCase
         no_sideways_scroll.call(path)
       end
       assert launched_gerber, "the sweep never launched the Gerber viewer, so its overflow check measured a poster"
-      assert saw_folder_panels, "the sweep never reached a folder panel, so its head was never laid out at 375px"
+      assert saw_folder_rows, "the sweep never reached a Files row, so its head was never laid out at 375px"
       assert previewed, "the sweep never visited the preview, so its overflow check measured nothing"
       assert opened_readme, "the sweep never opened the README editor, so its overflow check measured a closed summary"
       assert opened_panels, "the sweep never reached the page editor, so the control strips were never laid out at 375px"

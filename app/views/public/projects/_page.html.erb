@@ -182,7 +182,7 @@
   2026-10-26 — the visitor's page never rendered Publish either way).
 %>
 <%= render layout: "projects/panel_groups",
-           locals: { groups: pub.layout.groups(pub.visible_panels), layout: pub.layout } do |key| %>
+           locals: { groups: pub.layout.groups(pub.visible_panels) } do |key| %>
   <% body = capture do %>
     <% if key == "wiring" %>
       <% if pub.connections.any? %>

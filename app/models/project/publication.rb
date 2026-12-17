@@ -40,23 +40,19 @@ class Project::Publication
   def files = @files ||= Project::FilesSection.new(listing, hidden: project.hidden_folder_ids)
 
   # The owner's panel layout, honoured for a visitor. Delegated rather than recomputed, so the
-  # maker's page and a visitor's cannot disagree about the arrangement or which fixed panels are
-  # hidden. Which folders a visitor sees is not the layout's: see #visible_panels.
+  # maker's page and a visitor's cannot disagree about the arrangement or which panels are hidden.
+  # Which folders a visitor sees is not the layout's: see #files.
   #
   # Which panels have a public face is the template's question: public/projects/_page.html.erb's
   # partial map, whose absent keys define "private only".
   #
   # One memoised layout per page, so the page, the manifest, the feed and the CSV cannot disagree
-  # about an arrangement. It must know the folders and whether the root is a repository, or the
-  # totality rule would silently drop those panels from the visitor's page.
-  def layout = @layout ||= project.panel_layout(folders: listing.panel_folders, root_repo: listing.root_repo?)
+  # about an arrangement.
+  def layout = @layout ||= project.panel_layout
 
-  # The layout's order, tabs kept, minus the panels the layout hides. A folder key yields nothing:
-  # a folder is a row of the Files section, and which ones a visitor sees is the Publishing tab's
-  # (Project#hidden_folder_ids), never the layout's.
-  def visible_panels
-    @visible_panels ||= layout.order.reject { |key| layout.folder?(key) || layout.hidden?(key) }
-  end
+  # The layout's order, tabs kept, minus the panels the layout hides. Folders are rows of the Files
+  # section, and which ones a visitor sees is the Publishing tab's (Project#hidden_folder_ids).
+  def visible_panels = @visible_panels ||= layout.visible
 
   # Step one of the README: read and parse, so `#thumbs` can fold its image regions into the page's
   # one thumbnail query. `defined?` because nil (no README) is a real answer.
@@ -176,7 +172,6 @@ class Project::Publication
   end
 
   # Whether one panel has a public face, asked by the documents beside the page (the feed, the
-  # bundle manifest, the BOM CSV). A panel the maker hid must be hidden from those too. It reads
-  # #visible_panels, so a folder key, which is no panel on this page, answers false.
+  # bundle manifest, the BOM CSV). A panel the maker hid must be hidden from those too.
   def panel_visible?(key) = visible_panels.include?(key.to_s)
 end

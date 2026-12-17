@@ -1,8 +1,7 @@
 require "test_helper"
 
 # Project::Hub is everything the maker's project page shows, loaded on first use. These pin its
-# three rules (no folder row loads before the folders on screen are declared, a hidden panel's rows
-# are not loaded, one ThumbnailMap call) and what each of the request's options does to it. What the
+# two rules (a hidden panel's rows are not loaded, one ThumbnailMap call) and what each of the request's options does to it. What the
 # page then draws from it is the integration suite's (project_page_test.rb and its neighbours).
 class Project::HubTest < ActiveSupport::TestCase
   setup do
@@ -53,54 +52,33 @@ class Project::HubTest < ActiveSupport::TestCase
     refute_same hub, @project.hub, "the hub memoises a request's reads; the accessor must not hold one"
   end
 
-  # FolderListing#shown! raises once a row has loaded, so reaching `listing` after each of these is
-  # the proof that none of them loaded one.
-  test "what decides which folders show loads no folder row, so the listing can still declare them" do
+  # THE FILES SECTION IS EVERY FOLDER, over the hub's own listing: the maker hides nothing.
+  test "files is the Files section over the hub's listing, every folder in it" do
     models = dir!("models")
-    deep = dir!("deep", parent: models)
-    file!("a.stl", parent: deep)
-    hub = @project.hub(at: { models.node_id => deep.node_id })
-
-    hub.panel_layout
-    hub.panel_labels
-    hub.panel_paths
-    hub.panel_at
-
-    assert_nothing_raised { hub.listing }
-    assert_equal %w[a.stl], hub.listing.dir(deep.node_id).files.map { |row| row.node.name }
-  end
-
-  test "a reader that needs rows declares the folders on screen first, whichever is asked first" do
-    models = dir!("models")
-    file!("a.stl", parent: models)
+    file!("a.stl", parent: dir!("deep", parent: models))
     file!("loose.png")
+    @project.update!(hidden_folder_ids: [ models.node_id ])
+    hub = @project.hub
 
-    %i[recent_files stacks page_nodes page_thumbs repo_cards root_card readme_row absent_panels].each do |reader|
-      hub = @project.hub
-      hub.public_send(reader)
-      assert_equal %w[a.stl], hub.listing.dir(models.node_id).files.map { |row| row.node.name }, "#{reader} asked first"
-    rescue ArgumentError => e
-      flunk "#{reader} asked first: #{e.message}"
-    end
+    assert_instance_of Project::FilesSection, hub.files
+    assert_same hub.files, hub.files
+    assert_equal %w[loose.png], hub.files.loose.rows.map { |row| row.node.name }
+    assert_equal [ [ "models", %w[a.stl] ] ], hub.files.folders.map { |f| [ f.name, f.rows.map { |r| r.node.name } ] },
+                 "a folder hidden from visitors is still the maker's"
   end
 
-  test "at opens the folder a panel names, and anything else leaves the panel at its own folder" do
+  # STACKING IS THE PROJECT'S ONE SETTING: on, the section's rows and every backup are stacked in one
+  # result; off, nothing is, whatever the files are named.
+  test "stacks are made over the section's rows and the backups only while the project stacks" do
     models = dir!("models")
-    deep = dir!("deep", parent: models)
-    file = file!("a.stl", parent: models)
-    elsewhere = @user.nodes.create!(node_id: SecureRandom.uuid, name: "Elsewhere", kind: "dir", mtime: 1, size: 0)
+    file!("lid v1.stl", parent: models)
+    file!("lid v2.stl", parent: models)
+    file!("lid_backup.lbrn2", parent: models)
 
-    hub = @project.hub(at: { models.node_id => deep.node_id })
-    assert_equal({ models.node_id => [ models.node_id, deep.node_id ] }, hub.panel_paths)
-    assert_equal({ models.node_id => deep.node_id }, hub.panel_at)
-
-    [ "gone", file.node_id, elsewhere.node_id, models.node_id, [ deep.node_id ], nil ].each do |target|
-      assert_empty @project.hub(at: { models.node_id => target }).panel_at, "at #{target.inspect}"
-    end
-    assert_empty @project.hub(at: "junk").panel_at
-    assert_empty @project.hub.panel_at
-    assert_empty @project.hub(editing: true, at: { models.node_id => deep.node_id }).panel_at,
-                 "the editor opens no folder"
+    @project.update!(stack_versions: true)
+    assert_equal 1, @project.hub.stacks.stacks.size
+    @project.update!(stack_versions: false)
+    assert_empty @project.hub.stacks.stacks
   end
 
   # The gates the editor's ghost panels depend on: there a hidden panel is drawn, so its reader is
@@ -168,7 +146,7 @@ class Project::HubTest < ActiveSupport::TestCase
     assert_nil @project.reload.hub.cover_node
   end
 
-  test "every thumbnail the page paints comes from one ThumbnailMap call, the recent row first" do
+  test "every thumbnail the page paints comes from one ThumbnailMap call, the section's tiles first" do
     picture = file!("photo.png")
     model = file!("part.stl", parent: dir!("models"))
     calls = []
@@ -181,16 +159,15 @@ class Project::HubTest < ActiveSupport::TestCase
       hub.page_thumbs
 
       assert_equal 1, calls.size
-      assert_equal hub.recent_files.map(&:node_id), calls.first.first(hub.recent_files.size)
+      assert_equal hub.files.rows.map(&:node_id), calls.first.first(hub.files.rows.size)
     end
     assert_includes calls.first, picture.node_id
     assert_includes calls.first, model.node_id
   end
 
-  # A LOG PHOTO USUALLY LIVES OUTSIDE THE FOLDER, and a picture in a browsed folder is drawn by no
-  # tile, so neither reaches the union through the tiles: each has its own term. Only the live
-  # entry photo, since a dead one is drawn by nothing; the editor's cover picker only in the editor.
-  test "the union holds the Log's live photos and, in the editor, every image in the folder" do
+  # A LOG PHOTO USUALLY LIVES OUTSIDE THE FOLDER, so no tile puts it in the union: it has its own
+  # term. Only the live entry photo, since a dead one is drawn by nothing.
+  test "the union holds the Log's live photos, every tile, and, in the editor, every image in the folder" do
     outside = @user.nodes.create!(node_id: SecureRandom.uuid, name: "bench.jpg", kind: "file",
                                   mtime: 1, size: 5, content_hash: "h-bench")
     gone = @user.nodes.create!(node_id: SecureRandom.uuid, name: "old.jpg", kind: "file",
@@ -200,9 +177,6 @@ class Project::HubTest < ActiveSupport::TestCase
     entry.file_attachments.create!(user: @user, node_id: gone.node_id, role: "image")
     models = dir!("models")
     deep = file!("render.png", parent: dir!("deep", parent: models))
-    # A panel the maker hid draws no tile and leaves the recent row, so outside the editor nothing
-    # paints it.
-    @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(models.node_id) ] })
     calls = []
     real = Previews::ThumbnailMap.method(:for)
 
@@ -214,15 +188,17 @@ class Project::HubTest < ActiveSupport::TestCase
     page, editor = calls
     assert_includes page, outside.node_id, "the Log's photo is painted on the page"
     refute_includes page, gone.node_id, "a dead photo is drawn by nothing"
-    refute_includes page, deep.node_id, "no tile and no picker draws it outside the editor"
-    assert_includes editor, deep.node_id, "the editor draws it"
+    assert_includes page, deep.node_id, "a file in a nested folder is a tile in its top folder's row"
+    assert_includes editor, deep.node_id, "and the editor's cover picker draws it"
   end
 
-  test "the files that carry the right-click menu are the recent row and the tiles, once each" do
+  test "the files that carry the right-click menu are every tile, backups included, once each" do
     loose = file!("loose.stl")
+    nested = file!("part.stl", parent: dir!("deep", parent: dir!("models")))
+    backup = file!("box_backup.lbrn2")
     hub = @project.hub
 
-    assert_includes hub.menu_node_ids, loose.node_id
+    assert_equal [ loose.node_id, nested.node_id, backup.node_id ].sort, hub.menu_node_ids.sort
     assert_equal hub.menu_node_ids.uniq, hub.menu_node_ids
   end
 end

@@ -1,5 +1,4 @@
-# The YAML a maker copies out of the editor: a draft as text, folders by name and the cover by
-# path, never node ids, and anything it cannot name said in the header.
+# The YAML a maker copies out of the editor: a draft as text, the cover by path, never a node id, and anything it cannot name said in the header.
 #
 # Nested inside `class Project::LayoutDocument`, not `module Project::LayoutDocument::…`: the
 # methods read the document's constants by bare name, and constant lookup is lexical.
@@ -16,16 +15,7 @@ class Project::LayoutDocument
           out["id"] = e["key"].delete_prefix(Project::PanelLayout::TAB_PREFIX) unless new_key?(e["key"])
           next out
         end
-        if @layout.folder?(e["key"])
-          # Total: a folder gone between the two reads has no name, and is left out of the text
-          # rather than raising on every editor render.
-          name = @names[@layout.folder_id(e["key"])]
-          next unless name
-
-          out["folder"] = name
-        else
-          out["panel"] = e["key"]
-        end
+        out["panel"] = e["key"]
         out["title"] = e["title"] if e["title"]
         out["intro"] = e["intro"] if e["intro"]
         out["width"] = e["width"]

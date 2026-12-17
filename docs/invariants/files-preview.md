@@ -876,8 +876,8 @@ truncation banner and the pager count rows the page never renders.
 ## Version stacks are a DISPLAY grouping, computed on every read
 
 `Node::VersionStacks` groups a folder's versions, backups and copies of one part into one figure; its
-header holds the rule and `version_stacks_test.rb` pins it. The Library's rows and tiles, a project's
-Files and folder panels, and Search's Files group draw it. Six things not to undo:
+header holds the rule and `version_stacks_test.rb` pins it. The Library's rows and tiles, the rows of
+a project's Files section, and Search's Files group draw it. Six things not to undo:
 
 - **Nothing about a stack is stored but a pull-out.** A stack is recomputed from `nodes` on every
   read, so a rename regroups at once and `nodes` gains no column; `StackExclusion` is keyed by
@@ -890,8 +890,10 @@ Files and folder panels, and Search's Files group draw it. Six things not to und
 - **Constant in N, on all three pages** (`page_query_budget_test.rb`'s three stacked probes): the
   members a paged folder left out are ONE query (`Library::Listing#rows_beyond_page`), and every per-row read
   (stat_all, thumbnails, notes, addon origins) is asked about the page's rows and those members in the
-  same one call. The project page groups the listing's rows in memory and asks one query for the
-  pull-outs (`Node::VersionStacks.for_records`); Search's Files group is five queries.
+  same one call. The project page groups the Files section's rows and the backups in memory and asks
+  one query for the pull-outs (`Node::VersionStacks.for_records`); Search's Files group is five
+  queries. On the project page a stack is one figure of its row, and counts as one of the five a
+  row shows before "Show all" (`ProjectsHelper#stack_figures`).
 - **A stack opens in place.** Its row's name or its figure is a BUTTON (`stack_controller.js`), never
   a link and never a selection item: its members are drawn, hidden, beside it, each the row or card a
   file standing alone would be, so Details, the file menu, the poll and the row actions keep working
@@ -901,15 +903,15 @@ Files and folder panels, and Search's Files group draw it. Six things not to und
   Settings (`SettingsController#update`) and read directly by the Library and Search. A project's own
   choice is `projects.stack_versions`, NULLABLE: NULL follows the account, and the Edit page's "Use my
   default" posts blank to mean it. `Project#stacking?` resolves the two — never `stack_versions?`,
-  ActiveRecord's query method, which reads NULL as false — and a panel asks only `Layout#stacked?`, so
-  no panel reads either column. Which panels CAN stack is `Project::PanelLayout.stacks?`, by key: Files
-  and every folder panel, the panels that draw file tiles (`panel_layout_test.rb` pins it). There is no per-panel switch, `panels` key, checkbox or cookie: a
-  stored per-panel key is ignored and dropped by the next layout write, and `?stacks=` is inert. A
-  switch on one page would be two answers to one question.
-- **A backup that stacks leaves the Backups group.** The project page diverts LightBurn and MillMage
-  rescue copies into the Files panel's Backups group; in a stacking panel a backup that stacks with a
-  file beside it is drawn in that stack instead, and one that stacks with nothing stays in Backups
-  (`Project::Hub#stacks`). A file draws once.
+  ActiveRecord's query method, which reads NULL as false — and the project page asks it once, in
+  `Project::Hub#stacks`; the layout carries no stacking flag. There is no per-panel or per-row
+  switch, `panels` key, checkbox or cookie: a stored per-panel key is ignored and dropped by the next
+  layout write, and `?stacks=` is inert. A switch on one page would be two answers to one question.
+- **A backup that stacks leaves the Backups row.** The project page diverts LightBurn and MillMage
+  rescue copies into the Files section's closed Backups row; when the project stacks, a backup that
+  stacks with a file beside it is drawn in that stack, in its folder's row
+  (`ProjectsHelper#stack_figures`, over the row's `dir_ids`), and one that stacks with nothing stays
+  in Backups (`Project::Hub#stacks`). A file draws once.
 
 ## The inspector is ONE node's frame, and it must stay that
 

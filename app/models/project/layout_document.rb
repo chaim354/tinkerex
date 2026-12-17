@@ -1,6 +1,6 @@
 # The one grammar of a page layout. Three forms of one thing meet here and nowhere else: the draft
-# the browser holds (keys), the YAML a maker copies and pastes (folder names, never node ids), and
-# the five-map column the layout reads back. The browser never parses or emits YAML.
+# the browser holds (keys), the YAML a maker copies and pastes, and the five-map column the layout
+# reads back. The browser never parses or emits YAML.
 #
 # Apply merges, it does not replace: listed entries take the order and attributes given, missing
 # attributes keep the draft's values, and panels the text does not mention keep their settings in
@@ -9,9 +9,10 @@
 # Errors block, notes inform, and a misspelling is an error: the format is typed by hand, and a
 # silently ignored `hiden: true` is a line that does nothing.
 #
-# An entry is a panel, a folder or a tab. Content blocks were one more kind of entry until they
-# left the page (2026-12-11): an entry naming `block:` is skipped with a note (RETIRED_BLOCK_NOTE),
-# never an error, because layout text this app once exported carries them.
+# An entry is a panel or a tab. Content blocks and folders were two more kinds of entry until they
+# left the layout: an entry naming `block:` or `folder:` is skipped with a note
+# (RETIRED_BLOCK_NOTE, RETIRED_FOLDER_NOTE), never an error, because layout text this app once
+# exported carries them.
 #
 # A tab (`- tab: Build` with an `id:`) resolves by id, then by name ignoring case, then is
 # created: a tab's name is its identity to a person. A tab entry naming width, hidden or intro is
@@ -19,7 +20,7 @@
 # panel override.
 #
 # A `page` mapping holds the cover. A cover names a node id in the draft and a path under the
-# project folder in the YAML, like folders: a node id is not shareable. It held the description
+# project folder in the YAML: a node id is not shareable. It held the description
 # too, until the README became the description (2026-12-11): a pasted `description` is skipped
 # with a note (RETIRED_PAGE_KEYS), never an error.
 #
@@ -52,6 +53,10 @@ class Project::LayoutDocument
   # `block:` key in a draft, is skipped with this note, once, by RETIRED_PANELS' rule.
   RETIRED_BLOCK_PREFIX = "block:".freeze
   RETIRED_BLOCK_NOTE = "Content blocks were removed; that entry was skipped.".freeze
+  # Folders are rows of the Files section, not panels. An entry naming one, `- folder:` in the YAML
+  # or a `folder:` key in a draft, is skipped with this note, once, by the same rule.
+  RETIRED_FOLDER_PREFIX = "folder:".freeze
+  RETIRED_FOLDER_NOTE = "Folders are rows in Files now; that entry was skipped.".freeze
   COVER_OUTSIDE_NOTE = "# cover: set from a file outside the project folder; the picker cannot name it".freeze
 
   Result = Data.define(:draft, :notes, :errors) do
@@ -66,9 +71,8 @@ class Project::LayoutDocument
 
   # images: { node_id => path relative to the project folder } for the folder's images, what the
   # cover may name; page: the cover node id as the row holds it.
-  def initialize(layout, folder_names, images: {}, page: {})
+  def initialize(layout, images: {}, page: {})
     @layout = layout
-    @names = folder_names.to_h { |id, name| [ id.to_s, name.to_s ] }
     @images = images.to_h { |id, path| [ id.to_s, path.to_s ] }
     @paths = @images.invert
     @page = { "cover" => page["cover"].presence }

@@ -164,17 +164,24 @@ module Web
     end
 
     # THE UNION TERM (spec §5): an `image` region's node joins the page's ONE thumbnail query even when
-    # no tile draws it. Here the laser folder's PANEL is hidden, so `tile_ids` leaves `box.lbrn2` out
-    # and only `@readme_source.image_node_ids` can bring its ready thumbnail to the render; without
-    # the term the emitter never sees a ready thumbnail and writes the link form, and this goes red.
+    # no tile draws it. Here laser holds 300 newer files, so its row's share of the tile cap is spent
+    # on them and `box.lbrn2`, the oldest, is no tile; only `@readme_source.image_node_ids` can bring
+    # its ready thumbnail to the render. Without the term the emitter never sees a ready thumbnail and
+    # writes the link form, and this goes red.
     test "an image region's thumbnail reaches the page through the README's own union term" do
       project = project!(readme: "# Lamp\n")
       box = @user.nodes.present.find_by!(name: "box.lbrn2")
       @root.join("Projects", project.slug, "README.md").write("<!-- tinkerex:image #{box.node_id} The box -->\n")
       Library::ScanJob.new.perform(user_id: @user.id)
       laser = @user.nodes.present.find_by!(name: "laser", parent_node_id: project.reload.folder_node_id)
-      project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(laser.node_id) ] })
+      @user.nodes.where(parent_node_id: laser.node_id).update_all(updated_at: 1.day.ago)
+      now = Time.current
+      Node.insert_all(300.times.map do |i|
+        { node_id: "zz-#{i}", name: format("zz%03d.stl", i), kind: "file", user_id: @user.id,
+          parent_node_id: laser.node_id, deleted: false, created_at: now, updated_at: now }
+      end)
       preview = ready_thumbnail!(box)
+      refute_includes project.hub.files.rows.map(&:node_id), box.node_id, "the precondition: no tile draws the box"
 
       get project_path(project)
 

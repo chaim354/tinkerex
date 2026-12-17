@@ -39,7 +39,7 @@ class PublicProjectTest < ActiveSupport::TestCase
   # layout's hidden list is not consulted, and the top of the folder is never hidden.
   test "files honours hidden_folder_ids and nothing else" do
     @project.update!(hidden_folder_ids: [ @f[:models].node_id ],
-                     panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:photos].node_id) ] })
+                     panels: { "hidden" => [ "folder:#{@f[:photos].node_id}" ] })
     section = pub.files
 
     assert_equal %w[firmware photos], section.folders.map(&:name).sort
@@ -311,15 +311,16 @@ class PublicProjectTest < ActiveSupport::TestCase
     [ @f[:deep_file], nested_pic, board ].each { |node| assert page.permits?(node), node.name }
   end
 
-  # HIDING A FOLDER'S PANEL IN THE LAYOUT EDITOR ARRANGES THE MAKER'S PAGE AND PUBLISHES NOTHING:
-  # which folders a visitor sees is Project#hidden_folder_ids alone. A fixed panel the layout hides
-  # is still hidden from visitors, the control that the layout is being read at all.
-  test "a folder hidden in the layout only stays on the visitor's page and in the bundle" do
-    key = Project::PanelLayout.folder_key(@f[:models].node_id)
+  # A FOLDER KEY LEFT IN A STORED LAYOUT (saved while folders were panels) PUBLISHES NOTHING AND HIDES
+  # NOTHING: it is no key of the layout, and which folders a visitor sees is Project#hidden_folder_ids
+  # alone. A fixed panel the layout hides is still hidden from visitors, the control that the layout
+  # is being read at all.
+  test "a folder key left in the stored layout keeps its folder on the visitor's page and in the bundle" do
+    key = "folder:#{@f[:models].node_id}"
     @project.update!(panels: { "hidden" => [ key, "bom" ] })
     page = pub
 
-    assert page.layout.hidden?(key), "the precondition: the layout does hide the panel"
+    assert_not page.layout.hidden?(key), "a folder key is not vocabulary"
     assert_includes page.files.folders.map(&:node_id), @f[:models].node_id
     assert_not_includes page.visible_panels, key, "a folder key is no panel on the visitor's page"
     assert_not page.panel_visible?("bom"), "the control: a fixed panel the layout hides stays hidden"

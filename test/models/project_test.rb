@@ -226,24 +226,16 @@ class ProjectTest < ActiveSupport::TestCase
     assert_equal Project::PANELS, project.visible_panels
   end
 
-  # FOLDER PANELS (2026-09-08; spec decision 3). The model's whole job is to THREAD `folders:`
-  # through to Project::PanelLayout.layout_for — the layout RULES are pinned in
-  # project/panel_layout_test.rb — and the `[]` default is what keeps every caller that holds no listing
-  # (the chooser before it builds one) on the page it already had.
-  test "panel_layout threads the folders it is given, and with none reads the fixed keys alone" do
+  # A FOLDER IS NO PANEL: the layout reads the stored column alone, and a folder key left in it
+  # (saved while folders were panels) is outside the vocabulary — the layout RULES are pinned in
+  # project/panel_layout_test.rb.
+  test "panel_layout reads the stored column, and a folder key in it is no panel" do
     project = @user.projects.create!(name: "Threaded",
-                                           panels: { "widths" => { "folder:d-fw" => "half" } })
+                                     panels: { "order" => [ "folder:d-fw", "tasks" ], "widths" => { "folder:d-fw" => "half" } })
 
-    assert_equal Project::PANELS, project.visible_panels
-    assert_equal({}, project.panel_layout.widths, "with no folders, a folder key is not in the vocabulary")
-
-    folders = [ [ "d-fw", true ] ]
-    layout = project.panel_layout(folders:)
-
-    # The folder is spliced between Files and the Log; the README leads them all (2026-11-05).
-    assert_equal [ "readme", "attachments", "folder:d-fw", "build_log" ], layout.order.first(4)
-    assert_equal "half", layout.width_for("folder:d-fw"), "the stored width, not a working tree's full default"
-    assert_includes project.visible_panels(folders:), "folder:d-fw"
+    assert_equal Project::PANELS.sort, project.visible_panels.sort
+    assert_equal "tasks", project.visible_panels.first
+    assert_equal({}, project.panel_layout.widths)
   end
 
   # A DERIVED COVER IS A GUESS; A CHOSEN COVER IS AN ANSWER. Asserted through #cover_node_id (the

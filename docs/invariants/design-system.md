@@ -270,20 +270,21 @@ there — the same rule `LIKE_EXT` records. Guards: `files_search_test.rb`,
     naming the thing and never `primary` (the accent is the top bar's Upload). **To-dos is the one
     exception**: a checklist is typed into, so its "Add a to-do" field is always visible below the
     open rows, outside any `details`, and the done rows fold under a closed "N done".
-    **Every panel is half a column by default** (`Project::PanelLayout.default_width`): Files and
-    the folder panels included, the README excepted, and **a panel stays full while it holds a
-    repository** — a folder panel that is a working tree, and Files while the project's folder is one
-    (`Layout#holds_repo?`; the layout's callers hand it `root_repo:` from their listing), because a
-    repository's card is where half a column stops being usable. A stored
-    width wins, and a layout Save writes every panel's width, so only a layout never saved re-flows.
-    Every link to a repository's commit or history page carries `data-turbo-prefetch="false"`
-    (`git_link_prefetch_test.rb`): the half-width panels put them under a panel drag's path, and their
-    GET runs git.
-    **A panel has no views**: Files and every folder panel draw their files as tiles, and nothing
-    on the page or in the editor switches how a panel draws. A stored `panels["views"]` is
-    ignored on the read and dropped by the next Save; pasted layout text naming `view:` is skipped
-    with a note (`Project::LayoutDocument::RETIRED_ATTRIBUTES`). `.view-toggle` stays a component:
-    the Files page's Tiles/List and the editor's Full/Half buttons are drawn with it.
+    **Files and the README are full width by default; every other panel is half**
+    (`Project::PanelLayout::FULL_BY_DEFAULT`): Files holds every folder of the project, a row each,
+    and a README's tables are unreadable at half. A repository changes no width. A stored width wins,
+    and a layout Save writes every panel's width, so only a layout never saved re-flows
+    (`WidenTheFilesPanel` turned the `half` a Save had stored for Files while that was its default
+    into `full`). Every link to a repository's commit or history page carries
+    `data-turbo-prefetch="false"` (`git_link_prefetch_test.rb`): the half-width panels put them
+    under a panel drag's path, and their GET runs git.
+    **A folder is a row of Files, never a panel**, and **a panel has no views**: the Files section
+    draws its files as tiles, and nothing on the page or in the editor switches how a panel draws.
+    A stored `panels["views"]` or `folder:` key is ignored on the read and dropped by the next Save;
+    pasted layout text naming `view:` is skipped with a note
+    (`Project::LayoutDocument::RETIRED_ATTRIBUTES`), and so is a `folder:` entry
+    (`RETIRED_FOLDER_NOTE`). `.view-toggle` stays a component: the Files page's Tiles/List and the
+    editor's Full/Half buttons are drawn with it.
 
 ## The front door
 

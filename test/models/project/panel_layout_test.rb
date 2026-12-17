@@ -8,17 +8,6 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     @user = User.create!(email: "pk-#{SecureRandom.hex(4)}@example.com",
                          confirmed_at: Time.current, omniauth_signup: true)
     @project = @user.projects.create!(name: "Sample")
-    @folder = project_folder_rows!(@user, @project)
-  end
-
-  def file(name, parent: @folder.node_id)
-    @user.nodes.create!(node_id: "n-#{SecureRandom.hex(4)}", name:, kind: "file",
-                        parent_node_id: parent, mtime: 1, size: 1)
-  end
-
-  def dir(name, parent: @folder.node_id)
-    @user.nodes.create!(node_id: "d-#{SecureRandom.hex(4)}", name:, kind: "dir",
-                        parent_node_id: parent, mtime: 1, size: 0)
   end
 
   # --- the default --------------------------------------------------------------------------
@@ -74,271 +63,95 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     Project::PanelLayout::ALWAYS.each { |key| assert layout.visible?(key), key }
   end
 
-  # --- the folders ----------------------------------------------------------------------------
+  # --- folders are not panels -----------------------------------------------------------------
   #
-  # FOLDER PANELS (2026-09-08; spec decisions 3, 5, 6). `folders:` is `[[node_id, repo?], …]` in
-  # disk order — Project::FolderListing#panel_folders — and the vocabulary is PANELS plus a
-  # `folder:<node_id>` for each. Pure arithmetic like the cases above, so most of these pass the
-  # pairs directly; the first drives the real listing, because "depth one" is the LISTING's half
-  # of the contract and a layout test cannot see a nested folder it is never handed.
-
-  # A pair of plain ids, in the disk order a listing would report them.
-  MODELS = "d-models".freeze
-  FIRMWARE = "d-firmware".freeze
-  FOLDERS = [ [ FIRMWARE, true ], [ MODELS, false ] ].freeze
-
-  def key(id) = Project::PanelLayout.folder_key(id)
-
-  test "panel_folders reports the DEPTH-ONE folders with their repo flags, and a nested folder never enters the vocabulary" do
-    models = dir("models")
-    firmware = dir("firmware")
-    dir(".git", parent: firmware.node_id)
-    nested = dir("old", parent: models.node_id)
-
-    folders = Project::FolderListing.new(@user, @project).panel_folders
-
-    # THE THIRD ELEMENT IS THE FOLDER'S SHELF (2026-10-20), nil here: this user has no shelf rows,
-    # and the project page's read never mints one (Shelf::Catalog.by_name).
-    assert_equal [ [ firmware.node_id, true, nil ], [ models.node_id, false, nil ] ], folders,
-                 "depth one, in disk order, with the working tree flagged"
-
-    layout = Project::PanelLayout.layout_for(overrides: { "order" => [ key(nested.node_id) ] },
-                                           folders:)
-    refute_includes layout.order, key(nested.node_id), "a nested folder is a folder tile inside its parent, never a panel"
-    assert_includes layout.order, key(models.node_id)
-  end
-
-  test "a folder the stored order does not name lands immediately after Files, in disk order" do
-    [ nil, { "hidden" => %w[tasks] }, { "order" => Project::PANELS } ].each do |overrides|
-      order = Project::PanelLayout.layout_for(overrides:, folders: FOLDERS).order
-
-      assert_equal [ "readme", "attachments", key(FIRMWARE), key(MODELS), "build_log" ], order.first(5), overrides.inspect
-      assert_equal (Project::PANELS + [ key(FIRMWARE), key(MODELS) ]).sort, order.sort, overrides.inspect
-    end
-  end
-
-  test "a stored order that interleaves a folder among the fixed panels is honoured" do
-    stored = %w[attachments sheets] + [ key(FIRMWARE) ] + %w[build_log tasks]
-
-    layout = Project::PanelLayout.layout_for(overrides: { "order" => stored }, folders: FOLDERS)
-
-    assert_equal [ "attachments", key(MODELS), "sheets", key(FIRMWARE) ], layout.order.first(4),
-                 "the maker's placement of firmware wins; the folder they did not name lands after Files"
-    assert_equal %w[build_log tasks], layout.order[4, 2]
-  end
-
-  # TOTALITY AGAINST THE FOLDERS THAT EXIST NOW. A folder can be deleted between two page views,
-  # so this is the case no write-time validation could have caught, and an order carrying its key
-  # would hand `render` a panel with no Dir behind it.
-  test "a stored key for a folder that is gone drops out of order and hidden" do
-    gone = key("d-vanished")
+  # A folder is a row of the Files section. A `folder:<id>` key stored while folders were panels is
+  # outside the vocabulary and drops out of every map on the read, like any unknown key, so the
+  # page never hands `render` a key with no partial behind it.
+  test "a stored folder key drops out of order, hidden, widths, titles and intros" do
+    gone = "folder:d-models"
     layout = Project::PanelLayout.layout_for(
-      overrides: { "order" => [ "attachments", gone, "sheets" ], "hidden" => [ gone, key(MODELS) ] },
-      folders: FOLDERS
+      overrides: { "order" => [ "attachments", gone, "sheets" ], "hidden" => [ gone, "tasks" ],
+                   "widths" => { gone => "full" }, "titles" => { gone => "Prints" }, "intros" => { gone => "Y" } }
     )
 
     refute_includes layout.order, gone
-    refute_includes layout.hidden, gone
-    assert_includes layout.hidden, key(MODELS), "a key whose folder IS there survives"
-  end
-
-  test "a folder can be hidden, and the always-shown panels still cannot be" do
-    layout = Project::PanelLayout.layout_for(overrides: { "hidden" => [ key(MODELS), "attachments", "bom" ] },
-                                           folders: FOLDERS)
-
-    assert layout.hidden?(key(MODELS))
-    refute layout.visible?(key(MODELS))
-    assert layout.visible?(key(FIRMWARE))
-    Project::PanelLayout::ALWAYS.each { |k| assert layout.visible?(k), k }
-    assert_equal [ key(MODELS), "bom" ].to_set, layout.hidden.to_set
-  end
-
-  # --- shelves (2026-10-20) --------------------------------------------------------------------
-  #
-  # `folders:` carries the folder's shelf as a third element (Project::FolderListing#panel_folders),
-  # nil for a folder no shelf names. The layout reads its group.
-
-  def shelf(group: nil, pos: nil) = Shelf::Catalog::Entry.new(group:, group_position: pos)
-
-  test "a folder's shelf group is on the layout" do
-    layout = Project::PanelLayout.layout_for(overrides: {},
-                                           folders: [ [ "n1", false, shelf(group: "Fabrication", pos: 0) ] ])
-    assert_equal "Fabrication", layout.shelf_group_for("folder:n1")
-    assert_nil layout.shelf_group_for("attachments")
-  end
-
-  # THE DEFAULT ARRANGEMENT PUTS A GROUP'S FOLDERS TOGETHER, so one heading can stand over them:
-  # ungrouped folders first in disk order, then each group's folders. Disk order here is
-  # cnc, docs, laser — so the plain `tree.map` this replaced reads `cnc, docs, laser`, and the
-  # grouped order must differ from it for the assertion to carry weight.
-  test "panel_folders puts ungrouped folders first, then each group's folders together" do
-    names = %w[cnc docs laser].to_h { |name| [ dir(name).node_id, name ] }
-    group = @user.shelf_groups.create!(name: "Fabrication", position: 0)
-    @user.shelves.create!(name: "laser", shelf_group: group)
-    @user.shelves.create!(name: "cnc", shelf_group: group)
-    @user.shelves.create!(name: "docs")
-
-    folders = Project::FolderListing.new(@user, @project).panel_folders
-
-    assert_equal %w[docs cnc laser], folders.map { |id, _repo, _shelf| names.fetch(id) }
-    assert_equal [ nil, "Fabrication", "Fabrication" ], folders.map { |_id, _repo, s| s&.group }
-  end
-
-  test "folder? and folder_id name the same key the vocabulary was built from" do
-    layout = Project::PanelLayout.layout_for(overrides: nil, folders: FOLDERS)
-
-    assert layout.folder?(key(MODELS))
-    assert_equal MODELS, layout.folder_id(key(MODELS))
-    Project::PANELS.each { |k| refute layout.folder?(k), k }
-    assert_equal [ FIRMWARE ], layout.repo_ids
-  end
-
-  # `folders: []` IS THE DEFAULT, which is what lets every caller holding no listing keep working
-  # unchanged. Asserted against the expectations the cases ABOVE make, over the override shapes
-  # those cases use — not against a fresh guess at what they should be.
-  # NAMED FOR WHAT IT CHECKS (review of Task A): `folders:` DEFAULTS to `[]`, so this compares the
-  # default against an explicit empty list — it pins the default, not the pre-change layout. The
-  # pre-change layouts are pinned by the literal-order tests above (they went red when the default
-  # was mutated to a folder list); a 102-pair old-versus-new comparison in review found 0 differences.
-  test "the folders default is an empty list, so a caller with no listing gets the fixed keys alone" do
-    [ nil, { "order" => %w[tasks build_log] }, { "hidden" => [] }, { "hidden" => %w[tasks] } ].each do |overrides|
-      layout = Project::PanelLayout.layout_for(overrides:, folders: [])
-
-      assert_equal Project::PanelLayout.layout_for(overrides:).order, layout.order, overrides.inspect
-      assert_equal Project::PANELS.sort, layout.order.sort, overrides.inspect
-      assert_operator Project::PANELS.to_set, :superset?, layout.hidden.to_set, overrides.inspect
-      assert_equal [], layout.repo_ids
-    end
-
-    plain = Project::PanelLayout.layout_for(overrides: nil, folders: [])
-    assert_equal Project::PANELS, plain.order
-    assert_equal [], plain.hidden
-    assert_equal Project::PANELS, plain.visible
-  end
-
-  # --- what a panel draws ---------------------------------------------------------------------
-
-  # THE PANELS THAT DRAW FILE TILES ARE THE ONES THAT STACK, named by key: Files and every folder
-  # panel. A fixed panel or a tab draws none, so it never stacks, and a stored `views` map, which
-  # nothing reads, has no say.
-  test "stacks? is Files and every folder panel, by key, and nothing else" do
-    assert Project::PanelLayout.stacks?("attachments")
-    assert Project::PanelLayout.stacks?(:attachments)
-    assert Project::PanelLayout.stacks?("folder:d-models")
-    %w[tasks readme sheets].each { |k| refute Project::PanelLayout.stacks?(k), k }
-    refute Project::PanelLayout.stacks?(tk(TAB_A))
-    refute Project::PanelLayout.stacks?(nil)
+    assert_equal %w[tasks], layout.hidden
+    refute layout.widths.key?(gone)
+    refute layout.titles.key?(gone)
+    refute layout.intros.key?(gone)
+    assert_equal %w[attachments sheets], layout.order.first(2)
+    assert_equal Project::PANELS.sort, layout.order.sort
   end
 
   test "a stored views map is ignored on the read: no view is laid out, and every map still reads" do
     layout = Project::PanelLayout.layout_for(
-      overrides: { "views" => { key(MODELS) => "list", key(FIRMWARE) => "browser", "attachments" => "list" },
-                   "hidden" => [ "tasks" ] },
-      folders: FOLDERS
+      overrides: { "views" => { "attachments" => "list" }, "hidden" => [ "tasks" ] }
     )
 
     refute_respond_to layout, :views
     refute_respond_to layout, :view_for
     assert_equal %w[tasks], layout.hidden
-    assert layout.stacked?(key(FIRMWARE)), "a working tree's panel stacks like any folder"
-    assert layout.stacked?("attachments")
   end
 
   # --- widths, titles, intros (2026-09-09, the page editor; spec §3) -------------------------
 
-  # THE SHOP MANUAL'S DEFAULTS (2026-11-19; its spec §3, §8's slice 5 and proposal 4): Files
-  # and the folder panels went half with everything else. The README stays full, and so does
-  # a panel while it holds a repository — `repo:`, which the Layout answers (next two tests).
-  test "default_width: every panel is half but the README, and a panel holding a repository is full" do
-    %w[attachments build_log tasks bom wiring releases sheets calculations].each do |k|
+  # FILES HOLDS EVERY FOLDER, SO IT IS FULL BY DEFAULT, like the README; every other panel is half.
+  test "default_width: Files and the README are full, every other panel half" do
+    %w[build_log tasks bom wiring releases sheets calculations].each do |k|
       assert_equal "half", Project::PanelLayout.default_width(k), k
     end
-    assert_equal "half", Project::PanelLayout.default_width(key(MODELS))
     assert_equal "full", Project::PanelLayout.default_width("readme")
-    assert_equal "full", Project::PanelLayout.default_width(key(FIRMWARE), repo: true)
-    assert_equal "full", Project::PanelLayout.default_width("attachments", repo: true)
+    assert_equal "full", Project::PanelLayout.default_width("attachments")
+    assert_equal "full", Project::PanelLayout.default_width(:attachments)
+    assert_nil Project::PanelLayout.default_width(tk(TAB_A))
   end
 
-  # FIRMWARE IS A WORKING TREE IN `FOLDERS` AND MODELS IS NOT, so one layout answers both halves of
-  # the rule, and the project folder itself is no repository here, so Files goes half.
-  test "a folder panel holding a repository stays full, a plain one goes half, and a stored width wins" do
-    layout = Project::PanelLayout.layout_for(overrides: nil, folders: FOLDERS)
-    assert_equal "full", layout.width_for(key(FIRMWARE))
-    assert_equal "half", layout.width_for(key(MODELS))
-    assert_equal "half", layout.width_for("attachments"), "the project's own folder is no repository here"
-    assert_equal "half", layout.width_for("sheets")
-    refute layout.root_repo
-
-    stored = Project::PanelLayout.layout_for(folders: FOLDERS,
-                                           overrides: { "widths" => { key(FIRMWARE) => "half", key(MODELS) => "full" } })
-    assert_equal "half", stored.width_for(key(FIRMWARE)), "a stored width wins over a repository's full"
-    assert_equal "full", stored.width_for(key(MODELS))
-  end
-
-  test "Files stays full while the project's folder is itself a working tree, and only Files" do
-    layout = Project::PanelLayout.layout_for(overrides: nil, folders: FOLDERS, root_repo: true)
-    assert layout.root_repo
-    assert_equal "full", layout.width_for("attachments")
-    assert_equal "half", layout.width_for("sheets")
-    assert_equal "half", layout.width_for(key(MODELS)), "a plain subfolder of a repository is still a plain folder panel"
-    assert_equal "half", layout.width_for("tasks")
-    assert_equal "half", Project::PanelLayout.layout_for(root_repo: true,
-                                                       overrides: { "widths" => { "attachments" => "half" } }).width_for("attachments"),
-                 "a stored width wins here too"
-    assert_equal "half", Project::PanelLayout.layout_for(overrides: nil, root_repo: "yes").width_for("attachments"),
-                 "only `true` is a repository: the flag is a boolean, never a truthy guess"
+  test "with no stored width Files is full, and a stored half, for Files or another panel, is honoured" do
+    assert_equal "full", Project::PanelLayout.layout_for(overrides: nil).width_for("attachments")
+    layout = Project::PanelLayout.layout_for(overrides: { "widths" => { "readme" => "half", "tasks" => "full" } })
+    assert_equal "full", layout.width_for("attachments"), "Files falls through to its default"
+    assert_equal "half", layout.width_for("readme"), "a stored half wins over a full default"
+    assert_equal "full", layout.width_for("tasks")
+    assert_equal "half", Project::PanelLayout.layout_for(overrides: { "widths" => { "attachments" => "half" } })
+                                             .width_for("attachments"), "a maker may still choose half for Files"
   end
 
   test "width_for answers the stored width, else the default, and filters junk" do
     layout = Project::PanelLayout.layout_for(
-      overrides: { "widths" => { "tasks" => "full", "sheets" => "full", key(MODELS) => "wide",
-                                 "nope" => "full", :bom => :full } },
-      folders: FOLDERS
+      overrides: { "widths" => { "tasks" => "full", "sheets" => "full", "wiring" => "wide",
+                                 "nope" => "full", :bom => :full } }
     )
 
     assert_equal "full", layout.width_for("tasks")
     assert_equal "full", layout.width_for("sheets")
     assert_equal "full", layout.width_for(:bom), "symbol keys and values are stringified"
-    assert_equal "half", layout.width_for(key(MODELS)), "a value outside WIDTHS falls back to the default"
+    assert_equal "half", layout.width_for("wiring"), "a value outside WIDTHS falls back to the default"
     refute layout.widths.key?("nope"), "a key outside the vocabulary is dropped"
-    assert_equal "half", layout.width_for("wiring")
   end
 
   test "titles and intros are plain one-line text, capped, and blank means absent" do
     long = "x" * 100
     layout = Project::PanelLayout.layout_for(
-      overrides: { "titles" => { key(MODELS) => "  Prints ", "tasks" => "", "nope" => "Gone", "bom" => long },
-                   "intros" => { key(MODELS) => "Line one\nline two", "sheets" => "   " } },
-      folders: FOLDERS
+      overrides: { "titles" => { "build_log" => "  Prints ", "tasks" => "", "nope" => "Gone", "bom" => long },
+                   "intros" => { "build_log" => "Line one\nline two", "sheets" => "   " } }
     )
 
-    assert_equal "Prints", layout.title_for(key(MODELS), "models")
+    assert_equal "Prints", layout.title_for("build_log", "Log")
     assert_equal "To-dos", layout.title_for("tasks", "To-dos"), "an empty title is no title"
-    assert_equal "Prints", layout.titles[key(MODELS)]
+    assert_equal "Prints", layout.titles["build_log"]
     refute layout.titles.key?("nope")
     assert_equal Project::PanelLayout::TITLE_MAX, layout.title_for("bom", "BOM").length
-    assert_equal "Line one line two", layout.intro_for(key(MODELS)), "newlines collapse to one line"
+    assert_equal "Line one line two", layout.intro_for("build_log"), "newlines collapse to one line"
     assert_nil layout.intro_for("sheets")
     assert_nil layout.intro_for("tasks")
   end
 
   test "junk in widths, titles and intros is filtered rather than raised on" do
-    layout = Project::PanelLayout.layout_for(overrides: { "widths" => "full", "titles" => [ 1 ], "intros" => 7 },
-                                           folders: FOLDERS)
+    layout = Project::PanelLayout.layout_for(overrides: { "widths" => "full", "titles" => [ 1 ], "intros" => 7 })
     assert_equal({}, layout.widths)
     assert_equal({}, layout.titles)
     assert_equal({}, layout.intros)
-  end
-
-  test "a stored key for a folder that is gone drops out of widths, titles and intros too" do
-    gone = key("d-vanished")
-    layout = Project::PanelLayout.layout_for(overrides: { "widths" => { gone => "full" }, "titles" => { gone => "X" },
-                                                        "intros" => { gone => "Y" } },
-                                           folders: FOLDERS)
-    refute layout.widths.key?(gone)
-    refute layout.titles.key?(gone)
-    refute layout.intros.key?(gone)
-    assert_equal "half", layout.width_for(gone), "the stale key still answers a default, never raises"
   end
 
   # PUBLISH LEFT THE PAGE (2026-10-26, the edit area; spec 2026-10-26-project-edit-area §4): its
@@ -347,14 +160,13 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
   # other stale key here gets, not a special case.
   test "a stored order naming the retired publish panel reads without it" do
     layout = Project::PanelLayout.layout_for(overrides: { "order" => %w[publish tasks attachments],
-                                                        "titles" => { "publish" => "Share" } },
-                                           folders: FOLDERS)
+                                                        "titles" => { "publish" => "Share" } })
 
     refute_includes layout.order, "publish"
     refute layout.titles.key?("publish")
     refute_includes Project::PANELS, "publish"
     refute_includes Project::PanelLayout::ALWAYS, "publish"
-    assert_equal (Project::PANELS + [ key(FIRMWARE), key(MODELS) ]).sort, layout.order.sort
+    assert_equal Project::PANELS.sort, layout.order.sort
   end
 
   # --- retired block keys (2026-12-11) ----------------------------------------------------------
@@ -365,8 +177,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
   test "a stored block key is not vocabulary and drops out of every map" do
     gone = "block:aaaaaaaaaaaa"
     layout = Project::PanelLayout.layout_for(overrides: { "order" => [ gone, "attachments" ], "hidden" => [ gone ],
-                                                        "widths" => { gone => "half" }, "titles" => { gone => "Why" } },
-                                           folders: FOLDERS)
+                                                        "widths" => { gone => "half" }, "titles" => { gone => "Why" } })
     refute_includes layout.order, gone
     refute_includes layout.hidden, gone
     refute layout.widths.key?(gone)
@@ -381,7 +192,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
   TAB_B = "a0c4d8e2f611".freeze
 
   test "tab keys read off the stored order join the vocabulary, keep their names, and nothing else applies to them" do
-    l = Project::PanelLayout.layout_for(folders: [], overrides: {
+    l = Project::PanelLayout.layout_for(overrides: {
       "order" => [ "attachments", "sheets", tk(TAB_A), "build_log", "tasks", tk(TAB_B), "releases", "publish" ],
       "titles" => { tk(TAB_A) => "Build", tk(TAB_B) => "Downloads" },
       "hidden" => [ tk(TAB_A), "tasks" ], "widths" => { tk(TAB_A) => "half" },
@@ -395,12 +206,11 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     assert_empty l.widths.keys & l.tabs
     assert_empty l.intros.keys & l.tabs
     assert_nil l.width_for(tk(TAB_A))
-    refute Project::PanelLayout.stacks?(tk(TAB_A))
   end
 
   test "a tab key with no name reads as Tab, and a malformed or ninth tab key is dropped from the order" do
     nine = (1..9).map { |i| tk(format("%012x", i)) }
-    l = Project::PanelLayout.layout_for(folders: [], overrides: {
+    l = Project::PanelLayout.layout_for(overrides: {
       "order" => [ "attachments", *nine, "tab:short", "tab:new-1", "sheets", "publish" ] })
 
     assert_equal "Tab", l.tab_name_for(nine.first)
@@ -410,7 +220,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
   end
 
   test "groups splits at the tabs, drops Publish, keeps an empty top group, and slugs the names" do
-    l = Project::PanelLayout.layout_for(folders: [], overrides: {
+    l = Project::PanelLayout.layout_for(overrides: {
       "order" => [ tk(TAB_A), "attachments", "sheets", tk(TAB_B), "tasks", "publish" ],
       "titles" => { tk(TAB_A) => "Build log & notes", tk(TAB_B) => "Downloads" }, "hidden" => %w[tasks] })
 
@@ -427,7 +237,7 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     every = l.groups(l.order)
     assert_equal [ "tasks", *tail ], every.tabs.last.keys, "groups(order) includes hidden panels"
 
-    plain = Project::PanelLayout.layout_for(folders: [], overrides: nil)
+    plain = Project::PanelLayout.layout_for(overrides: nil)
     assert_equal plain.visible - %w[publish], plain.groups.top
     assert_empty plain.groups.tabs
   end
@@ -444,36 +254,25 @@ class ProjectPanelLayoutTest < ActiveSupport::TestCase
     assert_includes project.panel_layout.visible, tk(TAB_A), "the layout itself keeps it: it is the pages' reader"
   end
 
-  # --- version stacks (2026-11-24) ----------------------------------------------------------
-
-  test "stacking is one answer for the layout, never per panel" do
-    on = Project::PanelLayout.layout_for(overrides: { "unstacked" => [ "attachments" ] })
-    assert on.stacked?("attachments"), "a stored per-panel switch is ignored now"
-    off = Project::PanelLayout.layout_for(overrides: {}, stacks: false)
-    refute off.stacked?("attachments")
-    refute on.stacked?("tasks")
-    assert on.stacked?("folder:d-models"), "a folder panel stacks with Files"
-    refute off.stacked?("folder:d-models")
-  end
 # --- weight added after review (2026-09-09): the key's shape, the cap under a repeat, the middle tab
 
 test "a tab key is exactly tab: plus twelve lowercase hex characters; anything else is not vocabulary" do
 good = tk("0123456789ab")
 bad = [ "tab:0123456789AB", "tab:0123456789abc", "tab:0123456789a", " tab:0123456789ab", "tab:0123456789ab ", "tabs:0123456789ab" ]
-l = Project::PanelLayout.layout_for(folders: [], overrides: { "order" => [ "attachments", good, *bad, "publish" ] })
+l = Project::PanelLayout.layout_for(overrides: { "order" => [ "attachments", good, *bad, "publish" ] })
 assert_equal [ good ], l.tabs
 assert_empty l.order & bad
 end
 
 test "a tab key repeated in the stored order counts once against the cap" do
 eight = (1..8).map { |i| tk(format("%012x", i)) }
-l = Project::PanelLayout.layout_for(folders: [],
+l = Project::PanelLayout.layout_for(
                                   overrides: { "order" => [ "attachments", eight[0], eight[0], *eight[1..], "sheets", "publish" ] })
 assert_equal eight, l.tabs, "the repeat must not eat the eighth distinct tab's slot"
 end
 
 test "groups keeps a non-empty top group beside the tabs, and an empty tab between two others stays empty" do
-l = Project::PanelLayout.layout_for(folders: [], overrides: {
+l = Project::PanelLayout.layout_for(overrides: {
   "order" => [ "attachments", "sheets", tk(TAB_A), tk(TAB_B), "tasks", "publish" ],
   "titles" => { tk(TAB_A) => "Empty", tk(TAB_B) => "Build" } })
 g = l.groups
