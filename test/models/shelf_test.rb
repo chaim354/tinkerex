@@ -32,17 +32,6 @@ class ShelfTest < ActiveSupport::TestCase
     assert other_user!.shelves.new(name: "laser").valid?
   end
 
-  # §14d: a `*_belongs_to_user` check guarded on presence, safe because ShelfGroup nullifies.
-  test "another user's group is refused" do
-    theirs = other_user!.shelf_groups.create!(name: "Theirs")
-    shelf = @user.shelves.new(name: "laser", shelf_group_id: theirs.id)
-    assert_not shelf.valid?
-    assert_includes shelf.errors[:shelf_group_id], "isn't one of your groups"
-
-    mine = @user.shelf_groups.create!(name: "Mine")
-    assert @user.shelves.new(name: "laser", shelf_group: mine).valid?
-  end
-
   test "only other is the fallback" do
     assert_predicate @user.shelves.new(name: "other"), :fallback?
     assert_not_predicate @user.shelves.new(name: "laser"), :fallback?

@@ -1,19 +1,14 @@
 # A shelf is a folder inside every project, `Projects/<project>/<name>/`, where the intake sweep
 # files whatever FilingRule rows name it. Its `name` is that folder name and joins the rules by
-# string. A group puts its shelves' panels under one heading. Rows are made on read by
-# Shelf::Catalog.ensure! (User#ensure_default_shelves!). Not the model catalog's shelves
-# (Model::Intake::SHELVES).
+# string. Rows are made on read by Shelf::Catalog.ensure! (User#ensure_default_shelves!). Not the
+# model catalog's shelves (Model::Intake::SHELVES).
 class Shelf < ApplicationRecord
   belongs_to :user
-  belongs_to :shelf_group, optional: true
 
   normalizes :name, with: ->(n) { n.to_s.strip.downcase }
 
   validates :name, presence: true, uniqueness: { scope: :user_id }
   validate :name_is_a_folder_name
-  # Guarded on presence, and safe only because ShelfGroup nullifies (§14d): a dangling id would
-  # be present and lock every later edit of this row.
-  validate :group_is_this_users, if: -> { shelf_group_id.present? }
 
   # `other` is where an extension with no shelf files, so it cannot be removed.
   def fallback? = name == Shelf::Catalog::FALLBACK
@@ -25,11 +20,5 @@ class Shelf < ApplicationRecord
     return if FilingRule.plain_segment?(name)
 
     errors.add(:name, "isn't allowed - #{name.inspect} can't be a folder name")
-  end
-
-  def group_is_this_users
-    return if user && user.shelf_groups.exists?(id: shelf_group_id)
-
-    errors.add(:shelf_group_id, "isn't one of your groups")
   end
 end

@@ -437,13 +437,6 @@ module Web
       # keeps (it is neither a dot-dir, the `.git` marker, nor a Library::BuildOutput name).
       # Verified by a rendered assertion when this landed, not by reading the slug.
       @user.notes.create!(node_id: "n-stl", body: "<div>Cut on the lamp jig.</div>")
-
-      # THE SHELVES PAGE'S TWO GROUP BRANCHES (2026-10-20): a group holding one shelf renders its
-      # cards under its heading, and an empty one renders the "No shelves in this group yet" line.
-      # The page makes every other shelf itself on the visit (Shelf::Catalog.ensure!), ungrouped.
-      fabrication = @user.shelf_groups.create!(name: "Fabrication", position: 0)
-      @user.shelf_groups.create!(name: "Paperwork", position: 1)
-      @user.shelves.create!(name: "laser", shelf_group: fabrication)
     end
 
     teardown do

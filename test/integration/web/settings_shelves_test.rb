@@ -3,8 +3,7 @@ require "test_helper"
 module Web
   # THE SHELVES PAGE (2026-10-20): /settings/shelves (Settings::ShelvesController), one card per
   # folder the intake sweep files into inside each project (Project::Folders.folder_for,
-  # Project::Intake) -- its extensions and its group -- plus the groups
-  # themselves (Settings::ShelfGroupsController). Session-authed (§14d), like the
+  # Project::Intake) and its extensions. Session-authed (§14d), like the
   # Suppliers/Locations lists settings_reference_test.rb pins.
   #
   # THIS FILE WAS settings_filing_test.rb. The page was Filing (stage 3, S3-1; one card per folder
@@ -13,7 +12,7 @@ module Web
   # create/update/destroy test of a RULE below is the old one, landing back on this page.
   #
   # NO BACKEND IS PINNED HERE, for the same reason settings_reference_test.rb gives: the
-  # controllers read only shelves, shelf_groups and filing_rules, never `nodes`
+  # controllers read only shelves and filing_rules, never `nodes`
   # or the port, so there is nothing for FileLayer.current to answer and nothing for the ambient
   # LIBRARY_BACKEND to change.
   class SettingsShelvesTest < ActionDispatch::IntegrationTest
@@ -116,15 +115,23 @@ module Web
       assert_equal 301, response.status
     end
 
-    # ASSERT THE RENDERED FIELD NAMES (§14d) for every new form on the page.
-    test "the shelf, group and per-card forms post what the controllers read" do
-      group = @user.shelf_groups.create!(name: "Fabrication")
+    # ASSERT THE RENDERED FIELD NAMES (§14d) for every form on the page. A card has no settings
+    # form: a shelf is its name and its extensions, and only the extension forms post from a card.
+    test "the shelf form posts what the controller reads, and a card sets nothing about a shelf" do
       get settings_shelves_path
       assert_select "form.shelf-new[action=?] input[name=?]", settings_shelves_path, "shelf[name]"
-      assert_select "form.shelf-group-new[action=?] input[name=?]", settings_shelf_groups_path, "shelf_group[name]"
-      assert_select "form.shelf-settings select[name=?]", "shelf[shelf_group_id]"
-      assert_select "form.shelf-settings select[name=?]", "shelf[default_view]", { count: 0 }, "a shelf has no view to set"
-      assert_select "form.shelf-group-rename[action=?] input[name=?]", settings_shelf_group_path(group), "shelf_group[name]"
+      assert_select ".filing-card [name^=?]", "shelf[", count: 0
+      assert_select ".filing-card select", count: 0
+    end
+
+    # NO UPDATE DOOR: a shelf's name is a folder inside every project, so there is nothing about a
+    # shelf to change in place. The request is driven, not recognised (§15).
+    test "a shelf cannot be patched" do
+      Shelf::Catalog.ensure!(@user)
+      laser = @user.shelves.find_by!(name: "laser")
+      patch settings_shelf_path(laser), params: { shelf: { name: "cutter" } }
+      assert_response :not_found
+      assert_equal "laser", laser.reload.name
     end
 
     test "adding a shelf makes a card for it" do
@@ -143,52 +150,7 @@ module Web
       assert_response :unprocessable_entity
       assert_select "form.shelf-new .form-errors[role=alert]", /can't be a folder name/
       assert_select "form.shelf-new input[name=?][value=?]", "shelf[name]", "a/b"
-      assert_select "form.shelf-group-new input[name=?][value]", "shelf_group[name]", 0,
-                    "the group form must not pick up the refused shelf's name"
       assert_not @user.shelves.exists?(name: "a/b")
-    end
-
-    test "a bad group name is refused in its own form, keeping what was typed" do
-      post settings_shelf_groups_path, params: { shelf_group: { name: "x" * (ShelfGroup::NAME_MAX + 1) } }
-      assert_response :unprocessable_entity
-      assert_select "form.shelf-group-new .form-errors[role=alert]"
-      assert_select "form.shelf-group-new input[name=?][value=?]", "shelf_group[name]", "x" * (ShelfGroup::NAME_MAX + 1)
-      assert_select "form.shelf-new .form-errors", 0
-    end
-
-    test "a refused rename keeps the typed name in that group's field and the saved name in its heading" do
-      group = @user.shelf_groups.create!(name: "Fabrication")
-      patch settings_shelf_group_path(group), params: { shelf_group: { name: "" } }
-      assert_response :unprocessable_entity
-      section = css_select("section.shelf-group").find { |el| el.at_css(".group-head").text.strip == "Fabrication" }
-      assert section, "the group's heading keeps its saved name"
-      assert section.at_css(".form-errors[role=alert]"), "the refusal sits under that group's bar"
-      assert_equal "", section.at_css("form.shelf-group-rename input[name='shelf_group[name]']")["value"].to_s
-      assert_equal "Fabrication", group.reload.name
-    end
-
-    # A SHELF HAS NO VIEW TO SET: a posted `default_view` is not permitted, so it writes nothing
-    # while the group beside it saves.
-    test "a shelf's group is saved, and a posted view writes nothing" do
-      Shelf::Catalog.ensure!(@user)
-      group = @user.shelf_groups.create!(name: "Fabrication")
-      laser = @user.shelves.find_by!(name: "laser")
-      patch settings_shelf_path(laser), params: { shelf: { default_view: "list", shelf_group_id: group.id } }
-      assert_equal [ nil, group.id ], laser.reload.then { [ _1.default_view, _1.shelf_group_id ] }
-      patch settings_shelf_path(laser), params: { shelf: { shelf_group_id: "" } }
-      assert_nil laser.reload.shelf_group_id
-    end
-
-    test "another user's group cannot be chosen, and the refusal sits on that shelf's card" do
-      Shelf::Catalog.ensure!(@user)
-      theirs = other_user!.shelf_groups.create!(name: "Theirs")
-      laser = @user.shelves.find_by!(name: "laser")
-      patch settings_shelf_path(laser), params: { shelf: { shelf_group_id: theirs.id } }
-      assert_response :unprocessable_entity
-      assert_nil laser.reload.shelf_group_id
-      card = css_select(".filing-card").find { |c| c.at_css(".filing-folder").text.strip == "laser/" }
-      assert_match(/isn't one of your groups/, card.at_css(".form-errors").text)
-      assert_no_match(/Theirs/, response.body)
     end
 
     test "removing a shelf removes its rules, so its extensions file into other" do
@@ -209,32 +171,11 @@ module Web
       assert_match(/can't be removed/, flash[:alert])
     end
 
-    test "another user's shelf cannot be changed or removed" do
+    test "another user's shelf cannot be removed" do
       theirs = other_user!.shelves.create!(name: "laser")
-      patch settings_shelf_path(theirs), params: { shelf: { shelf_group_id: "" } }
-      assert_response :not_found
       delete settings_shelf_path(theirs)
       assert_response :not_found
       assert Shelf.exists?(theirs.id)
-    end
-
-    test "groups are added, renamed and removed, and removing one keeps its shelves" do
-      post settings_shelf_groups_path, params: { shelf_group: { name: "Fabrication" } }
-      group = @user.shelf_groups.find_by!(name: "Fabrication")
-      patch settings_shelf_group_path(group), params: { shelf_group: { name: "Making" } }
-      assert_equal "Making", group.reload.name
-      shelf = @user.shelves.create!(name: "laser", shelf_group: group)
-      delete settings_shelf_group_path(group)
-      assert_nil shelf.reload.shelf_group_id
-    end
-
-    test "a group's shelves render under its heading" do
-      Shelf::Catalog.ensure!(@user)
-      group = @user.shelf_groups.create!(name: "Fabrication")
-      @user.shelves.find_by!(name: "laser").update!(shelf_group: group)
-      get settings_shelves_path
-      section = css_select("section.shelf-group").find { |s| s.at_css(".group-head").text.include?("Fabrication") }
-      assert_equal [ "laser/" ], section.css(".filing-folder").map { |el| el.text.strip }
     end
 
     # ============================================================ create
@@ -399,25 +340,22 @@ module Web
       assert_select ".filing-chip form[action=?][data-turbo-confirm*=?]", settings_filing_rule_path(rule), "Remove .stl from the models/ shelf?"
     end
 
-    test "a shelf in no group is an h2, a grouped shelf an h3 under its group's h2" do
+    # ONE LIST UNDER THE h1 (UX audit I): every shelf is an h2, by position then name. The two added
+    # shelves share a position and are created in the order their names disagree with, so neither a
+    # name sort nor creation order passes.
+    test "every shelf is an h2 under the page's h1, by position then name" do
       Shelf::Catalog.ensure!(@user)
-      group = @user.shelf_groups.create!(name: "Fabrication")
-      @user.shelves.find_by!(name: "laser").update!(shelf_group: group)
+      last = @user.shelves.maximum(:position) + 1
+      @user.shelves.create!(name: "zeta", position: last)
+      @user.shelves.create!(name: "beta", position: last)
 
       get settings_shelves_path
 
-      assert_select "section.shelf-group h2.group-head", "Fabrication"
-      assert_select "section.shelf-group h3.filing-folder", "laser/"
-      assert_select "section.shelf-group h2.filing-folder", 0
-      assert_select ".filing-cards h2.filing-folder", text: "models/"
-    end
-
-    test "a group's remove says Remove group and names it" do
-      group = @user.shelf_groups.create!(name: "Fabrication")
-      get settings_shelves_path
-      assert_select "form[action=?][data-turbo-confirm=?] button", settings_shelf_group_path(group),
-                    "Remove the group Fabrication? Its shelves stay, ungrouped.", text: "Remove group"
-      assert_select "button", text: "Delete group", count: 0
+      heads = css_select("h2.filing-folder").map { |h| h.text.strip }
+      assert_equal @user.shelves.order(:position, :name).map { |sh| "#{sh.name}/" }, heads
+      assert_equal %w[beta/ zeta/], heads.last(2)
+      assert_operator heads.index("models/"), :<, heads.index("beta/"), "position comes before name"
+      assert_select "h3", count: 0
     end
   end
 end

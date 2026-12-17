@@ -1461,26 +1461,23 @@ module Web
                               "settings/shelves#index")
     end
 
-    # THE SAME PAGE ON ITS OTHER TWO AXES: SHELVES AND GROUPS (stage 4, S4-2 grew cards; 2026-10-20
-    # grew groups). The case above grows RULES inside a single card, which the obvious wrong
-    # implementation -- a `where(folder:)` inside the card partial -- survives untouched, because
-    # the number of CARDS never moves there. Each iteration here adds a rule naming a folder of its
-    # own, a group, and that folder's shelf inside the group, so the page grows one card AND one
-    # group section per step: a per-card rules query, a per-group shelves query or a per-card
-    # groups lookup each shows as growth. The rows exist before the first request, so the warm-up
-    # render absorbs any insert Shelf::Catalog.ensure! makes.
-    test "settings/shelves#index does not grow with the number of shelves or groups" do
+    # THE SAME PAGE ON ITS OTHER AXIS: SHELVES (stage 4, S4-2 grew cards). The case above grows
+    # RULES inside a single card, which the obvious wrong implementation -- a `where(folder:)`
+    # inside the card partial -- survives untouched, because the number of CARDS never moves there.
+    # Each iteration here adds a rule naming a folder of its own and that folder's shelf, so the
+    # page grows one card per step: a per-card rules query shows as growth. The rows exist before
+    # the first request, so the warm-up render absorbs any insert Shelf::Catalog.ensure! makes.
+    test "settings/shelves#index does not grow with the number of shelves" do
       add = lambda do |prefix, count|
         count.times do |i|
           @user.filing_rules.create!(ext: "#{prefix}e#{i}", folder: "#{prefix}f#{i}")
-          group = @user.shelf_groups.create!(name: "#{prefix}g#{i}")
-          @user.shelves.create!(name: "#{prefix}f#{i}", shelf_group: group)
+          @user.shelves.create!(name: "#{prefix}f#{i}")
         end
       end
       assert_constant_queries(settings_shelves_path,
                               -> { add.call("s", SMALL) },
                               -> { add.call("l", LARGE - SMALL) },
-                              "settings/shelves#index (shelves and groups)")
+                              "settings/shelves#index (shelves)")
     end
 
     # STAGE 4, S4-5: /u/:handle GREW PER-CARD WORK (a cover thumbnail and the maker's handle), so it

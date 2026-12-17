@@ -357,8 +357,7 @@ root to: "home#index"
     resources :tags, only: %i[index destroy]
     # The shelves: the folders the intake sweep files into inside each project. /settings/filing and
     # /models/shelves redirect here.
-    resources :shelves, only: %i[index create update destroy]
-    resources :shelf_groups, only: %i[create update destroy], path: "shelf-groups"
+    resources :shelves, only: %i[index create destroy]
     get "filing", to: redirect("/settings/shelves")
     # The extension chips' doors under their old path. No index: the page is Shelves. `update` stays
     # routed with no control on the page (its tests drive it).
