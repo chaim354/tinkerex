@@ -1,15 +1,16 @@
 class Readme
   module Live
-    # `tasks`: a GFM task list in position order: `- [x]` done, `- [ ]` open, a "doing" task open
-    # and marked. kramdown's GFM parser renders these as disabled checkboxes.
+    # `tasks`: the to-dos as a GFM task list in position order: `- [x]` done, `- [ ]` open. A
+    # "doing" task (the desktop client still makes them) is open and unmarked, as on the page.
+    # kramdown's GFM parser renders these as disabled checkboxes.
     module TaskList
       def self.call(_args, context:, mode:)
         tasks = context.tasks
-        return Live.note("No tasks yet.") if tasks.empty?
+        return Live.note("No to-dos yet.") if tasks.empty?
 
         tasks.map do |task|
           box = task.done? ? "x" : " "
-          "- [#{box}] #{Live.cell(task.title)}#{' *(doing)*' if task.doing?}"
+          "- [#{box}] #{Live.cell(task.title)}"
         end.join("\n")
       end
     end

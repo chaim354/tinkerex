@@ -20,7 +20,7 @@
     grid-template-columns: repeat(auto-fill, minmax(min(160px, calc((100% - var(--space-3)) / 2)), 1fr));
   }
   /* `.thumb` has no intrinsic size (components.css); each container sizes it. A file tile is square,
-     as in the Library's grid. Scoped to `.grid-card` so a project card in Active projects keeps the
+     as in the Library's grid. Scoped to `.grid-card` so a project card in Projects keeps the
      height `.project-card .thumb` gives it. */
   .recent-grid .grid-card .thumb { width: 100%; height: auto; aspect-ratio: 1 / 1; }
 
@@ -56,7 +56,7 @@
                    padding: 0; list-style-position: inside; font-size: 13px; color: var(--fg-muted); }
   .welcome-steps > li::marker { font-weight: 600; }
   .welcome-steps > li.is-current { color: var(--fg); font-weight: 600; }
-  .welcome-lede, .welcome-files, .welcome-kind, .welcome-other-way, .welcome-empty { max-width: var(--prose-measure); }
+  .welcome-lede, .welcome-files, .welcome-other-way, .welcome-empty { max-width: var(--prose-measure); }
   .welcome-lede { color: var(--fg-muted); }
   .welcome-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-4);
                      max-width: 720px; margin: var(--space-4) 0 var(--space-5); }

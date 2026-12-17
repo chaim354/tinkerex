@@ -1445,12 +1445,12 @@ class ArchitectureInvariantsTest < ActiveSupport::TestCase
   # or through a helper, where a pattern over `enum :` lines sees one spelling. The exact set is
   # asserted first, so the loop cannot pass over nothing (§14e) and a new enum is an edit here. An
   # enum is not free: each value becomes a predicate, a bang writer and a scope on the model, which
-  # is why Node.kind, Preview.status, Project.kind, FileAttachment.role and the two `unit`s stay
-  # plain lists (each says why beside its validation).
+  # is why Node.kind, Preview.status, FileAttachment.role and the two `unit`s stay plain lists
+  # (each says why beside its validation).
   ENUM_ATTRIBUTES = [
     %w[BuildLogEntry entry_type], %w[FileLink kind], %w[Item item_type], %w[Item origin],
     %w[Model origin], %w[Model print_status], %w[Preview kind], %w[Preview source],
-    %w[PrintRun outcome], %w[Project status], %w[Project visibility], %w[ProjectBlock kind],
+    %w[PrintRun outcome], %w[Project status], %w[Project visibility],
     %w[Task status]
   ].freeze
   OFF_LIST = "not-in-the-list".freeze

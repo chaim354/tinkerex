@@ -230,7 +230,7 @@ class ReadmeTest < ActiveSupport::TestCase
     assert_match(/\A# Desk Lamp\n\nOne line about what this is\./, Readme.template_for(plain))
     assert_match(/\A# Sign\n\nA backlit sign\./, Readme.template_for(described))
     assert_match(/## Files/, Readme.template_for(plain))
-    assert_match(/## Build log/, Readme.template_for(plain))
+    assert_match(/## Log/, Readme.template_for(plain))
   end
 
   # --- live regions (2026-11-05) ----------------------------------------------------------------

@@ -74,7 +74,7 @@ class ReadmeEditorTest < ApplicationSystemTestCase
     content = find(".readme-editor .cm-content")
     content.click
     content.send_keys(:control, :end)
-    click_on "Tasks"
+    click_on "To-dos"
     assert_selector ".readme-editor .cm-content", text: "<!-- tinkerex:tasks -->"
     click_on "Save README"
 

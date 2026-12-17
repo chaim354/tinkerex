@@ -249,11 +249,11 @@ there — the same rule `LIKE_EXT` records. Guards: `files_search_test.rb`,
 ## The project hub
 
 14. **On-demand panels are decided in `Project::Hub#absent_panels`, never in
-    `Project::Kind.layout_for` or its `Layout`.** The layout is shared with the public page, its
+    `Project::PanelLayout.layout_for` or its `Layout`.** The layout is shared with the public page, its
     feed, its bundle and its BOM CSV through `Project::Publication#layout`, so "empty means absent"
     put there would change what a visitor sees and what the downloads carry; the public page already
     omits an empty panel in each of its own partials. `Project::Hub::ON_DEMAND` names the
-    panels that leave the maker's normal page while they hold no row (Build log, Tasks, BOM, Wiring,
+    panels that leave the maker's normal page while they hold no row (Log, To-dos, BOM, Wiring,
     Releases, Sheets, Calculations), and `panel_has_rows?` answers from data `#show` already loaded,
     so the decision costs no query. Three things not to undo. **A panel the maker hid stays hidden**:
     the layout's `visible?` is asked first, so neither `?add=` nor the add menu can bring it back.
@@ -263,15 +263,14 @@ there — the same rule `LIKE_EXT` records. Guards: `files_search_test.rb`,
     visible on-demand panel is ignored, never a 500). Once it holds a row it stays on its own. There
     is no new key in the stored `panels` JSON, so `Project::LayoutDocument`'s Save has nothing to
     carry or lose, and a maker who opens a panel and adds nothing finds it gone on the next visit,
-    which is what "on demand" means. **A panel the kind's preset hides while it holds rows is named
-    under the stats line, never redrawn** ("Also in this project: Bill of materials (3 lines) · 1
-    release", `Project::HiddenRows`): one COUNT per such panel, because #show skips a hidden panel's
-    loads (in the editor too, so the line's editor link lands on a ghosted, empty panel whose rows
-    appear after Show and Save). A panel the maker hid is not named and still costs no query — they
-    hid it themselves, in the layout editor — and the stats line counts only panels on the page.
+    which is what "on demand" means. A panel the maker hid costs no query: #show skips a hidden
+    panel's loads. There is no stats line (2026-12-11): the head is the
+    name, the Archived marker, the Public page link, Edit and "+ Add panel".
     Every panel's composer is a `details.composer` in its `.panel-head`, opened by "Add…", its submit
-    naming the thing and never `primary` (the accent is the top bar's Upload).
-    **Every panel is half a column by default** (`Project::Kind.default_width`): Files, Photos and
+    naming the thing and never `primary` (the accent is the top bar's Upload). **To-dos is the one
+    exception**: a checklist is typed into, so its "Add a to-do" field is always visible below the
+    open rows, outside any `details`, and the done rows fold under a closed "N done".
+    **Every panel is half a column by default** (`Project::PanelLayout.default_width`): Files, Photos and
     the folder panels included, the README excepted, and **a panel stays full while it holds a
     repository** — a folder panel that is a working tree, and Files while the project's folder is one
     (`Layout#holds_repo?`; the layout's callers hand it `root_repo:` from their listing), because a

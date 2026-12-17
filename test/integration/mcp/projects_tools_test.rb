@@ -15,11 +15,13 @@ module Mcp
     end
 
     test "create_project derives the slug, makes the folder and answers its path" do
-      out = mcp_structured(@token, "create_project", { name: "Desk Lamp", kind: "laser", description: "A lamp" })
+      out = mcp_structured(@token, "create_project", { name: "Desk Lamp" })
       assert_equal "desk-lamp", out["slug"]
       assert_equal "Projects/desk-lamp", out["folder"]
-      assert_equal "laser", out["kind"]
-      assert_equal "A lamp", out["description"]
+      assert_not out.key?("kind"), "project kinds are gone; no kind reaches the assistant"
+      assert_not out.key?("description"), "the README is the description; no description reaches the assistant"
+      assert_equal false, out["archived"]
+      assert_not out.key?("status"), "a project is archived or it is not; no status reaches the assistant"
       assert_nil out["note"]
       project = @user.projects.find_by!(slug: "desk-lamp")
       assert @user.nodes.present.find_by(node_id: project.folder_node_id, kind: "dir")
@@ -52,10 +54,27 @@ module Mcp
       row = out["projects"].find { |p| p["slug"] == "lamp" }
       assert_equal "Projects/lamp", row["folder"]
       assert_equal 1, row["open_tasks"]
+      assert_equal false, row["archived"]
+      assert_not row.key?("status")
       assert_equal false, out["truncated"]
 
-      assert_equal [ "lamp" ], mcp_structured(@token, "list_projects", { status: "active" })["projects"].map { |p| p["slug"] }
       assert_equal [ "old-box" ], mcp_structured(@token, "list_projects", { q: "BOX" })["projects"].map { |p| p["slug"] }
+    end
+
+    # ARCHIVED OR NOT IS THE ONLY FILTER (2026-12-11): a `done` project the desktop client set is
+    # live, and an archived one is listed only when asked for, or when nothing is asked.
+    test "list_projects filters on archived: false leaves an archived project out, true lists only it" do
+      @user.projects.create!(name: "Lamp", status: "active")
+      @user.projects.create!(name: "Built box", status: "done")
+      @user.projects.create!(name: "Shelf", status: "planning").archive!
+
+      slugs = ->(args) { mcp_structured(@token, "list_projects", args)["projects"].map { |p| p["slug"] }.sort }
+      assert_equal %w[built-box lamp shelf], slugs.call({})
+      assert_equal %w[built-box lamp], slugs.call({ archived: false })
+      assert_equal %w[shelf], slugs.call({ archived: true })
+      row = mcp_structured(@token, "list_projects", { archived: true })["projects"].first
+      assert_equal true, row["archived"]
+      assert row["archived_at"].present?
     end
 
     test "list_projects is capped and says so" do
@@ -79,7 +98,9 @@ module Mcp
       lamp.file_attachments.create!(user: @user, node_id: file.node_id, role: "model", label: "Lid")
 
       out = mcp_structured(@token, "get_project", { slug: "lamp" })
-      assert_equal "RGB", out["description"]
+      assert_not out.key?("description"), "the README is the description, read with read_text_file"
+      assert_equal false, out["archived"]
+      assert_not out.key?("status")
       assert_equal [ open.id, done.id ], out["tasks"].map { |t| t["id"] }
       assert_equal %w[second first], out["build_log"].map { |e| e["body"] }
       assert_equal [ { "id" => bom.id, "name" => "BOM", "revision" => 1, "lines" => 1 } ], out["boms"]
@@ -95,15 +116,58 @@ module Mcp
       lamp = @user.projects.create!(name: "Lamp", description: "keep", status: "active")
       out = mcp_structured(@token, "update_project", { slug: "lamp", name: "Desk lamp" })
       assert_equal "Desk lamp", out["name"]
+      assert_not out.key?("description")
       assert_equal "keep", lamp.reload.description
 
-      out = mcp_structured(@token, "update_project", { slug: "lamp", status: "archived" })
-      assert_equal "archived", out["status"]
-      assert lamp.reload.archived_at.present?
+      out = mcp_structured(@token, "update_project", { slug: "lamp", archived: true })
+      assert_equal true, out["archived"]
+      assert_not out.key?("status"), "the answer speaks of archiving only"
+      assert lamp.reload.archived?
+      assert lamp.archived_at.present?
       assert_equal lamp.archived_at.utc.iso8601, out["archived_at"]
 
-      mcp_structured(@token, "update_project", { slug: "lamp", status: "active" })
-      assert_nil lamp.reload.archived_at
+      out = mcp_structured(@token, "update_project", { slug: "lamp", archived: false })
+      assert_equal false, out["archived"]
+      assert_not out.key?("status")
+      assert_not lamp.reload.archived?
+      assert_nil lamp.archived_at
+      assert_nil out["archived_at"]
+    end
+
+    # Unarchiving lands on "active" (Project#unarchive!), so it must run only on an archived
+    # project: a project the desktop client marked done is not archived, and `archived: false`
+    # must leave its status alone.
+    test "update_project with archived false leaves a project that is not archived as it is" do
+      box = @user.projects.create!(name: "Box", status: "done")
+      mcp_structured(@token, "update_project", { slug: "box", archived: false })
+      assert_equal "done", box.reload.status
+    end
+
+    # The tools no longer take a status at all: the schema refuses one, so an assistant cannot set a
+    # value the web does not show.
+    test "update_project and list_projects refuse a status argument" do
+      @user.projects.create!(name: "Lamp", status: "active")
+      assert_match(/status|additional property/, mcp_refusal(@token, "update_project", { slug: "lamp", status: "done" }))
+      assert_match(/status|additional property/, mcp_refusal(@token, "list_projects", { status: "done" }))
+      assert_equal "active", @user.projects.find_by!(slug: "lamp").status
+    end
+
+    # Nor a description (2026-12-11): the README is the description. The column stays for the v1
+    # API and the desktop client, so an assistant can neither set nor clear what they wrote.
+    test "create_project and update_project refuse a description argument" do
+      @user.projects.create!(name: "Lamp", description: "From the desktop client.")
+      assert_match(/description|additional property/, mcp_refusal(@token, "update_project", { slug: "lamp", description: "x" }))
+      assert_match(/description|additional property/, mcp_refusal(@token, "create_project", { name: "Shelf", description: "x" }))
+      assert_equal "From the desktop client.", @user.projects.find_by!(slug: "lamp").description
+      assert_nil @user.projects.find_by(name: "Shelf")
+    end
+
+    # Nor a kind (2026-12-11): project kinds are gone, and the column with them.
+    test "create_project and update_project refuse a kind argument" do
+      @user.projects.create!(name: "Lamp")
+      assert_match(/kind|additional property/, mcp_refusal(@token, "update_project", { slug: "lamp", kind: "laser" }))
+      assert_match(/kind|additional property/, mcp_refusal(@token, "create_project", { name: "Shelf", kind: "laser" }))
+      assert_nil @user.projects.find_by(name: "Shelf")
     end
 
     test "a misspelt argument is refused by the schema, never a crash" do

@@ -129,8 +129,7 @@ module Projects
           # Off on purpose: adopting a folder says what it is, not that it should be rearranged.
           # Left on, the sweep would move its files unasked (§14f). The flash tells the maker where
           # to turn it on.
-          autofile: false,
-          kind: Project::Kind.suggest_for(user: current_user, folder_node_id: node.node_id)
+          autofile: false
         )
         @model_delisted = destroy_auto_model(node)
       end

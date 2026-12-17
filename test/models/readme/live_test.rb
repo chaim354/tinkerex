@@ -253,13 +253,15 @@ class Readme
 
     # --- tasks --------------------------------------------------------------------------------
 
-    test "tasks is a checklist in position order, done ticked, doing marked" do
+    # A DOING TASK IS AN OPEN TO-DO, UNMARKED, as on the page: the desktop client still makes them
+    # (Task::STATUSES is unchanged), and the web no longer draws a third state.
+    test "tasks is a checklist in position order, done ticked, a doing task open with no suffix" do
       @project.tasks.create!(user: @user, title: "Sand", status: "doing", position: 1)
       @project.tasks.create!(user: @user, title: "Cut", status: "done", position: 0)
       @project.tasks.create!(user: @user, title: "Oil", status: "todo", position: 2)
 
-      assert_equal "- [x] Cut\n- [ ] Sand *(doing)*\n- [ ] Oil", expand("<!-- tinkerex:tasks -->\n", mode: :page).strip
-      assert_equal "*No tasks yet.*", expand("<!-- tinkerex:tasks -->\n", mode: :page, tasks: []).strip
+      assert_equal "- [x] Cut\n- [ ] Sand\n- [ ] Oil", expand("<!-- tinkerex:tasks -->\n", mode: :page).strip
+      assert_equal "*No to-dos yet.*", expand("<!-- tinkerex:tasks -->\n", mode: :page, tasks: []).strip
     end
 
     # --- log ----------------------------------------------------------------------------------
@@ -268,7 +270,9 @@ class Readme
       @project.build_log_entries.create!(user: @user, entry_type: type, logged_at: at, body:)
     end
 
-    test "log lists the newest N entries with a date and a gist, milestones marked" do
+    # A MILESTONE IS NOT MARKED: the web shows no entry type, so the README does not either. The
+    # column stays (v1 and the desktop client still write it).
+    test "log lists the newest N entries with a date and a gist, a milestone with no prefix" do
       entry!("<div>Glued the base.<br>Second line.</div>", at: Time.utc(2026, 7, 1, 12))
       entry!("<div>First light</div>", at: Time.utc(2026, 7, 3, 12), type: "milestone")
       entry!("<div>#{'x' * 200}</div>", at: Time.utc(2026, 6, 1, 12))
@@ -278,7 +282,7 @@ class Readme
       assert_equal <<~MD.strip, out.strip
         | Date | Entry |
         |---|---|
-        | 2026-07-03 | **Milestone:** First light |
+        | 2026-07-03 | First light |
         | 2026-07-01 | Glued the base. Second line. |
       MD
       full = expand("<!-- tinkerex:log -->\n", mode: :page)
@@ -290,7 +294,7 @@ class Readme
       60.times { |i| entry!("<div>e#{i}</div>", at: Time.utc(2026, 1, 1) + i.hours) }
       assert_equal 50, expand("<!-- tinkerex:log 99 -->\n", mode: :page).scan("| 2026-").size
       assert_equal "<!-- tinkerex:log 0 -->\n", expand("<!-- tinkerex:log 0 -->\n", mode: :file)
-      assert_equal "*No build log entries yet.*", expand("<!-- tinkerex:log -->\n", mode: :page, entries: []).strip
+      assert_equal "*No log entries yet.*", expand("<!-- tinkerex:log -->\n", mode: :page, entries: []).strip
     end
 
     # --- image --------------------------------------------------------------------------------

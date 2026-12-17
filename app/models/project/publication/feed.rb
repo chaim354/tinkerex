@@ -31,7 +31,7 @@ module Project::Publication::Feed
     newest_releases = panel_visible?("releases") ? feed_releases : []
     items = newest_entries.map do |entry|
       FeedItem.new(kind: :entry, id: entry.id, time: entry.logged_at, html: entry.body.to_s,
-                   title: "Build log — #{entry.logged_at.strftime("%Y-%m-%d")}",
+                   title: "Log — #{entry.logged_at.strftime("%Y-%m-%d")}",
                    url: "#{page_url}#entry-#{entry.id}")
     end
     items += newest_releases.map do |release|

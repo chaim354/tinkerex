@@ -103,39 +103,38 @@ module Web
 
     # ---------------------------------------------------------------- project
 
-    test "the files track asks for a kind, offering every one but 3D printing" do
-      get welcome_project_path(track: "files")
-      assert_select "form[action=?]", welcome_project_path(track: "files") do
-        assert_select "input[name=?]", "project[name]"
-        assert_select "textarea[name=?]", "project[description]"
-        assert_select "select[name=?] option", "project[kind]", count: Project::KINDS.size - 1
-        assert_select "select[name=?] option[value=print]", "project[kind]", count: 0
+    # PROJECT KINDS ARE GONE (2026-12-11): both tracks ask for a name and nothing else. The track
+    # is the URL's, so each form posts back to its own track.
+    test "both tracks ask for the name alone, each posting to its own track" do
+      %w[files models].each do |track|
+        get welcome_project_path(track:)
+        assert_select "form[action=?]", welcome_project_path(track:) do
+          assert_select "input[name=?]", "project[name]"
+          assert_select "[name=?]", "project[description]", count: 0
+          assert_select "[name=?]", "project[kind]", count: 0
+        end
       end
-    end
-
-    test "the 3D track states its kind and asks for none" do
-      get welcome_project_path(track: "models")
-      assert_select "select[name=?]", "project[kind]", count: 0
-      assert_select ".welcome-kind", text: /3D printing project/
     end
 
     test "creating a project clears the pending state, makes its folder, and goes to Files" do
       @root = use_fresh_share_library!
       post welcome_project_path(track: "files"),
-           params: { project: { name: "Desk Lamp", description: "A lamp.", kind: "laser" } }
+           params: { project: { name: "Desk Lamp" } }
 
       project = @user.projects.find_by!(name: "Desk Lamp")
       assert_redirected_to welcome_files_path(track: "files", project: project.slug)
-      assert_equal "laser", project.kind
       assert_not @user.reload.onboarding_pending?
       assert @root.join("Projects", project.slug).directory?
       assert_equal "Created Desk Lamp. Its folder is Projects/desk-lamp.", flash[:notice]
     end
 
-    test "the 3D track saves kind print whatever the form sends" do
+    # A kind sent by an old form is ignored, never an error, and the 3D track carries on to its
+    # own Files step.
+    test "the 3D track makes its project and goes to its own Files step, ignoring a kind" do
       @root = use_fresh_share_library!
       post welcome_project_path(track: "models"), params: { project: { name: "Bracket", kind: "laser" } }
-      assert_equal "print", @user.projects.find_by!(name: "Bracket").kind
+      project = @user.projects.find_by!(name: "Bracket")
+      assert_redirected_to welcome_files_path(track: "models", project: project.slug)
     end
 
     test "a blank name re-renders the step with its error and keeps the account pending" do

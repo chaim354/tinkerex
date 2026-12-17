@@ -21,7 +21,7 @@ module Project::Publication::Bundle
   # The list is capped at FILE_CAP, and the manifest says so with `truncated`, so a partial bundle
   # never passes as complete.
   #
-  # No `panel_visible?("attachments")` gate: `attachments` is in Project::Kind::ALWAYS, so the
+  # No `panel_visible?("attachments")` gate: `attachments` is in Project::PanelLayout::ALWAYS, so the
   # gate could never be false. If it ever leaves ALWAYS, add the gate here and to the manifest's
   # `truncated`; public_bundle_test.rb asserts the membership so this goes red.
   #

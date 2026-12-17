@@ -80,7 +80,7 @@ module Web
       assert_select ".readme-editor summary", text: "Write a README"
       assert_select ".readme-editor[data-readme-url-value=?]", ""
       assert_select ".readme-editor textarea[name=content]", /\A# Desk Lamp/
-      assert_select ".readme-editor textarea[name=content]", /## Build log/
+      assert_select ".readme-editor textarea[name=content]", /## Log/
       assert_select ".readme-editor textarea[name=content][disabled]", 0
       assert_select ".readme-editor input[name=base_token]", 0
     end

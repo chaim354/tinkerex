@@ -23,60 +23,18 @@
     <%= f.text_field :name, required: true, autofocus: true %>
   </label>
 
-  <label class="field">
-    <span>Description</span>
-    <%= f.text_area :description, rows: 5, placeholder: "What are you building?" %>
-  </label>
+  <%# NO DESCRIPTION FIELD (2026-12-11, the pared project page, change 5). The README is what a
+      project says about itself. The column stays for the v1 API and the desktop client, and
+      ProjectsController#project_params does not permit it. %>
 
-  <%#
-    STATUS, BACK ON THE FORM (stage 4, S4-6; stories 1.2 and 1.6). Stage 3's decision #1 removed it
-    because nothing read it; the measured library then showed all nine projects reading "planning"
-    forever, with "done" unreachable from the web at all. The v1 API and the desktop app have
-    always seen the full vocabulary, so this exposes what the column already holds.
-
-    `archived` IS NOT AN OPTION, and it must not become one. Archiving is a button with its own
-    door and its own sentence about what it did, not a value of this select. On an archived project
-    the whole field is omitted rather than rendered with nothing selected — a browser then picks the
-    first option, and saving any other field would silently unarchive the project. See
-    ProjectsController#project_params, which drops the value even if one is hand-posted.
-  %>
-  <% unless project.archived? %>
-    <label class="field">
-      <span>Status</span>
-      <%= f.select :status,
-                   options_for_select((Project::STATUSES - [ "archived" ]).map { |s| [ s.humanize, s ] },
-                                      project.status) %>
-    </label>
-  <% end %>
+  <%# NO STATUS FIELD (2026-12-11, the pared project page, change 6). A project is archived or it is
+      not, and archiving is the Danger zone's button. The column keeps its five values for the v1
+      API and the desktop client, and ProjectsController#project_params does not permit it. %>
 
   <label class="field">
     <span>Tags</span>
     <%= f.text_field :tag_list, value: project.tag_list, placeholder: "laser, firmware" %>
     <span class="field-hint muted">Comma-separated</span>
-  </label>
-
-  <%#
-    THE PROJECT'S TYPE (stage 4, S4-7; decision D4; story 6.5). Suggested from the folder when the
-    app created the project and changeable here — the ONE place it changes after creation, because
-    nothing re-derives it (a sweep that re-suggested would silently rearrange a page the maker may
-    have arranged themselves, and nothing could tell the two apart).
-
-    IT PRESETS, IT DOES NOT OVERWRITE: an explicit show/hide/reorder is stored separately in
-    `panels` and keeps winning, so changing the type here rearranges only the panels the maker has
-    not spoken about. The Page layout tab is where those live.
-
-    `f.select` UNDER THE FORM'S `scope: :project` IS WHAT MAKES THE NAME `project[kind]`, which is
-    the key ProjectsController#project_params permits — a namespaced model would otherwise scope to
-    `project[...]` and every save would silently drop the type (§14d). Asserted on the
-    RENDERED field name in projects_flow_test.rb, not through a nested-hash POST.
-  %>
-  <label class="field">
-    <span>Type</span>
-    <%= f.select :kind,
-                 options_for_select(Project::KINDS.map { |k| [ Project::Kind.label(k), k ] },
-                                    project.kind) %>
-    <span class="field-hint muted">Presets which panels this project's page shows, and which kind
-      of file it uses as the cover when you have not chosen one.</span>
   </label>
 
   <%# VISIBILITY AND LICENCE MOVED TO THE PUBLISH PANEL (stage 4, S4-4) — the edit area's Publishing

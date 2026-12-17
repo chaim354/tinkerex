@@ -61,7 +61,7 @@ module Web
       assert_equal "Desk Lamp — @ada", doc.at_xpath("/xmlns:feed/xmlns:title").text
       assert_equal 2, doc.xpath("//xmlns:entry").size,
                    "one build-log entry and one release, and nothing else"
-      assert_equal [ "Release v1.0", "Build log — 2026-05-01" ], entry_titles(doc)
+      assert_equal [ "Release v1.0", "Log — 2026-05-01" ], entry_titles(doc)
 
       # EVERY ENTRY CARRIES ALL FOUR OF THE THINGS AtomFeedBuilder WOULD HAVE DEFAULTED FROM AN
       # ActiveRecord. These items are a Data, so a builder that stopped passing them explicitly
@@ -117,8 +117,8 @@ module Web
 
       get path
 
-      assert_equal [ "Build log — 2026-07-01", "Release v0.9", "Build log — 2026-05-01",
-                     "Build log — 2026-04-01" ],
+      assert_equal [ "Log — 2026-07-01", "Release v0.9", "Log — 2026-05-01",
+                     "Log — 2026-04-01" ],
                    entry_titles(feed)
     end
 
@@ -134,8 +134,8 @@ module Web
 
       doc = feed
       assert_equal CAP, doc.xpath("//xmlns:entry").size
-      assert_equal "Build log — #{(base + CAP.days).strftime("%Y-%m-%d")}", entry_titles(doc).first
-      refute_includes entry_titles(doc), "Build log — 2026-05-01",
+      assert_equal "Log — #{(base + CAP.days).strftime("%Y-%m-%d")}", entry_titles(doc).first
+      refute_includes entry_titles(doc), "Log — 2026-05-01",
                       "the fixture's own entry is the oldest of #{CAP + 2} and must fall off"
     end
 
@@ -263,7 +263,7 @@ module Web
       get path
 
       assert_response :success
-      assert_equal [ "Build log — 2026-05-01" ], entry_titles(feed)
+      assert_equal [ "Log — 2026-05-01" ], entry_titles(feed)
     end
 
     # STILL A FEED, JUST AN EMPTY ONE. The document is not 404 and not malformed: a reader that

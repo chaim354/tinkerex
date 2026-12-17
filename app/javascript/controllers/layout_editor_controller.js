@@ -19,26 +19,10 @@ import Sortable from "sortablejs"
 // also what makes touch work the same on every platform. (A pinned Publish slot was filtered out of
 // dragging until Publish left the page for the edit area's Publishing tab, 2026-10-26.)
 //
-// CONTENT BLOCKS EXTEND THE SAME IDEA AND ADD NO SECOND STORE (2026-09-09, content blocks; spec §2,
-// §3). A block's heading, body, URL, line, picture and caption are data attributes on its slot,
-// exactly as a panel's width and title are, so `draft()` is still one read over the slots and Save
-// still posts one thing. Two consequences worth stating because they are easy to undo:
-//
-//   * `entry()` EMITS EVERY FIELD OF A BLOCK'S KIND, empty ones included. Project::LayoutDocument
-//     merges the posted entry into what the ROW holds, so an omitted attribute means "keep what is
-//     stored" — which is right for a paste and wrong for a maker who has just emptied the heading
-//     box. Stating the whole set is what makes clearing a field clear it. The empties cost nothing
-//     downstream: `apply_block` deletes an empty string, so the YAML drawer never shows `line: ''`.
-//   * `draft()` EMITS EVERY BLOCK SLOT. Save treats the draft as the whole truth of blocks (spec
-//     decision 3) and DESTROYS a row no entry names, so a block skipped here is a block deleted.
-//
-// A NEW BLOCK'S MARKUP IS THE SERVER'S: "Add block" clones one of projects/_block_templates'
-// `<template>`s rather than building a slot with `createElement`, so there is no second copy of the
-// slot, the strip and the editor to drift from the ones a saved block renders.
-//
 // A TAB IS A SEPARATOR SLOT IN THE SAME LIST (2026-09-09, tabs; spec §6): `data-kind="tab"` and
 // `data-name` are its whole draft and it drags by the same handle. "Add tab" clones
-// projects/_block_templates' tab template and lands it at the BOTTOM — a new separator at the top
+// projects/_tab_template's `<template>` (the server's markup, never a second copy built with
+// `createElement`) and lands it at the BOTTOM — a new separator at the top
 // would put every panel into one tab. Delete removes the
 // separator alone. The count hint under each tab is recomputed on every change. A separator moves
 // by its own Up/Down too (projects/_tab_slot), so a tab is never drag-only.
@@ -65,35 +49,24 @@ import Sortable from "sortablejs"
 //   * A TURBO CACHE RESTORE. The page is exempt from Turbo's snapshot cache, so Back after leaving
 //     with a draft shows the saved layout, not the abandoned draft looking as if it had been saved.
 //
-// EVERY MESSAGE THIS EDITOR RAISES IS AN ALERT (B2): `toast()` takes a kind, and a refusal, a cap,
-// a preview that did not load or a body over its limit is `flash-alert`, which components.css
+// EVERY MESSAGE THIS EDITOR RAISES IS AN ALERT (B2): `toast()` takes a kind, and a refusal, a cap
+// or a preview that did not load is `flash-alert`, which components.css
 // labels "Problem" and which stays until dismissed. A `flash-notice` reads "Done" — the wrong word
 // in front of "Not saved".
 const YAML_DEBOUNCE_MS = 200
 const LEAVE_QUESTION = "Leave the page layout without saving?"
 const AUTOMATIC_COVER = "Chosen automatically: after Save, the page picks a cover from the project's files."
-// BOTH PREFIXES, ONE COUNTER. Project::LayoutDocument mints `block:new-N` and `tab:new-N` from ONE
-// shared index (its own `next_new_index` reads both), so a browser regex that saw only blocks would
-// hand an Add-tab the number an Apply had just given a block — two slots with one key, which Save
-// refuses as a repeat.
-const NEW_KEY = /^(?:block|tab):new-(\d+)$/
-const templateKey = (kind) => `${kind === "tab" ? "tab" : "block"}:new-__N__`
+// Project::LayoutDocument mints `tab:new-N` for a pasted tab from its own `next_new_index`, so the
+// browser's counter reads the same shape off the page (`highestNew`).
+const NEW_KEY = /^tab:new-(\d+)$/
+const TEMPLATE_KEY = "tab:new-__N__"
 
 export default class extends Controller {
   static targets = ["grid", "slot", "form", "draft", "drawer", "yaml", "notes", "copy",
-                    "addMenu", "blockTemplate", "page", "coverName", "preview", "linkCard", "tabCount"]
+                    "tabTemplate", "page", "coverName", "tabCount"]
   static values = {
-    yamlUrl: String, parseUrl: String, panelUrl: String, previewUrl: String,
-    blockCap: { type: Number, default: 40 }, tabCap: { type: Number, default: 8 },
-    blockKinds: Array
-  }
-
-  // A SLOT'S `kind` IS NOT "THIS IS A BLOCK": a tab's slot carries one too (`tab`), exactly as
-  // Project::LayoutDocument's header says of the document. Ask by name. The names are
-  // ProjectBlock::KINDS, handed over by projects/show beside the two caps, so the list is not
-  // written a second time here.
-  isBlock(slot) {
-    return this.blockKindsValue.includes(slot.dataset.kind)
+    yamlUrl: String, parseUrl: String, panelUrl: String,
+    tabCap: { type: Number, default: 8 }
   }
 
   connect() {
@@ -155,9 +128,9 @@ export default class extends Controller {
   draft() {
     const d = { layout: 1, panels: this.slotTargets.map((slot) => this.entry(slot)) }
     // The page intro is rendered in edit mode only, and a draft with no `page` mapping leaves the
-    // description and the cover exactly as they are (Project::LayoutDocument#page_from answers nil).
+    // cover exactly as it is (Project::LayoutDocument#page_from answers nil).
     if (this.hasPageTarget) {
-      d.page = { description: this.pageTarget.dataset.description || null, cover: this.pageTarget.dataset.cover || null }
+      d.page = { cover: this.pageTarget.dataset.cover || null }
     }
     return d
   }
@@ -170,14 +143,6 @@ export default class extends Controller {
     // tab takes only a name (“hidden” is not allowed)" for every tabbed project.
     if (d.kind === "tab") return { key: d.key, kind: "tab", name: (d.name || "").trim() }
     const e = { key: d.key, hidden: d.hidden === "true", width: d.width }
-    if (d.kind) {
-      e.kind = d.kind
-      if (d.kind === "text") { e.heading = d.heading || ""; e.body = d.body || "" }
-      if (d.kind === "link") { e.url = d.url || ""; e.title = d.linkTitle || ""; e.line = d.line || "" }
-      if (d.kind === "image") { e.file = d.file || ""; e.caption = d.caption || "" }
-      if (d.kind === "file") { e.file = d.file || ""; e.heading = d.heading || "" }
-      return e
-    }
     if (d.view) e.view = d.view
     if (d.title) e.title = d.title
     if (d.intro) e.intro = d.intro
@@ -308,162 +273,25 @@ export default class extends Controller {
     }
   }
 
-  // --- blocks ------------------------------------------------------------------------------------
-
-  // ADD LANDS THE BLOCK FIRST, WITH ITS EDITOR OPEN (spec §2 and decision 5): first is where the
-  // maker is looking, and dragging is how it gets anywhere else. The menu is closed by hand because
-  // a <details> stays open on a click inside itself, and menu_controller only closes it on a click
-  // OUTSIDE — which this one is not.
-  addBlock(event) {
-    const kind = event.currentTarget.dataset.kind
-    // THE CAP IS NEVER THIS NUMBER'S ALONE TO KEEP: projects/_layout_bar renders these buttons
-    // `disabled` at ProjectBlock::CAP, the document refuses a draft over it and Save refuses
-    // again. This is the third lock, so a drift between the two spellings costs nothing.
-    // BLOCKS ARE WHAT IT COUNTS. It counted every slot with a kind, so each tab took a block's
-    // place and the editor refused a block the server would have accepted.
-    if (this.slotTargets.filter((s) => this.isBlock(s)).length >= this.blockCapValue) {
-      // SAID, NOT SWALLOWED (found in review): the bar's `disabled` reflects the SAVED count, so
-      // blocks added within a session reach this lock with the buttons still live.
-      this.addMenuTarget.removeAttribute("open")
-      this.toast(`This page has ${this.blockCapValue} blocks, the most it can hold.`, "alert")
-      return
-    }
-
-    // THE COUNTER TAKES THE HIGHEST KEY ON THE PAGE INTO ACCOUNT EVERY TIME, not only on the first
-    // add: an Apply mints its own `block:new-N` keys from the server (Project::LayoutDocument's
-    // `next_new_index`), so a counter that only ever counted its own adds would hand the next one a
-    // key already on the page — two slots with one key, which Save refuses as a repeat.
-    this.newCounter = Math.max(this.newCounter || 0, this.highestNew()) + 1
-    const slot = this.mintSlot(kind, `block:new-${this.newCounter}`)
-    if (!slot) return
-
-    this.gridTarget.prepend(slot)
-    this.addMenuTarget.removeAttribute("open")
-    slot.querySelector("input, textarea")?.focus()
-    this.changed()
-  }
-
-  // One empty slot for this kind, cloned from the server's own template with the placeholder key
-  // substituted. Returns null when no template is on the page (read mode has none). The placeholder
-  // is the KIND'S own (`tab:new-__N__` for a tab, `block:new-__N__` for the three block kinds), so a
-  // template whose key does not carry the substituted prefix is left with `__N__` in it — which
-  // Save refuses rather than mints.
-  mintSlot(kind, key) {
-    const tpl = this.blockTemplateTargets.find((t) => t.dataset.kind === kind)
-    if (!tpl) return null
-
-    const wrapper = document.createElement("div")
-    wrapper.innerHTML = tpl.innerHTML.trim().replaceAll(templateKey(kind), key)
-    return wrapper.firstElementChild
-  }
-
-  highestNew() {
-    return Math.max(0, ...this.slotTargets.map((s) => Number((s.dataset.key.match(NEW_KEY) || [])[1] || 0)))
-  }
-
-  // A DRAFT EDIT, NOT A WRITE: Cancel (a reload) brings the block back and only Save makes it final.
-  // ASKED FIRST WHEN THERE IS SOMETHING TO LOSE (the UX audit's C10): a block can hold 20 KB of
-  // writing, and one stray click used to take it with no question. An empty block — one just added
-  // and never typed into — goes at once, because asking about nothing is only friction.
-  deleteBlock(event) {
-    const slot = this.slotOf(event)
-    if (this.blockHasContent(slot) && !window.confirm(this.blockDeleteQuestion(slot))) return
-    slot.remove()
-    this.changed()
-  }
-
-  blockHasContent(slot) {
-    const d = slot.dataset
-    return [d.heading, d.body, d.url, d.linkTitle, d.line, d.file, d.caption].some((v) => (v || "").trim() !== "")
-  }
-
-  // "Verb named-object?" (the audit's shared rule for confirms), named from the DRAFT rather than
-  // from the strip's server-rendered label, which still says what the block said before this
-  // session. An image block's question says the picture survives: "delete the image" reads as
-  // deleting the file, and the file is not what goes.
-  blockDeleteQuestion(slot) {
-    const d = slot.dataset
-    const quoted = (v) => ((v || "").trim() ? ` “${v.trim()}”` : "")
-    switch (d.kind) {
-      case "link": return d.linkTitle?.trim() ? `Delete the link${quoted(d.linkTitle)}?` : "Delete this link?"
-      case "image": return "Delete this image block? The picture stays in the project folder."
-      case "file": return "Delete this file block? The file stays in the project folder."
-      default: return d.heading?.trim() ? `Delete the text block${quoted(d.heading)}?` : "Delete this text block?"
-    }
-  }
-
-  // Every input in a block's editor names its field; the slot's data attribute IS the draft.
-  field(event) {
-    const slot = this.slotOf(event)
-    slot.dataset[event.currentTarget.dataset.field] = event.currentTarget.value
-    if (slot.dataset.kind === "link") this.drawLinkCard(slot)
-    // A FILE BLOCK'S PICK, like #pickImage below: the "not in the folder any more" line stops being true.
-    if (event.currentTarget.dataset.field === "file") slot.querySelector(".block-missing")?.remove()
-    this.changed()
-  }
-
-  // The card is pure arrangement of what was just typed, so it is drawn here rather than fetched —
-  // unlike the Markdown preview, which must be the server's renderer or it lies (spec §2).
-  drawLinkCard(slot) {
-    const card = slot.querySelector("[data-layout-editor-target=linkCard]")
-    if (!card) return
-
-    const url = slot.dataset.url || ""
-    card.href = /^https?:\/\//i.test(url) ? url : "#"
-    card.querySelector(".block-link-title").textContent = slot.dataset.linkTitle || "Title"
-    card.querySelector(".block-link-line").textContent = slot.dataset.line || ""
-    let host = ""
-    // `hostname`, not `host`: the saved card's host comes from Ruby's URI#host, which carries no port, and
-    // the live card must say the same thing on `https://x.example:8080/a` (found in review).
-    try { host = new URL(url).hostname } catch (_e) { host = "" }
-    card.querySelector(".block-link-host").textContent = host
-  }
-
-  pickImage(event) {
-    const slot = this.slotOf(event)
-    slot.dataset.file = event.currentTarget.dataset.nodeId
-    slot.querySelectorAll(".image-pick").forEach((b) => b.classList.toggle("active", b === event.currentTarget))
-    // The "picture is not in the folder any more" line has just stopped being true.
-    slot.querySelector(".block-missing")?.remove()
-    this.changed()
-  }
-
-  // THE TEXT IS KEPT WHATEVER THE PREVIEW DOES, the same rule a failed panel preview follows: the
-  // draft is the slot's `data-body`, the preview only shows it.
-  async previewMarkdown(event) {
-    const slot = this.slotOf(event)
-    const box = slot.querySelector("[data-layout-editor-target=preview]")
-    if (!box) return
-
-    try {
-      const res = await this.post(this.previewUrlValue, { markdown: slot.dataset.body || "" })
-      box.innerHTML = await res.text()
-      box.hidden = false
-    } catch (e) {
-      // A 422 IS THE BODY CAP, and Save will refuse that body too — say so rather than promise it
-      // applies (found in review).
-      this.toast(/422/.test(String(e?.message))
-        ? "The text is over the 20 KB limit; Save will refuse it too."
-        : "The preview did not render; the text is kept and applies on Save.", "alert")
-    }
-  }
-
   // --- tabs ------------------------------------------------------------------------------------
 
-  // ADD LANDS THE TAB LAST, JUST ABOVE THE PINNED PUBLISH, which is the opposite of Add block and
-  // for the reason Add block's own rule gives: a separator takes everything BELOW it, so a new one
-  // at the top would swallow the whole page into one tab, and a maker who wanted that would still
-  // have to drag every panel back out. At the bottom it starts empty, which is what the hint says.
+  // ADD LANDS THE TAB LAST: a separator takes everything BELOW it, so a new one at the top would
+  // swallow the whole page into one tab, and a maker who wanted that would still have to drag every
+  // panel back out. At the bottom it starts empty, which is what the hint says.
   addTab() {
     if (this.slotTargets.filter((s) => s.dataset.kind === "tab").length >= this.tabCapValue) {
-      // SAID, NOT SWALLOWED, the same rule Add block follows: the bar's `disabled` reflects the
-      // SAVED count, so a tab added within this session reaches this lock with the button still live.
+      // SAID, NOT SWALLOWED: the bar's `disabled` reflects the SAVED count, so a tab added within
+      // this session reaches this lock with the button still live.
       this.toast(`This page has ${this.tabCapValue} tabs, the most it can hold.`, "alert")
       return
     }
 
+    // THE COUNTER TAKES THE HIGHEST KEY ON THE PAGE INTO ACCOUNT EVERY TIME, not only on the first
+    // add: an Apply mints its own `tab:new-N` keys from the server, so a counter that only ever
+    // counted its own adds would hand the next one a key already on the page — two slots with one
+    // key, which Save refuses as a repeat.
     this.newCounter = Math.max(this.newCounter || 0, this.highestNew()) + 1
-    const slot = this.mintSlot("tab", `tab:new-${this.newCounter}`)
+    const slot = this.mintSlot(`tab:new-${this.newCounter}`)
     if (!slot) return
 
     this.gridTarget.appendChild(slot)
@@ -471,14 +299,28 @@ export default class extends Controller {
     this.changed()
   }
 
+  // One empty tab slot, cloned from the server's own template with the placeholder key substituted.
+  // Returns null when no template is on the page (read mode has none).
+  mintSlot(key) {
+    if (!this.hasTabTemplateTarget) return null
+
+    const wrapper = document.createElement("div")
+    wrapper.innerHTML = this.tabTemplateTarget.innerHTML.trim().replaceAll(TEMPLATE_KEY, key)
+    return wrapper.firstElementChild
+  }
+
+  highestNew() {
+    return Math.max(0, ...this.slotTargets.map((s) => Number((s.dataset.key.match(NEW_KEY) || [])[1] || 0)))
+  }
+
   tabName(event) {
     this.slotOf(event).dataset.name = event.currentTarget.value.trim()
     this.changed()
   }
 
-  // A DRAFT EDIT, NOT A WRITE, exactly as deleteBlock is: the separator goes and its panels join the
-  // group above; Cancel (a reload) brings the tab back and only Save makes the removal final.
-  // ASKED FIRST, like a block, unless the tab is a nameless empty separator, and the question says
+  // A DRAFT EDIT, NOT A WRITE: the separator goes and its panels join the group above; Cancel (a
+  // reload) brings the tab back and only Save makes the removal final. ASKED FIRST, unless the tab
+  // is a nameless empty separator, and the question says
   // what happens to the panels — they are not deleted, which "delete the tab" alone leaves open.
   deleteTab(event) {
     const slot = this.slotOf(event)
@@ -513,14 +355,6 @@ export default class extends Controller {
   }
 
   // --- the page intro ------------------------------------------------------------------------------
-
-  // STRIPPED, NEVER COLLAPSED, and not even stripped here: the description's line breaks are
-  // content (the page renders it as the column holds it), so the raw value goes to the draft and
-  // Project::LayoutDocument does the one strip.
-  description(event) {
-    this.pageTarget.dataset.description = event.currentTarget.value
-    this.changed()
-  }
 
   pickCover(event) {
     this.setCover(event.currentTarget.dataset.nodeId, event.currentTarget.title)
@@ -597,11 +431,11 @@ export default class extends Controller {
     const byKey = new Map(this.slotTargets.map((s) => [s.dataset.key, s]))
     for (const e of draft.panels) {
       let slot = byKey.get(e.key)
-      // A BLOCK ENTRY WITH NO SLOT IS ONE THE PASTED TEXT CREATED: Project::LayoutDocument mints
-      // `block:new-N` for a `block:` entry whose `id:` names no row of this project, so Apply has to
-      // be able to put a block on the page that was not there a moment ago — the same slot Add mints.
-      if (!slot && e.kind) {
-        slot = this.mintSlot(e.kind, e.key)
+      // A TAB ENTRY WITH NO SLOT IS ONE THE PASTED TEXT CREATED: Project::LayoutDocument mints
+      // `tab:new-N` for a `tab:` entry that matches no tab here, so Apply has to be able to put a
+      // tab on the page that was not there a moment ago — the same slot Add mints.
+      if (!slot && e.kind === "tab") {
+        slot = this.mintSlot(e.key)
         if (slot) byKey.set(e.key, slot)
       }
       if (!slot) continue
@@ -620,10 +454,6 @@ export default class extends Controller {
       this.gridTarget.appendChild(slot)
       this.setHidden(slot, Boolean(e.hidden))
       this.setWidth(slot, e.width)
-      if (e.kind) {
-        this.adoptBlock(slot, e)
-        continue
-      }
       slot.dataset.title = e.title || ""
       slot.dataset.intro = e.intro || ""
       this.applyTitle(slot, slot.dataset.title)
@@ -635,28 +465,7 @@ export default class extends Controller {
     this.refreshYaml(true)
   }
 
-  // THE INPUTS ARE REFILLED FROM THE DRAFT, not the other way round: the slot's data attributes are
-  // the state, and a box still showing what the maker typed before an Apply would be a second copy
-  // of the block disagreeing with the one Save posts.
-  adoptBlock(slot, e) {
-    const d = slot.dataset
-    d.heading = e.heading || ""
-    d.body = e.body || ""
-    d.url = e.url || ""
-    d.linkTitle = e.title || ""
-    d.line = e.line || ""
-    d.file = e.file || ""
-    d.caption = e.caption || ""
-    slot.querySelectorAll("[data-field]").forEach((input) => { input.value = d[input.dataset.field] || "" })
-    slot.querySelectorAll(".image-pick").forEach((b) => b.classList.toggle("active", b.dataset.nodeId === d.file))
-    if (d.kind === "link") this.drawLinkCard(slot)
-  }
-
   adoptPage(page) {
-    const description = page.description || ""
-    this.pageTarget.dataset.description = description
-    const box = this.pageTarget.querySelector("textarea")
-    if (box) box.value = description
     const cover = page.cover || ""
     const picked = cover ? this.pageTarget.querySelector(`.cover-pick[data-node-id="${cover}"]`) : null
     // A COVER FROM OUTSIDE THE FOLDER HAS NO BUTTON HERE AND NO NAME TO READ (spec §3): it keeps
@@ -680,17 +489,12 @@ export default class extends Controller {
 
   // --- Save ----------------------------------------------------------------------------------------
 
-  // WHAT SAVE REFUSES TO POST (found in review): an empty block makes the server refuse the whole
-  // draft. That refusal no longer costs the session anything (`submit` keeps the draft on a
-  // refusal), but asking here first still does what the server cannot: the toast names the block,
-  // the slot is scrolled into view and focused, and no round trip is spent. The body is
-  // byte-counted like the server, not in the UTF-16 units `maxlength` counts.
-  //
-  // A TAB IS THE FOURTH KIND THIS GATE ANSWERS FOR (2026-09-09, tabs; spec §7) — hence `slotProblem`
-  // rather than `blockProblem`: a blank or duplicate tab name is refused by Project::LayoutDocument on
-  // exactly the same terms, so it costs the session exactly the same thing. The duplicate check is
-  // case-insensitive because the document's is, and the name is quoted AS TYPED, like the server's
-  // own message.
+  // WHAT SAVE REFUSES TO POST (found in review): a blank or duplicate tab name makes the server
+  // refuse the whole draft. That refusal no longer costs the session anything (`submit` keeps the
+  // draft on a refusal), but asking here first still does what the server cannot: the toast names
+  // the tab, the slot is scrolled into view and focused, and no round trip is spent. The duplicate
+  // check is case-insensitive because the document's is, and the name is quoted AS TYPED, like the
+  // server's own message.
   slotProblem(slot) {
     const d = slot.dataset
     switch (d.kind) {
@@ -700,18 +504,6 @@ export default class extends Controller {
         const twin = this.slotTargets.find((s) => s !== slot && s.dataset.kind === "tab" && (s.dataset.name || "").trim().toLowerCase() === name.toLowerCase())
         return twin ? `two tabs are named “${name}”` : null
       }
-      case "text":
-        if (!d.heading && !d.body) return "a text block needs a heading or a body"
-        if (new TextEncoder().encode(d.body || "").length > 20 * 1024) return "a text block's body is over 20 KB"
-        return null
-      case "link":
-        if (!/^https?:\/\/\S+$/i.test(d.url || "")) return "a link needs an http or https URL"
-        if (!d.linkTitle) return "a link needs a title"
-        return null
-      case "image":
-        return d.file ? null : "an image block needs a picture from the project folder"
-      case "file":
-        return d.file ? null : "a file block needs a file from the project folder"
       default:
         return null
     }
@@ -777,9 +569,8 @@ export default class extends Controller {
       credentials: "same-origin",
       headers: {
         "Content-Type": "application/json",
-        // TEXT/HTML IS THE MARKDOWN PREVIEW'S ANSWER (Projects::BlockPreviewsController#create renders
-        // `html:`); the other two doors answer JSON and plain text.
-        Accept: "application/json, text/plain, text/html",
+        // The two doors answer JSON (Apply) and plain text (the drawer's YAML).
+        Accept: "application/json, text/plain",
         "X-CSRF-Token": document.querySelector("meta[name=csrf-token]")?.content ?? ""
       },
       body: JSON.stringify(body)

@@ -1,5 +1,7 @@
 module Projects
-  # Build-log entries for a project. Create is nested under a project; destroy is shallow.
+  # Log entries for a project (the `build_log` panel, labelled "Log"). Create is nested under a
+  # project; destroy is shallow. The web permits the body only: no form here sends `entry_type`,
+  # which the desktop client still sets through v1 and which no page shows.
   class BuildLogEntriesController < ApplicationController
     include Projects::PanelReturn
 
@@ -23,7 +25,7 @@ module Projects
     private
 
     def entry_params
-      params.require(:build_log_entry).permit(:body, :entry_type)
+      params.require(:build_log_entry).permit(:body)
     end
   end
 end

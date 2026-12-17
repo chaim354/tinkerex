@@ -1,13 +1,12 @@
 <%#
-  THE PAGE INTRO, IN EDIT MODE (2026-09-09, content blocks; spec §3). The cover and the description
-  are the two things above the grid that a maker could not change from this page, and they are
-  drafted here like everything else: layout_editor_controller.js reads `data-cover` and
-  `data-description` off this card into the draft's `page` mapping, and the ONE Save writes them
-  beside the layout. Outside edit mode nothing changes — the description paragraph and
-  projects/_hero render exactly as they did.
+  THE PAGE INTRO, IN EDIT MODE (2026-09-09; spec §3). The cover is the one thing
+  above the grid that a maker could not change from this page, and it is drafted here like
+  everything else: layout_editor_controller.js reads `data-cover` off this card into the draft's
+  `page` mapping, and the ONE Save writes it beside the layout. Outside edit mode nothing changes —
+  projects/_hero renders exactly as it did. There is no description here (2026-12-11, the pared
+  project page, change 5): the README is what a project says about itself.
 
-  THE PICKER LISTS THE FOLDER'S IMAGES AND NOTHING ELSE (spec decision 4), the same set an image
-  block picks from: the YAML names a picture by its path UNDER the project folder, and a file
+  THE PICKER LISTS THE FOLDER'S IMAGES AND NOTHING ELSE (spec decision 4): the YAML names a picture by its path UNDER the project folder, and a file
   elsewhere in the library has no such path. A cover set from a file's own page from outside the
   folder KEEPS WORKING — it is a raw column and this card never clears it — the picker simply
   cannot choose one, and the export says so rather than dropping it silently
@@ -30,7 +29,7 @@
 <% cover_node = shown_id && @hub.page_nodes[shown_id] %>
 <% automatic = "Chosen automatically: after Save, the page picks a cover from the project's files." %>
 <div class="page-intro panel" data-layout-editor-target="page"
-     data-cover="<%= cover_id %>" data-description="<%= @project.description %>">
+     data-cover="<%= cover_id %>">
   <div class="page-intro-cover">
     <b>Cover</b>
     <div class="cover-current" data-layout-editor-target="coverName"><%= cover_node ? cover_node.name : (cover_id.blank? ? automatic : "No cover") %></div>
@@ -38,8 +37,4 @@
                action: "layout-editor#pickCover", selected: shown_id, pick_class: "cover-pick" %>
     <button type="button" class="linkbtn small" data-action="layout-editor#removeCover">Use automatic cover</button>
   </div>
-  <%# PLAIN TEXT, AND ITS LINE BREAKS ARE CONTENT: Project::LayoutDocument strips the description but
-      never collapses it, and the page renders it as the column holds it. %>
-  <label class="field page-intro-description"><span>Description</span>
-    <textarea rows="4" data-action="input->layout-editor#description"><%= @project.description %></textarea></label>
 </div>

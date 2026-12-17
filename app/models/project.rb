@@ -31,17 +31,11 @@ class Project < ApplicationRecord
     "GPL-3.0-or-later" => "GNU GPL v3 or later"
   }.freeze
 
-  # The project's type. Suggested from the folder's contents when the app creates the project,
-  # editable afterwards, and never re-derived: re-suggesting would silently rearrange a page the
-  # maker may have arranged themselves.
-  KINDS = %w[laser print cnc electronics mixed other].freeze
-
-  # The project page's panels. This order is `other`'s preset, and `other` is the column default,
-  # so a migration alone changes no page.
+  # The project page's panels, in the order a page whose layout was never saved shows them.
   #
   # Add a panel here or it renders for nobody: projects/show.html.erb renders `projects/_<key>`
   # for each visible key, so the key must equal the partial's basename. Nothing outside this
-  # constant may reach that loop: Project::Kind.layout_for and Projects::PanelsController both
+  # constant may reach that loop: Project::PanelLayout.layout_for and Projects::PanelsController both
   # intersect with it, so `render` is never handed a partial that does not exist.
   #
   # `publish` is not a panel (its settings live on the Publishing tab); a stored order naming it
@@ -55,11 +49,11 @@ class Project < ApplicationRecord
 
   # The chooser's label for each panel. Its own map rather than `key.humanize`, because the labels
   # must match the panels' headings and several do not humanize (`attachments` is "Files").
-  # Totality pinned in project_kind_test.rb.
+  # Totality pinned in project/panel_layout_test.rb.
   PANEL_LABELS = {
     "readme" => "README",
     "attachments" => "Files", "photos" => "Photos", "models" => "3D models", "schematics" => "Schematics",
-    "build_log" => "Build log", "tasks" => "Tasks", "bom" => "Bill of materials",
+    "build_log" => "Log", "tasks" => "To-dos", "bom" => "Bill of materials",
     "wiring" => "Wiring", "releases" => "Releases", "sheets" => "Sheets", "calculations" => "Calculations"
   }.freeze
 
@@ -76,9 +70,6 @@ class Project < ApplicationRecord
   # `:destroy`, not `:nullify`: the row validates `project_belongs_to_user`, so a nulled pointer
   # would be an unsaveable row (§14d). The same holds for releases below.
   has_many :calculations, -> { ordered }, foreign_key: :project_id, dependent: :destroy
-  # Row order is creation order; the layout orders blocks on the page.
-  has_many :blocks, -> { order(:id) },
-           class_name: "ProjectBlock", foreign_key: :project_id, dependent: :destroy
   # Newest first, stated once here for every panel that lists releases.
   has_many :releases, -> { order(published_at: :desc, id: :desc) }, foreign_key: :project_id, dependent: :destroy
   # `:nullify` is the only option that works; do not normalise it to `:destroy`. The ledger
@@ -104,9 +95,7 @@ class Project < ApplicationRecord
   # `scopes: false`: an enum scope is a class method named after its value, and `private` and
   # `public` are Ruby's own on every class, so the declaration raises with scopes on.
   enum :visibility, VISIBILITIES.index_with(&:itself), validate: true, scopes: false
-  # Not an enum: `Project.print` would replace Kernel#print, and nothing asks a kind by predicate.
-  validates :kind, inclusion: { in: KINDS }
-  # No validation on `panels`, on purpose: the read (Project::Kind.layout_for) is total, and a
+  # No validation on `panels`, on purpose: the read (Project::PanelLayout.layout_for) is total, and a
   # write-time validation could be bypassed by the v1 API, a console or a migration.
   validates :license, inclusion: { in: LICENSES.keys }, allow_nil: true
   validate :publishing_needs_a_handle
@@ -131,15 +120,19 @@ class Project < ApplicationRecord
     self[:cover_node_id].presence || derived_cover_node_id
   end
 
-  # The kind's preferred roles first, then the first attachment by position, else nil. Callers
-  # rendering many cards should preload with `includes(:file_attachments)`.
+  # The roles a derived cover prefers, in order: a photo says what the project is better than a
+  # model render does.
+  COVER_ROLES = %w[image model].freeze
+
+  # The first attachment of each COVER_ROLES role in turn, then the first attachment by position,
+  # else nil. Callers rendering many cards should preload with `includes(:file_attachments)`.
   #
   # It reads the relation, never the folder, and adds no query: #cover_node_id runs once per card
-  # on the index. A stored `cover_node_id` still wins: a preset is a guess, a chosen cover is an
-  # answer, and a guess must never overrule an answer.
+  # on the index. A stored `cover_node_id` still wins (#cover_node_id): a derived cover is a guess,
+  # a chosen one is an answer.
   def derived_cover_node_id
     atts = file_attachments.sort_by { |a| [ a.position, a.id ] }
-    pick = Project::Kind.hero_roles(kind).filter_map { |role| atts.find { |a| a.role == role } }.first
+    pick = COVER_ROLES.filter_map { |role| atts.find { |a| a.role == role } }.first
     (pick || atts.first)&.node_id
   end
 
@@ -149,20 +142,18 @@ class Project < ApplicationRecord
     boms.order(revision: :desc, id: :desc).first
   end
 
-  # The page's layout: this kind's preset with the project's overrides on top. The maker's page,
+  # The page's layout: the default arrangement with the project's overrides on top. The maker's page,
   # the panel slots and Project::Publication all read this, so the maker's page and a visitor's
   # cannot disagree about what is hidden.
   #
   # Not memoized: a memo on a mutable attribute goes stale for a caller that writes `panels` and
   # reads the layout back in the same request, which Projects::PanelsController does.
   #
-  # `folders:` (Project::FolderListing#panel_folders) and `blocks:` (`[[key, kind], …]`) default
-  # to `[]`. A caller that renders folder panels or blocks must pass them, or their keys drop out
-  # as stale and the panels vanish. `root_repo:` is FolderListing#root_repo?. `stacks:` is never
+  # `folders:` (Project::FolderListing#panel_folders) defaults to `[]`. A caller that renders folder
+  # panels must pass them, or their keys drop out as stale and the panels vanish. `root_repo:` is FolderListing#root_repo?. `stacks:` is never
   # passed by a caller, so no page can draw stacks against a different answer than #stacking?.
-  def panel_layout(folders: [], blocks: [], root_repo: false) =
-    Project::Kind.layout_for(kind:, overrides: self[:panels], folders:, blocks:, root_repo:,
-                                  stacks: stacking?)
+  def panel_layout(folders: [], root_repo: false) =
+    Project::PanelLayout.layout_for(overrides: self[:panels], folders:, root_repo:, stacks: stacking?)
 
   # The project's own choice when it made one, the owner's default otherwise. Not
   # `stack_versions?`: that is ActiveRecord's query method, where nil reads false.
@@ -170,7 +161,7 @@ class Project < ApplicationRecord
 
   # The panels a caller may render by key, with tab separators filtered out. The two pages read
   # Layout#groups instead.
-  def visible_panels(folders: [], blocks: []) = panel_layout(folders:, blocks:).visible.reject { |k| k.start_with?(Project::Kind::TAB_PREFIX) }
+  def visible_panels(folders: []) = panel_layout(folders:).visible.reject { |k| k.start_with?(Project::PanelLayout::TAB_PREFIX) }
 
   def archive!
     update!(status: "archived")

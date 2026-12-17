@@ -559,7 +559,7 @@ blocks nothing; a failing fetch on s3 is the CORS rule or the endpoint. Pinned p
 ## `:video` is the browser's own player, and a byte range is answered by whoever holds the bytes
 
 `.mp4`, `.m4v` and `.webm` get a `<video controls preload="metadata">` on the file page, the model
-pane, an embedded file block and a visitor's page (`files/viewers/_video`, strict `blob_url` local),
+pane and a visitor's page (`files/viewers/_video`, strict `blob_url` local),
 read from the byte route like `:image` and `:pdf`.
 
 - **`FileAttachment::INLINE_VIDEO_EXTS` is the BROWSER's list, like `INLINE_IMAGE_EXTS`, not a
@@ -724,7 +724,7 @@ and Rendered is `files/viewers/_html` — the page itself in a frame served by `
   `Content-Security-Policy: sandbox …` gives the document an OPAQUE origin even when its URL is opened
   in a tab; the frame's `sandbox` attribute is the same string (`HtmlSandbox::PERMISSIONS`). Granting
   that one token hands the page the session and every door. Pinned by `sandbox_test.rb`,
-  `file_embed_test.rb` and, in a real browser, `embedded_files_test.rb` (the probe reads
+  `html_file_page_test.rb` and, in a real browser, `html_file_sandbox_test.rb` (the probe reads
   `parent:blocked cookie:blocked origin:null`); all three go red on the mutation.
 - **ENFORCING, NEVER REPORT-ONLY.** Browsers ignore `sandbox` in a report-only policy, and the app's
   own policy is report-only. Rails' CSP middleware skips a response that already carries a policy;
@@ -759,27 +759,6 @@ and Rendered is `files/viewers/_html` — the page itself in a frame served by `
   stamp must turn its row `rebuilding`) and `thumbnail_revision_test.rb`'s BURNED table. It
   rasterises with **`stylesheet: nil`** (Gerber's opt-out; the default would make the window a
   hairline) and draws `</>` in strokes, never a `<text>` whose face the box picks.
-
-## A File block frames a file's preview area, never a second viewer
-
-A project page's `file` block (`ProjectBlock`, `shared/_file_embed`) shows an HTML file's sandbox
-frame directly, and ANY other file as a same-origin `<iframe>` of `/files/:id/embed`
-(`Files::EmbedsController#show`; a visitor's: `/u/:handle/:slug/files/:id/embed`) — the file page's
-preview area alone in `layouts/embed`. Four rules:
-
-- **THE EMBED IS THE FILE PAGE'S OWN AREA, asked the same way** (`viewer_state_for`,
-  `editable_here?`, `MarkdownFile`, `html_frame_url_for`; the visitor's twin is
-  `public/files/_viewer`, the chain `public/files/views/show` renders). A block never renders a viewer
-  of its own, so a workbook saves and a note edits there exactly as on the page, and the project page
-  pays no stat or read per block.
-- **`<base target="_top">` AND `data-turbo="false"`** on the embed layout: a link in the frame leaves
-  it. Turbo Drive reads an anchor's own `target`, not the base's, and would visit INSIDE the frame.
-- **A MISSING FILE ANSWERS IN THE FRAME** (`files/embed_gone`, 404) — the class-level `rescue_from`
-  would draw the whole Library inside a block (`Files::InspectorsController`'s rule).
-- **THE BLOCK'S NODE FOLLOWS THE IMAGE BLOCK'S RULES**: out of `@page_nodes`, nothing rendered when it
-  is not live; on a visitor's page `pub.block_file_node` (live, permitted, not hidden). The editor
-  names it by node id, the layout text by `Project::FolderListing#folder_file_paths`' path; a file
-  outside the folder is a note on an existing block and an error on a new one, as an image is.
 
 ## `/files/thumbnails` MUST answer for a node with no row
 
@@ -972,9 +951,9 @@ partials the file page renders, so the two cannot drift. Six rules:
     pages cancels `filemenu:details`, so the entry follows `file_menu_data`'s `details_url`, the
     file's own folder with `?selected=` (a root file's carries no folder).
   - **Every link to a file page on a signed-in page opts in through `FilesHelper#file_open_data`** —
-    tiles, list names, photos, the hero, an image block, BOM part names, search results, the
+    tiles, list names, photos, the hero, BOM part names, search results, the
     connections panel, the repo browser (`lib/file_chooser.js`) — **except rendered Markdown (a README
-    card, a text block, a Markdown file's own Rendered view) and a `.btn` action**, and that is the
+    card, a Markdown file's own Rendered view) and a `.btn` action**, and that is the
     whole exclusion list. `template_hygiene_test.rb`'s fileopen sweep goes red on any other file-page
     link in `pages` that lacks it; never widen its two exclusions. It reads server HTML, so the repo
     browser's JS-built rows are pinned in `repo_browser_test.rb`.

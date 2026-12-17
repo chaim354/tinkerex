@@ -1,7 +1,7 @@
 require "test_helper"
 
 module Web
-  # The project page after PR 3 (spec §8): a stats line from what the page already loads, real
+  # The project page after PR 3 (spec §8), less the stats line (pared 2026-12-11): real
   # buttons in the head, Detach as a corner control on smaller tiles, task rows with a state mark
   # and the composer BELOW the list, a build-log composer that opens on demand, and a timeline with
   # the date in its own column. Nothing here adds a query: page_query_budget_test.rb still holds.
@@ -23,8 +23,8 @@ module Web
                            password: PASSWORD, confirmed_at: Time.current)
       sign_in_web!(@user, password: PASSWORD)
       @project = @user.projects.create!(name: "Desk Lamp", description: "An articulated lamp.")
-      # BOTH FILES LIVE IN THE PROJECT'S FOLDER, not at the library root: the stats line's file
-      # count is now Project::FolderListing#total (the folder), not file_attachments —
+      # BOTH FILES LIVE IN THE PROJECT'S FOLDER, not at the library root: what the page lists
+      # is the folder (Project::FolderListing), not file_attachments —
       # an attachment to a node outside the folder is the Linked case, set up separately below so
       # it does not inflate this count.
       folder = project_folder_rows!(@user, @project)
@@ -47,15 +47,16 @@ module Web
       @project.sheets.create!(user: @user, name: "Bill of materials")
     end
 
-    test "the head shows a stats line built from what the page already loaded" do
+    # THE PARED HEAD (2026-12-11): no stats line under it. This fixture holds files, to-dos, a log
+    # entry and a sheet, every count the line used to print, so a line that came back would have
+    # something to say and be seen.
+    test "the head is the name, with no stats line under it" do
       get project_path(@project)
       assert_response :success
       assert_select ".project-head .page-title h1", text: "Desk Lamp"
-      assert_select ".project-stats", text: /2 files/
-      assert_select ".project-stats", text: /linked/, count: 0
-      assert_select ".project-stats", text: /1 of 3 tasks done/
-      assert_select ".project-stats", text: /1 log entry\b/
-      assert_select ".project-stats", text: /1 sheet\b/
+      assert_select ".project-stats", 0
+      assert_select "main", text: /\d+ of \d+ to-dos? done/, count: 0
+      assert_select "main", text: /\b\d+ log entr/, count: 0
     end
 
     # ONE WAY INTO EDITING (2026-10-26, the edit area; spec 2026-10-26-project-edit-area §2). The
@@ -83,12 +84,12 @@ module Web
       assert_select ".project-head a.public-link", 1, "state and the way out stay: the Public page link"
     end
 
-    # THE HUB'S HEAD (structural redesign §6, slice 6): the cover and the name in one head, a PROJECT
-    # eyebrow ABOVE the h1 and never inside it (projects_flow_test.rb pins the h1's exact text).
+    # THE HUB'S HEAD (structural redesign §6, slice 6; pared 2026-12-11): the cover and the name in
+    # one head, and no "Project" eyebrow (projects_flow_test.rb pins the h1's exact text).
     # `.page-head` keeps its two slots; template_hygiene_test.rb is the guard for that, this is the
     # guard for what the first slot holds. (The ⋯ menu that sat in the second went behind Edit on
     # 2026-10-26; the test above pins its absence.)
-    test "the head carries the cover and the PROJECT eyebrow outside the h1" do
+    test "the head carries the cover and the name, and no eyebrow" do
       folder = Project::FolderListing.new(@user, @project).folder_id
       @user.nodes.create!(node_id: "n-cover", name: "lamp.png", kind: "file", parent_node_id: folder,
                           size: 1, mtime: 1_000_000_000)
@@ -99,12 +100,10 @@ module Web
       assert_select ".page-head.project-head > *", 2
       assert_select ".project-head .page-title" do
         assert_select "> .project-hero img.project-hero-img[src=?]", blob_file_path("n-cover")
-        assert_select ".eyebrow", text: "Project"
         assert_select "h1", text: "Desk Lamp"
-        assert_select "h1 .eyebrow", 0
       end
-      eyebrow, h1 = css_select(".project-head .eyebrow, .project-head h1")
-      assert_equal %w[span h1], [ eyebrow&.name, h1&.name ], "the eyebrow comes before the name"
+      assert_select ".project-head .eyebrow", 0
+      assert_equal "h1", css_select(".project-head-text > *").first&.name, "the name opens the text column"
       assert_select ".project-hero", 1, "the cover moved into the head; it is not drawn twice"
     end
 
@@ -194,17 +193,18 @@ module Web
       assert_no_match "Linked from elsewhere", response.body
     end
 
-    # THE COMPOSER IS IN THE HEAD SINCE 2026-11-02 (the UX audit's C4: one composer pattern across
-    # the six panels), a closed `details.composer` above the groups, with a labelled field and an
-    # "Add task" submit where a bare placeholder-only field sat below the list.
-    test "task rows carry a state mark and the composer sits in the head" do
+    # THE TO-DOS PANEL IS A CHECKLIST (change 7): the open rows, each a check button, the title and
+    # Delete; the add field always visible below them, named by its aria-label, never a composer in
+    # the head; the done rows folded under a closed "N done", each a pressed check and a struck title.
+    test "to-do rows carry a check button and the add field sits below the open ones" do
       get project_path(@project)
-      assert_select "#project-tasks .tasks-group.status-done .task-row .task-state.task-state--done", count: 1
-      assert_select "#project-tasks .tasks-group.status-todo .task-row .task-state.task-state--todo", count: 2
-      assert_select "#project-tasks > .panel-head > details.composer.task-add:not([open]) > summary", text: "Add…"
-      assert_select "#project-tasks details.composer form.task-form label.field input[type='text'][name='task[title]']"
-      assert_select "#project-tasks details.composer form.task-form input[type=submit][value=?]", "Add task"
-      assert_select "#project-tasks input[name='task[title]'][placeholder]", 0
+      assert_select "#project-tasks > .panel-head .task-count", text: "2 open"
+      assert_select "#project-tasks > .task-list .task-row:not(.task-row--done) button.task-check", count: 2
+      assert_select "#project-tasks > details.tasks-done:not([open]) > summary", text: "1 done"
+      assert_select "#project-tasks > details.tasks-done .task-row.task-row--done button.task-check", count: 1
+      assert_select "#project-tasks .panel-head details.composer", 0
+      assert_select "#project-tasks > form.task-form input[type='text'][name='task[title]'][aria-label=?]", "Add a to-do"
+      assert_select "#project-tasks > form.task-form input[type=submit][value=?]", "Add"
     end
 
     test "the build-log composer is a closed details holding the same form" do
@@ -319,11 +319,11 @@ module Web
 
     # --- On-demand panels (structural redesign §6, slice 6) ---------------------------------------
     #
-    # AN EMPTY Build log, Tasks, BOM, Wiring, Releases, Sheets or Calculations IS ABSENT FROM THE NORMAL PAGE — not
+    # AN EMPTY Log, To-dos, BOM, Wiring, Releases, Sheets or Calculations IS ABSENT FROM THE NORMAL PAGE — not
     # quiet — and "+ Add panel" opens one for this visit with ?add=<key>, where it renders quiet (S4-1's
     # heading and one add control) with its composer. Decided in Project::Hub#absent_panels alone
     # (design-system.md rule 14). `@project` in `setup` is populated, so these build their own.
-    ADD_MENU = { "build_log" => [ "Build log", "project-build-log" ], "tasks" => [ "Tasks", "project-tasks" ],
+    ADD_MENU = { "build_log" => [ "Log", "project-build-log" ], "tasks" => [ "To-dos", "project-tasks" ],
                  "bom" => [ "Bill of materials", "project-bom" ], "wiring" => [ "Wiring", "project-wiring" ],
                  "releases" => [ "Releases", "project-releases" ], "sheets" => [ "Sheets", "project-sheets" ],
                  "calculations" => [ "Calculations", "project-calculations" ] }.freeze
@@ -343,7 +343,7 @@ module Web
       end
       assert_select "section.attachments-panel"
       assert_select ".head-actions details.add-panel .menu-list a.menu-item[href=?]",
-                    project_path(fresh, add: "tasks", anchor: "project-tasks"), text: "Tasks"
+                    project_path(fresh, add: "tasks", anchor: "project-tasks"), text: "To-dos"
       # EVERY ABSENT PANEL, IN ON_DEMAND ORDER, EACH TO ITS OWN ?add= AND ITS OWN ANCHOR — the whole
       # list rather than one link, so a key the menu drops or an anchor it misspells is a failure here.
       assert_equal(ADD_MENU.map { |key, (label, anchor)| [ label, project_path(fresh, add: key, anchor:) ] },
@@ -355,18 +355,20 @@ module Web
       assert_includes actions.last, "add-panel"
     end
 
-    test "?add= opens one empty panel, quiet, with its composer, and nothing else" do
+    test "?add= opens one empty panel, quiet, with its add form, and nothing else" do
       fresh = @user.projects.create!(name: "Blank")
 
       get project_path(fresh, add: "tasks")
 
-      assert_select "section.tasks-panel.panel--quiet details.composer form.task-form"
+      assert_select "section.tasks-panel.panel--quiet > form.task-form"
       # THE TURBO TARGET IS ON THE PAGE, so the first add's stream replace has something to land on.
       assert_select "#project-tasks", count: 1
-      assert_select "#project-tasks .tasks-group", count: 0
+      assert_select "#project-tasks .task-row", count: 0
+      assert_select "#project-tasks .task-count", count: 0
+      assert_select "#project-tasks details.tasks-done", count: 0
       assert_select "section.build-log-panel", count: 0
       # The open panel leaves the menu; the other six stay in it.
-      assert_select ".add-panel a.menu-item", text: "Tasks", count: 0
+      assert_select ".add-panel a.menu-item", text: "To-dos", count: 0
       assert_equal ADD_MENU.size - 1, add_menu_links.size
     end
 
@@ -392,8 +394,8 @@ module Web
       get project_path(fresh)
 
       assert_select "section.tasks-panel"
-      assert_select ".add-panel a.menu-item", text: "Tasks", count: 0
-      assert_select ".add-panel a.menu-item", text: "Build log", count: 1
+      assert_select ".add-panel a.menu-item", text: "To-dos", count: 0
+      assert_select ".add-panel a.menu-item", text: "Log", count: 1
     end
 
     test "a panel the maker hid stays hidden even with ?add=, and is not offered" do
@@ -403,8 +405,8 @@ module Web
       get project_path(fresh, add: "tasks")
 
       assert_select "section.tasks-panel", count: 0
-      assert_select ".add-panel a.menu-item", text: "Tasks", count: 0
-      assert_select ".add-panel a.menu-item", text: "Build log", count: 1
+      assert_select ".add-panel a.menu-item", text: "To-dos", count: 0
+      assert_select ".add-panel a.menu-item", text: "Log", count: 1
     end
 
     test "?add= with an unknown key is ignored" do
@@ -465,12 +467,9 @@ module Web
 
       assert_select "section.tasks-panel.panel--quiet", count: 0
       assert_select "section.build-log-panel.panel--quiet", count: 0
-      # ONE GROUP, NOT THREE, SINCE 2026-09-10. The fixture creates a single todo, and an empty
-      # group is suppressed now — `DOING (0)` and `DONE (0)` beneath one real task is the same
-      # "(0) is not information" argument the panel-level quiet rule already makes, one level down.
-      # What this test is about is that a POPULATED panel is not quiet, and that still holds.
-      assert_select "#project-tasks .tasks-group", count: 1
-      assert_select "#project-tasks .tasks-group.status-todo", count: 1
+      # One open to-do and no done fold: "0 done" beneath one real to-do is not information.
+      assert_select "#project-tasks > .task-list .task-row", count: 1
+      assert_select "#project-tasks details.tasks-done", count: 0
     end
 
     # THE HERO (stage 4, S4-1): the cover on the project's OWN page. `cover_node_id` is a raw
@@ -540,14 +539,14 @@ module Web
       assert_select "section.photos-panel .panel-head .mono", text: "3 photos"
     end
 
-    # STAGE 4, S4-7 (story 6.5): the panel list is data, and `other` — the column default — is
-    # exactly the page this project had before the column existed.
+    # STAGE 4, S4-7 (story 6.5): the panel list is data, and a project with no stored layout
+    # renders it in Project::PANELS order.
     # THE LOOP RENDERS WHAT THE HARD-CODED LIST RENDERED, IN THE SAME ORDER. Asserted as a
     # SUBSEQUENCE of the canonical list rather than as an equal array: which panels this fixture
     # reaches depends on what it seeds (no image, so no Photos; no KiCad, so no Schematics), and a
     # test that had to enumerate that would go red whenever an unrelated fixture line changed.
     # What must hold is that nothing is out of order and nothing unknown appears.
-    test "an other project renders its panels in the canonical order" do
+    test "a project with no stored layout renders its panels in the canonical order" do
       get project_path(@project)
 
       assert_response :success
@@ -600,25 +599,32 @@ module Web
       assert_select ".add-panel a.menu-item", text: "Wiring", count: 0
     end
 
-    test "a stored order reorders the DOM, and a preset does too" do
+    test "a stored order reorders the DOM, and with none the page reads in PANELS order" do
       @project.update!(panels: { "order" => %w[tasks build_log] })
 
       get project_path(@project)
       panels = css_select(PANEL_SECTIONS).map { |s| s["class"] }
       assert_operator panels.index { |c| c.include?("tasks-panel") }, :<,
                       panels.index { |c| c.include?("build-log-panel") },
-                      "the stored order must move Tasks above Build log"
+                      "the stored order must move To-dos above Log"
 
-      @project.update!(panels: nil, kind: "electronics")
+      @project.update!(panels: { "order" => %w[wiring build_log] })
       @project.connections.create!(user: @user, from_label: "A", to_label: "B")
       get project_path(@project)
       panels = css_select(PANEL_SECTIONS).map { |s| s["class"] }
       assert_operator panels.index { |c| c.include?("wiring-panel") }, :<,
                       panels.index { |c| c.include?("build-log-panel") },
-                      "electronics lifts Wiring above the build log (story 6.2)"
+                      "the stored order must move Wiring above the Log"
+
+      @project.update!(panels: nil)
+      get project_path(@project)
+      panels = css_select(PANEL_SECTIONS).map { |s| s["class"] }
+      assert_operator panels.index { |c| c.include?("build-log-panel") }, :<,
+                      panels.index { |c| c.include?("wiring-panel") },
+                      "with no stored order the Log comes before Wiring, as Project::PANELS has it"
     end
 
-    # THE THREE PANELS NOBODY MAY HIDE (Project::Kind::ALWAYS). Driven through a real request
+    # THE THREE PANELS NOBODY MAY HIDE (Project::PanelLayout::ALWAYS). Driven through a real request
     # rather than asserted on the constant, because the thing that must hold is what the PAGE does
     # with a column someone wrote by hand.
     test "Files stays on the page however hard the column tries to hide it" do
@@ -659,14 +665,14 @@ module Web
       project
     end
 
-    def folder_key(node_id) = Project::Kind.folder_key(node_id)
+    def folder_key(node_id) = Project::PanelLayout.folder_key(node_id)
 
     def panel_ids = css_select(PANEL_SECTIONS).map { |s| s["id"].to_s }
 
     def panel_classes = css_select(PANEL_SECTIONS).map { |s| s["class"].to_s }
 
     # THE HEADLINE: a panel per DEPTH-ONE subfolder, immediately after Files, in disk order — the
-    # placement Project::Kind's after-Files rule exists for, driven through a real request.
+    # placement Project::PanelLayout's after-Files rule exists for, driven through a real request.
     test "each depth-one subfolder is its own panel, after Files, in disk order, named and counted" do
       get project_path(folder_panel_project!)
 
@@ -686,7 +692,7 @@ module Web
       assert_select "section.folder-panel[id=?] .panel-head .mono.muted", folder_key("d-firmware"), text: "1 file"
     end
 
-    # THE DEFAULT VIEW IS WHAT THE PANEL IS (Project::Kind.default_view): a working tree opens
+    # THE DEFAULT VIEW IS WHAT THE PANEL IS (Project::PanelLayout.default_view): a working tree opens
     # in the Finder browser, everything else in tiles. Both halves in one test, because the pair is
     # what "defaults reproduce today's page" means.
     # A REPOSITORY PANEL OFF THE BROWSER RENDERS TILES, SO ITS FILES MUST REACH THE THUMBNAIL MAP
@@ -751,7 +757,7 @@ module Web
     end
 
     # CASES (a) AND (b). The images are the second control and the reason the folder is not simply
-    # dropped from the union whole: the Photos panel (always shown, Project::Kind::ALWAYS)
+    # dropped from the union whole: the Photos panel (always shown, Project::PanelLayout::ALWAYS)
     # paints every image in the folder at any depth, a hidden panel's and a browsed one's included.
     test "a hidden or browsed folder panel backfills no tile it does not draw, and still backfills its photos" do
       project = folder_panel_project!
@@ -1017,7 +1023,7 @@ module Web
     # `folder_panel_project!` RATHER THAN `@project`: the setup's project has no subfolder at all,
     # and half of what these two assert is that a FOLDER panel takes a title from the layout the
     # same way a fixed one does — the case that needs the caller-supplied default (the folder's own
-    # name), which is the whole reason Project::Kind::Layout#title_for takes one.
+    # name), which is the whole reason Project::PanelLayout::Layout#title_for takes one.
 
     test "a custom title replaces the heading and an intro renders under it, on fixed and folder panels" do
       project = folder_panel_project!
@@ -1053,7 +1059,7 @@ module Web
     # the plan): Projects::TasksController#render_tasks sets @project/@tasks and nothing else, so
     # @panel_layout is nil in that render and a partial reading it alone would either raise or
     # quietly hand the heading back its default label — the maker adds a task and watches "To do"
-    # turn into "Tasks". Driven through the real door rather than reasoned about.
+    # turn into "To-dos". Driven through the real door rather than reasoned about.
     test "the tasks panel keeps the maker's title when a task add replaces it over turbo_stream" do
       @project.update!(panels: { "titles" => { "tasks" => "To do" } })
 

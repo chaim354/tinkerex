@@ -20,7 +20,7 @@ module Web
 
     # ONE EMPTY STATE, AND IT POINTS AT THE TOP BAR. Since F onboarding (2026-10-13) it is the
     # getting-started panel, in place of a Recently changed panel with nothing in it; what it says
-    # per backend is where_files_come_from_test.rb's. Active projects and Needs attention are absent
+    # per backend is where_files_come_from_test.rb's. Projects and Needs attention are absent
     # rather than empty, and the panel does not grow an upload control of its own — a second one
     # would duplicate the top bar's input id and spend the accent twice.
     test "an empty account sees one empty state, pointing at the top bar's Upload" do
@@ -115,13 +115,15 @@ module Web
       assert_select ".home-projects .project-name", text: "Old Rig", count: 0
     end
 
-    # "Active projects" leaves a finished one out, as it does an archived one (slice 6 review).
-    test "a done project is not an active project" do
+    # A PROJECT IS ARCHIVED OR IT IS NOT (2026-12-11, the pared project page): Recent's "Projects"
+    # lists every one that is not archived, so a project the desktop client marked `done` is listed.
+    test "a done project is listed under Projects" do
       @user.projects.create!(name: "Live Rig")
       @user.projects.create!(name: "Built Rig", status: "done")
       get root_path
+      assert_select ".home-projects .panel-head h2", text: "Projects"
       assert_select ".home-projects .project-name", text: "Live Rig"
-      assert_select ".home-projects .project-name", text: "Built Rig", count: 0
+      assert_select ".home-projects .project-name", text: "Built Rig"
     end
 
     # Stage 2, S2-3: a second attention source alongside failed prints.

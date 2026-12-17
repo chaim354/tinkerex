@@ -43,6 +43,17 @@ module Web
                    "an unlisted or private project must never appear on a list"
     end
 
+    # THE README IS THE DESCRIPTION (2026-12-11): a card carries no blurb, and nothing reads the
+    # README in its place, because a port read per card is what CLAUDE.md §2 forbids.
+    test "a card never prints the stored description" do
+      get public_explore_path
+
+      assert_select ".project-card", minimum: 2
+      assert_select ".project-card .card-blurb", count: 0
+      assert_not_includes response.body, "Desk Lamp description"
+      assert_not_includes response.body, "Bike Rack description"
+    end
+
     test "explore is cross-user and links each card to its own maker" do
       get public_explore_path
 

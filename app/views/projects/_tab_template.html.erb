@@ -1,0 +1,13 @@
+<%#
+  THE TAB'S EMPTY SLOT, FOR THE BROWSER TO CLONE (2026-09-09, tabs). "Add tab" mints a slot by
+  substituting a number for `__N__` and putting it in the grid, so a new tab's markup is THE
+  SERVER'S, the same projects/tab_slot the saved tabs render, never a second copy built with
+  `createElement` in layout_editor_controller.js.
+
+  `tab:new-__N__` IS A PLACEHOLDER KEY AND NAMES NOTHING until Save mints a real one
+  (Project::LayoutDocument's `new_key?`).
+
+  A `<template>` IS INERT: its contents are a DocumentFragment, so nothing inside registers as a
+  Stimulus target until the browser clones it into the grid.
+%>
+<template data-layout-editor-target="tabTemplate"><%= render "projects/tab_slot", key: Project::PanelLayout.tab_key("new-__N__"), name: "" %></template>

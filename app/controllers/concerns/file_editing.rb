@@ -1,6 +1,6 @@
 # What a file's preview area may offer and how its save doors refuse: the editability rule, the HTML
-# sandbox frame, and the JSON error shape. One concern, so a file cannot be editable on its page and
-# read-only in its embed. `FilesController::EDITABLE_MAX_BYTES` resolves through the include, and
+# sandbox frame, and the JSON error shape. One concern, so every door that saves a file asks the
+# same rule the page renders. `FilesController::EDITABLE_MAX_BYTES` resolves through the include, and
 # other files read it there.
 module FileEditing
   extend ActiveSupport::Concern

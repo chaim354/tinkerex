@@ -8,8 +8,5 @@
 class WelcomeController < ApplicationController
   STEPS = { choose: "Choose", tour: "Tour", project: "Project", files: "Files", done: "Done" }.freeze
 
-  # Every kind but `print`, which is the 3D track's.
-  FILES_KINDS = (Project::KINDS - %w[print]).freeze
-
   def show; end
 end

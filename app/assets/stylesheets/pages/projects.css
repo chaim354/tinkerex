@@ -46,7 +46,7 @@
   .project-name { font-size: 13px; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
   .archived-note { margin: 24px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; }
 
-  /* --- Show: head, stats, panels --- */
+  /* --- Show: head, panels --- */
   .project-head { align-items: flex-start; }
   /* THE ACTIONS KEEP TO THE RIGHT EVEN WHEN THE HEAD WRAPS (2026-10-26, the edit area). "+ Add panel"
      is the last of them since the ⋯ menu went behind Edit, and its list hangs from the summary's RIGHT
@@ -55,20 +55,17 @@
      the ⋯ menu used to push it. */
   .project-head .head-actions { margin-left: auto; }
   /* THE HUB'S HEAD (structural redesign §6, slice 6): the cover, then a text column holding the
-     PROJECT eyebrow on its own line and the name, badges and links wrapping after it. Two boxes side
+     name, with the Archived marker and the Public page link wrapping after it. Two boxes side
      by side — never wrapping, so the cover stays beside the name at 375px — and `min-width: 0` on
      both, so a long name wraps inside the column instead of widening the page. */
   .project-head .page-title { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
   .project-head-text { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
-  .project-head-text .eyebrow { flex-basis: 100%; font: 600 11px/16px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
   .project-head-text h1 { min-width: 0; overflow-wrap: anywhere; }
-  .project-description { white-space: pre-wrap; margin: 0 0 12px; max-width: 72ch; font-size: 14px; line-height: 1.55; }
-  .project-stats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 20px; font: 12px/1.5 var(--font-mono); color: var(--fg-muted); }
-  .project-stats b { color: var(--fg); font-weight: 500; }
-  /* "Also in this project" (2026-11-02, the UX audit's C1): the hidden panels that hold rows, one
-     line under the stats, which then gives up its bottom margin to it. */
-  .project-stats:has(+ .project-also) { margin-bottom: 4px; }
-  .project-also { margin: 0 0 20px; font-size: 12px; }
+  /* THE TAG CHIPS TAKE THE STATS LINE'S SPACING (2026-12-11, the pared project page): the stats line
+     that stood between the chips and the panels is gone, so the chip row carries its 20px — on the
+     page and in the editor, whose head is `.edit-head`. A qualified `.tag-chips`, never the bare
+     component (design-system rule 3). */
+  .project-head ~ .tag-chips, .edit-head ~ .tag-chips { margin: 0 0 20px; }
   /* --- The hero (stage 4, S4-1): the cover on the project's own page. An image cover is the
      picture, capped like the model page's; any other cover is its thumbnail in a poll cell. --- */
   .project-hero { display: flex; flex-direction: column; gap: 6px; margin: 0 0 20px; }
@@ -108,7 +105,7 @@
      its own `overflow-x: auto` and is where a long line belongs. */
   .project-panels { display: grid; grid-template-columns: 1fr; gap: 16px; }
   /* THE GRID ITEM IS THE SLOT (2026-09-09, the page editor): projects/_panel_slot wraps every panel
-     in `div.panel-slot.panel--<width>`, and the width is the LAYOUT's answer (Project::Kind
+     in `div.panel-slot.panel--<width>`, and the width is the LAYOUT's answer (Project::PanelLayout
      ::Layout#width_for) rather than this sheet naming three panel classes. `.panel` stays in the
      rule for the public page's repo cards, which render outside a slot. */
   .project-panels > .panel, .project-panels > .panel-slot { min-width: 0; }
@@ -132,7 +129,7 @@
   }
 
   /* --- Folder panels (2026-09-08): one per depth-one subfolder of the project's folder, each with
-     its own view. Full width by default — Project::Kind.default_width, since the page editor.
+     its own view. Full width by default — Project::PanelLayout.default_width, since the page editor.
 
      THE VIEW TOGGLE IS THREE `button_to` FORMS, NOT LINKS, because choosing a view is a WRITE now.
      Two consequences the component sheet cannot know about: each button arrives wrapped in its own
@@ -240,14 +237,6 @@
   .markdown pre { padding: 8px 10px; border-radius: var(--radius-control); background: var(--raised); overflow-x: auto; }
   .markdown code { font-family: var(--font-mono); font-size: 0.9em; }
   .markdown img { max-width: 100%; }
-  /* A TEXT BLOCK IS THE PAGE'S OWN PROSE, NOT A README PREVIEW (2026-09-09, content blocks): the
-     360px cap and its scrollbar are right for a repository's README inside a card and wrong for
-     something the maker wrote to be read here. It lives in THIS sheet, not beside the other block
-     rules in components.css, and that is not a slip: across cascade LAYERS specificity is never
-     consulted and `pages` is declared after `components`, so `.block-panel .markdown` there would
-     lose to the bare `.markdown` above however specific it looked (the same trap the folder-panel
-     view toggle records). */
-  .block-panel .markdown, .block-preview.markdown { max-height: none; overflow: visible; margin-top: 0; }
 
   /* --- The list view (stage 3, S3-1): `.table` is the component (components.css);
      `.project-files` carries only this page's column drops, the same split table.files/
@@ -255,28 +244,30 @@
   @media (max-width: 719px) { .project-files .col-section, .project-files .col-modified { display: none; } }
   @media (max-width: 479px) { .project-files .col-size { display: none; } }
 
-  /* --- Tasks: a state mark, the transitions as tiny buttons, the composer last --- */
-  .tasks-group { margin-top: 10px; }
+  /* --- To-dos: a checklist. Open rows, the always-visible add field, then the done rows folded
+     under "N done". The check box is a plain button (no `.btn`); its done look is drawn from the
+     row's `task-row--done`. --- */
   .task-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .task-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .status-done .task-title { text-decoration: line-through; color: var(--fg-muted); }
-  .task-state { width: 14px; height: 14px; flex: 0 0 auto; border-radius: 50%; border: 1.5px solid var(--fg-muted); position: relative; }
-  .task-state--doing { background: linear-gradient(90deg, var(--info) 50%, transparent 50%); border-color: var(--info); }
-  .task-state--done { background: var(--ok); border-color: var(--ok); }
-  .task-state--done::after { content: ""; position: absolute; left: 4px; top: 1px; width: 3px; height: 7px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-  .task-actions { display: flex; gap: 4px; align-items: center; }
-  .task-actions form { margin: 0; }
-  .task-move { min-height: 22px; padding: 0 7px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--fg-muted); font: 500 11px/1 var(--font-ui); cursor: pointer; }
-  .task-move:hover { color: var(--fg); border-color: var(--line-strong); }
+  .task-row--done .task-title { text-decoration: line-through; color: var(--fg-muted); }
+  .task-row form { margin: 0; }
+  .task-check { display: block; width: 16px; height: 16px; flex: 0 0 auto; padding: 0; position: relative; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); cursor: pointer; }
+  .task-check:hover { border-color: var(--fg); }
+  .task-row--done .task-check { background: var(--fg); border-color: var(--fg); }
+  .task-row--done .task-check::after { content: ""; position: absolute; left: 4.5px; top: 1.5px; width: 4px; height: 8px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .task-count { font-size: 12px; }
+  .tasks-done { margin-top: 10px; }
+  .tasks-done > summary { cursor: pointer; font-size: 12px; color: var(--fg-muted); }
+  .tasks-done > summary:hover { color: var(--fg); }
   /* Delete is `linkbtn danger small` like every destructive control on the hub (2026-11-02); this
      only sizes it to the row's other buttons. */
   .task-delete { min-height: 22px; padding: 0 6px; }
-  .task-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
-  .task-form .field { flex: 1; min-width: 12em; margin: 0; }
+  .task-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 0; }
+  .task-form input[type="text"] { flex: 1; min-width: 12em; }
   .task-form .task-error { flex-basis: 100%; }
   .task-error { margin: 8px 0 0; }
 
-  /* --- Build log: composer, then the timeline with its dates in a column --- */
+  /* --- Log (the build_log panel): composer, then the timeline with its dates in a column --- */
   .build-log-panel details.composer { margin: 0 0 8px; }
   .log-timeline { list-style: none; padding: 0; margin: 8px 0 0; }
   .log-entry { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 14px; padding: 10px 0; border-top: 1px solid var(--line); }
@@ -473,7 +464,7 @@
      selector (design-system rule 3). The Danger zone is a `.panel` with a danger rule round it,
      because Archive is the one irreversible-looking act on these pages and should look it. --- */
   /* `.page-head.edit-head`, two classes: pages/files.css lays every `.page-head .page-title` out as a
-     row, and the eyebrow sits ABOVE the name here, as it does in the project head. */
+     row, and the eyebrow sits ABOVE the name here. */
   .page-head.edit-head .page-title { display: block; min-width: 0; }
   .edit-head .eyebrow { display: block; font: 600 11px/16px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
   .edit-head h1 { overflow-wrap: anywhere; }
@@ -488,14 +479,4 @@
   .danger-zone-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
   .danger-zone-actions form { margin: 0; }
   .danger-zone-actions p { margin: 0; font-size: 12px; }
-
-  /* --- A File block (2026-11-19, embedded files; shared/_file_embed). The heading opens the file's
-     page. A same-origin frame of the file's preview area, at a fixed height the maker can drag taller
-     (`resize` on the box, the frame filling it); an HTML file's own frame is `.preview-html`'s. --- */
-  .block-file-heading { margin: 0 0 10px; }
-  .block-file-heading a { color: inherit; }
-  .embed-frame { height: 32rem; min-height: 240px; resize: vertical; overflow: hidden;
-                 border: 1px solid var(--line); border-radius: 6px; }
-  .embed-frame-view { display: block; width: 100%; height: 100%; border: 0; }
-  .block-panel .preview-html { height: 70vh; }
 }

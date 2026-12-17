@@ -55,12 +55,7 @@ class Project::Discovery
     created = []
     # One moment for the whole run: these folders were discovered together.
     now = Time.current
-    # One tree for the whole run, built lazily on the first create: Library::Tree plucks in its
-    # constructor, and the steady state (nothing created) must pay nothing.
-    # project_discovery_test.rb pins zero tree plucks there.
-    tree = nil
     candidates.first(cap).each do |node_id, name|
-      tree ||= Library::Tree.new(user)
       # The folder may be claimed by a hand adoption since #adoptable listed it; the unique index
       # on (user_id, folder_node_id) then refuses this insert. Skipped, not raised: nobody is there
       # to read an error, and the rescue on the block lets later folders still be adopted.
@@ -73,11 +68,7 @@ class Project::Discovery
         folder_node_id: node_id,
         # This sweep's own mark; nothing else writes it, so `discovered_at.present?` means "the
         # app made this".
-        discovered_at: now,
-        # Suggested once, here, from the files already in the folder, and never re-derived:
-        # re-suggesting would silently rearrange a page the maker may have arranged. Part of the
-        # create, so the project is never momentarily `other`.
-        kind: Project::Kind.suggest_for(user:, folder_node_id: node_id, tree:)
+        discovered_at: now
       )
       created << name
     rescue ActiveRecord::RecordNotUnique

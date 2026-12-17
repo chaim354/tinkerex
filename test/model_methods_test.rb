@@ -24,7 +24,6 @@ class ModelMethodsTest < ActiveSupport::TestCase
     "Project::Groups" => %w[claims by_folder],
     "Project::AttachPicker" => %w[rows],
     "Project::LooseFilingNotes" => %w[for],
-    "Project::HiddenRows" => %w[for],
     "Project::Hub" => %w[new],
     "Project::Models" => %w[for],
     "Project::LayoutDocument" => %w[new],

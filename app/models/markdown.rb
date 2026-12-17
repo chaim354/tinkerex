@@ -37,8 +37,8 @@ class Markdown
   ANCHOR_PREFIX = "user-content-".freeze
   HEADINGS = %w[h1 h2 h3 h4 h5 h6].freeze
 
-  # A resolver for relative links under one folder, so a text block resolves
-  # `[base](models/base.stl)` against the project folder exactly as a README does. `index` maps
+  # A resolver for relative links under one folder, so a README resolves
+  # `[base](models/base.stl)` against its project folder. `index` maps
   # catalog paths to node ids; `link` turns a node id into a URL and belongs to the caller. Pure
   # path arithmetic on catalog strings (the disk is never touched), kept out of views because
   # Brakeman reads `Pathname.new(<attribute>)` in a template as file access.

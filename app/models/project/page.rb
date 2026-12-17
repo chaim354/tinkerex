@@ -28,23 +28,17 @@ module Project::Page
   # The release composer's tag picker for this project's folder (Release::Tags).
   def release_tags(listing:, capabilities:) = Release::Tags.for(user:, listing:, capabilities:)
 
-  # The panels this project's type hides that still hold rows (Project::HiddenRows).
-  def hidden_rows(layout:, sheets: nil) = Project::HiddenRows.for(project: self, layout:, sheets:)
-
   # The Models panel: the models in this project's folder and those attached from elsewhere
   # (Project::Models).
   def models_panel(attached_node_ids:) = Project::Models.for(self, attached_node_ids:)
 
-  # The type's label, "Laser project" and the like — never `kind.humanize` (Project::Kind).
-  def kind_label = Project::Kind.label(kind)
-
-  # The page editor's grammar (Project::LayoutDocument) over `layout`, with the description and the
-  # cover read off this row.
-  def layout_document(layout, folder_names, blocks: [], images: {}, files: {})
-    Project::LayoutDocument.new(layout, folder_names, blocks:, images:, files:,
+  # The page editor's grammar (Project::LayoutDocument) over `layout`, with the cover read off this
+  # row.
+  def layout_document(layout, folder_names, images: {})
+    Project::LayoutDocument.new(layout, folder_names, images:,
                                 # The stored column, not the reader: `Project#cover_node_id` derives a
                                 # cover when none is chosen, and drafting that would save the guess as an
                                 # answer on every Save.
-                                page: { "description" => description, "cover" => self[:cover_node_id] })
+                                page: { "cover" => self[:cover_node_id] })
   end
 end

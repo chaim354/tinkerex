@@ -10,15 +10,15 @@ module Project::Publication::HiddenFolders
   # One list, and every derived reader starts from it (anything a visitor gets because the app
   # walked the folder), so a new reader is right because of what it reads. Readers that resolve
   # nodes elsewhere ask the same question through `hidden?`, or `#shown?` where the node must also
-  # be permitted. Authored content (a README's links, a text block, a BOM line's file) names a file
+  # be permitted. Authored content (a README's links, a BOM line's file) names a file
   # on purpose and reads `listing` and `permits?` instead.
   #
   # Hidden is decided by ancestry, never by the capped listing: a picture in a hidden folder past
-  # FILE_CAP must still count as hidden when the hero or an image block resolves it directly.
+  # FILE_CAP must still count as hidden when the hero resolves it directly.
   # Backups are out because a visitor's page renders none.
   def shown_rows = @shown_rows ||= listing.all_rows.reject { |row| row.backup? || hidden?(row.node) }
 
-  # The same answer for one node resolved outside the listing (the hero, an image block): permitted
+  # The same answer for one node resolved outside the listing (the hero): permitted
   # and not hidden. A hidden file stays permitted; this page only stops showing it.
   def shown?(node) = permits?(node) && !hidden?(node)
 
@@ -63,6 +63,6 @@ module Project::Publication::HiddenFolders
     return @hidden_dirs[dir_id] if @hidden_dirs.key?(dir_id)
 
     depth_one = self.class.depth_one_dir(dir_id, tree:, folder_node_id: listing.folder_id)
-    @hidden_dirs[dir_id] = !depth_one.nil? && layout.hidden?(Project::Kind.folder_key(depth_one))
+    @hidden_dirs[dir_id] = !depth_one.nil? && layout.hidden?(Project::PanelLayout.folder_key(depth_one))
   end
 end

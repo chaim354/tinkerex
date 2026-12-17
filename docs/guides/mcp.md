@@ -40,10 +40,10 @@ by the **id** a listing returns; a file or folder by its **library-relative path
 
 | tool | does |
 |---|---|
-| `list_projects(status?, q?)` | projects newest change first, with folder path and open task count |
+| `list_projects(archived?, q?)` | projects newest change first, each saying whether it is archived, with folder path and open task count; `archived` true lists only archived ones, false leaves them out |
 | `get_project(slug)` | one project: tasks, last 20 build-log entries, BOMs, attached files |
-| `create_project(name, …)` | a project and its `Projects/<slug>` folder |
-| `update_project(slug, …)` | name, description, status (`archived` archives), kind |
+| `create_project(name)` | a project and its `Projects/<slug>` folder |
+| `update_project(slug, …)` | name; `archived` true archives it and false unarchives it |
 | `list_tasks(project?, status?)` | tasks, open first |
 | `create_task(project, title, …)`, `update_task(id, …)` | tasks; `done` stamps completion |
 | `list_build_log(project, limit?)` | entries newest first, plain text |

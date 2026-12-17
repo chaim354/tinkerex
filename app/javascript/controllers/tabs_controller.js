@@ -51,8 +51,8 @@ export default class extends Controller {
     let i = hash ? this.paneTargets.findIndex((p) => p.id === hash) : -1
     let target = null
     if (i < 0 && hash) {
-      // A PANEL'S OWN ANCHOR, not the pane's: `#project-tasks` and a block's `#block:<key>` are ids
-      // the page has always carried and the head links to, and they must go on working when the
+      // A PANEL'S OWN ANCHOR, not the pane's: `#project-tasks` and its like are ids the page has
+      // always carried and the head links to, and they must go on working when the
       // panel they name has moved inside a tab. The element is scrolled to AFTER the pane is shown,
       // because a hidden pane has nowhere to scroll to.
       const el = document.getElementById(hash)

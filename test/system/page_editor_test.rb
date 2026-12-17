@@ -25,7 +25,7 @@ class PageEditorTest < ApplicationSystemTestCase
 
   def dir!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "dir", parent_node_id: parent, mtime: 1, size: 0)
   def file!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "file", parent_node_id: parent, mtime: 1, size: 3)
-  def key(dir) = Project::Kind.folder_key(dir.node_id)
+  def key(dir) = Project::PanelLayout.folder_key(dir.node_id)
   def slot(k) = "div.panel-slot[data-key='#{k}']"
   def order_on_page = all("div.panel-slot").map { |s| s["data-key"] }
 
@@ -37,12 +37,12 @@ class PageEditorTest < ApplicationSystemTestCase
 
   test "Down then Save persists the order, and the keyboard alone can do it" do
     open_editor
-    within(slot("tasks")) { find("button[aria-label='Move Tasks down']").click }
+    within(slot("tasks")) { find("button[aria-label='Move To-dos down']").click }
     # FOCUS SURVIVES THE MOVE: `before()`/`after()` re-inserts the slot, which blurs the button, and
     # the controller refocuses it so a second press goes where the first did (found in review).
-    assert_equal "Move Tasks down", page.evaluate_script("document.activeElement.getAttribute('aria-label')")
+    assert_equal "Move To-dos down", page.evaluate_script("document.activeElement.getAttribute('aria-label')")
     moved = order_on_page
-    assert_equal moved.index("tasks"), moved.index("bom") + 1, "Tasks moved below BOM"
+    assert_equal moved.index("tasks"), moved.index("bom") + 1, "To-dos moved below BOM"
 
     click_on "Save layout"
     assert_current_path project_path(@project)
@@ -229,8 +229,8 @@ class PageEditorTest < ApplicationSystemTestCase
     # RESET ASKS ITS OWN QUESTION AND NO OTHER: once answered, the redirect it ends in is not asked
     # about a second time, although the draft it discards is dirty. A second dialog here would be
     # an unexpected alert and fail the next command.
-    accept_confirm(/Reset the page to its type's defaults\?/) { click_on "Reset to Other defaults" }
-    assert_selector ".flash-notice", text: "Reset the page layout to the Other defaults."
+    accept_confirm(/Reset the page to its defaults\?/) { click_on "Reset to defaults" }
+    assert_selector ".flash-notice", text: "Reset the page layout to the defaults."
     assert_current_path project_path(@project)
     assert_nil @project.reload[:panels]
   end

@@ -35,6 +35,10 @@ class Readme < Data.define(:html, :note)
 
   # What "write a README" starts from. Short on purpose: a template a maker has to delete half of
   # is worse than a blank page. The headings name what the README cannot see on its own.
+  #
+  # `project.description` IS THE ONE WEB READER OF THAT COLUMN LEFT (2026-12-11, the README is the
+  # description): the web neither shows nor edits it, but the v1 API and the desktop client still
+  # write it, so a description written there becomes the first line of the README written here.
   def self.template_for(project)
     <<~MD
       # #{project.name}
@@ -43,7 +47,7 @@ class Readme < Data.define(:html, :note)
 
       ## Files
 
-      ## Build log
+      ## Log
     MD
   end
 

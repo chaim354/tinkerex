@@ -61,7 +61,7 @@ module Web
       assert_operator found.size, :>, 50, "the scan found only #{found.size} notices — it has gone vacuous"
       texts = found.map(&:last)
       assert_includes texts, "Deleted \#{node.name}. It is in Trash."
-      assert_includes texts, "Added the task “\#{task.title}”."
+      assert_includes texts, "Added the to-do “\#{task.title}”."
     end
 
     test "no notice or alert begins noun-first" do
@@ -79,7 +79,7 @@ module Web
         "Folder “\#{node.name}” created." ].each do |text|
         assert_match NOUN_FIRST, text, "#{text.inspect} is noun-first and must be refused"
       end
-      [ "Deleted the task “\#{title}”.", "Removed \#{label}.", "Saved the README.", "Signed out \#{device.name}.",
+      [ "Deleted the to-do “\#{title}”.", "Removed \#{label}.", "Saved the README.", "Signed out \#{device.name}.",
         "Release not added: \#{reason}.", "\#{@model.title} was removed from the catalog, so it can't be attached.",
         "Nothing selected.", "Something named \#{name} is already in this folder.", "Pinned \#{title} to the sidebar." ].each do |text|
         assert_no_match NOUN_FIRST, text, "#{text.inspect} is not the noun-first shape"

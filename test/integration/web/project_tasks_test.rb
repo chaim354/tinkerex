@@ -27,8 +27,8 @@ module Web
     end
 
     # WITHOUT JAVASCRIPT A REFUSED FIRST TASK RETURNS WITH ITS PANEL OPEN (Projects::PanelReturn): the
-    # project has no tasks, so the plain page would carry no Tasks panel to show the refusal beside.
-    test "a refused task without JavaScript returns to the opened Tasks panel" do
+    # project has no tasks, so the plain page would carry no To-dos panel to show the refusal beside.
+    test "a refused task without JavaScript returns to the opened To-dos panel" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
       assert_no_difference "project.tasks.count" do
@@ -46,7 +46,7 @@ module Web
     test "the add-task field is named for the key the controller requires" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
-      # ?add=tasks: an empty Tasks panel is absent until "+ Add panel" opens it (slice 6).
+      # ?add=tasks: an empty To-dos panel is absent until "+ Add panel" opens it (slice 6).
       get project_path(project, add: "tasks")
       assert_select "form.task-form input[type=text][name=?]", "task[title]"
     end
@@ -70,14 +70,69 @@ module Web
       assert_equal "Print base", project.tasks.last.title
     end
 
-    test "tasks render grouped by status" do
+    test "open to-dos are listed and the done ones fold under a closed N done" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
       project.tasks.create!(user:, title: "A", status: "todo")
       project.tasks.create!(user:, title: "B", status: "done")
       get project_path(project)
-      assert_select ".tasks-group.status-todo .task-title", text: "A"
-      assert_select ".tasks-group.status-done .task-title", text: "B"
+      assert_select "#project-tasks > .panel-head .task-count", text: "1 open"
+      assert_select "#project-tasks > .task-list .task-row .task-title", text: "A"
+      assert_select "#project-tasks > .task-list .task-title", text: "B", count: 0
+      assert_select "#project-tasks > details.tasks-done:not([open]) > summary", text: "1 done"
+      assert_select "#project-tasks > details.tasks-done .task-row.task-row--done .task-title", text: "B"
+    end
+
+    # A DOING TASK IS AN OPEN TO-DO. The web draws no third state, but the desktop client's board
+    # still moves a task to `doing` through v1, and Task::STATUSES keeps it. Selecting the open list
+    # with `todo?` would make that task vanish from the page with nothing going red anywhere else.
+    test "a doing task is listed among the open to-dos, and its check button sends done" do
+      user = sign_in
+      project = user.projects.create!(name: "Lamp")
+      task = project.tasks.create!(user:, title: "Sand the base", status: "doing")
+      get project_path(project)
+      assert_select "#project-tasks > .panel-head .task-count", text: "1 open"
+      row = css_select("#project-tasks > .task-list .task-row").find { |r| r.at_css(".task-title")&.text == "Sand the base" }
+      assert row, "the doing task is not among the open to-dos"
+      check = row.at_css("form[action='#{task_path(task)}'] button.task-check")
+      assert check, "the doing task has no check button"
+      assert_equal "Check off the to-do Sand the base", check["aria-label"]
+      assert_equal "done", row.at_css("form[action='#{task_path(task)}'] input[name='task[status]']")["value"]
+      assert_select "#project-tasks details.tasks-done", count: 0
+    end
+
+    test "a done to-do's check button sends todo, and pressing it says Reopened" do
+      user = sign_in
+      project = user.projects.create!(name: "Lamp")
+      task = project.tasks.create!(user:, title: "Wire the LED", status: "done", completed_at: Time.current)
+      get project_path(project)
+      row = css_select("#project-tasks > details.tasks-done .task-row").first
+      assert row, "the done to-do is not under N done"
+      check = row.at_css("button.task-check")
+      assert_equal "Reopen the to-do Wire the LED", check["aria-label"]
+      sent = row.at_css("form[action='#{task_path(task)}'] input[name='task[status]']")["value"]
+      assert_equal "todo", sent
+
+      patch task_path(task), params: { task: { status: sent } }, as: :turbo_stream
+      assert_equal "todo", task.reload.status
+      assert_includes response.body, "Reopened “Wire the LED”."
+    end
+
+    # THE ADD FIELD IS ALWAYS THERE: a checklist is typed into, so it is not a composer behind
+    # "Add…". And it still names the key the controller requires (§14d's `scope:`).
+    test "the add form is outside any details and its field is named task[title]" do
+      user = sign_in
+      project = user.projects.create!(name: "Lamp")
+      project.tasks.create!(user:, title: "A", status: "done")
+      get project_path(project)
+      form = css_select("#project-tasks form.task-form").first
+      assert form, "the To-dos panel has no add form"
+      assert_nil form.ancestors("details").first, "the add form is inside a details"
+      field = form.at_css("input[type=text]")
+      assert_equal "task[title]", field["name"]
+      assert_equal "Add a to-do", field["aria-label"]
+      assert_equal "Add a to-do", field["placeholder"]
+      assert form.at_css("input[type=submit][value='Add']"), "the submit does not read Add"
     end
 
     test "change a task's status" do
@@ -239,53 +294,53 @@ module Web
 
       post project_tasks_path(project), params: { task: { title: "Print base" } }
       assert_redirected_to project_path(project)
-      assert_equal "Added the task “Print base”.", flash[:notice]
+      assert_equal "Added the to-do “Print base”.", flash[:notice]
     end
 
     # --- what the panel says after a write (2026-11-02, the UX audit's B7) ---------------------
 
     # "Task added." was set and then dropped under Turbo: the stream replaced the panel and nothing
     # drew a flash. The stream now re-renders the layout's own flash stack beside the panel, so the
-    # notice is a toast like any page's — and a status move or a delete says what it did too.
-    test "a turbo_stream add, move or delete draws its notice as a toast" do
+    # notice is a toast like any page's — and a check-off or a delete says what it did too.
+    test "a turbo_stream add, check-off or delete draws its notice as a toast" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
 
       post project_tasks_path(project), params: { task: { title: "Print base" } }, as: :turbo_stream
       assert_select "turbo-stream[action=replace][targets=?]", ".flash-stack", 1
       assert_select "turbo-stream[targets='.flash-stack'] template", html: /flash-notice/
-      assert_includes response.body, "Added the task “Print base”."
+      assert_includes response.body, "Added the to-do “Print base”."
 
       task = project.tasks.find_by!(title: "Print base")
       patch task_path(task), params: { task: { status: "done" } }, as: :turbo_stream
-      assert_includes response.body, "Moved “Print base” to Done."
+      assert_includes response.body, "Checked off “Print base”."
 
       delete task_path(task), as: :turbo_stream
-      assert_includes response.body, "Deleted the task “Print base”."
+      assert_includes response.body, "Deleted the to-do “Print base”."
     end
 
-    # A REFUSAL DRAWS NO TOAST AND LOSES NOTHING: the error sits inside the composer, rendered open,
-    # with the field still named for the key the controller requires (§14d). The title here is
-    # blank, so what "keeps the input" pins is the composer open on the field, and the field's name.
-    test "a refused add comes back inside the open composer, and an add leaves it open for the next" do
+    # A REFUSAL DRAWS NO TOAST AND LOSES NOTHING: the error sits inside the add form, beside the field
+    # still named for the key the controller requires (§14d). After an add the field is there again,
+    # empty, for the next to-do.
+    test "a refused add comes back inside the add form, and an add leaves the field empty for the next" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
 
       post project_tasks_path(project), params: { task: { title: "" } }, as: :turbo_stream
       panel = Nokogiri::HTML5.fragment(css_select("turbo-stream[target=project-tasks] template").first.inner_html)
-      assert panel.at_css("details.composer.task-add[open] .task-error[role=alert]"), "the error is not inside the open composer"
-      assert panel.at_css("details.composer.task-add[open] input[name='task[title]']")
+      assert panel.at_css("form.task-form .task-error[role=alert]"), "the error is not inside the add form"
+      assert panel.at_css("form.task-form input[name='task[title]']")
       assert_select "turbo-stream[targets='.flash-stack']", 0
 
       post project_tasks_path(project), params: { task: { title: "Print base" } }, as: :turbo_stream
       panel = Nokogiri::HTML5.fragment(css_select("turbo-stream[target=project-tasks] template").first.inner_html)
-      assert panel.at_css("details.composer.task-add[open]"), "the composer closed after an add"
+      assert panel.at_css("form.task-form input[name='task[title]']"), "the add field left after an add"
       assert_nil panel.at_css("input[name='task[title]']")["value"], "the last title was left in the field"
     end
 
-    # THE DELETE CONFIRM NAMES THE TASK (§H: "Delete task?" was the one confirm that named nothing),
+    # THE DELETE CONFIRM NAMES THE TO-DO (§H: "Delete task?" was the one confirm that named nothing),
     # and the control is the page's one destructive shape.
-    test "a task's delete is a named, confirmed linkbtn danger" do
+    test "a to-do's delete is a named, confirmed linkbtn danger" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
       task = project.tasks.create!(user:, title: "Wire the LED", status: "todo", position: 0)
@@ -293,7 +348,7 @@ module Web
       get project_path(project)
 
       assert_select "form[action=?][data-turbo-confirm=?] button.linkbtn.danger.small.task-delete",
-                    task_path(task), "Delete the task “Wire the LED”?", text: "Delete"
+                    task_path(task), "Delete the to-do “Wire the LED”?", text: "Delete"
     end
   end
 end

@@ -81,7 +81,7 @@
 
 <section class="user-manage">
   <h2>Delete this user</h2>
-  <p>Removes <%= @user.email %> and everything it has in Tinkerex: its projects, tasks, notes, tags,
+  <p>Removes <%= @user.email %> and everything it has in Tinkerex: its projects, to-dos, notes, tags,
     pins, previews and its copy of the library catalog. Every file in the library stays where it is.
     <% if capabilities.syncable? %>Its library on the sync server is not removed.<% end %>
     This cannot be undone.</p>

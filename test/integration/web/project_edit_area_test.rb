@@ -174,11 +174,11 @@ module Web
       refute_match(/YAML/, css_select(".layout-bar, .layout-drawer").map(&:text).join(" "))
       assert_select ".layout-tab-cap", 0
 
-      eight = (1..8).map { |i| Project::Kind.tab_key(format("%012x", i)) }
+      eight = (1..8).map { |i| Project::PanelLayout.tab_key(format("%012x", i)) }
       @project.update!(panels: { "order" => [ "attachments", *eight, "photos" ], "titles" => eight.to_h { |k| [ k, k.last(4) ] } })
       get edit_layout_project_path(@project)
       assert_select "button[data-action='layout-editor#addTab'][disabled]:not([title])", 1
-      assert_select ".layout-bar .layout-tab-cap", text: "This page has #{Project::Kind::TAB_CAP} tabs, the most it can hold."
+      assert_select ".layout-bar .layout-tab-cap", text: "This page has #{Project::PanelLayout::TAB_CAP} tabs, the most it can hold."
       # Up and Down on every separator, so a tab is never drag-only — the grid's eight, and the
       # template Add tab clones (the ninth, which a parser sees and a browser keeps inert).
       assert_select "div.project-panels.layout-editing > div.panel-slot--tab", 8
@@ -199,7 +199,7 @@ module Web
     test "the Details form says cover, never hero, and the unlisted link explains itself in plain words" do
       get edit_project_path(@project)
       refute_match(/\bhero\b/i, css_select("form.project-form").text)
-      assert_select ".field-hint", text: /which kind\s+of file it uses as the cover/
+      assert_select "form.project-form .field > span", text: "Cover image"
 
       @user.update!(handle: "lamp-maker")
       @project.update!(visibility: "unlisted")

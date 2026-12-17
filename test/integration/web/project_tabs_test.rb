@@ -18,14 +18,14 @@ module Web
       @project.tasks.create!(user: @user, title: "Print the shade")
     end
 
-    def tk(hex) = Project::Kind.tab_key(hex)
+    def tk(hex) = Project::PanelLayout.tab_key(hex)
 
     def tabbed!
       @project.update!(panels: { "order" => [ "attachments", "photos", tk(TAB_A), "build_log", "tasks", tk(TAB_B), "bom", "publish" ],
                                  "titles" => { tk(TAB_A) => "Build", tk(TAB_B) => "Parts" } })
     end
 
-    # A ROW IN EACH TAB'S PANELS (slice 6): an empty Build log or BOM is absent from the maker's page
+    # A ROW IN EACH TAB'S PANELS (slice 6): an empty Log or BOM is absent from the maker's page
     # now, and a tab holding nothing that renders drops out (the next test). Seeded so both tabs are
     # on the page to be asserted.
     def rows_in_both_tabs!
@@ -69,11 +69,11 @@ module Web
     test "a tab holding only empty on-demand panels has no pane and no bar link until ?add= opens one" do
       tabbed!
       # MODELS IS NAMED IN THE TOP GROUP (2026-10-21). It always renders ("No models yet." beside
-      # Add model), and a stored order that does not name a panel puts it in the preset tail — the
+      # Add model), and a stored order that does not name a panel puts it in the default tail — the
       # LAST tab, Parts here, which would then never be empty. Named, Parts holds only on-demand
       # panels again, which is this test's premise.
       # README TOO (2026-11-05): it always renders for the maker (the Write-a-README door is its
-      # content), so unnamed it would land in the preset tail — Parts — and Parts would never be empty.
+      # content), so unnamed it would land in the default tail — Parts — and Parts would never be empty.
       @project.update!(panels: @project.panels.merge("order" => [ "readme", "attachments", "photos", "models", tk(TAB_A),
                                                                   "build_log", "tasks", tk(TAB_B), "bom", "publish" ]))
       @project.build_log_entries.create!(user: @user, body: "Glued the base.", logged_at: Time.current)
@@ -145,14 +145,14 @@ module Web
     test "the editor renders a separator slot per tab with its name, Add tab, the cap, and the tab template" do
       tabbed!
       get edit_layout_project_path(@project)
-      assert_select "div.layout-editor[data-layout-editor-tab-cap-value=?]", Project::Kind::TAB_CAP.to_s, 1
+      assert_select "div.layout-editor[data-layout-editor-tab-cap-value=?]", Project::PanelLayout::TAB_CAP.to_s, 1
       assert_select "div.project-panels.layout-editing > div.panel-slot.panel-slot--tab[data-key=?][data-kind=tab][data-name=Build]", tk(TAB_A) do
         assert_select "span.panel-strip-handle", 1
-        assert_select "input.tab-name[value=Build][maxlength=?]", Project::Kind::TAB_NAME_MAX.to_s
+        assert_select "input.tab-name[value=Build][maxlength=?]", Project::PanelLayout::TAB_NAME_MAX.to_s
         assert_select "button[data-action='layout-editor#deleteTab']", text: "Delete"
       end
       assert_select "button[data-action='layout-editor#addTab']:not([disabled])", text: "Add tab"
-      assert_select "template[data-layout-editor-target=blockTemplate][data-kind=tab]", 1
+      assert_select "template[data-layout-editor-target=tabTemplate]", 1
       assert_match(/tab:new-__N__/, response.body)
       # THE ORDER OF SLOTS IS THE ORDER, separators included.
       keys = css_select("div.project-panels.layout-editing > div.panel-slot").map { |s| s["data-key"] }
@@ -263,7 +263,7 @@ module Web
     test "a tab whose name yields no slug, or collides, is addressed by its key" do
       @project.update!(panels: { "order" => [ "attachments", tk(TAB_A), "build_log", tk(TAB_B), "tasks", "publish" ],
                                  "titles" => { tk(TAB_A) => "Build!", tk(TAB_B) => "build?" } })
-      # A row, so tab A's Build log renders and its pane is on the page (slice 6).
+      # A row, so tab A's Log renders and its pane is on the page (slice 6).
       @project.build_log_entries.create!(user: @user, body: "Glued the base.", logged_at: Time.current)
       get project_path(@project)
       assert_select "section.tab-pane#tab-#{TAB_A}", 1

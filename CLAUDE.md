@@ -120,12 +120,12 @@ app's.
 
 **This app's own tables** (Postgres managed / SQLite self-host, one adapter-agnostic codebase):
 
-- **Maker layer** — `projects`, `project_blocks`, `models`, `items`, `inventory_items`,
-  `inventory_transactions`, `boms`, `bom_lines`, `suppliers`, `locations`, `collections`,
-  `collection_items`, `tags`, `taggings`, `tasks`, `build_log_entries`, `notes`, `sheets`,
-  `calculations`, `print_runs`, `previews`, `file_attachments`, `file_links`, `filing_rules`,
-  `pins`, `shelves`, `shelf_groups`, `stack_exclusions`, `releases`, `release_files`,
-  `repo_edits`, `connections`, `settings`, `addon_states`, `addon_state_revisions`, `addon_files`.
+- **Maker layer** — `projects`, `models`, `items`, `inventory_items`, `inventory_transactions`,
+  `boms`, `bom_lines`, `suppliers`, `locations`, `collections`, `collection_items`, `tags`,
+  `taggings`, `tasks`, `build_log_entries`, `notes`, `sheets`, `calculations`, `print_runs`,
+  `previews`, `file_attachments`, `file_links`, `filing_rules`, `pins`, `shelves`, `shelf_groups`,
+  `stack_exclusions`, `releases`, `release_files`, `repo_edits`, `connections`, `settings`,
+  `addon_states`, `addon_state_revisions`, `addon_files`.
 - **Identity** — `users`, `user_identities`, `devices`.
 - **The library catalog** — `nodes(node_id, parent, name, kind, current_version, deleted)`. On
   share/s3 the scan populates it; **on `chunk_remote` it is a MIRROR of the sync server's tree**
@@ -541,7 +541,7 @@ rules. This anchor stays because code cites `§14c`.
 
 - **The file-type vocabulary and the preview surfaces → `docs/invariants/files-preview.md`.**
   Read it before touching `FileAttachment`'s tables, `app/models/previews/`, `app/models/library/listing*`,
-  `FilesController#preview_kind`/`#index`, `Files::{Thumbnails,Embeds}Controller`, `app/views/files/`, `thumbs_controller.js`,
+  `FilesController#preview_kind`/`#index`, `Files::ThumbnailsController`, `app/views/files/`, `thumbs_controller.js`,
   `modelviewer_controller.js`, `bin/build-o3dv`, `Node`'s display scopes or `SandboxController`/`HtmlSandbox`.
   **Add an extension in `ROLE_BY_EXT` only.** It holds `EXT_RE`, the `role` column, extensionless text, the poll,
   dot-files, the 3D engine (LGPL wasm §9, no CDN, the named route, `three`, the up-axis), the sandbox (no `allow-same-origin`).

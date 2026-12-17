@@ -43,9 +43,6 @@
     <%= link_to project.name, public_project_path(project.user.handle, project.slug) %>
   </h2>
   <span class="muted">by <%= link_to "@#{project.user.handle}", public_user_path(project.user.handle) %></span>
-  <% if project.description.present? %>
-    <p class="muted card-blurb"><%= truncate(project.description, length: 160) %></p>
-  <% end %>
   <% if project.tags.any? %>
     <div class="tag-chips">
       <% project.tags.sort_by(&:name).each do |t| %>

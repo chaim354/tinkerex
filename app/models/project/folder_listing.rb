@@ -26,11 +26,6 @@
 #
 # `Row#section` is the display path relative to this folder, "" for a loose row, computed once
 # while building the tree. `#path_for` answers for a node outside the folder from the same tree.
-#
-# It takes the user beside the project, unlike the other objects built from one, because a listing
-# is asked about a folder before its project exists: Project::Kind.suggest_for hands it a
-# `Project.new(folder_node_id:)` with no user, and giving that throwaway a user would put an
-# unsaved project into `user.projects`.
 class Project::FolderListing
   FILE_CAP = 300   # tiles the panel will render; the rest is a count and a link to the folder
   DIR_CAP  = 500   # dirs the walk will enter; bounds the IN (...) list on SQLite
@@ -179,7 +174,7 @@ class Project::FolderListing
   #
   # `shelf` is the folder's Shelf::Catalog::Entry by name, or nil. Order: ungrouped folders first
   # by name, then each group's folders together by group position, so a group's panels are adjacent
-  # by default. A maker's saved order still wins (Project::Kind.stored_order). One memoised query.
+  # by default. A maker's saved order still wins (Project::PanelLayout.stored_order). One memoised query.
   #
   # Built off the walk, not `tree`, because the layout is built from this and the rows must not
   # load before #shown!.
@@ -239,15 +234,6 @@ class Project::FolderListing
   # arithmetic on the catalog's paths, never the disk.
   def path_index
     @path_index ||= all_rows.index_by { |row| "#{path_for(row.node)}/#{row.node.name}" }.transform_values(&:node_id)
-  end
-
-  # node_id => path relative to the project folder, for every file strictly inside it: what a File
-  # block may name and its picker lists. A linked file elsewhere is left out, since its full path
-  # could not round-trip through the layout text. Sorted by path, the picker's order.
-  def folder_file_paths
-    prefix = "#{path}/"
-    @folder_file_paths ||= path_index.filter_map { |full, id| [ id, full.delete_prefix(prefix) ] if full.start_with?(prefix) }
-                                     .sort_by { |_id, rel| rel.downcase }.to_h
   end
 
   # The node's full library path, not scoped to this folder (unlike `Row#section`), for Linked

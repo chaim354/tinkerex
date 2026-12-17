@@ -22,8 +22,7 @@ module Library
   #     no target and `exactly_one_target` locks the row (§14d);
   #   - auto models are destroyed, dismissed ones too: the node_id a dismissal names is gone and can
   #     never be minted again;
-  #   - release files and image blocks keep their dangling ids: a release file is history and renders
-  #     "gone", and an image block already hides when its id resolves to nothing.
+  #   - release files keep their dangling ids: a release file is history and renders "gone".
   #
   # Previews and notes are destroyed one by one, never bulk-deleted: their attachments (thumbnail
   # blob, rich text) are purged only through a record-level destroy.

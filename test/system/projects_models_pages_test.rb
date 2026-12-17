@@ -1,8 +1,8 @@
 require "application_system_test_case"
 
 # PR 3's behaviour only a browser shows: the build-log composer (Lexxy inside a closed details)
-# takes an entry; Detach is invisible until the tile is hovered and then works; a task moved to
-# Done gets the filled mark through the Turbo Stream replace; the print composer logs a print.
+# takes an entry; Detach is invisible until the tile is hovered and then works; a to-do checked
+# off moves under "N done" with a filled check through the Turbo Stream replace; the print composer logs a print.
 #
 # MUTATION-CHECKED, one per test (this directory's README requires it, and §15 asks that a guard be
 # watched to fail before it is trusted):
@@ -16,9 +16,11 @@ require "application_system_test_case"
 #     matched the selector but not all filters.` The hidden-before-hover assertion passes in that
 #     run, so it is not vacuous either: Selenium really does report an `opacity: 0` control as not
 #     displayed, and it is this rule that reveals it.
-#   - Dropping the modifier from `_task.html.erb`'s mark (`class="task-state"` alone) reddens
-#     test 3 after the Turbo Stream replace: `expected to find css "#project-tasks
-#     .tasks-group.status-done .task-row .task-state--done" but there were no matches`.
+#   - Dropping the row's done modifier from `_task.html.erb` (`class="task-row"` alone) reddens
+#     test 3 after the Turbo Stream replace: `Unable to find css "#project-tasks details.tasks-done
+#     .task-row.task-row--done button.task-check"`. Deleting the
+#     `.task-row--done .task-check` fill from pages/projects.css reddens it too: `the done check is
+#     not filled with its border's ink`, the background read back as the surface.
 #   - Rendering the print composer open reddens test 4, INDIRECTLY and worth knowing: the click on
 #     the summary then TOGGLES IT SHUT, so the failure is `Capybara::ElementNotFound: Unable to
 #     find visible field "print_run[printer]"` rather than a closed-state assertion. The test does
@@ -54,7 +56,7 @@ class ProjectsModelsPagesTest < ApplicationSystemTestCase
     visit project_path(@project)
     assert_no_selector ".build-log-panel"
     find("details.add-panel > summary", text: "+ Add panel").click
-    click_link "Build log"
+    click_link "Log"
     assert_current_path project_path(@project, add: "build_log")
     assert_no_selector ".build-log-panel details.composer[open]"
     find(".build-log-panel details.composer > summary", text: "Add…").click
@@ -70,12 +72,26 @@ class ProjectsModelsPagesTest < ApplicationSystemTestCase
     assert_no_console_errors
   end
 
-  test "moving a task to Done fills its mark" do
+  test "checking off a to-do folds it under N done with a filled check" do
     @project.tasks.create!(user: @user, title: "Wire the LED", status: "todo", position: 0)
     visit project_path(@project)
-    within("#project-tasks .tasks-group.status-todo") { click_on "Done" }
-    assert_selector "#project-tasks .tasks-group.status-done .task-row .task-state--done"
-    assert_no_selector "#project-tasks .tasks-group.status-todo .task-row"
+    find("#project-tasks button.task-check[aria-label='Check off the to-do Wire the LED']").click
+    assert_selector ".flash-notice", text: "Checked off “Wire the LED”."
+    assert_no_selector "#project-tasks > .task-list .task-row"
+    find("#project-tasks details.tasks-done > summary", text: "1 done").click
+    check = find("#project-tasks details.tasks-done .task-row.task-row--done button.task-check")
+    # The filled box is drawn from the row's modifier: its background is the ink, not the surface.
+    filled = page.evaluate_script(<<~JS)
+      (() => {
+        const b = document.querySelector("#project-tasks .task-row--done .task-check");
+        const s = getComputedStyle(b);
+        return [s.backgroundColor, s.borderTopColor, s.width, getComputedStyle(b, "::after").content];
+      })()
+    JS
+    assert_equal filled[0], filled[1], "the done check is not filled with its border's ink"
+    assert_equal "16px", filled[2]
+    refute_equal "none", filled[3], "the done check draws no tick"
+    assert check
     assert_no_console_errors
   end
 

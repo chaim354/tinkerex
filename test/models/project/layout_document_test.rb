@@ -8,13 +8,13 @@ class LayoutDocumentTest < ActiveSupport::TestCase
   FOLDERS = [ [ FIRMWARE, true ], [ MODELS, false ] ].freeze
   NAMES = { FIRMWARE => "firmware", MODELS => "models" }.freeze
 
-  def key(id) = Project::Kind.folder_key(id)
+  def key(id) = Project::PanelLayout.folder_key(id)
 
-  def layout(overrides = nil, kind: "other")
-    Project::Kind.layout_for(kind:, overrides:, folders: FOLDERS)
+  def layout(overrides = nil)
+    Project::PanelLayout.layout_for(overrides:, folders: FOLDERS)
   end
 
-  def doc(overrides = nil, kind: "other") = Project::LayoutDocument.new(layout(overrides, kind:), NAMES)
+  def doc(overrides = nil) = Project::LayoutDocument.new(layout(overrides), NAMES)
 
   def entry(result, key) = result.draft["panels"].find { |e| e["key"] == key }
 
@@ -170,10 +170,10 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     cases = {
       "layout: 1\npanels:\n  - panel: tsaks\n"                          => /Entry 1: unknown panel “tsaks”/,
       "layout: 1\npanels:\n  - panel: tasks\n    hiden: true\n"         => /Entry 1: unknown attribute “hiden”/,
-      # BOTH DISCRIMINATOR MESSAGES NAME ALL THREE SINCE `block:` JOINED THEM (2026-09-09,
-      # content blocks): one condition, one answer — a message per pair would be the shape §14a
-      # forbids, and "neither `panel` nor `folder`" would send a reader looking for the third.
-      "layout: 1\npanels:\n  - panel: tasks\n    folder: models\n"      => /Entry 1 names more than one of `panel`, `folder`, `block` and `tab`/,
+      # BOTH DISCRIMINATOR MESSAGES NAME ALL THREE: one condition, one answer — a message per pair
+      # would be the shape §14a forbids, and "neither `panel` nor `folder`" would send a reader
+      # looking for the third.
+      "layout: 1\npanels:\n  - panel: tasks\n    folder: models\n"      => /Entry 1 names more than one of `panel`, `folder` and `tab`/,
       "layout: 1\npanels:\n  - panel: photos\n    view: list\n"         => /Entry 1: Photos has no view/,
       "layout: 1\npanels:\n  - panel: attachments\n    view: browser\n" => /Entry 1: Files does not offer the browser view/,
       "layout: 1\npanels:\n  - panel: tasks\n    width: wide\n"         => /Entry 1: width must be full or half/,
@@ -181,8 +181,8 @@ class LayoutDocumentTest < ActiveSupport::TestCase
       "layout: 1\npanels:\n  - panel: tasks\n    intro: #{'x' * 201}\n" => /Entry 1: the intro is over 200 characters/,
       "layout: 1\npanels:\n  - panel: tasks\n    hidden: yes please\n"  => /Entry 1: hidden must be true or false/,
       "layout: 1\npanels:\n  - tasks\n"                                 => /Entry 1 is not a mapping/,
-      "layout: 1\npanels:\n  - width: full\n"                           => /Entry 1 names none of `panel`, `folder`, `block` or `tab`/,
-      "layout: 1\npanels:\n  - panel: tasks\n  - panel: tasks\n"        => /Entry 2 names Tasks a second time/,
+      "layout: 1\npanels:\n  - width: full\n"                           => /Entry 1 names none of `panel`, `folder` or `tab`/,
+      "layout: 1\npanels:\n  - panel: tasks\n  - panel: tasks\n"        => /Entry 2 names To-dos a second time/,
       "layout: 2\npanels: []\n"                                         => /newer than this server/,
       "layout: 2.0\npanels: []\n"                                       => /newer than this server/,
       "panels: []\n"                                                    => /`layout: 1` is required/,
@@ -255,334 +255,140 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     assert_equal "half", column["widths"][key(MODELS)]
     assert_equal "half", column["widths"]["tasks"]
 
-    round = Project::Kind.layout_for(kind: "other", overrides: column, folders: FOLDERS)
+    round = Project::PanelLayout.layout_for(overrides: column, folders: FOLDERS)
     assert_equal result.draft, Project::LayoutDocument.new(round, NAMES).draft, "the column reads back as the same draft"
   end
 
-  # --- blocks and the page (2026-09-09, content blocks; spec §5) -------------------------------
+  # --- the page (2026-09-09; spec §5) ----------------------------------------------------------
 
-  BlockRow = Struct.new(:key, :kind, :heading, :body, :url, :line, :caption, :node_id, keyword_init: true)
   IMG_SIDE = "n-side".freeze
   IMG_FRONT = "n-front".freeze
   IMAGES = { IMG_SIDE => "photos/side.jpg", IMG_FRONT => "photos/lamp-front.jpg" }.freeze
 
-  def rows
-    [ BlockRow.new(key: "aaaaaaaaaaaa", kind: "text", heading: "Why a printed shade", body: "A paper shade yellows.\n\n- two walls"),
-      BlockRow.new(key: "bbbbbbbbbbbb", kind: "link", heading: "Printables page", url: "https://www.printables.com/model/1", line: "Sliced files."),
-      BlockRow.new(key: "cccccccccccc", kind: "image", node_id: IMG_SIDE, caption: "Side on.") ]
+  def pdoc(overrides = nil, page: { "cover" => IMG_FRONT })
+    Project::LayoutDocument.new(layout(overrides), NAMES, images: IMAGES, page:)
   end
 
-  def bkey(id) = Project::Kind.block_key(id)
-
-  def blocks_layout(overrides = nil)
-    Project::Kind.layout_for(kind: "other", overrides:, folders: FOLDERS, blocks: rows.map { |r| [ r.key, r.kind ] })
+  test "the draft carries the page, and no panel entry carries a kind" do
+    d = pdoc.draft
+    assert_equal({ "cover" => IMG_FRONT }, d["page"])
+    assert d["panels"].none? { |e| e.key?("kind") }, d["panels"].inspect
   end
 
-  def bdoc(overrides = nil, page: { "description" => "A desk lamp.", "cover" => IMG_FRONT })
-    Project::LayoutDocument.new(blocks_layout(overrides), NAMES, blocks: rows, images: IMAGES, page:)
-  end
+  test "to_yaml writes the cover by path, and a cover outside the folder becomes a comment" do
+    text = pdoc.to_yaml(project_name: "Lamp")
+    assert_includes text, "page:\n  cover: photos/lamp-front.jpg\n"
+    refute_includes text, "description:", "the README is the description; the layout text never carries one"
+    refute_includes text, IMG_FRONT
 
-  test "the draft carries the page and each block's content, with a link's title and an image's file" do
-    d = bdoc.draft
-    assert_equal({ "description" => "A desk lamp.", "cover" => IMG_FRONT }, d["page"])
-    text = d["panels"].find { |e| e["key"] == bkey("aaaaaaaaaaaa") }
-    assert_equal({ "key" => bkey("aaaaaaaaaaaa"), "kind" => "text", "hidden" => false, "width" => "full",
-                   "heading" => "Why a printed shade", "body" => "A paper shade yellows.\n\n- two walls" }, text)
-    link = d["panels"].find { |e| e["key"] == bkey("bbbbbbbbbbbb") }
-    assert_equal "Printables page", link["title"]
-    assert_equal "https://www.printables.com/model/1", link["url"]
-    assert_equal "half", link["width"]
-    image = d["panels"].find { |e| e["key"] == bkey("cccccccccccc") }
-    assert_equal IMG_SIDE, image["file"]
-    assert_equal "Side on.", image["caption"]
-    refute d["panels"].find { |e| e["key"] == "attachments" }.key?("kind")
-  end
-
-  test "to_yaml writes page and blocks with ids and paths, and a cover outside the folder becomes a comment" do
-    text = bdoc.to_yaml(project_name: "Lamp")
-    assert_includes text, "page:\n  description: A desk lamp.\n  cover: photos/lamp-front.jpg\n"
-    assert_includes text, "- block: text\n  id: aaaaaaaaaaaa\n  heading: Why a printed shade\n  body: |-\n    A paper shade yellows.\n\n    - two walls\n  width: full\n"
-    assert_includes text, "- block: link\n  id: bbbbbbbbbbbb\n  url: https://www.printables.com/model/1\n  title: Printables page\n  line: Sliced files.\n  width: half\n"
-    assert_includes text, "- block: image\n  id: cccccccccccc\n  file: photos/side.jpg\n  caption: Side on.\n  width: full\n"
-    refute_includes text, IMG_SIDE
-
-    outside = bdoc(page: { "description" => nil, "cover" => "n-elsewhere" }).to_yaml(project_name: "Lamp")
+    outside = pdoc(page: { "cover" => "n-elsewhere" }).to_yaml(project_name: "Lamp")
     assert_includes outside, "# cover: set from a file outside the project folder; the picker cannot name it\n"
     # THE COMMENT ITSELF SPELLS `cover:`, so the pin is that no `page` MAPPING was written — the
     # plan's `refute_includes outside, "cover:"` can never pass beside the line above it.
     refute_includes outside, "page:"
-    refute_includes outside, "description:"
   end
 
-  test "export then parse is the identity with blocks and page" do
-    d = bdoc({ "hidden" => [ bkey("bbbbbbbbbbbb") ], "widths" => { bkey("aaaaaaaaaaaa") => "half" } })
+  test "export then parse is the identity with the page" do
+    d = pdoc({ "hidden" => %w[tasks], "widths" => { "readme" => "half" } })
     result = d.parse(d.to_yaml(project_name: "Lamp"))
     assert result.ok?, result.errors.inspect
     assert_equal [], result.notes
     assert_equal d.draft, result.draft
   end
 
-  test "parse: a known id updates, an unknown or missing id creates, unmentioned blocks keep their place" do
-    yaml = <<~YAML
-      layout: 1
-      panels:
-        - block: text
-          id: aaaaaaaaaaaa
-          heading: New heading
-        - block: link
-          id: zzzzzzzzzzzz
-          url: https://example.com/x
-          title: Elsewhere
-        - block: image
-          file: photos/lamp-front.jpg
-          caption: Front.
-    YAML
-    result = bdoc.parse(yaml)
-    assert result.ok?, result.errors.inspect
-    updated = entry(result, bkey("aaaaaaaaaaaa"))
-    assert_equal "New heading", updated["heading"]
-    assert_equal "A paper shade yellows.\n\n- two walls", updated["body"], "an absent attribute keeps the block's body"
-    new_link = result.draft["panels"].find { |e| e["kind"] == "link" && e["key"] != bkey("bbbbbbbbbbbb") }
-    assert_match(/\Ablock:new-\d+\z/, new_link["key"])
-    assert_equal "Elsewhere", new_link["title"]
-    new_image = result.draft["panels"].find { |e| e["kind"] == "image" && e["file"] == IMG_FRONT }
-    assert_match(/\Ablock:new-\d+\z/, new_image["key"])
-    assert_equal "Front.", new_image["caption"]
-    assert_includes result.draft["panels"].map { |e| e["key"] }, bkey("bbbbbbbbbbbb"), "the unmentioned link keeps its place"
-    assert_equal 3 + 2, result.draft["panels"].count { |e| e["kind"] }
-  end
-
-  test "parse: new keys do not collide with the base draft's own new blocks" do
-    base = bdoc.from_draft("layout" => 1, "panels" => [ { "key" => "block:new-1", "kind" => "text", "body" => "unsaved", "hidden" => false, "width" => "full" } ]).draft
-    result = bdoc.parse("layout: 1\npanels:\n  - block: text\n    body: pasted\n", base: base)
-    assert result.ok?, result.errors.inspect
-    keys = result.draft["panels"].map { |e| e["key"] }
-    assert_includes keys, "block:new-1"
-    assert_includes keys, "block:new-2"
-  end
-
   test "parse: the page section replaces what is given, keeps what is absent, and notes a cover it cannot find" do
-    result = bdoc.parse("layout: 1\npage:\n  description: Rewritten.\npanels: []\n")
+    result = pdoc.parse("layout: 1\npage:\n  cover: photos/side.jpg\npanels: []\n")
     assert result.ok?
-    assert_equal({ "description" => "Rewritten.", "cover" => IMG_FRONT }, result.draft["page"])
+    assert_equal({ "cover" => IMG_SIDE }, result.draft["page"])
 
-    result = bdoc.parse("layout: 1\npage:\n  cover: photos/nope.jpg\npanels: []\n")
+    result = pdoc.parse("layout: 1\npage: {}\npanels: []\n")
+    assert result.ok?
+    assert_equal({ "cover" => IMG_FRONT }, result.draft["page"], "an absent cover keeps the current one")
+
+    result = pdoc.parse("layout: 1\npage:\n  cover: photos/nope.jpg\npanels: []\n")
     assert result.ok?
     assert_equal IMG_FRONT, result.draft["page"]["cover"]
     assert_equal [ "No image at “photos/nope.jpg” in the project folder; the cover was left as it is." ], result.notes
 
-    result = bdoc.parse("layout: 1\npage:\n  cover: ~\npanels: []\n")
+    result = pdoc.parse("layout: 1\npage:\n  cover: ~\npanels: []\n")
     assert result.ok?
     assert_nil result.draft["page"]["cover"], "an explicit null clears the cover"
   end
 
-  test "parse: block errors name their entry and block Apply" do
-    cases = {
-      "layout: 1\npanels:\n  - block: video\n    url: https://x\n"                    => /Entry 1: unknown block kind “video”/,
-      "layout: 1\npanels:\n  - block: link\n    title: t\n    url: ftp://x\n"             => /Entry 1: url must be an http or https URL/,
-      "layout: 1\npanels:\n  - block: link\n    url: https://x.example\n"                 => /Entry 1: a link needs a title/,
-      "layout: 1\npanels:\n  - block: link\n    title: t\n    url: https://a.example/#{'x' * ProjectBlock::URL_MAX}\n" => /Entry 1: the url is over 2048 characters/,
-      "layout: 1\npanels:\n  - block: image\n    file: photos/nope.jpg\n"                => /Entry 1: no image at “photos\/nope.jpg”/,
-      "layout: 1\npanels:\n  - block: text\n    heading: #{'x' * 81}\n"                  => /Entry 1: the heading is over 80 characters/,
-      "layout: 1\npanels:\n  - block: text\n    view: list\n"                            => /Entry 1: unknown attribute “view”/,
-      "layout: 1\npanels:\n  - block: text\n    body: x\n    panel: tasks\n"             => /Entry 1 names more than one of `panel`, `folder`, `block` and `tab`/,
-      "layout: 1\npanels:\n  - block: text\n"                                             => /Entry 1: a text block needs a heading or a body/,
-      "layout: 1\npage: nope\npanels: []\n"                                              => /`page` must be a mapping/,
-      "layout: 1\npage:\n  look: dark\npanels: []\n"                                     => /Unknown key “look” under `page`/
-    }
-    cases.each do |text, message|
-      result = bdoc.parse(text)
-      refute result.ok?, "expected an error for #{text.inspect[0, 60]}"
-      assert_match message, result.errors.join(" "), text.inspect[0, 60]
-    end
+  test "from_draft refuses a page that is not a mapping" do
+    refute pdoc.from_draft("layout" => 1, "page" => "nope", "panels" => []).ok?
   end
 
-  # THE BODY CAP IS REACHABLE FROM THE DRAFT AND NOT FROM YAML, and the plan's YAML case for it
-  # could not have gone green: BODY_MAX (20 KB) is LARGER than the text cap parse applies first
-  # (MAX_BYTES, 16 KB), so a body over 20 KB in a pasted layout is answered by the text cap.
-  test "a body over 20 KB is an error from the draft; through YAML the 16 KB text cap answers first" do
-    big = "x" * (ProjectBlock::BODY_MAX + 1)
-    result = bdoc.from_draft("layout" => 1, "panels" => [ { "key" => "block:new-1", "kind" => "text", "body" => big } ])
-    refute result.ok?
-    assert_match(/Entry 1: the body is over 20 KB/, result.errors.join(" "))
-
-    assert_match(/over 16 KB/, bdoc.parse("layout: 1\npanels:\n  - block: text\n    body: #{big}\n").errors.join(" "))
+  test "page_from hands Save the cover" do
+    result = pdoc.parse("layout: 1\npage:\n  cover: photos/side.jpg\npanels: []\n")
+    assert_equal({ "cover_node_id" => IMG_SIDE }, pdoc.page_from(result.draft))
+    assert_nil pdoc.page_from("layout" => 1, "panels" => []), "no page section, nothing to write"
   end
 
-  test "parse: an existing image block whose file is not in the folder is a note, not an error" do
-    result = bdoc.parse("layout: 1\npanels:\n  - block: image\n    id: cccccccccccc\n    file: photos/nope.jpg\n")
-    assert result.ok?
-    assert_equal IMG_SIDE, entry(result, bkey("cccccccccccc"))["file"]
-    assert_equal [ "No image at “photos/nope.jpg” in the project folder; the block keeps its picture." ], result.notes
-  end
-
-  # --- a file block (2026-11-19, embedded files) ---------------------------------------------------
-  # The image block's rules against a map of EVERY file in the folder: a node id in the draft, a path
-  # in the text, dropped-and-said when it has no path, an error when new and unknown, a note when
-  # existing and unknown.
-
-  FILE_SHEET = "n-sheet".freeze
-  FILE_VIEWER = "n-viewer".freeze
-  FILES = { FILE_SHEET => "docs/cut list.xlsx", FILE_VIEWER => "out/viewer/case.html", IMG_SIDE => "photos/side.jpg" }.freeze
-
-  def file_rows = rows + [ BlockRow.new(key: "dddddddddddd", kind: "file", node_id: FILE_VIEWER, heading: "The case") ]
-
-  def fdoc
-    layout = Project::Kind.layout_for(kind: "other", overrides: nil, folders: FOLDERS, blocks: file_rows.map { |r| [ r.key, r.kind ] })
-    Project::LayoutDocument.new(layout, NAMES, blocks: file_rows, images: IMAGES, files: FILES, page: {})
-  end
-
-  test "a file block drafts its node id and heading, exports its path, and round-trips" do
-    d = fdoc
-    e = d.draft["panels"].find { |p| p["key"] == bkey("dddddddddddd") }
-    assert_equal({ "key" => bkey("dddddddddddd"), "kind" => "file", "hidden" => false, "width" => "full",
-                   "file" => FILE_VIEWER, "heading" => "The case" }, e)
-
-    text = d.to_yaml(project_name: "Case")
-    assert_includes text, "- block: file\n  id: dddddddddddd\n  file: out/viewer/case.html\n  heading: The case\n  width: full\n"
-    refute_includes text, FILE_VIEWER
-
-    result = d.parse(text)
+  # THE README IS THE DESCRIPTION (2026-12-11, the pared project page), and layout text this app
+  # once exported still names `page.description`. That text must still apply: the key is skipped
+  # with one note, the way a retired panel is, and never reaches what Save writes. A misspelling
+  # under `page` is still an error (the "Unknown key" case above).
+  test "a retired page key applies with one note and never reaches Save" do
+    result = pdoc.parse("layout: 1\npage:\n  description: Rewritten.\n  cover: photos/side.jpg\npanels: []\n")
     assert result.ok?, result.errors.inspect
-    assert_equal d.draft, result.draft
-    assert_equal [ { "key" => bkey("dddddddddddd"), "kind" => "file", "heading" => "The case", "body" => nil,
-                     "url" => nil, "line" => nil, "caption" => nil, "node_id" => FILE_VIEWER } ],
-                 d.blocks_from(result.draft).select { |b| b["kind"] == "file" }
+    assert_equal [ Project::LayoutDocument::RETIRED_PAGE_KEYS.fetch("description") ], result.notes
+    assert_equal "The description is the README now; that key was skipped.", result.notes.first
+    assert_equal({ "cover" => IMG_SIDE }, result.draft["page"], "the rest of the page still applies")
+    assert_equal({ "cover_node_id" => IMG_SIDE }, pdoc.page_from(result.draft))
+
+    from_browser = pdoc.from_draft("layout" => 1, "page" => { "description" => "x", "cover" => nil }, "panels" => [])
+    assert from_browser.ok?, "an editor tab opened before the change still saves"
+    assert_equal({ "cover_node_id" => nil }, pdoc.page_from(from_browser.draft))
   end
 
-  test "a new file block names any file in the folder by path, and is refused without one or with an unknown one" do
-    ok = fdoc.parse("layout: 1\npanels:\n  - block: file\n    file: docs/cut list.xlsx\n")
-    assert ok.ok?, ok.errors.inspect
-    assert_equal FILE_SHEET, ok.draft["panels"].find { |p| p["kind"] == "file" && p["key"].include?("new-") }["file"]
-
-    missing = fdoc.parse("layout: 1\npanels:\n  - block: file\n    file: docs/nope.md\n")
-    assert_includes missing.errors, "Entry 1: no file at “docs/nope.md” in the project folder."
-    bare = fdoc.from_draft("layout" => 1, "panels" => [ { "key" => "block:new-1", "kind" => "file" } ])
-    assert_includes bare.errors, "Entry 1: a file block needs a file."
-    # A CAPTION IS AN IMAGE'S FIELD, NOT A FILE BLOCK'S: the kinds' field sets stay separate.
-    stray = fdoc.parse("layout: 1\npanels:\n  - block: file\n    file: docs/cut list.xlsx\n    caption: x\n")
-    assert_includes stray.errors, "Entry 1: unknown attribute “caption”."
-  end
-
-  test "an existing file block whose file left the folder keeps it with a note, and is dropped from the text with a comment" do
-    result = fdoc.parse("layout: 1\npanels:\n  - block: file\n    id: dddddddddddd\n    file: gone.html\n")
-    assert result.ok?
-    assert_equal FILE_VIEWER, entry(result, bkey("dddddddddddd"))["file"]
-    assert_equal [ "No file at “gone.html” in the project folder; the block keeps its file." ], result.notes
-
-    layout = Project::Kind.layout_for(kind: "other", overrides: nil, folders: FOLDERS, blocks: file_rows.map { |r| [ r.key, r.kind ] })
-    outside = Project::LayoutDocument.new(layout, NAMES, blocks: file_rows, images: IMAGES, files: {}, page: {})
-    text = outside.to_yaml(project_name: "Case")
-    assert_includes text, "# file block dddddddddddd: its file is outside the project folder or gone; left out of this text\n"
-    refute_includes text, "block: file"
-  end
-
-  test "the cap: a text that would leave more than CAP blocks is an error" do
-    many = (1..38).map { |i| "  - block: text\n    body: b#{i}\n" }.join
-    result = bdoc.parse("layout: 1\npanels:\n#{many}")
-    refute result.ok?
-    assert_match(/more than #{ProjectBlock::CAP} blocks/, result.errors.join(" "))
-  end
-
-  test "a duplicated entry that also misspells an attribute reports both, as slice 1 did" do
-    result = doc.parse("layout: 1\npanels:\n  - panel: tasks\n  - panel: tasks\n    hiden: true\n")
-    refute result.ok?
-    assert_includes result.errors, "Entry 2: unknown attribute “hiden”."
-    assert_includes result.errors, "Entry 2 names Tasks a second time."
-  end
-
-  test "an image block whose picture is not in the folder is left out of the text and said so in the header" do
-    d = Project::LayoutDocument.new(blocks_layout, NAMES, blocks: rows, images: { IMG_FRONT => "photos/lamp-front.jpg" }, page: {})
-    text = d.to_yaml(project_name: "Lamp")
-    refute_includes text, "- block: image"
-    assert_includes text, "# image block cccccccccccc: its picture is outside the project folder or gone; left out of this text\n"
-    assert d.parse(text).ok?, "what it exports it can read back"
-  end
-
-  test "a block's width and hidden are applied and checked like a panel's" do
-    result = bdoc.parse("layout: 1\npanels:\n  - block: text\n    id: aaaaaaaaaaaa\n    width: half\n    hidden: true\n")
-    assert result.ok?, result.errors.inspect
-    assert_equal [ "half", true ], entry(result, bkey("aaaaaaaaaaaa")).values_at("width", "hidden")
-    assert_match(/width must be full or half/, bdoc.parse("layout: 1\npanels:\n  - block: text\n    id: aaaaaaaaaaaa\n    width: wide\n").errors.join(" "))
-    assert_match(/hidden must be true or false/, bdoc.parse("layout: 1\npanels:\n  - block: text\n    id: aaaaaaaaaaaa\n    hidden: yes please\n").errors.join(" "))
-  end
-
-  test "an unsaved block exports without an id, and a known id under another kind creates rather than converts" do
-    base = bdoc.from_draft("layout" => 1, "panels" => [ { "key" => "block:new-1", "kind" => "text", "body" => "unsaved", "hidden" => false, "width" => "full" } ]).draft
-    text = bdoc.to_yaml(base, project_name: "Lamp")
-    assert_includes text, "- block: text\n  body: unsaved\n"
-    refute_includes text, "id: new-1"
-
-    result = bdoc.parse("layout: 1\npanels:\n  - block: link\n    id: aaaaaaaaaaaa\n    url: https://a.example\n    title: A\n")
-    assert result.ok?, result.errors.inspect
-    assert_equal "text", entry(result, bkey("aaaaaaaaaaaa"))["kind"], "the text block is untouched"
-    assert result.draft["panels"].any? { |e| e["kind"] == "link" && e["key"].start_with?("block:new-") }, "a new link was created instead"
-  end
-
-  test "from_draft refuses a page that is not a mapping, and names a strange block key as a block" do
-    refute bdoc.from_draft("layout" => 1, "page" => "nope", "panels" => []).ok?
-    result = bdoc.from_draft("layout" => 1, "panels" => [ { "key" => "block:dddddddddddd", "kind" => "text", "body" => "x" } ])
-    assert_match(/unknown block “block:dddddddddddd”/, result.errors.join(" "))
-  end
-
-  test "from_draft accepts new-keyed blocks and validates them like YAML" do
-    result = bdoc.from_draft("layout" => 1, "page" => { "description" => " Two  lines\nhere ", "cover" => nil },
-                             "panels" => [ { "key" => "block:new-1", "kind" => "link", "url" => "https://a.example", "title" => "A", "hidden" => false, "width" => "half" } ])
-    assert result.ok?, result.errors.inspect
-    assert_equal "Two  lines\nhere", result.draft["page"]["description"], "stripped, never collapsed: a description keeps its lines"
-    assert_nil result.draft["page"]["cover"]
-    assert_equal "A", entry(result, "block:new-1")["title"]
-
-    bad = bdoc.from_draft("layout" => 1, "panels" => [ { "key" => "block:new-1", "kind" => "link", "url" => "javascript:x", "title" => "A" } ])
-    refute bad.ok?
-    unknown = bdoc.from_draft("layout" => 1, "panels" => [ { "key" => "block:dddddddddddd", "kind" => "text", "body" => "x" } ])
-    refute unknown.ok?, "a block key that is neither new nor a row of this project is refused"
-  end
-
-  test "blocks_from and page_from hand Save what it writes" do
-    result = bdoc.parse(<<~YAML)
+  # --- retired content blocks (2026-12-11, the pared project page) -------------------------------
+  #
+  # Content blocks left the page, and layout text this app once exported carries `- block:`
+  # entries, with an `id:` and the kind's own fields. That text must still apply: each block entry
+  # is skipped, the note is said once however many there are, and nothing about the entry is read,
+  # so a field that is no panel's attribute is not an error either. RETIRED_PANELS' rule.
+  test "layout text naming a block between two panels applies, notes it once, and keeps both panels in order" do
+    text = <<~YAML
       layout: 1
-      page:
-        description: Rewritten.
-        cover: photos/side.jpg
       panels:
+        - panel: tasks
+        - block: text
+          id: aaaaaaaaaaaa
+          heading: Why a printed shade
+          body: A paper shade yellows.
+          width: full
+        - panel: build_log
         - block: link
           url: https://a.example
           title: A
-          line: one
-        - block: text
-          id: aaaaaaaaaaaa
-          body: changed
     YAML
+    result = doc.parse(text)
+
     assert result.ok?, result.errors.inspect
-    blocks = bdoc.blocks_from(result.draft)
-    assert_equal 4, blocks.size
-    new_link = blocks.find { |b| b["key"].start_with?("block:new-") }
-    assert_equal({ "kind" => "link", "heading" => "A", "url" => "https://a.example", "line" => "one", "body" => nil, "caption" => nil, "node_id" => nil },
-                 new_link.except("key"))
-    assert_equal "changed", blocks.find { |b| b["key"] == bkey("aaaaaaaaaaaa") }["body"]
-    assert_equal({ "description" => "Rewritten.", "cover_node_id" => IMG_SIDE }, bdoc.page_from(result.draft))
-    assert_nil bdoc.page_from("layout" => 1, "panels" => []), "no page section, nothing to write"
+    assert_equal [ "Content blocks were removed; that entry was skipped." ], result.notes
+    keys = result.draft["panels"].map { |e| e["key"] }
+    assert_equal %w[tasks build_log], keys.first(2)
+    assert keys.none? { |k| k.start_with?("block:") }, keys.inspect
+    assert_equal doc.draft["panels"].size, keys.size, "nothing added, nothing lost"
   end
 
-  test "the six-map column still ignores block content and keeps block keys in order, hidden and widths" do
-    d = bdoc({ "hidden" => [ bkey("aaaaaaaaaaaa") ] })
-    column = d.column(d.draft)
-    assert_includes column["order"], bkey("aaaaaaaaaaaa")
-    assert_equal [ bkey("aaaaaaaaaaaa") ], column["hidden"]
-    assert_equal "half", column["widths"][bkey("bbbbbbbbbbbb")]
-    refute column.key?("blocks")
-    # A LINK'S `title` IS THE LINK'S LABEL, NOT A PANEL TITLE OVERRIDE: the sparse text maps are
-    # built from the non-block entries, or every Save would write block content into the layout.
-    refute column["titles"].key?(bkey("bbbbbbbbbbbb"))
-    assert_equal({}, column["titles"])
+  test "a draft from an editor opened before blocks left saves without them, with the note" do
+    result = doc.from_draft("layout" => 1, "panels" => [
+      { "key" => "block:aaaaaaaaaaaa", "kind" => "text", "body" => "x", "hidden" => false, "width" => "full" },
+      { "key" => "tasks", "hidden" => false, "width" => "half" } ])
+
+    assert result.ok?, result.errors.inspect
+    assert_equal [ "Content blocks were removed; that entry was skipped." ], result.notes
+    assert_equal "tasks", result.draft["panels"].first["key"]
+    refute_includes result.draft["panels"].map { |e| e["key"] }, "block:aaaaaaaaaaaa"
   end
 
   # --- tabs (2026-09-09; spec §4) --------------------------------------------------------------
 
   TAB_A = "3f9a1b2c4d5e".freeze
   TAB_B = "a0c4d8e2f611".freeze
-  def tk(hex) = Project::Kind.tab_key(hex)
+  def tk(hex) = Project::PanelLayout.tab_key(hex)
 
   def tabbed
     doc({ "order" => [ "attachments", "photos", tk(TAB_A), "build_log", "tasks", tk(TAB_B), key(MODELS), "publish" ],
@@ -675,18 +481,9 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     refute col["intros"].key?(tk(TAB_A)), "a tab has no intro"
   end
 
-  # NOT IN THE PLAN, and the reason it is here: `e["kind"]` used to mean "this entry is a block",
-  # and a tab entry carries one too. Both readers of that test had to learn the difference or the
-  # block cap would count separators and Save would try to write a row for one.
-  test "a tab is not a block: it counts against neither the block cap nor what Save writes" do
-    many = (1..39).map { |i| "  - block: text\n    body: b#{i}\n" }.join
-    r = tabbed.parse("layout: 1\npanels:\n#{many}")
-    assert r.ok?, "39 blocks beside 2 tabs is 39 blocks: #{r.errors.inspect}"
-    assert_equal 39, tabbed.blocks_from(r.draft).size
-  end
 # --- weight added after review (2026-09-09): an unknown id, an id of another kind, whitespace, the label
 
-test "a tab whose id names nothing here is created, and an id naming a panel or a block never converts it" do
+test "a tab whose id names nothing here is created, and an id naming a panel never converts it" do
 r = tabbed.parse("layout: 1\npanels:\n  - tab: Ghost\n    id: ffffffffffff\n  - tab: Files\n    id: attachments\n  - panel: attachments\n")
 assert r.ok?, r.errors.inspect
 created = r.draft["panels"].select { |e| e["kind"] == "tab" && e["key"].start_with?("tab:new-") }

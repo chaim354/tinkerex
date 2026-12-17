@@ -25,7 +25,7 @@ module Web
 
     def dir!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "dir", parent_node_id: parent, mtime: 1, size: 0)
     def file!(name, parent) = @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "file", parent_node_id: parent, mtime: 1, size: 3)
-    def models_key = Project::Kind.folder_key(@models.node_id)
+    def models_key = Project::PanelLayout.folder_key(@models.node_id)
     def order = @project.panel_layout(folders: [ [ @models.node_id, false ] ]).order
 
     # --- the edit page ---------------------------------------------------------------------------
@@ -55,11 +55,10 @@ module Web
         # THE DRAFT IS READ OFF THESE TARGETS (layout_editor_controller.js): drop one and Save posts
         # an empty document. Pinned here because the markup is this task's output.
         #
-        # SCOPED TO THE GRID SINCE CONTENT BLOCKS (2026-09-09): projects/_block_templates renders one
-        # complete slot per kind inside a `<template>`, and a template's contents are INERT in a
-        # browser (Stimulus sees no target in one) but ordinary elements to Nokogiri — so an
-        # unscoped count here reads 3 too many and would have to be written as a sum that says
-        # nothing. The grid is what the draft is read off in any case.
+        # SCOPED TO THE GRID: projects/_tab_template renders a complete tab slot inside a
+        # `<template>`, and a template's contents are INERT in a browser (Stimulus sees no target in
+        # one) but ordinary elements to Nokogiri — so an unscoped count here reads one too many. The
+        # grid is what the draft is read off in any case.
         assert_select "div.project-panels div.panel-slot[data-layout-editor-target=slot]", order.size
         assert_select "form.layout-save input[name=layout][data-layout-editor-target=draft]", 1
         assert_select "div.panel-slot[data-key=tasks][data-view]", { count: 0 }, "a panel with no views carries no data-view at all"
@@ -88,7 +87,7 @@ module Web
         assert_select "button[data-action='layout-editor#view']", count: 0
         assert_select "button[data-action='layout-editor#toggleHidden']", 1
         assert_select "button[data-action='layout-editor#width'][data-width=half].active", 1
-        assert_select "details.panel-strip-edit input[maxlength=?]", Project::Kind::TITLE_MAX.to_s
+        assert_select "details.panel-strip-edit input[maxlength=?]", Project::PanelLayout::TITLE_MAX.to_s
       end
       assert_select "div.panel-slot[data-key=publish] .panel-strip button[data-action='layout-editor#up']", count: 0
       # NO HANDLE ON PUBLISH (spec decision 11): nothing to grab, so the controller's filter is the
@@ -140,10 +139,10 @@ module Web
       assert_select ".layout-bar", count: 0
       assert_select "details.panel-chooser", count: 0
       assert_select "#panel-visibility", count: 0
-      # NOR THE PAGE INTRO, NOR THE TEMPLATES (2026-09-09, content blocks): the description and the
-      # cover render as the page's own prose here, not as a card with a picker in it.
+      # NOR THE PAGE INTRO, NOR THE TAB TEMPLATE: the cover renders as the page's own hero here, not
+      # as a card with a picker in it.
       assert_select "div.page-intro", count: 0
-      assert_select "template[data-layout-editor-target=blockTemplate]", count: 0
+      assert_select "template[data-layout-editor-target=tabTemplate]", count: 0
       # The editor is the edit area's Page layout tab since 2026-10-26, reached from Edit; the page
       # itself links to it nowhere (project_page_test.rb pins the one door).
       assert_select "a[href=?]", edit_layout_project_path(@project), 0
@@ -158,7 +157,7 @@ module Web
       firmware = dir!("firmware", @folder.node_id)
       dir!(".git", firmware.node_id)
       file!("main.c", firmware.node_id)
-      firmware_key = Project::Kind.folder_key(firmware.node_id)
+      firmware_key = Project::PanelLayout.folder_key(firmware.node_id)
 
       get project_path(@project)
       assert_select "div.panel-slot.panel--full > turbo-frame.panel-frame > section.folder-panel[id=?]", firmware_key, 1
@@ -283,6 +282,40 @@ module Web
       panels = response.parsed_body["draft"]["panels"]
       assert panels.find { |e| e["key"] == "tasks" }["hidden"], "the browser's unsaved hide survives"
       assert panels.find { |e| e["key"] == "bom" }["hidden"]
+    end
+
+    # THE README IS THE DESCRIPTION (2026-12-11): layout text this app once exported names
+    # `page.description`. Apply takes it with one note, and the draft it answers, saved, leaves the
+    # column the v1 API writes exactly as it was.
+    test "layout text naming page.description applies with a note, and its Save leaves the description alone" do
+      @project.update!(description: "From the desktop client.")
+      post parse_project_layout_path(@project), params: { yaml: "layout: 1\npage:\n  description: x\npanels: []\n" }, as: :json
+
+      assert_response :success
+      body = response.parsed_body
+      assert_equal [], body["errors"]
+      assert_equal [ "The description is the README now; that key was skipped." ], body["notes"]
+      assert_not body["draft"]["page"].key?("description")
+
+      patch project_panels_path(@project), params: { layout: body["draft"].to_json }
+      assert_redirected_to project_path(@project)
+      assert_equal "From the desktop client.", @project.reload.description
+    end
+
+    # THE BROWSER-DRAFT DOOR, AND THE COVER BESIDE IT. An editor tab opened before the description
+    # left still holds `page.description` in its draft, and a `page` that names nothing else must
+    # not read as "clear the cover": the chosen cover is an answer, and a skipped key is not one.
+    test "a draft whose page names only a description saves with the note and keeps the chosen cover" do
+      photos = dir!("photos", @folder.node_id)
+      side = file!("side.jpg", photos.node_id)
+      @project.update!(cover_node_id: side.node_id, description: "From the desktop client.")
+
+      patch project_panels_path(@project), params: { layout: { layout: 1, page: { description: "x" }, panels: [] }.to_json }
+
+      assert_redirected_to project_path(@project)
+      assert_includes flash[:notice], "The description is the README now; that key was skipped."
+      assert_equal side.node_id, @project.reload[:cover_node_id]
+      assert_equal "From the desktop client.", @project.description
     end
 
     # --- Save --------------------------------------------------------------------------------------

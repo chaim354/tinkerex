@@ -149,7 +149,7 @@ class Project::HubTest < ActiveSupport::TestCase
       assert_nil hub.project_models
     end
     assert_equal 0, queries, "a hidden panel's reader ran a query"
-    assert_equal 1, hub.tasks.size, "tasks are never skipped: the stats line reads them"
+    assert_equal 1, hub.tasks.size, "tasks are never skipped, whatever the layout hides"
   end
 
   test "an empty on-demand panel is absent, unless it holds a row or add opens it; the editor has none" do
@@ -166,7 +166,6 @@ class Project::HubTest < ActiveSupport::TestCase
     @project.update!(panels: { "hidden" => %w[wiring] })
     refute_includes @project.hub.absent_panels, "wiring", "hidden is not absent: nothing offers it back"
     assert_empty @project.hub(editing: true).absent_panels
-    assert_empty @project.hub(editing: true).hidden_rows
   end
 
   test "an attachment whose file left the library is counted, not listed" do

@@ -1,7 +1,7 @@
 class Readme
   module Live
-    # `log [N]`: Date / Entry over the newest N build-log entries (default 10, at most 50).
-    # Entry is the body's plain text, squished and cut, with "Milestone:" ahead of a milestone's. No
+    # `log [N]`: Date / Entry over the newest N log entries (default 10, at most 50).
+    # Entry is the body's plain text, squished and cut; a milestone is not marked, as on the page. No
     # anchor links: the renderer rewrites `#fragment` into the README's own namespace, so a link to an
     # entry would not land.
     module LogTable
@@ -15,14 +15,13 @@ class Readme
         raise BadArgs, "log takes a count" if count.nil? || count < 1
 
         entries = context.entries.first([ count, MAX ].min)
-        return Live.note("No build log entries yet.") if entries.empty?
+        return Live.note("No log entries yet.") if entries.empty?
 
         Live.table(HEADERS, entries.map { |entry| [ entry.logged_at.in_time_zone.strftime("%Y-%m-%d"), gist(entry) ] })
       end
 
       def self.gist(entry)
-        text = Live.cell(entry.body.to_plain_text.squish.truncate(GIST))
-        entry.milestone? ? "**Milestone:** #{text}" : text
+        Live.cell(entry.body.to_plain_text.squish.truncate(GIST))
       end
     end
   end

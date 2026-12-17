@@ -1,4 +1,4 @@
-# Where every link on a public page points: the byte, view, embed, preview, sandbox and layer URLs
+# Where every link on a public page points: the byte, view, preview, sandbox and layer URLs
 # a visitor follows, each carrying `link_params` so an unlisted project's token rides along.
 module Project::Publication::Links
   extend ActiveSupport::Concern
@@ -15,11 +15,6 @@ module Project::Publication::Links
     params = link_params
     params = params.merge(download: 1) if download
     Rails.application.routes.url_helpers.public_file_path(handle, project.slug, node_id, filename:, **params)
-  end
-
-  # The bare preview area of a file's public page, which a File block frames. Same link_params.
-  def embed_url_for(node_id)
-    Rails.application.routes.url_helpers.public_file_embed_path(handle, project.slug, node_id, **link_params)
   end
 
   # An HTML file's sandbox frame, for a visitor. The token names this project, so the door re-asks

@@ -37,7 +37,7 @@ class CssHygieneTest < ActiveSupport::TestCase
     .grid-card .badge dl.meta .empty .flash .file-menu .note-popover .filechooser
     table.files .folder-field-btn details.menu .tag-chips .tag-chip
     .panel-slot .panel-strip .layout-bar .layout-drawer
-    .block-panel .block-link-card .page-intro .image-pick
+    .page-intro .image-pick
     .panel-slot--tab .tabs .tab-bar .tab-pane .tab-link .tab-heading
     .render-card dialog.calculator dialog.modal .field-hint .btn-name
   ].freeze

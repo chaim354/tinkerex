@@ -1,7 +1,6 @@
 module Public
   module Files
-    # Everything a visitor's file page shows, shared by the page (ViewsController) and its preview
-    # area alone (EmbedsController). It lives here, not in concerns/, because this directory is what
+    # Everything a visitor's file page shows (ViewsController). It lives here, not in concerns/, because this directory is what
     # architecture_invariants_test.rb scans for session reads.
     #
     # The page permits through the same `Project::Publication#deliverable!` as the bytes, so a page

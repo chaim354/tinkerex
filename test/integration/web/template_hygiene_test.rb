@@ -98,13 +98,8 @@ module Web
     # and only in demo mode (config/routes.rb), and this sweep is a signed-in session in which `/` is
     # Recent. Its rendered output is checked by LandingTest#"demo mode on, / is the landing: …", which
     # asserts its body carries neither ERB delimiter.
-    #
-    # `files/embed_gone.html.erb` (2026-11-19, embedded files) is inspector_gone's twin: a File
-    # block's frame answering 404 for a file that is no longer live. Its body is checked by
-    # FileEmbedTest#"a missing file answers in the frame, not a redirect" for both ERB delimiters.
     UNSWEPT_TEMPLATES = %w[
       repo_commits/show.html.erb repo_histories/show.html.erb files/inspector_gone.html.erb
-      files/embed_gone.html.erb
       landings/show.html.erb
       projects/composer_page.html.erb
       settings/devices/connected.html.erb
@@ -244,8 +239,8 @@ module Web
       # (`browser` reads as `list` there), so this one override covers its list arm too while
       # `d-pcb` covers its tiles arm.
       #
-      # `views` HIDES NOTHING, which is what keeps it compatible with the `kind: "other"` rule
-      # stated further down: Project::Kind.layout_for reads `order` and `hidden` off the
+      # `views` HIDES NOTHING, which is what keeps it compatible with the no-hidden-panels rule
+      # stated further down: Project::PanelLayout.layout_for reads `order` and `hidden` off the
       # overrides and neither is set here, so every panel this sweep needs still renders.
       models_dir = @user.nodes.create!(node_id: "d-models", name: "models", kind: "dir",
                                        parent_node_id: folder.node_id)
@@ -298,24 +293,9 @@ module Web
       # IMAGE branch — the one that renders the picture itself rather than a poll cell. It is
       # already a folder image, so `projects/_photos` renders it either way.
       @project.file_attachments.create!(user: @user, node_id: photo, role: "image", position: 3)
-      # 2026-09-09, CONTENT BLOCKS: ONE BLOCK OF EACH KIND, or five templates are rendered by no
-      # page here — projects/_block_panel and public/projects/_block_panel on the two detail pages,
-      # projects/_block_editor, _block_templates and _page_intro on the edit-mode entry. The IMAGE
-      # block names `n-photo`, which is already a live file inside the folder, so it renders the
-      # picture on the maker's page and passes `Project::Publication#permits?` on the visitor's —
-      # an image block whose node is not live renders NOTHING at all, which would leave that
-      # partial's populated arm unswept while the coverage assertion still counted the file.
-      @project.blocks.create!(user: @user, kind: "text", heading: "Why a printed shade",
-                              body: "A paper shade **yellows**.")
-      @project.blocks.create!(user: @user, kind: "link", heading: "Printables page",
-                              url: "https://www.printables.com/model/1", line: "Sliced files.")
-      @project.blocks.create!(user: @user, kind: "image", node_id: photo, caption: "Side on.")
-      # 2026-11-19, EMBEDDED FILES: an HTML file and two FILE blocks — one on it, which renders the
-      # sandbox frame (shared/_file_embed → files/viewers/_html) on both detail pages, and one on the
-      # workbook, which renders the embed frame. The pages below sweep the frames' own documents.
+      # 2026-11-19: an HTML file, whose page renders the sandbox frame (files/_html_view →
+      # files/viewers/_html) for the maker and for a visitor; both pages are in the sweep below.
       file!("n-html", "viewer.html", parent_node_id: folder.node_id)
-      @project.blocks.create!(user: @user, kind: "file", node_id: "n-html")
-      @project.blocks.create!(user: @user, kind: "file", node_id: "n-xlsx", heading: "Cut list")
       @sheet = @project.sheets.create!(user: @user, name: "Cut list", position: 0,
                                        data: Sheet.blank_data)
       # FOLDERLESS ON PURPOSE. Every model renders its own page since 2026-10-21 (`/models/:id` no
@@ -414,20 +394,20 @@ module Web
                             content_token: "t-stale", size: 5)
       release.files.create!(user: @user, node_id: "n-vanished", name: "old.stl",
                             path: "models/old.stl", content_token: "t-old", size: 5)
-      # STAGE 4, S4-7: `kind` STAYS `other` ON BOTH PROJECTS THIS FILE CREATES — @project here and
-      # @unlisted below — because `other`'s preset hides nothing and reorders nothing, which is
-      # what keeps this sweep rendering every panel partial through the loop in
-      # projects/show.html.erb. A kind (or a `panels` override) hides panels from the only sweep
-      # that can see a leaked comment in them, and the coverage assertion below then reports them
-      # as rendered by no page rather than as hidden.
+      # NEITHER PROJECT THIS FILE CREATES HIDES A PANEL — @project here and @unlisted below — which
+      # is what keeps this sweep rendering every panel partial through the loop in
+      # projects/show.html.erb. A `panels` override that hides one hides it from the only sweep
+      # that can see a leaked comment in it, and the coverage assertion below then reports it as
+      # rendered by no page rather than as hidden.
       #
-      # BOTH, NOT EITHER, AND THAT IS MEASURED RATHER THAN REASONED: `pages` visits two project
-      # detail pages, so setting `kind: "laser"` on @project ALONE left every panel partial still
-      # covered by @unlisted's page and this sweep stayed GREEN. With it on both, the assertion
-      # goes red naming projects/_bom, _wiring, _releases and _sheets — and public/projects/_bom
-      # and _releases with them, because the visitor's page reads the SAME layout off the project
-      # (Project::Publication#visible_panels), which is the other half of this fixture's coverage.
-      # projects/_panel_slot and _panel_strip render on a project detail page whatever the kind —
+      # BOTH, NOT EITHER, AND THAT WAS MEASURED RATHER THAN REASONED: `pages` visits two project
+      # detail pages, so hiding the BOM, wiring, releases and sheets on @project ALONE left every
+      # panel partial still covered by @unlisted's page and this sweep stayed GREEN. Hidden on both,
+      # the assertion goes red naming projects/_bom, _wiring, _releases and _sheets — and
+      # public/projects/_bom and _releases with them, because the visitor's page reads the SAME
+      # layout off the project (Project::Publication#visible_panels), which is the other half of
+      # this fixture's coverage. projects/_panel_slot and _panel_strip render on a project detail
+      # page whatever its layout —
       # the slot wraps every panel, and the strip is on every slot of the edit-mode entry below —
       # so both are covered either way.
       #
@@ -581,11 +561,8 @@ module Web
         "file detail (other)" => file_path("n-other"),
         "file detail (spreadsheet)" => file_path("n-xlsx"),
         "file detail (video)" => file_path("n-video"),
-        # 2026-11-19, embedded files: an HTML file's page (files/_html_view, files/viewers/_html), the
-        # bare preview area a File block frames (files/embeds/show, layouts/embed); its missing-file
-        # answer is UNSWEPT_TEMPLATES' (a 404; FileEmbedTest checks its body).
+        # 2026-11-19: an HTML file's page (files/_html_view, files/viewers/_html).
         "file detail (html)" => file_path("n-html"),
-        "file embed" => embed_file_path("n-xlsx"),
         # Structural redesign slice 3: the Library's inspector frame, a fragment swept like a page
         # so a comment leak in it would show. `n-stl` is attached to @project and renderable, so
         # the frame reaches the attach chips and the thumbnail cell. Its 404 sibling,
@@ -719,8 +696,8 @@ module Web
         # are, by the two `@project.file_attachments.create!` rows in setup.
         "public file (3d)" => public_file_view_path(@user.handle, @project.slug, "n-stl"),
         "public file (measure)" => public_file_view_path(@user.handle, @project.slug, "n-bak"),
-        # 2026-11-19, embedded files: the visitor's bare preview area a File block frames.
-        "public file embed" => public_file_embed_path(@user.handle, @project.slug, "n-xlsx"),
+        # 2026-11-19: the visitor's page for an HTML file, which draws the sandbox frame.
+        "public file (html)" => public_file_view_path(@user.handle, @project.slug, "n-html"),
         "explore" => public_explore_path,
         # The tag chip's own destination, which is the filtered branch of the same page — its
         # "All" chip renders only when a filter is on.
@@ -808,7 +785,7 @@ module Web
     # for the reason the .page-head test gives: a page added there is covered with no edit, so a new
     # surface that links a file page without FilesHelper#file_open_data goes red here instead of
     # opening on the first half of a double-click. Two exclusions and no list: rendered Markdown (a
-    # README, a text block, a Markdown file's Rendered view) is prose, and a `.btn` is an action. A file page link is `/files/<a node
+    # README, a Markdown file's Rendered view) is prose, and a `.btn` is an action. A file page link is `/files/<a node
     # id of this fixture>` exactly — no query, no fragment, no second segment (a blob or notes URL).
     # An href URI cannot parse is not a file page link, so it is skipped rather than raised on.
     #

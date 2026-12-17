@@ -32,12 +32,8 @@
     <h1><%= project.name %></h1>
     <p class="public-byline">
     by <%= link_to "@#{pub.handle}", public_user_path(pub.handle) %>
-    <%# THE SAME RULE AS THE MAKER'S OWN PAGE (stage 4, S4-6): `planning` is the column default and
-        badging a default is noise; a status the maker SET is worth a badge. Found in review: the
-        status variants were restyled in components.css and this page went on badging the default. %>
-    <% unless project.planning? %>
-      <span class="badge status-<%= project.status %>"><%= project.status.humanize %></span>
-    <% end %>
+    <%# NO STATUS BADGE (2026-12-11, the pared project page, change 6): the maker's own page shows a
+        project as archived or not and nothing else, so a visitor is not shown more than its owner. %>
     <% if project.license_label %>
       <span class="badge license"><%= project.license_label %></span>
     <% end %>
@@ -68,7 +64,7 @@
 
       `bundle.any?` IS THE ONLY CONDITION AND NO PANEL GATE JOINS IT (hardening, 2026-09-08;
       tinkerex#283). The three other side documents are gated on the panel they belong to; this one
-      has no panel to be hidden by, because `attachments` is in Project::Kind::ALWAYS and no
+      has no panel to be hidden by, because `attachments` is in Project::PanelLayout::ALWAYS and no
       override may hide the folder. So the empty test covers the one case that exists -- a folder
       with nothing to zip -- and a second condition here would be a branch nothing can take (the
       argument in full at Project::Publication#bundle_files). The BOM inside the zip IS gated: the
@@ -88,10 +84,6 @@
     </div>
   <% end %>
 </div>
-
-<% if project.description.present? %>
-  <p class="project-description"><%= project.description %></p>
-<% end %>
 
 <%# NOT `tag_chips(project)`: that helper links into /tags/:name, which is the SIGNED-IN owner's
     private tag page. A visitor's tag link belongs on /explore. %>
@@ -172,13 +164,6 @@
   folder panel joins the OMITTED side rather than the maker's quiet one, because an empty heading
   invites someone to add the first file, which is exactly what a visitor cannot do.
 
-  A BLOCK KEY IS THE FOURTH BRANCH (2026-09-09, content blocks; spec §6), and it is the one that is
-  not in the map below for the opposite reason to `tasks`: a block IS published — it is what the
-  maker wrote for this page — but its key names a row rather than a partial, so it resolves through
-  `pub.blocks_by_key` exactly as a folder key resolves through `pub.folder_dir`. A HIDDEN block
-  never reaches this loop (`visible_panels`), and an image block whose picture is not permitted or
-  sits under a hidden folder renders nothing, so its slot is omitted like every other empty panel.
-
   A FOLDER KEY IS THE THIRD BRANCH (2026-09-08, folder panels; spec §5). Every DEPTH-ONE subfolder
   of the project folder is a panel of its own, in the maker's own order, with the view the maker
   chose — so `attachments` above is the folder ROOT alone (spec decision 4) and a hidden folder
@@ -219,8 +204,6 @@
       <% if pub.connections.any? %>
         <%= render "projects/wiring", project: project, connections: pub.connections, editable: false, layout: pub.layout %>
       <% end %>
-    <% elsif pub.layout.block?(key) %>
-      <%= render "public/projects/block_panel", pub: pub, key: key, block: pub.blocks_by_key[key] %>
     <% elsif pub.layout.folder?(key) %>
       <%= render "public/projects/folder_panel", pub: pub, key: key, dir: pub.folder_dir(key),
                  view: pub.layout.view_for(key) %>
