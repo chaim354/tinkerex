@@ -955,18 +955,10 @@ partials the file page renders, so the two cannot drift. Six rules:
     file's own folder with `?selected=` (a root file's carries no folder).
   - **Every link to a file page on a signed-in page opts in through `FilesHelper#file_open_data`** —
     tiles, list names, photos, the hero, BOM part names, search results, the
-    connections panel, a browse-mode row (`lib/file_chooser.js`) — **except rendered Markdown (a README
+    connections panel — **except rendered Markdown (a README
     card, a Markdown file's own Rendered view) and a `.btn` action**, and that is the
     whole exclusion list. `template_hygiene_test.rb`'s fileopen sweep goes red on any other file-page
-    link in `pages` that lacks it; never widen its two exclusions. It reads server HTML, so it
-    cannot see a browse-mode row, which `lib/file_chooser.js#rowEl` builds with the opt-in itself.
-  - **A browsed row's right-click menu rides the listing.** The server renders no cell there, so
-    `GET /library/children?menu=1` hands each entry `file_menu_data` or `folder_menu_data`
-    (`LibraryChildrenController#row_menus`), spelled as attribute names with every nil dropped, and
-    `lib/file_chooser.js#wire` sets each pair on the row. Three things not to undo: the payload is the
-    helper's, never a second hash written in the controller or a URL assembled in the module; `action`
-    is appended to the row's own, never written over it, or a click stops opening the file; and only
-    browse mode asks, so the chooser's picking modes still get three keys per entry.
+    link in `pages` that lacks it; never widen its two exclusions.
 
 **`PHOTO_EXTS` is a DISPLAY subset of the image role, not a second vocabulary.** `jpg jpeg heic heif`
 — what a camera writes — get `.thumb.photo` (cropped to fill, on `--photo-stage`); PNG, GIF, WebP,

@@ -15,10 +15,6 @@ import { Controller } from "@hotwired/stimulus"
 // shape wrong, and a surface that does not want an entry simply omits the attribute rather than
 // needing a flag.
 //
-// A ROW BUILT IN THE BROWSER (lib/file_chooser.js's browse mode) carries the same attributes all the
-// same, because the listing it is built from hands each row that hash and the module sets it on the
-// row (2026-11-16). Nothing here tells such a row from a tile.
-//
 // WHICH MEANS EVERY ENTRY IS INDEPENDENTLY OPTIONAL, and since 2026-09-10 that is load-bearing
 // rather than incidental: a FOLDER's cell carries the delete url alone.
 //
