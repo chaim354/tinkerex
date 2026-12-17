@@ -74,23 +74,10 @@
   .shelf-exts-edit[open] > summary { margin-bottom: var(--space-2); }
   .shelf-exts-edit > .form-errors { margin-bottom: var(--space-2); }
 
-  /* Shelves (2026-10-20): a card's head row, its view/group form, a group's bar, the two add
-     forms. The cards themselves are the Filing page's `.filing-card`, unchanged. */
+  /* Shelves (2026-10-20): a card's head row and the add form. The cards themselves are the
+     Filing page's `.filing-card`, unchanged. */
   .shelf-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .shelf-card-head form { display: inline; margin: 0; }
-  .shelf-card > .form-errors { margin: 10px 0 0; }
-  .shelf-settings { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 10px; }
-  .shelf-settings label { display: grid; gap: var(--space-1); font-size: 13px; font-weight: 500; }
-  .shelf-settings .field { margin-bottom: 0; }
-  .shelf-settings .field > span { margin-bottom: 0; }
-  .shelf-group { margin-top: var(--space-5); }
-  .shelf-group-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
-  .shelf-group-bar .group-head { margin: 0; }
-  .shelf-group-bar form { display: inline-flex; gap: 6px; margin: 0; }
-  /* THE RENAME FIELD SHRINKS WITH THE BAR (design-system.md rule 11). At its intrinsic width the
-     field and its button made the form 390px and the page scrolled sideways at 375px (measured). */
-  .shelf-group-bar .shelf-group-rename { flex: 1 1 14em; min-width: 0; max-width: 24em; }
-  .shelf-group-rename input[type="text"] { flex: 1 1 auto; min-width: 0; width: auto; }
   .shelf-forms { display: flex; flex-wrap: wrap; gap: 16px; margin-top: var(--space-5); }
 
   /* --- The library folder (K, 2026-10-20): /settings/library. Its form borrows .settings-add and

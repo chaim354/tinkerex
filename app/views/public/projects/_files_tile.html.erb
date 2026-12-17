@@ -1,0 +1,18 @@
+<%#
+  ONE TILE OF A VISITOR'S FILES ROW. It opens the file's own page, never its bytes: a visitor
+  clicking a tile wants to LOOK at the file, and that page carries the viewer and the Download
+  button both. `pub.preview_url_for` is the thumbnail's URL and the ONLY spelling allowed here: a
+  blob URL is unauthenticated and never expires (tinkerex#278, the seam guard's third arm), so
+  files/_thumb takes it as a strict local. Both URLs carry the project's link_params, so an
+  unlisted project's keep their `k`.
+
+  Locals: pub (Project::Publication), folder (Project::FilesSection::Folder), row
+  (Project::FolderListing::Row).
+%>
+<% ext = File.extname(row.node.name).delete(".").upcase.first(4) %>
+<%= link_to pub.view_url_for(row.node_id), class: "grid-card file-cell", title: row.node.name do %>
+  <%= render "files/thumb", thumb: pub.thumbs.thumb(row.node_id), ext_label: ext,
+             url: pub.preview_url_for(row.node_id), name: row.node.name %>
+  <span class="grid-name"><%= row.node.name %></span>
+  <span class="grid-sub"><%= file_tile_sub(folder, row) %></span>
+<% end %>

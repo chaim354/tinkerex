@@ -38,7 +38,7 @@ class ReadmeEditorTest < ApplicationSystemTestCase
 
     # THE EDITOR IS LAZY: nothing is fetched and nothing mounts until the details opens.
     assert_no_selector ".readme-editor .cm-editor"
-    # `/edit readme/i` because Selenium reports RENDERED text (repo_browser_test.rb records why).
+    # `/edit readme/i` because Selenium reports RENDERED text, whose case the styles may change.
     find(".readme-editor summary", text: /edit readme/i).click
     assert_selector ".readme-editor .cm-editor", wait: 10
 

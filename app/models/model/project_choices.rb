@@ -8,11 +8,11 @@
 #               attach would be refused) or a dismissed one (Models::ProjectsController#create
 #               refuses it rather than put it back on a project through a side door).
 #
-# One rule for "linked", shared with Project::Models: a project's row on a file belongs to that
-# file's owner model (Project::Attacher.owners_by_node, the oldest model row per file), and only
-# while the file is live. Otherwise two models sharing a file would both show the project, and
-# the newer one's × would detach the model the panel actually shows. A chip here is a card on
-# that project's panel, and its × deletes exactly those owned rows.
+# One rule for "linked", shared with Models::ProjectsController#destroy: a project's row on a file
+# belongs to that file's owner model (Project::Attacher.owners_by_node, the oldest model row per
+# file), and only while the file is live. Otherwise two models sharing a file would both show the
+# project, and the newer one's × would detach the other model's files. A chip's × deletes exactly
+# those owned rows.
 #
 # Archived projects are left out of `linked` and `available` as files/_attach leaves them out;
 # `located` keeps one, because an archived project still claims its folder.

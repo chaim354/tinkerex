@@ -73,10 +73,6 @@ module Web
       hrefs = css_select("a[href*='/files/']").map { |a| a["href"] }
       assert_operator hrefs.size, :>, 3, "the scan matched #{hrefs.size} file links — vacuous (§14e)"
       hrefs.each { |h| assert_includes h, "k=#{token}", "#{h} drops the token and leads to a 404" }
-
-      stage = css_select(".kicanvas-stage").first
-      assert_includes stage["data-kicanvas-url-value"], "k=#{token}",
-                      "the KiCanvas fetch is a request like any other and needs the credential"
     end
 
     # --- 3. the public page, and what it must NOT contain ------------------------
@@ -168,12 +164,12 @@ module Web
       # The default order leads with the README (Project::PANELS) — asserted so that a
       # README pinned LAST inside the grid cannot pass the reordered check below by accident.
       slots = css_select(".project-panels .panel-slot .panel").map { |p| p["class"] }
-      assert_operator slots.index { |c| c.include?("readme-panel") }, :<, slots.index { |c| c.include?("photos-panel") }
-      # Photos ahead of the README: the visitor sees the owner's order.
-      @project.update!(panels: { "order" => %w[photos readme attachments] })
+      assert_operator slots.index { |c| c.include?("readme-panel") }, :<, slots.index { |c| c.include?("build-log-panel") }
+      # The Log ahead of the README: the visitor sees the owner's order.
+      @project.update!(panels: { "order" => %w[build_log readme attachments] })
       get path
       slots = css_select(".project-panels .panel-slot .panel").map { |p| p["class"] }
-      assert_operator slots.index { |c| c.include?("photos-panel") }, :<, slots.index { |c| c.include?("readme-panel") }
+      assert_operator slots.index { |c| c.include?("build-log-panel") }, :<, slots.index { |c| c.include?("readme-panel") }
 
       @project.update!(panels: { "hidden" => [ "readme" ] })
       get path
@@ -234,15 +230,11 @@ module Web
 
       get path
 
-      # A folder drawn as tiles, a folder drawn as a list and the root files table: the three call
-      # sites that name their file.
-      assert_select "a.file-cell[title=?] .thumb-icon[title=?]", "case.f3d", "Preview not supported", text: "F3D"
-      assert_select "a.file-cell[title=?] .thumb-spinner", "case.f3d", count: 0
-      [ [ "boot.hex", "HEX" ], [ "pinout.xlsx", "XLSX" ] ].each do |name, badge|
-        row = css_select("table.public-files tr").find { |tr| tr.text.include?(name) }
-        assert row, "#{name} is not in a files table on the page"
-        assert_equal [ badge ], row.css(".thumb-icon[title=\"Preview not supported\"]").map { |icon| icon.text.strip }
-        assert_empty row.css(".thumb-spinner"), "#{name} still shows the pending ring"
+      # A tile in a subfolder's row, one in a repository's and one in Loose: every Files tile names
+      # its file.
+      [ [ "case.f3d", "F3D" ], [ "boot.hex", "HEX" ], [ "pinout.xlsx", "XLSX" ] ].each do |name, badge|
+        assert_select "section.files-panel a.file-cell[title=?] .thumb-icon[title=?]", name, "Preview not supported", text: badge
+        assert_select "a.file-cell[title=?] .thumb-spinner", name, count: 0
       end
       assert_select "a.file-cell[title=?] .thumb-spinner", "base.stl", count: 1
       assert_select "a.file-cell[title=?] .thumb-icon", "base.stl", count: 0
@@ -333,200 +325,151 @@ module Web
       assert_equal small, large, "the visitor's README grows with the data — #{small} queries at the small size, #{large} at the large"
     end
 
-    # --- 5. files: the folder root, plus one panel per subfolder --------------------
+    # --- 5. files: one section, a row per folder -------------------------------------
     #
-    # 2026-09-08, FOLDER PANELS (spec §5): the Files panel was the whole folder, section by
-    # section; it is now the ROOT alone (decision 4) and each DEPTH-ONE subfolder is a panel of its
-    # own, in the maker's order, with the view the maker chose. The fixture already holds all three
-    # shapes this needs — `firmware` (a working tree), `models` (with `deep` nested inside it) and
-    # `photos` — so nothing here has to build a second project folder.
+    # The visitor's Files section is Project::FilesSection, read-only: Loose (the folder's own root
+    # files), then one row per depth-one subfolder, the folder whose newest file changed most
+    # recently first. A row shows its five newest files from anywhere beneath it and the rest
+    # behind a native `details`. The fixture already holds the shapes this needs: `firmware` (a
+    # working tree), `models` (with `deep` nested inside it) and `photos`.
 
-    test "the files panel lists the folder's root files only, with a download link per row" do
+    def row_for(name) = css_select(".files-row").find { |row| row.at_css(".files-row-head h3")&.text == name }
+
+    def tile_names(scope) = scope.css("a.grid-card").map { |a| a["title"] }
+
+    # The fixture's files were written in one moment; these spread them hours apart, in an order
+    # that disagrees with the folders' names (firmware, models, photos).
+    def age_fixture!
+      { @f[:base] => 1, @f[:deep_file] => 6, @f[:repo_readme] => 3, @f[:pic] => 5,
+        @f[:readme] => 10, @f[:kicad] => 11 }.each { |node, hours| node.update_columns(updated_at: hours.hours.ago) }
+    end
+
+    test "the Files section is Loose, then a row per folder, the most recently changed first" do
+      age_fixture!
+
       get path
 
-      names = css_select("section.files-panel table.public-files td.col-name").map(&:text)
-      assert_equal [ "README.md", "driver.kicad_sch" ], names,
-                   "the root is the Files panel; a subfolder's files belong to its own panel now"
-      assert_select "section.files-panel", text: /base\.stl/, count: 0
-
-      row = css_select("section.files-panel table.public-files tr").find { |tr| tr.text.include?("README.md") }
-      dl = row.css("td.col-dl a").first
-      assert_match(/download=1\z/, dl["href"])
-      assert_match(/\d/, row.css("td.col-size").text, "the size cell shows a size")
+      assert_select "section.files-panel#attachments", 1
+      assert_select "section.files-panel > .panel-head .mono.muted", text: "6 files"
+      assert_equal %w[Loose models firmware photos], css_select(".files-row .files-row-head h3").map(&:text)
+      assert_equal %w[README.md driver.kicad_sch], tile_names(row_for("Loose"))
+      assert_equal "2 files", row_for("models").at_css(".files-row-head .mono").text,
+                   "models holds base.stl and deep/x.stl: the whole subtree"
+      assert_equal %w[base.stl x.stl], tile_names(row_for("models"))
+      assert_select "section.folder-panel", 0, "no folder is a panel of its own"
     end
 
     test "a dot-file in the folder is not listed" do
       get path
-      assert_select "table.public-files", text: /\.env/, count: 0
+      assert_select "section.files-panel a.grid-card[title=?]", ".env", 0
+      assert_select "section.files-panel", text: /\.env/, count: 0
     end
 
-    # THE ORDER IS THE MAKER'S OWN, AND THE DEFAULT PUTS THE FOLDERS AFTER FILES IN DISK ORDER —
-    # the arrangement a maker who has never touched the chooser gets (Project::PanelLayout's
-    # after-Files rule), read here off the rendered page rather than off the layout.
-    test "each depth-one subfolder is its own panel, after Files and in disk order" do
+    test "a file in a nested folder sits in its top folder's row and says which folder" do
       get path
 
-      assert_equal %w[firmware models photos], css_select("section.folder-panel h2").map(&:text)
-
-      classes = css_select("div.project-panels > div.panel-slot > section.panel").map { |s| s["class"] }
-      assert_operator classes.index { |c| c.include?("files-panel") }, :<,
-                      classes.index { |c| c.include?("folder-panel") },
-                      "the folder root reads first, then its subfolders"
-      assert_select "section.folder-panel .panel-head .mono", { text: "2 files", count: 1 },
-                    "models holds base.stl and deep/x.stl — the whole subtree, not this dir's own files"
+      tile = row_for("models").css("a.grid-card").find { |a| a["title"] == "x.stl" }
+      assert_equal "deep · 10 Bytes", tile.at_css(".grid-sub").text
+      base = row_for("models").css("a.grid-card").find { |a| a["title"] == "base.stl" }
+      assert_equal "10 Bytes", base.at_css(".grid-sub").text
+      assert_select ".files-row-head h3", text: "deep", count: 0
     end
 
-    # DEPTH ONE IS THE WHOLE RULE (spec decision 3): `models/deep` renders INSIDE the models panel
-    # as a sub-heading, never as a panel of its own.
-    test "a nested folder is a sub-heading inside its parent's panel, not a panel" do
+    # NAME ORDER IS THE REVERSE OF DATE ORDER: a-1 is the oldest file and h-8 the newest, so a row
+    # drawn by name would show a..e and fail.
+    test "a row shows its five newest files, then the rest behind Show all" do
+      laser = make_dir!(@user, "laser", @f[:folder])
+      %w[a b c d e f g h].each_with_index do |letter, i|
+        make_file!(@user, "#{letter}-#{i + 1}.svg", laser).update_columns(updated_at: (10 * (8 - i)).hours.ago)
+      end
+
       get path
 
-      panel = css_select("section.folder-panel").find { |s| s.css("h2").text == "models" }
-      assert_equal [ "deep" ], panel.css("h3.public-section").map(&:text),
-                   "folder-relative, never the library path and never `models/deep`"
-      assert_select "section.folder-panel h2", text: "deep", count: 0
-      assert panel.css("a[href='#{public_file_view_path("ada", @project.slug, @f[:deep_file].node_id)}']").any?,
-             "the nested folder's own file renders inside that panel"
+      row = row_for("laser")
+      assert_equal %w[h-8.svg g-7.svg f-6.svg e-5.svg d-4.svg], tile_names(row.at_css("> .files-row-tiles"))
+      more = row.at_css("details.files-row-more")
+      assert more, "the rest sit behind a details"
+      assert_nil more["open"], "and it starts closed"
+      assert_equal "Show all 8", more.at_css("summary .files-row-show").text
+      assert_equal "Show fewer", more.at_css("summary .files-row-hide").text
+      assert_equal %w[c-3.svg b-2.svg a-1.svg], tile_names(more)
+      assert_nil row_for("models").at_css("details"), "a row of five or fewer has nothing to show"
     end
 
-    # TILES ARE THE DEFAULT FOR A PLAIN FOLDER (spec decision 6), and a tile's thumbnail goes
-    # through the public preview route — never a blob URL, which is what `assert_no_private_urls`
-    # sweeps for (tinkerex#278).
-    test "a plain folder renders tiles linking to each file's own page" do
-      get path
+    test "a tile opens the file's own page and draws the public preview, both carrying the token" do
+      @f[:base].update!(content_hash: "h-base")
+      ready_preview!(@user, @f[:base])
+      @project.update!(visibility: "unlisted")
+      token = @project.reload.unlisted_token
 
-      panel = css_select("section.folder-panel").find { |s| s.css("h2").text == "models" }
-      assert panel.css("div.public-tiles .thumb").any?, "tiles is the default view for a plain folder"
-      assert panel.css("a.grid-card[href='#{public_file_view_path("ada", @project.slug, @f[:base].node_id)}']").any?
-      assert_empty panel.css("table.public-files"), "tiles, not the list"
+      get path(k: token)
+
+      tile = row_for("models").css("a.grid-card").find { |a| a["title"] == "base.stl" }
+      assert_equal public_file_view_path("ada", @project.slug, @f[:base].node_id, k: token), tile["href"]
+      assert_equal public_file_preview_path("ada", @project.slug, @f[:base].node_id, "thumbnail", k: token),
+                   tile.at_css(".thumb img")["src"]
       assert_no_private_urls
     end
 
-    # SPEC DECISION 7: the Miller-columns browser reads a session-authed endpoint, so a visitor gets
-    # the LIST wherever the maker chose the browser — asserted twice over, because `firmware` is a
-    # working tree and defaults to `browser` with nothing stored at all.
-    test "a folder the maker views in the browser reads as a list for a visitor" do
-      get path
-      firmware = css_select("section.folder-panel").find { |s| s.css("h2").text == "firmware" }
-      assert firmware.css("table.public-files").any?, "the repo folder's default view is `browser`"
-      assert_select ".repo-browser", count: 0
-      assert_select "[data-controller*=filebrowser]", count: 0
-
-      @project.update!(panels: { "views" => { Project::PanelLayout.folder_key(@f[:models].node_id) => "browser" } })
-
-      get path
-      models = css_select("section.folder-panel").find { |s| s.css("h2").text == "models" }
-      assert models.css("table.public-files").any?, "a stored `browser` reads as the list too"
-      assert_select ".repo-browser", count: 0
-      assert_select "[data-controller*=filebrowser]", count: 0
-    end
-
-    test "a stored view of list renders that panel as a table and leaves the others as tiles" do
-      @project.update!(panels: { "views" => { Project::PanelLayout.folder_key(@f[:models].node_id) => "list" } })
-
-      get path
-
-      models = css_select("section.folder-panel").find { |s| s.css("h2").text == "models" }
-      photos = css_select("section.folder-panel").find { |s| s.css("h2").text == "photos" }
-      assert models.css("table.public-files").any?
-      assert_empty models.css("div.public-tiles")
-      assert photos.css("div.public-tiles").any?, "the view is per panel, not per page"
-    end
-
-    # SPEC DECISION 2: a hidden folder leaves the visitor's page (and the bundle — public_bundle_test).
-    # The FILES go with it, nested ones included; the direct link still delivers, which is that
-    # suite's half.
-    test "a hidden folder panel and its whole subtree are absent from the visitor's page" do
-      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
-
-      get path
-
-      assert_equal %w[firmware photos], css_select("section.folder-panel h2").map(&:text)
-      [ @f[:base], @f[:deep_file] ].each do |node|
-        assert_select "a[href=?]", public_file_view_path("ada", @project.slug, node.node_id), count: 0
-      end
-    end
-
-    test "a stored order can lift a folder panel above the build log" do
-      key = Project::PanelLayout.folder_key(@f[:firmware].node_id)
-      @project.update!(panels: { "order" => [ key, "build_log", "attachments" ] })
-
-      get path
-
-      classes = css_select("div.project-panels > div.panel-slot > section.panel").map { |s| s["class"] }
-      assert_operator classes.index { |c| c.include?("folder-panel") }, :<,
-                      classes.index { |c| c.include?("build-log-panel") }
-    end
-
-    # AN EMPTY FOLDER IS OMITTED HERE, unlike the maker's own page, where it stays as a quiet panel
-    # (S3-4's rule: an empty state invites someone to add the first file, which a visitor cannot
-    # do). A folder holding only a rescue copy is empty by the same measure — the public page drops
-    # backups wherever they sit.
-    test "a folder with nothing a visitor may see renders no panel at all" do
+    # A ROW WITH NOTHING A VISITOR MAY SEE IS LEFT OUT, and so is a section with nothing at all: an
+    # empty heading invites someone to add the first file, which a visitor cannot do. A folder
+    # holding only a rescue copy is empty by the same measure, since backups are in no row.
+    test "an empty folder has no row, and a project with no file has no section" do
       make_dir!(@user, "notes", @f[:folder])
       rescued = make_dir!(@user, "rescued", @f[:folder])
       make_file!(@user, "sign_backup.lbrn2", rescued, body: "backup")
 
       get path
 
-      names = css_select("section.folder-panel h2").map(&:text)
-      assert_equal %w[firmware models photos], names, "an empty folder is not a heading over nothing"
+      assert_nil row_for("notes")
+      assert_nil row_for("rescued")
       assert_not_includes response.body, "sign_backup.lbrn2"
+
+      empty = @user.projects.create!(name: "Empty Rig", visibility: "public")
+      make_dir!(@user, "notes", make_project_folder!(@user, empty))
+      get public_project_path("ada", empty.slug)
+      assert_response :success
+      assert_select "section.files-panel", 0
     end
 
-    # --- 6. photos -----------------------------------------------------------------
-
-    test "the photos panel shows the folder's image and the entry photo living outside it" do
-      get path
-
-      # THE VIEW PAGE since stage 4, S4-5 (the file names in the Files panel link there too).
-      assert_select ".photos-panel a[href=?]", public_file_view_path("ada", @project.slug, @f[:pic].node_id)
-      assert_select ".photos-panel a[href=?]", public_file_view_path("ada", @project.slug, @f[:entry_photo].node_id)
-    end
-
-    # A HIDDEN FOLDER'S IMAGES LEAVE THE VISITOR'S PHOTOS PANEL TOO (folder panels, decision 2): the
-    # Photos panel cannot be hidden, so a hidden `photos/` folder would otherwise keep showing its
-    # pictures one panel down. The entry photo lives outside the folder and stays.
-    test "a hidden folder's images are not in the visitor's Photos panel" do
-      photos_dir = @user.nodes.present.find_by!(name: "photos", kind: "dir")
-      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(photos_dir.node_id) ] })
+    # The Publishing tab's list takes a folder off this page (and the bundle, public_bundle_test).
+    # Its files go with it, nested ones included; the direct link still delivers.
+    test "a hidden folder has no row, nor any of its files, and each still answers its own link" do
+      @project.update!(hidden_folder_ids: [ @f[:models].node_id ])
 
       get path
 
-      assert_select ".photos-panel a[href=?]", public_file_view_path("ada", @project.slug, @f[:pic].node_id),
-                    { count: 0 }, "the hidden folder's image must leave the gallery"
-      assert_select ".photos-panel a[href=?]", public_file_view_path("ada", @project.slug, @f[:entry_photo].node_id)
+      assert_equal %w[Loose firmware photos].sort, css_select(".files-row-head h3").map(&:text).sort
+      [ @f[:base], @f[:deep_file] ].each do |node|
+        assert_select "a[href=?]", public_file_view_path("ada", @project.slug, node.node_id), count: 0
+      end
+      assert_select "section.files-panel > .panel-head .mono.muted", text: "4 files"
+
+      get public_file_path("ada", @project.slug, @f[:deep_file].node_id)
+      assert_response :success, "hidden is not unpermitted: the file still answers its own link"
     end
 
-    # THE THREE DERIVED READERS REVIEW FOUND UNFILTERED (folder panels, decision 2). A hidden folder
-    # must not leak through a surface that is not its panel: its repository card (the owner's
-    # library path, the README and a public link into the folder), the Schematics panel (whose
-    # first row is the KiCanvas embed's file) and the hero (the page's largest picture).
-    test "a hidden repository folder shows no repo card to a visitor" do
-      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:firmware].node_id) ] })
+    # A FOLDER KEY LEFT IN A STORED LAYOUT IS NO PANEL. Hiding it there does not take its row off,
+    # and ordering it does not draw it: which folders a visitor sees is the Publishing tab's alone.
+    test "a folder key in the stored layout neither hides nor draws anything" do
+      key = "folder:#{@f[:models].node_id}"
+      @project.update!(panels: { "hidden" => [ key ], "order" => [ key, "build_log", "attachments" ] })
 
       get path
 
-      assert_select ".repo-card", { count: 0 }, "the hidden repository's card must leave the page with its panel"
-      assert_no_match(%r{Projects/#{@project.slug}/firmware}, response.body, "the owner's library path must not print")
+      assert_response :success
+      assert_not_nil row_for("models"), "hiding a folder's panel in the editor publishes nothing"
+      assert_select "a[href=?]", public_file_view_path("ada", @project.slug, @f[:base].node_id)
+      assert_select "section.folder-panel, [id^='folder:']", 0
     end
 
-    test "a hidden folder's board leaves the visitor's Schematics panel and its embed" do
-      make_file!(@user, "board.kicad_sch", @f[:models], body: "(kicad_sch (version 1))")
-      Library::Scanner.call(@user, root: @root.to_s)
-      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
-
-      get path
-
-      assert_select ".schematics-panel", text: /driver\.kicad_sch/
-      assert_select ".schematics-panel", { text: /board\.kicad_sch/, count: 0 }
-      assert_no_match(/board\.kicad_sch/, response.body, "the hidden board must not be the embed's file either")
-    end
-
+    # A HIDDEN FOLDER MUST NOT LEAK THROUGH A SURFACE THAT IS NOT ITS ROW: the hero, the page's
+    # largest picture. (Its repository card was the other, until the visitor's page stopped drawing
+    # repository cards at all.)
     test "a hidden folder's image is not the visitor's hero" do
       photos_dir = @user.nodes.present.find_by!(name: "photos", kind: "dir")
       @project.update_column(:cover_node_id, @f[:pic].node_id)
-      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(photos_dir.node_id) ] })
+      @project.update!(hidden_folder_ids: [ photos_dir.node_id ])
 
       get path
 
@@ -549,7 +492,7 @@ module Web
       end
       late = make_file!(@user, "z.jpg", @f[:photos], body: PublicFixture::PNG_BYTES)
       @project.update_column(:cover_node_id, late.node_id)
-      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:photos].node_id) ] })
+      @project.update!(hidden_folder_ids: [ @f[:photos].node_id ])
       assert_nil Project::FolderListing.new(@user, @project.reload).row_for(late.node_id),
                  "the precondition: the capped listing does not hold the picture"
 
@@ -571,7 +514,7 @@ module Web
     test "a visit backfills thumbnails for what the page paints, never a hidden folder's file or a backup" do
       backup = make_file!(@user, "sign_backup.lbrn2", @f[:folder], body: "<LightBurnProject/>")
       [ @f[:pic], @f[:deep_file], backup ].each { |node| node.update!(content_hash: "h-#{node.node_id}") }
-      @project.update!(panels: { "hidden" => [ Project::PanelLayout.folder_key(@f[:models].node_id) ] })
+      @project.update!(hidden_folder_ids: [ @f[:models].node_id ])
 
       get path
 
@@ -640,22 +583,55 @@ module Web
       assert_select "table.wiring th.col-actions", false
     end
 
-    # --- 9. schematics ---------------------------------------------------------------
+    # --- 9. panels that left the page --------------------------------------------------
+    #
+    # PHOTOS, 3D MODELS AND SCHEMATICS LEFT BOTH PAGES, and layouts saved before that still name
+    # them. The read is total, so a stored key drops out and both pages render without the section.
+    # The fixture holds a picture and a KiCad schematic in the folder, and the 3D models panel drew
+    # itself even when empty, so each of the three would have had something to draw. The README and
+    # the Log are the control: the order around the retired keys is still the maker's.
+    test "a stored layout naming photos, models and schematics renders every page without them" do
+      gone = %w[photos models schematics]
+      @project.update!(panels: { "order" => %w[photos build_log models readme schematics attachments],
+                                 "hidden" => %w[photos],
+                                 "widths" => { "models" => "full", "schematics" => "half" },
+                                 "titles" => gone.index_with { "A title" },
+                                 "intros" => gone.index_with { "An intro" } })
+      retired = "section.photos-panel, section.models-panel, section.schematics-panel, .kicanvas-stage"
 
-    test "the KiCanvas stage fetches the public NAMED url, extension last" do
       get path
+      assert_response :success
+      assert_select retired, 0
+      slots = css_select(".project-panels .panel-slot .panel").map { |p| p["class"] }
+      assert_operator slots.index { |c| c.include?("build-log-panel") }, :<, slots.index { |c| c.include?("readme-panel") }
 
-      assert_select ".kicanvas-stage[data-kicanvas-url-value=?]",
-                    public_file_path("ada", @project.slug, @f[:kicad].node_id, filename: "driver.kicad_sch")
+      sign_in_as(@user)
+      get project_path(@project)
+      assert_response :success
+      assert_select retired, 0
+      slots = css_select(".project-panels .panel-slot .panel").map { |p| p["class"] }
+      assert_operator slots.index { |c| c.include?("build-log-panel") }, :<, slots.index { |c| c.include?("readme-panel") }
+
+      # The editor draws a slot for every key of the order, so a key the read did not drop would
+      # reach `render` as a partial that no longer exists.
+      get edit_layout_project_path(@project)
+      assert_response :success
+      assert_select ".panel-slot[data-key=readme]", 1
+      gone.each { |key| assert_select ".panel-slot[data-key=#{key}]", 0 }
     end
 
-    # --- 10. the repository card -------------------------------------------------------
+    # --- 10. no repository card -------------------------------------------------------
+    #
+    # A repository is a row of the Files section like any folder. Its card (the README rendered, the
+    # latest commit) is the maker's page's alone; nothing of it reaches a visitor, so neither do its
+    # Commits and History links, which need a signed-in maker.
 
-    test "the repo card shows its facts and links nowhere private" do
+    test "a repository folder is a row, with no card and no link into the repository pages" do
       get path
 
-      assert_select ".repo-card .repo-facts", 1
-      assert_select ".repo-card a[href^='/repos/']", false, "Commits and History need a signed-in maker"
+      assert_select ".files-row h3", text: "firmware"
+      assert_select ".repo-card, .repo-panel", 0
+      assert_select "a[href^='/repos/']", 0
     end
 
     # --- 11/12. the owner, and handles --------------------------------------------------
@@ -890,11 +866,10 @@ module Web
 
     # --- the arrangement travels (2026-09-09, the page editor; spec §2) ---------------------------
     #
-    # ITS OWN PROJECT, NOT THE SHARED FIXTURE. `seed_public_project!` seeds a photo in the folder AND
-    # an entry photo at the library root, so its Photos panel is never empty — and "no photos, no
-    # slot" is half of what this test exists to prove. A folder holding one file, one build-log
-    # entry and no image anywhere is exactly the shape that leaves Photos with nothing to render,
-    # built out of the same fixture helpers so it is still a real share library with real bytes.
+    # ITS OWN PROJECT, NOT THE SHARED FIXTURE, so what it holds is in view here: a folder holding one
+    # file and one build-log entry, which leaves Releases with nothing to render — and "nothing to
+    # show, no slot" is half of what this test exists to prove. Built out of the same fixture helpers
+    # so it is still a real share library with real bytes.
     test "a visitor sees the maker's titles, intros and widths, inside slots, and no slot for an empty panel" do
       project = @user.projects.create!(name: "Bench Rig", visibility: "public")
       folder = make_project_folder!(@user, project)
@@ -902,21 +877,20 @@ module Web
       make_file!(@user, "base.stl", models, body: "solid base")
       project.build_log_entries.create!(user: @user, body: "Cut the base tonight.",
                                         logged_at: Time.zone.local(2026, 5, 1, 12, 0, 0))
-      folder_key = Project::PanelLayout.folder_key(models.node_id)
-      # BOTH WIDTHS ARE THE OPPOSITE OF THEIR DEFAULT (Project::PanelLayout.default_width: a folder is full,
-      # build_log is half), so each assertion below fails if the width class is written from the
+      # BOTH WIDTHS ARE THE OPPOSITE OF THEIR DEFAULT (Project::PanelLayout.default_width: Files is
+      # full, build_log half), so each assertion below fails if the width class is written from the
       # default rather than from the maker's own layout.
-      project.update!(panels: { "titles" => { folder_key => "Prints", "build_log" => "Diary" },
-                                "intros" => { folder_key => "Sliced." },
-                                "widths" => { folder_key => "half", "build_log" => "full" } })
+      project.update!(panels: { "titles" => { "attachments" => "Prints", "build_log" => "Diary" },
+                                "intros" => { "attachments" => "Sliced." },
+                                "widths" => { "attachments" => "half", "build_log" => "full" } })
 
       get public_project_path("ada", project.slug)
 
       assert_response :success
-      assert_select "div.project-panels > div.panel-slot.panel--half > section.folder-panel h2", text: "Prints"
-      assert_select "section.folder-panel p.panel-intro", text: "Sliced."
+      assert_select "div.project-panels > div.panel-slot.panel--half > section.files-panel h2", text: "Prints"
+      assert_select "section.files-panel p.panel-intro", text: "Sliced."
       assert_select "div.panel-slot.panel--full > section.build-log-panel h2", text: "Diary"
-      assert_select "div.panel-slot > section.photos-panel", { count: 0 }, "no photos, no slot"
+      assert_select "div.panel-slot > section.releases-panel", { count: 0 }, "no releases, no slot"
       # NOT `div.panel-slot:empty` (the plan's spelling): CSS `:empty` matches an element with no
       # child NODES AT ALL, and a slot wrapping a partial that rendered nothing still holds the
       # whitespace between its own tags — so that assertion passes whatever the page does. Counting

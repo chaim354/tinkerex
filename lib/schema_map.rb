@@ -70,7 +70,7 @@ module SchemaMap
                      tags tasks pins] },
     { "label" => "Models & projects", "group" => "maker",
       "tables" => %w[models print_runs projects build_log_entries
-                     sheets shelves shelf_groups filing_rules
+                     sheets shelves filing_rules
                      connections releases release_files
                      calculations] },
     { "label" => "Inventory & BOM", "group" => "maker",
@@ -161,9 +161,6 @@ module SchemaMap
     [ "inventory_transactions.project_id",      "projects.id",        "app", "consumed by" ],
     [ "locations.parent_id",                    "locations.id",       "app", "inside" ],
     [ "print_runs.model_id",                    "models.id",          "app", "print of" ],
-    # Display only, so the group's `dependent: :nullify` leaves the shelf standing; the folder name a
-    # shelf joins FilingRule by is a string, not an edge.
-    [ "shelves.shelf_group_id",                 "shelf_groups.id",    "app", "in group" ],
     [ "taggings.tag_id",                        "tags.id",            "app", "tag" ],
     [ "addon_files.addon_state_id",             "addon_states.id",    "fk",  "saved by" ],
     [ "addon_state_revisions.addon_state_id",   "addon_states.id",    "fk",  "history of" ],

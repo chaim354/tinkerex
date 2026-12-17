@@ -17,28 +17,9 @@ module ProjectsHelper
     hub.listing.available? && (row.nil? || row.node.size.to_i <= FilesController::EDITABLE_MAX_BYTES)
   end
 
-  # The maker's title, else the default label: Project::PANEL_LABELS for a fixed key, the folder's
-  # own name (which only the caller knows) for a folder key.
+  # The maker's title, else the default label (Project::PANEL_LABELS).
   def panel_title(layout, key, default = nil)
     layout.title_for(key, default || Project::PANEL_LABELS.fetch(key.to_s))
-  end
-
-  # The shelf-group headings. Yields each key for its slot markup and draws a heading before every
-  # run of consecutive rendered panels whose folder's shelf is in the same group. A panel that
-  # renders nothing neither draws nor breaks a run, which is why this is decided after the body is
-  # known. Each key is yielded once, and a call is one grid: a run never continues across calls.
-  def panels_with_group_heads(keys, layout)
-    previous = nil
-    parts = keys.filter_map do |key|
-      body = yield(key)
-      next if body.blank?
-
-      group = layout.shelf_group_for(key)
-      head = tag.h2(group, class: "group-head shelf-group-head") if group && group != previous
-      previous = group
-      safe_join([ head, body ].compact)
-    end
-    safe_join(parts)
   end
 
   # The maker's picture of a file, by node: an image file is its bytes (the blob route); any other
@@ -58,51 +39,32 @@ module ProjectsHelper
     end
   end
 
+  # The line under a tile's name in a Files row (Project::FilesSection): the file's size, after the
+  # folder it sits in when that is beneath the row's own ("tiles · 468 KB").
+  def file_tile_sub(folder, row)
+    size = number_to_human_size(row.node.size)
+    section = row.section.to_s
+    inner = folder.loose? || section == folder.name.to_s ? "" : section.delete_prefix("#{folder.name}/")
+    inner.empty? ? size : "#{inner} · #{size}"
+  end
+
   # One muted line under the heading, or nothing. Escaped by `content_tag`; an intro is text.
   def panel_intro(layout, key)
     intro = layout.intro_for(key)
     content_tag(:p, intro, class: "panel-intro muted") if intro
   end
 
-  # A folder panel's Turbo Frame id. Not the layout key itself: the section inside keeps that id,
-  # which anchors, tests and the editor name. ProjectsController matches frame requests against it.
-  #
-  # A plain CSS identifier, never the key's own spelling: `folder:<id>` has a colon, and Turbo finds
-  # a frame in its Back snapshot with an unescaped `querySelector("#" + id)`, where a colon is a
-  # pseudo-class. The lookup throws and Back shows the wrong folder (project_panel_navigation_test.rb).
-  def panel_frame_id(key) = "frame-#{key.to_s.gsub(/[^A-Za-z0-9_-]/, '-')}"
-
-  # The `at` a link carries: every panel's open folder as this render has it, with one panel moved
-  # to `node_id`, or back to its own folder, which is no entry. nil when nothing is open.
-  def panel_at(panel_id, node_id)
-    at = @hub.panel_at.merge(panel_id => node_id)
-    at.reject { |pid, id| id.nil? || id == pid }.presence
-  end
-
-  # The three ways a folder link is used: a click, a middle-click (`auxclick`, which fires no
-  # `click`) and the right-click menu (`contextmenu`, before the browser reads the href). Each
-  # rebuilds the href first, so a new tab or a copied link carries every panel's open folder too.
-  FOLDER_LINK_ACTION = "click->panel-at#follow auxclick->panel-at#follow contextmenu->panel-at#follow".freeze
-
-  # What a folder link in a panel carries: it opts into the panel's frame (`_top` for every other
-  # link inside) and advances the URL, so Back steps out of the folder. It names its panel for
-  # panel_at_controller.js, which takes every other panel's open folder from the page's URL at click
-  # time, because this render's @hub.panel_at is stale once another frame has moved.
-  def panel_folder_link_data(key, panel_id)
-    { turbo_frame: panel_frame_id(key), turbo_action: "advance", action: FOLDER_LINK_ACTION, panel_at_panel: panel_id }
-  end
-
-  # One version stack among a panel's figures: the stack and its members' rows, latest first.
+  # One version stack among a Files row's figures: the stack and its members' rows, latest first.
   StackFigure = Data.define(:stack, :rows) do
     def latest = rows.first
   end
 
-  # What a panel's group draws, in order: each Row that stands alone, and a StackFigure where a
-  # stack's first member stood. `folder_id` lets the backups that stack with these rows join them
-  # here rather than in the Files panel's Backups group. With stacks off, rows come back as they went
-  # in; a stack missing a member's row is drawn as the rows it has.
-  def stack_figures(rows, folder_id: nil)
-    all = rows + Array(@hub.stacked_backups[folder_id])
+  # What a Files row draws, in order: each Row that stands alone, and a StackFigure where a stack's
+  # first member stood. `dir_ids` are the row's folder and every dir beneath it, so the backups that
+  # stack with these rows join them here rather than the Backups row. With stacks off, rows come
+  # back as they went in; a stack missing a member's row is drawn as the rows it has.
+  def stack_figures(rows, dir_ids: [])
+    all = rows + dir_ids.flat_map { |id| Array(@hub.stacked_backups[id]) }
     return all if @hub.stacks.stacks.empty?
 
     by_id = all.index_by(&:node_id)

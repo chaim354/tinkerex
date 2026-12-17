@@ -202,9 +202,6 @@ root to: "home#index"
       # `on: :collection` keeps it nested despite `shallow: true`.
       post :relocate, on: :collection, to: "attachment_relocations#create"
     end
-    # The add-model picker. `new` only: the attach itself is POST /models/:model_id/projects, one door
-    # for both ends.
-    resources :models, only: %i[new], module: :projects
     resources :build_log_entries, only: %i[create destroy], module: :projects, shallow: true
     resources :tasks, only: %i[create update destroy], module: :projects, shallow: true
     # The wiring table: connections between two labelled ends, edited inline on the project page.
@@ -224,16 +221,13 @@ root to: "home#index"
     # The per-project scan button. Singular: there is no scan record, only a verb. Nested because the
     # project is what the redirect and flash are about.
     resource :scan, only: :create, module: :projects
-    # The page's layout, one per project. PATCH writes it (`view[<key>]` is the inline toggle,
-    # `layout=<draft JSON>` the editor's Save); DELETE resets it by removing the override, never by
+    # The page's layout, one per project. PATCH writes it (`layout=<draft JSON>`, the editor's
+    # Save); DELETE resets it by removing the override, never by
     # writing the defaults into the row.
     resource :panels, only: %i[update destroy], module: :projects
     # The editor is the page: `layout` renders projects#show in edit mode, the same action and loads,
-    # so page_query_budget_test.rb pins both with one budget. `layout/panel` renders one panel's body
-    # for a view the draft chose but has not saved, through the same action, because the Files panel
-    # reads a dozen ivars #show loads and nothing else can render it honestly.
+    # so page_query_budget_test.rb pins both with one budget.
     get :layout, on: :member, to: "projects#show", defaults: { editing: "1" }, as: :edit_layout
-    get "layout/panel", on: :member, to: "projects#show", defaults: { editing: "1" }, as: :layout_panel
     # The editor drawer's conversions, read-only and owner-scoped; Save is the panels door above.
     resource :layout, only: [], module: :projects do
       post :yaml, to: "layout_texts#create"
@@ -363,8 +357,7 @@ root to: "home#index"
     resources :tags, only: %i[index destroy]
     # The shelves: the folders the intake sweep files into inside each project. /settings/filing and
     # /models/shelves redirect here.
-    resources :shelves, only: %i[index create update destroy]
-    resources :shelf_groups, only: %i[create update destroy], path: "shelf-groups"
+    resources :shelves, only: %i[index create destroy]
     get "filing", to: redirect("/settings/shelves")
     # The extension chips' doors under their old path. No index: the page is Shelves. `update` stays
     # routed with no control on the page (its tests drive it).

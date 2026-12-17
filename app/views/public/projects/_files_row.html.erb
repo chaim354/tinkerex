@@ -1,0 +1,35 @@
+<%#
+  ONE ROW OF THE VISITOR'S FILES SECTION: the folder's name (or Loose), its count, its first
+  Project::FilesSection::PEEK files as tiles, newest first, and the rest behind a native `details`,
+  so "Show all" works with no script and costs no request. A row the tile cap cut says so in both
+  places ("Show 60 of 143", then "Showing 60 of 143 files.").
+
+  No folder link and no stack: a visitor has no Library, and stacking is the maker's own page's.
+
+  Each tile is public/projects/_files_tile.
+
+  Locals: pub (Project::Publication), folder (Project::FilesSection::Folder).
+%>
+<div class="files-row" data-folder="<%= folder.loose? ? "loose" : folder.node_id %>">
+  <div class="files-row-head">
+    <h3><%= folder.loose? ? "Loose" : folder.name %></h3>
+    <span class="mono muted"><%= pluralize(folder.total, "file") %></span>
+  </div>
+  <div class="files-row-tiles">
+    <% folder.peek.each do |row| %><%= render "public/projects/files_tile", pub: pub, folder: folder, row: row %><% end %>
+  </div>
+  <% if folder.rest.any? %>
+    <details class="files-row-more">
+      <summary>
+        <span class="files-row-show"><%= folder.cut? ? "Show #{folder.rows.size} of #{folder.total}" : "Show all #{folder.total}" %></span>
+        <span class="files-row-hide">Show fewer</span>
+      </summary>
+      <div class="files-row-tiles">
+        <% folder.rest.each do |row| %><%= render "public/projects/files_tile", pub: pub, folder: folder, row: row %><% end %>
+      </div>
+      <% if folder.cut? %>
+        <p class="muted files-row-cut">Showing <%= folder.rows.size %> of <%= pluralize(folder.total, "file") %>.</p>
+      <% end %>
+    </details>
+  <% end %>
+</div>

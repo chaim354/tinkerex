@@ -232,6 +232,85 @@ module Web
       assert_select ".publish-warning", /attached to the project/
     end
 
+    # --- folders left off the public page -------------------------------------------------------
+    #
+    # Project#hidden_folder_ids, its own column. The names are asserted as RENDERED (§14d): the
+    # empty field and every box must be `project[hidden_folder_ids][]`, the one spelling the
+    # controller permits, or a save drops them silently.
+
+    def folders!
+      @user.update!(handle: "chaim")
+      folder = project_folder_rows!(@user, @project)
+      %w[models firmware].to_h do |name|
+        [ name, @user.nodes.create!(node_id: SecureRandom.uuid, name:, kind: "dir",
+                                    parent_node_id: folder.node_id, mtime: 1, size: 0) ]
+      end
+    end
+
+    test "the tab lists each subfolder as a box under the name the controller permits, ticked when hidden" do
+      dirs = folders!
+      @project.update!(hidden_folder_ids: [ dirs["models"].node_id ])
+
+      get publishing_project_path(@project)
+
+      assert_select "form.publish-form fieldset.publish-folders" do
+        assert_select "legend", text: "Folders left off the public page"
+        assert_select "input[type=hidden][name=?][value='']", "project[hidden_folder_ids][]", 1
+        assert_select "input[type=checkbox][name=?]", "project[hidden_folder_ids][]", 2
+        assert_select "input[type=checkbox][value=?][checked=checked]", dirs["models"].node_id, 1
+        assert_select "input[type=checkbox][value=?]:not([checked])", dirs["firmware"].node_id, 1
+        assert_equal %w[firmware models], css_select("label.publish-option span.mono").map(&:text)
+        assert_select "p", text: /direct link to one of its files still works/
+      end
+    end
+
+    test "ticking a folder saves it, and unticking every box saves an empty list" do
+      dirs = folders!
+
+      patch project_path(@project), params: { project: { hidden_folder_ids: [ "", dirs["models"].node_id ] },
+                                              return_to: "publishing" }
+      assert_redirected_to publishing_project_path(@project)
+      assert_equal [ dirs["models"].node_id ], @project.reload.hidden_folder_ids
+
+      patch project_path(@project), params: { project: { hidden_folder_ids: [ "" ] }, return_to: "publishing" }
+      assert_redirected_to publishing_project_path(@project)
+      assert_equal [], @project.reload.hidden_folder_ids
+    end
+
+    test "a Details save, which sends no list, leaves the folders as they were" do
+      dirs = folders!
+      @project.update!(hidden_folder_ids: [ dirs["models"].node_id ])
+
+      patch project_path(@project), params: { project: { name: "Lamp" } }
+
+      assert_redirected_to project_path(@project.reload)
+      assert_equal [ dirs["models"].node_id ], @project.hidden_folder_ids
+    end
+
+    test "a project with no subfolder renders no folder list" do
+      @user.update!(handle: "chaim")
+      project_folder_rows!(@user, @project)
+
+      get publishing_project_path(@project)
+
+      assert_select "section.publish-panel form.publish-form", 1
+      assert_select "fieldset.publish-folders", 0
+      assert_select "input[name=?]", "project[hidden_folder_ids][]", 0
+    end
+
+    test "a refused save re-renders the boxes as they were ticked" do
+      dirs = folders!
+
+      patch project_path(@project), params: { project: { license: "not-a-licence",
+                                                         hidden_folder_ids: [ "", dirs["firmware"].node_id ] },
+                                              return_to: "publishing" }
+
+      assert_response :unprocessable_entity
+      assert_select "input[type=checkbox][value=?][checked=checked]", dirs["firmware"].node_id, 1
+      assert_select "input[type=checkbox][value=?]:not([checked])", dirs["models"].node_id, 1
+      assert_equal [], @project.reload.hidden_folder_ids, "nothing was saved"
+    end
+
     test "another maker's slug in project_id falls back to the account page" do
       other = User.create!(email: "other-#{SecureRandom.hex(4)}@example.com", password: PASSWORD,
                            confirmed_at: Time.current)

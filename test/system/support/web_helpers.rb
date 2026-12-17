@@ -205,8 +205,8 @@ module WebHelpers
   # when the real href lands a moment later (net::ERR_ABORTED; the icon renders correctly). Linux
   # Chrome on the CI runners logs that 404 at SEVERE; the macOS Chrome the suite runs on locally
   # does not, which is why `bin/ci` was green and the PR's system job red (run 34012418596). It
-  # fires wherever a `<kicanvas-embed controls="basic">` renders (the project pages' Schematics
-  # preview; the file page's `controls="full"` toolbar never hit it in three months of sweeps), so
+  # fires wherever a `<kicanvas-embed controls="basic">` renders (no page renders one now; the file
+  # page's `controls="full"` toolbar never hit it in three months of sweeps), so
   # it is upstream's bug at the pinned commit (bin/build-kicanvas), not the page's: the open item
   # for patching the build names the fix (`new Literal(...)` around the href). Match the WHOLE
   # message shape, not the bare token, so a genuine 404 elsewhere on the page still fails.

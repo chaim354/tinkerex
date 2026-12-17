@@ -15,7 +15,7 @@ module Project::Page
   def publication = Project::Publication.new(self)
 
   # Everything the maker's own page shows (Project::Hub), built fresh on every call for the same
-  # reason. The options are what the request asked for: `editing:`, `at:`, `add:`, `draft:`.
+  # reason. The options are what the request asked for: `editing:` and `add:`.
   def hub(**options) = Project::Hub.new(self, **options)
 
   # Cuts a release from what the project holds right now (Release::Snapshot). Returns its Result;
@@ -28,14 +28,10 @@ module Project::Page
   # The release composer's tag picker for this project's folder (Release::Tags).
   def release_tags(listing:, capabilities:) = Release::Tags.for(user:, listing:, capabilities:)
 
-  # The Models panel: the models in this project's folder and those attached from elsewhere
-  # (Project::Models).
-  def models_panel(attached_node_ids:) = Project::Models.for(self, attached_node_ids:)
-
   # The page editor's grammar (Project::LayoutDocument) over `layout`, with the cover read off this
   # row.
-  def layout_document(layout, folder_names, images: {})
-    Project::LayoutDocument.new(layout, folder_names, images:,
+  def layout_document(layout, images: {})
+    Project::LayoutDocument.new(layout, images:,
                                 # The stored column, not the reader: `Project#cover_node_id` derives a
                                 # cover when none is chosen, and drafting that would save the guess as an
                                 # answer on every Save.

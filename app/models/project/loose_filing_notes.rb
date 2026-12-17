@@ -1,6 +1,6 @@
 # Why a loose file will still be loose after the next scan. For each loose row this answers the one
 # refusal a maker can act on, a taken destination ("design/x.svg already exists — rename one to
-# file it"), instead of the panel promising a filing that will never happen.
+# file it"), instead of the Files section promising a filing that will never happen.
 #
 # A prediction that reads what the filing pass reads: the user's rules hash fetched once and asked
 # per name with Project::Folders.ext_of, never Project::Folders.folder_for per row (a query pair
@@ -17,8 +17,8 @@ class Project::LooseFilingNotes
     dirs = listing.tree.index_by(&:name)
     rows.each_with_object({}) do |row, notes|
       name = row.node.name
-      # A README at the root is never filed (Project::Intake's `:project_readme`), so a second one
-      # beside the card's says that rather than wearing the "filed on the next scan" caption.
+      # A README at the root is never filed (Project::Intake's `:project_readme`), so its tile in
+      # Loose says that rather than wearing the "filed on the next scan" caption.
       if Readme::NAMES.include?(name)
         notes[row.node_id] = "A README stays at the project's root."
         next

@@ -1,7 +1,10 @@
 module Settings
   # The shelves: one card per folder the intake sweep files into under Projects/<project>/, with its
-  # extensions, its default view on a project page, and its group. The extension chips post to
-  # FilingRulesController. Touches only shelves, shelf_groups and filing_rules: no port, nothing to gate.
+  # extensions. The extension chips post to FilingRulesController. Touches only shelves and
+  # filing_rules: no port, nothing to gate.
+  #
+  # No `update`: a shelf's name is a folder inside every project on disk, and renaming it would
+  # mean moving folders, so a shelf has nothing to change. Add one, or remove it.
   #
   # A refusal re-renders the page (Settings::ShelvesPage), the refused record in its own form.
   class ShelvesController < ApplicationController
@@ -18,18 +21,6 @@ module Settings
         redirect_to settings_shelves_path, notice: "Added the shelf #{shelf.name}/."
       else
         @new_shelf = shelf
-        render_shelves_refusal
-      end
-    end
-
-    # The view and the group, never the name: a shelf's name is a folder inside every project on
-    # disk, and renaming it would mean moving folders.
-    def update
-      shelf = current_user.shelves.find(params[:id])
-      if shelf.update(params.require(:shelf).permit(:default_view, :shelf_group_id))
-        redirect_to settings_shelves_path, notice: "Saved the shelf #{shelf.name}/."
-      else
-        @failed_shelf = shelf
         render_shelves_refusal
       end
     end

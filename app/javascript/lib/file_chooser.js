@@ -13,21 +13,9 @@
 //   mode "folder": pick a destination folder. Descending a folder selects it; the root is always a
 //                  valid selection; files are not shown. Footer verb "Choose".
 //   mode "file":   pick an existing file. Folders navigate; a file click is the selection. "Open".
-//   mode "browse": no picking at all — folders descend and a file is a REAL LINK to its file page.
-//                  Hosted INLINE by `mount(container)` rather than in the modal, with no overlay,
-//                  no footer and no promise (2026-09-07: a repository's section on the project
-//                  page, filebrowser_controller.js).
 //
-// WHY BROWSE LIVES HERE AND NOT IN A SECOND MILLER-COLUMNS MODULE. "Walk a folder tree column by
-// column" is one verb two surfaces now perform — the picker's modal and the project page's repo
-// section — and §14d's rule is that such a verb gets ONE module rather than a copy per caller. A
-// second copy would have its own fetch, its own cache, its own crumbs and its own idea of what
-// `/library/children` answers, and the two would drift the first time one of them was fixed.
-//
-// THE MODAL'S BEHAVIOUR IS UNCHANGED BY DESIGN. `open()` still builds the overlay and returns the
-// promise the addon contract (`ctx.chooseFolder` / `ctx.chooseFile`, §14c) is specified in terms
-// of; what changed is that the element the columns are drawn INTO is `this.host` instead of being
-// reached through `this.overlay`, so an inline host can supply one without an overlay existing.
+// `open()` builds the overlay and returns the promise the addon contract (`ctx.chooseFolder` /
+// `ctx.chooseFile`, §14c) is specified in terms of.
 export const ROOT_LABEL = "/ (library root)"
 
 // THE ROW GLYPHS ARE THE RAIL'S LINE ICONS, not emoji (design-system.md: no emoji in the
@@ -53,7 +41,7 @@ function lineGlyph(isFile) {
 export class FileChooser {
   // `label` is the CURRENT selection's path, not decoration — see the note in #open.
   constructor({ mode = "folder", childrenUrl, createUrl, rootLabel = ROOT_LABEL, value = "", label = null,
-                extensions = null, rootId = null, fileUrlTemplate = null, heading = null } = {}) {
+                extensions = null, rootId = null, heading = null } = {}) {
     this.mode = mode
     // THE MODAL'S TITLE, when the caller's purpose is not the default's. Folder mode says "Choose a
     // destination folder", which is right for a move or a save and wrong for the Material estimate,
@@ -66,16 +54,12 @@ export class FileChooser {
     this.value = value || ""
     this.label = label
     // THE NODE ID THE FIRST COLUMN LISTS. null is the library root and is what nearly every caller
-    // gets; `browse` passes a repository's dir node so the columns start INSIDE it and a maker
-    // cannot walk out of the repo they opened, and the Material estimate's folder modal passes a
-    // project's folder the same way. A folder-mode answer of nodeId "" means "the top level
-    // chosen" — the library root, or this folder when one was given: the caller passed the id, so
-    // it already knows it, and "" lets it tell the top apart from a folder inside.
+    // gets; a caller that passes a folder's node (the Material estimate passes a project's folder)
+    // starts the columns INSIDE it, and the person cannot walk out of it. A folder-mode answer of
+    // nodeId "" means "the top level chosen" — the library root, or this folder when one was given:
+    // the caller passed the id, so it already knows it, and "" lets it tell the top apart from a
+    // folder inside.
     this.rootId = rootId || null
-    // A string containing `__ID__`, which a file row's href is built from. THE SERVER WRITES IT
-    // (projects/_repo_browser.html.erb renders `file_path("__ID__")`) so this module never learns
-    // a route — the same reason the children endpoint arrives as a value rather than a literal.
-    this.fileUrlTemplate = fileUrlTemplate || null
     // FILTERED IN THE BROWSER, NOT BY THE SERVER, AND THAT IS THE DELIBERATE HALF OF `pickFile`.
     // /library/children already answers one folder's children — a bounded list this modal has
     // entirely in hand — so a server-side filter would buy no round trips and no bytes worth
@@ -111,37 +95,6 @@ export class FileChooser {
     this.buildModal()
     this.render().then(() => this.host?.focus())
     return new Promise((resolve) => { this.resolve = resolve })
-  }
-
-  // ---- the inline host (mode "browse") -------------------------------------
-  // The same columns, drawn into a container the page already owns: no overlay, no keydown
-  // listener, no footer and no promise, because nothing here is ever committed — a file row is a
-  // link and following it is a navigation, not a selection.
-  //
-  // `.filechooser` KEEPS ITS CLASS so components.css's one definition of a column, a row and the
-  // narrow-width rule applies unchanged; `--inline` only undoes the modal's positioning
-  // (design-system.md §3: a component is defined in components.css and nowhere else).
-  mount(container) {
-    this.container = container
-    container.innerHTML = `
-      <div class="filechooser filechooser--inline">
-        <div class="filechooser-bar">
-          <button type="button" class="btn ghost filechooser-back" aria-label="Back">← Back</button>
-          <span class="filechooser-crumbs"></span>
-        </div>
-        <div class="filechooser-cols"></div>
-      </div>`
-    this.host = container.querySelector(".filechooser")
-    this.colsEl = this.host.querySelector(".filechooser-cols")
-    this.crumbsEl = this.host.querySelector(".filechooser-crumbs")
-    this.host.querySelector(".filechooser-back").addEventListener("click", () => this.back())
-    this.render()
-  }
-
-  destroy() {
-    if (this.container) this.container.innerHTML = ""
-    this.container = null
-    this.host = this.colsEl = this.crumbsEl = null
   }
 
   // Idempotent: `settle` is nulled on the first call, so a Cancel click that also bubbles to the
@@ -184,9 +137,8 @@ export class FileChooser {
       </div>`
     document.body.appendChild(this.overlay)
 
-    // `host` IS THE PANEL, NOT THE OVERLAY — the one element both faces have. `render()` and the
-    // await-guards inside it ask about it rather than about `this.overlay`, so an inline mount
-    // (which has no overlay at all) drives exactly the same render.
+    // `host` IS THE PANEL, NOT THE OVERLAY. `render()` and the await-guards inside it ask about it;
+    // `settle` nulls it when the modal closes, which is what stops a render still in flight.
     this.host = this.overlay.querySelector(".filechooser")
     if (this.heading) {
       this.overlay.querySelector(".filechooser-head span").textContent = this.heading
@@ -229,10 +181,7 @@ export class FileChooser {
   async load(parentId) {
     const url = new URL(this.childrenUrl, window.location.origin)
     if (parentId) url.searchParams.set("parent", parentId)
-    if (this.mode === "file" || this.mode === "browse") url.searchParams.set("files", "1")
-    // BROWSE ASKS FOR EACH ROW'S RIGHT-CLICK MENU TOO (2026-11-16; see #wire). The picking modes
-    // never do: their rows are choices in a modal, not files on a page.
-    if (this.mode === "browse") url.searchParams.set("menu", "1")
+    if (this.mode === "file") url.searchParams.set("files", "1")
     try {
       const res = await fetch(url, { headers: { Accept: "application/json" } })
       return res.ok ? (await res.json()).entries || [] : null
@@ -253,13 +202,12 @@ export class FileChooser {
     const mine = ++this.renders
     const trail = [ ...this.trail ]
     this.colsEl.innerHTML = ""
-    // `rootId` is null for every modal caller but one, so this is the library root exactly as
-    // before; an inline browse mount passes the repository's own dir node, and the Material
-    // estimate's project chooser its project's folder, and the first column lists that.
+    // `rootId` is null for every caller but one, so this is the library root; the Material
+    // estimate's project chooser passes its project's folder, and the first column lists that.
     const levels = [ { id: this.rootId, name: this.rootLabel }, ...trail ]
     for (let k = 0; k < levels.length; k++) {
       const entries = await this.childrenOf(levels[k].id)
-      // Awaiting inside the loop means the chooser can be closed (or unmounted) mid-render, or a
+      // Awaiting inside the loop means the chooser can be closed mid-render, or a
       // newer render can have started; without the first check the next append throws on a null
       // colsEl and the promise never settles.
       if (!this.host || mine !== this.renders) return
@@ -273,17 +221,9 @@ export class FileChooser {
     // nothing when clicked - the "looks available, is absent" shape §14d records for an
     // unresolvable Stimulus identifier, with the added cost that here the maker can see it.
     //
-    // HIDDEN HERE RATHER THAN IN THE TWO MARKUP TEMPLATES, because both faces - the modal and the
-    // inline browse mount - are drawn by this one method; a fix in a template is a fix for one
-    // caller, and the modal grew its copy of the bar independently of `mount()`'s.
-    //
     // `el.hidden`, not `style.display`: the house idiom (readme_controller.js,
     // layout_editor_controller.js), and the one the app's own reset already honours.
-    const backBtn = this.host.querySelector(".filechooser-back")
-    if (backBtn) backBtn.hidden = this.trail.length === 0
-    // THE FOOTER IS OPTIONAL, because browse mode has none. Guarded on presence rather than on
-    // `mode`, so the two facts stay one: whatever built the host decided which controls exist.
-    if (!this.selEl || !this.chooseBtn) return
+    this.host.querySelector(".filechooser-back").hidden = this.trail.length === 0
     if (this.selection) {
       this.selEl.textContent = "Selected: " + this.selection.path
       this.chooseBtn.disabled = false
@@ -319,7 +259,7 @@ export class FileChooser {
     }
     for (const entry of entries) {
       const isFile = entry.kind !== "dir"
-      const row = this.rowEl(entry, isFile)
+      const row = document.createElement("div")
       row.className = "filechooser-row" + (isFile ? " is-file" : "")
       const selected = (!isFile && entry.node_id === descendedId) ||
         (isFile && this.selection && this.selection.kind === "file" && this.selection.nodeId === entry.node_id)
@@ -328,65 +268,10 @@ export class FileChooser {
       // library file's bytes-adjacent metadata is drawn into the page. The glyph is built with
       // createElementNS for the same reason (design system: no emoji in the interface).
       row.replaceChildren(lineGlyph(isFile), document.createTextNode(entry.name))
-      if (this.mode === "browse") {
-        // A FILE ROW IN BROWSE MODE CARRIES NO CLICK HANDLER OF ITS OWN — it is an `<a href>`, so
-        // middle-click, ⌘-click, "Open in new tab" and keyboard focus all work the way a maker
-        // expects of a file link, none of which a `div` with a listener can offer. Its one action
-        // is fileopen's (rowEl), which leaves every one of those to the browser.
-        if (!isFile) row.addEventListener("click", () => this.descend(depth, entry))
-        this.wire(row, entry.menu)
-      } else {
-        row.addEventListener("click", () => (isFile ? this.pickFile(depth, entry) : this.descend(depth, entry)))
-      }
+      row.addEventListener("click", () => (isFile ? this.pickFile(depth, entry) : this.descend(depth, entry)))
       col.appendChild(row)
     }
     return col
-  }
-
-  // The ELEMENT a row is made of. `div` in the picking modes, unchanged. In browse mode a folder
-  // is a `<button>` and a file an `<a>` — real controls, because nothing here is being selected:
-  // the column is navigation, and navigation belongs in elements the browser already knows how to
-  // operate. components.css resets both back to the `div` row's look.
-  rowEl(entry, isFile) {
-    if (this.mode !== "browse") return document.createElement("div")
-    if (!isFile) {
-      const btn = document.createElement("button")
-      btn.type = "button"
-      return btn
-    }
-    const link = document.createElement("a")
-    // `setAttribute`, and only when a template was supplied: an `<a>` with no href is not a link
-    // and is not focusable, which is the honest rendering for a caller that gave us no route.
-    if (this.fileUrlTemplate) {
-      link.setAttribute("href", this.fileUrlTemplate.replace("__ID__", encodeURIComponent(entry.node_id)))
-      // A CLICK OPENS THE FILE, A DOUBLE-CLICK OPENS IT IN A NEW TAB (2026-10-21) — the same opt-in
-      // every server-rendered file link carries (FilesHelper#file_open_data). Stimulus binds the
-      // action when the row is inserted; fileopen is mounted on the layout's <main>, which holds
-      // every browse-mode host (projects/_repo_browser).
-      link.dataset.action = "click->fileopen#click"
-    }
-    return link
-  }
-
-  // A BROWSED ROW'S RIGHT-CLICK MENU (2026-11-16). The tiles and list rows of the same page are
-  // rendered by the server with FilesHelper#file_menu_data in their `data-` attributes, and
-  // filemenu_controller.js builds the menu from those and nothing else. A row here is built in the
-  // browser, so it carried none of them and a right-click raised the browser's own menu. The
-  // listing now hands each entry that same hash (LibraryChildrenController#row_menus) and this sets
-  // it on the row.
-  //
-  // EVERY PAIR IS SET AS IT ARRIVES, so this module learns no route and no entry: the server
-  // decides what a row offers, exactly as `fileUrlTemplate` leaves the file page's address to it.
-  //
-  // `action` IS ADDED TO THE ROW'S OWN, NEVER WRITTEN OVER IT. A file row already carries
-  // fileopen's click (rowEl), and replacing it would trade "a click opens the file" for the menu.
-  // Stimulus binds the result when the row is inserted, to the `filemenu` controller the host
-  // sits under (projects/_folder_panel); with none above it the attributes are inert.
-  wire(row, data) {
-    for (const [ name, value ] of Object.entries(data || {})) {
-      if (name === "action") row.dataset.action = [ row.dataset.action, value ].filter(Boolean).join(" ")
-      else row.setAttribute(`data-${name}`, value)
-    }
   }
 
   // ---- navigation ----------------------------------------------------------
@@ -394,8 +279,7 @@ export class FileChooser {
     this.trail = this.trail.slice(0, depth).concat([ { id: folder.node_id, name: folder.name } ])
     this.selection = this.mode === "folder"
       ? { nodeId: folder.node_id, kind: "dir", path: this.pathPrefix(this.trail.length) }
-      // In file mode descending leaves nothing selected until a file is clicked; in browse mode
-      // there is no selection to make at all, so the same `null` is the whole answer.
+      // In file mode descending leaves nothing selected until a file is clicked.
       : null
     this.render()
   }
@@ -427,9 +311,6 @@ export class FileChooser {
       // answer). The folder arm above is untouched and must stay so — it names the root with the
       // caller's own `rootLabel`, which is a label by design and not the path this file's
       // `pathPrefix` builds.
-      //
-      // BROWSE MODE TAKES THIS ARM TOO, and it is already right there: browse never sets a
-      // selection, so clearing one is a no-op and Back is purely "pop a column".
       this.selection = null
     }
     this.render()
@@ -469,9 +350,8 @@ export class FileChooser {
   async submitNewFolder(form, input) {
     const name = input.value.trim()
     if (!name) return
-    // FALLS BACK TO `rootId`, NOT TO null. Browse mode never renders New folder, and the one modal
-    // caller that passes `rootId` (the Material estimate) passes no createUrl, so this is not
-    // reachable today — but a modal caller that passed both would otherwise create its
+    // FALLS BACK TO `rootId`, NOT TO null. The one caller that passes `rootId` (the Material
+    // estimate) passes no createUrl, so this is not reachable today — but a caller that passed both would otherwise create its
     // folder at the LIBRARY ROOT while the crumbs said otherwise, which is the two-halves-
     // disagree defect recorded at #open one more time.
     const parentId = this.trail.length ? this.trail[this.trail.length - 1].id : this.rootId

@@ -58,7 +58,7 @@
   `node_id`, where `undelete` can still find them (§14a's two tombstone kinds) — and, since a
   project's folder can be anywhere, would put a second folder somewhere the maker never chose.
   **Nil is part of the contract, not a failure**, and every caller answers it rather than raising:
-  the Files panel renders "This project's folder is in the trash or was removed" with a link to
+  the Files section renders "This project's folder is in the trash or was removed" with a link to
   Trash, `Project::Attacher#move` returns `:unavailable` and leaves the bytes where they are, and
   `Project::FolderListing` answers `available? == false`, so `ProjectsController#show` gives the top
   bar no destination and its Upload asks with the folder chooser rather than guess the root. A
@@ -249,10 +249,10 @@
   `.destination_for` — a class method with no instance to memo on, called once per addon-output
   file — still calls `Project::Folders.folder_for` directly; its call volume is bounded by one addon
   save's output count, never by the library's whole inbox, so it does not need the memo.
-  **`Project::LooseFilingNotes` is a third reader of the same hash, for the page.** Each row in the
-  Files panel's Loose group that the pass will refuse (its category folder already holds that name:
+  **`Project::LooseFilingNotes` is a third reader of the same hash, for the page.** Each tile in the
+  Files section's Loose row (`projects/_files_row`) that the pass will refuse (its category folder already holds that name:
   `:conflict`) says so itself — "design/x.svg already exists — rename one to file it" — and the
-  panel's caption promises the next scan only while some row has no such note, and never under a
+  row's caption promises the next scan only while some tile has no such note, and never under a
   working tree or an `autofile`-off project. It fetches `FilingRule::Lookup.for` once per render and
   asks the hash per name with `Project::Folders.ext_of`, exactly as `#place`'s private
   `#folder_for` does, and looks for the occupant in the listing's own tree, so it costs one query
@@ -266,37 +266,26 @@
   the listing. The top bar's Upload saves into the listing's folder (`FolderDestination`, set only
   when `available?`), never into what the ensure returned, so the page shows and uploads into one
   folder. A file inside the folder with no attachment row is still listed — the folder is the
-  relation the panel shows; `file_attachments` stays the relation detach, cover and addon origin
-  read. **The Files panel's "Recently changed" row reads `Project::FolderListing#recent_files`**:
-  one query over the subtree `files_in` already scopes, newest `updated_at` first, `[]` when the
-  folder is unavailable, and like the rest of the listing it never mints and never files. It is
-  deliberately **not** part of the capped listing: a folder past `FILE_CAP` has its newest files
-  somewhere beyond the cap, so a row taken from the listing would show the newest of the files the
-  cap happened to keep.
+  relation the page shows; `file_attachments` stays the relation detach, cover and addon origin
+  read.
 
 - **`FILE_CAP` (300) is shared between folders, never spent in name order across the whole folder,
   and a cut folder counts what it really holds.** One `ORDER BY name LIMIT 300` over every file
-  under the folder gives a folder whose names sort late none of the budget, so its panel reads
-  "0 files · Empty folder" over files indexed all along. `Project::FolderListing#allocate` splits
-  the cap at every level with `.share` (small folders whole, the rest evenly), so neither a panel
-  nor a folder inside one is starved by a sibling; one GROUP BY counts every folder and one query
-  loads the shares (`ROW_NUMBER` per folder, cut by a `CASE` over only the folders the cap reached),
-  so the cost stays constant in the folder count. Every `Dir` carries `hidden_count`: a panel
-  heading adds it, "empty" asks it, and a cut panel prints "Showing X of Y files" with a link to the
-  folder. Collapse it back to one name-ordered `LIMIT` and both halves go silently wrong together,
-  since a heading counted from the loaded rows agrees with the tiles it under-counts.
-  **Only what is on screen takes the cap.** A folder panel shows one folder at a time
-  (`?at[<panel id>]=<node id>`), so `Project::Hub#listing` names each Tiles or List panel's open
-  folder with `#shown!` before the rows load (the listing loads on first read and refuses a late
-  call), and only those folders' own files split `FILE_CAP`. Every other folder — a subfolder nobody
-  opened, a browsed or hidden panel — loads from a second `FILE_CAP`, because Photos, repository
-  cards, README links and Backups read those rows. Read the layout's folders and resolve `at` off
-  the walk (`panel_folders`, `panel_folder_names`, `walk_path`), never `tree`, above that call. An
-  `at` the walk cannot place is dropped, never a 404. **Each panel's "Showing X of Y" counts the
-  folder it draws** — a folder panel its open folder's own files (`hidden_count`), the Files panel
-  the project folder's own (`#loose_total`, `#loose_hidden_count`) — never `truncated?`, which also
-  reads the second pot's cut in folders nobody opened and so reports a cut over a panel holding all
-  of its own files. Only the DIR_CAP sentence stays project-wide.
+  under the folder gives a folder whose names sort late none of the budget, so it reads as empty
+  over files indexed all along. Two readers share the cap, each its own way:
+  * **The name-ordered listing** (`tree`, `loose`, `backups`, `all_rows` — what README links, the
+    Backups row, the bundle, releases and the cover picker read) is split TREE-FAIR:
+    `Project::FolderListing#allocate` splits the cap at every level with `.share` (small folders
+    whole, the rest evenly); one GROUP BY counts every folder and one query loads the shares
+    (`ROW_NUMBER` per folder, cut by a `CASE` over only the folders the cap reached), so the cost
+    stays constant in the folder count. Every `Dir` carries `hidden_count`, what the cut left out.
+  * **The Files section's tiles** (`Project::FilesSection`, both pages) are a second question to the
+    same walk: `#newest_by_group` ranks each row's files newest first in ONE windowed query and cuts
+    each at its share of the same cap, the smallest rows filled first, so a large folder's newest
+    files are its tiles whatever their names. A row the cap cut says so itself ("Show 60 of 143",
+    then "Showing 60 of 143 files." with a link to the folder), from its own `total`.
+  Collapse either back to one name-ordered `LIMIT` and a folder's count and its tiles go silently
+  wrong together. Only the DIR_CAP sentence is project-wide.
 
 - **`:in_working_tree` is unscoped, unlike `:attached_elsewhere` — do not add a kwarg to it.** A
   refusal from `#refusal_for` does not mean "refuse the attachment": `#call` returns
@@ -318,10 +307,10 @@
   reason: the sweep asks whether a file already at this root should be filed; the relocate door is
   a user moving a README in from elsewhere, and refusing there would strand it outside the folder.
   Guard: `test/models/project/intake_test.rb` ("a README at the root is attached but never filed
-  away"). **The page agrees:** the README the project page's card renders is not listed under the
-  Files panel's Loose group — Loose is "what the next pass will file", and this file never is —
-  while a second README-named file at the root stays listed, its row saying it stays
-  (`Project::LooseFilingNotes`). Guard: `project_repo_card_test.rb`.
+  away"). **The page agrees:** the README is a file, so it is a tile in the Files section's Loose row
+  like every other root file, and its tile says it stays ("A README stays at the project's root.",
+  `Project::LooseFilingNotes`), so the row's "filed on the next scan" caption never speaks for it.
+  Guards: `project_attachments_test.rb`, `project_repo_card_test.rb`.
 
 - **Root = inbox, plus what `other/` no longer holds — and it is stateless.** Files at a project
   folder's own root are filed; anything in any other subfolder — including one filed "wrong" by

@@ -57,7 +57,6 @@ class TenantCleanupTest < ActiveSupport::TestCase
     "suppliers" => ->(u) { u.suppliers.create!(name: "Digikey") },
     "filing_rules" => ->(u) { u.filing_rules.create!(ext: "stl", folder: "models") },
     "collections" => ->(u) { u.collections.create!(name: "Favourites") },
-    "shelf_groups" => ->(u) { u.shelf_groups.create!(name: "Fabrication") },
     "shelves" => ->(u) { u.shelves.create!(name: "renders") },
     "notes" => ->(u) { u.notes.create!(node_id: SecureRandom.uuid, body: "note") },
 
@@ -158,7 +157,7 @@ class TenantCleanupTest < ActiveSupport::TestCase
     devices nodes remote_manifest_chunks user_identities
     items models tags projects locations suppliers
     filing_rules
-    collections shelf_groups shelves notes file_links tasks
+    collections shelves notes file_links tasks
     previews
     addon_states
     print_runs taggings file_attachments collection_items repo_edits

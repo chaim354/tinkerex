@@ -125,18 +125,11 @@ module Web
       # either side is invisible unless BOTH grow, which is the exact shape this file's own header
       # names for build-log rich text (flat, then +1 query per entry, whole suite green).
       folder = project_folder_rows!(@user, project)
-      # STAGE 3, S3-2: ONE repo (a `.git` marker child, plus a README.md file) so the CARD is
-      # under measurement — added ONCE here, at this fixture's first step, NOT inside `add`
-      # below, whose own per-iteration `.git` marker (line ~127) already grows the NUMBER of
-      # repo? dirs with N, for an unrelated reason (S3-1's nesting-depth coverage). That
-      # pre-existing growth is why RepoCard's root-node lookup MUST be one batched
-      # `WHERE node_id IN (...)` in Project::Hub#repo_roots rather than one query per repo — an
-      # O(repos) query would already fail this guard today, before this line ever ran, the moment
-      # a real project holds more than one repository. The README read itself is a PORT call
-      # (`FileLayer.current.read`, i.e. `File.binread`), never `sql.active_record`, so it cannot
-      # show up in this guard either way — it fails closed to "README unavailable" here because
-      # this row, like every other one this fixture creates, has no real storage_path behind it,
-      # and that failure path is exactly what this seed exercises for the card's git facts too.
+      # ONE repo (a `.git` marker child, plus a README.md file) added ONCE here, beside `add`'s
+      # per-iteration `.git` marker, which grows the NUMBER of repository rows with N: a row's
+      # "repo", Commits and History, and the release composer's tag picker
+      # (Project::Hub#repo_roots, one batched `WHERE node_id IN (...)`), must cost nothing per
+      # repository.
       firmware = @user.nodes.create!(node_id: "firmware-dir", name: "firmware", kind: "dir",
                                      parent_node_id: folder.node_id, size: 0,
                                      mtime: 1_700_000_000_000_000_000)
@@ -183,21 +176,12 @@ module Web
       # three kinds added every iteration (9 lines at SMALL=3, already past BOM_PANEL_CAP=8), a
       # deliberately reintroduced per-row node lookup in the view stayed GREEN here.
       bom = project.boms.create!(user: @user)
-      # STAGE 5, THE FOLDER PANELS (2026-09-08): ONE FOLDER HELD AT THE `list` VIEW, whose ROWS grow
-      # with N below. The three views are three different bodies — `browser` is one empty div,
-      # `tiles` is a cell per file, `list` is projects/_file_rows — and only a stored override
-      # reaches the third, because a plain folder defaults to tiles and a repository to the browser
-      # (Project::PanelLayout.default_view). Without this panel `_file_rows` renders on this page in
-      # no view at all and a per-row lookup inside it would be invisible here. ONE folder growing in
-      # FILES rather than one per iteration: what a row partial can cost is per ROW, and the number
-      # of list PANELS is already covered by the tiles ones below.
-      #
-      # `views` HIDES NOTHING, so the hidden-panel budget below is untouched by it: layout_for reads
-      # `order` and `hidden` off the overrides and this sets neither.
+      # ONE FOLDER whose FILES grow with N below, drawn as a tile per file in its Files row. ONE
+      # folder growing in files rather than one per iteration: what a tile can cost is per FILE, and
+      # the number of ROWS is covered by the folders below.
       listed = @user.nodes.create!(node_id: "listed-dir", name: "listed", kind: "dir",
                                    parent_node_id: folder.node_id, size: 0,
                                    mtime: 1_700_000_000_000_000_000)
-      project.update!(panels: { "views" => { "folder:listed-dir" => "list" } })
       add = lambda do |prefix, count|
         count.times do |i|
           id = "#{prefix}#{i}"
@@ -237,15 +221,10 @@ module Web
           @user.nodes.create!(node_id: "#{id}-loose", name: "#{id}-loose.txt", kind: "file",
                               parent_node_id: folder.node_id, size: 1, mtime: 1_700_000_000_000_000_000,
                               content_hash: "h-#{id}-loose", current_version_id: "v-#{id}-loose")
-          # STAGE 5, THE FOLDER PANELS (2026-09-08): A PLAIN DEPTH-ONE FOLDER PER ITERATION, AND IT
-          # IS WHAT MAKES N THE NUMBER OF PANELS ON THIS PAGE. `sub` above carries a `.git` marker,
-          # so every panel IT grows opens in the BROWSER — one empty div, no tiles, no rows, no
-          # nested folder — and a per-folder query in projects/_folder_panel would grow with it
-          # while every branch below the panel head stayed unmeasured. This folder is plain: it
-          # opens in TILES, draws a cell per file through projects/_file_tile, and its nested
-          # subfolder `rev` as a folder tile (projects/_folder_tile, 2026-11-24) — the folder the
-          # opened render below walks into. TWO FILES rather than one, so a per-tile lookup is a
-          # cost that differs from a per-panel one.
+          # A PLAIN DEPTH-ONE FOLDER PER ITERATION, beside the repository `sub` above, so the Files
+          # section grows a plain row and a repository row per iteration. Its two files and its
+          # nested `rev/` file are tiles of its row (projects/_file_tile, the nested one with its
+          # sub-line), so a per-tile lookup is a cost that differs from a per-row one.
           plain = @user.nodes.create!(node_id: "#{id}-plain", name: "plain-#{id}", kind: "dir",
                                       parent_node_id: folder.node_id, size: 0,
                                       mtime: 1_700_000_000_000_000_000)
@@ -260,7 +239,7 @@ module Web
           @user.nodes.create!(node_id: "#{id}-plain-nested", name: "#{id}-nested.stl", kind: "file",
                               parent_node_id: plain_sub.node_id, size: 1, mtime: 1_700_000_000_000_000_000,
                               content_hash: "h-#{id}-nested", current_version_id: "v-#{id}-nested")
-          # ONE MORE ROW IN THE `list` PANEL created before this lambda — see its comment.
+          # ONE MORE FILE IN THE `listed` FOLDER created before this lambda — see its comment.
           @user.nodes.create!(node_id: "#{id}-listed", name: "#{id}-listed.stl", kind: "file",
                               parent_node_id: listed.node_id, size: 1, mtime: 1_700_000_000_000_000_000,
                               content_hash: "h-#{id}-listed", current_version_id: "v-#{id}-listed")
@@ -268,11 +247,11 @@ module Web
           node!(id, "#{id}.stl")
           project.file_attachments.create!(user: @user, node_id: id, role: "model")
           project.tasks.create!(user: @user, title: "task #{id}")
-          # STAGE 4, S4-1: THE ENTRY CARRIES A PHOTO AND THE FOLDER GAINS AN IMAGE, so the Photos
-          # panel (Project::Photos) grows on BOTH of its inputs. The entry photo sits at the
-          # library ROOT — where the upload door really puts one — so it is read out of @page_nodes
-          # rather than the listing, which is precisely the lookup a per-photo `find_by` would
-          # replace; the folder image grows the listing's own half.
+          # STAGE 4, S4-1: THE ENTRY CARRIES A PHOTO AND THE FOLDER GAINS AN IMAGE, so the Log's
+          # photos and the folder's pictures both grow. The entry photo sits at the library ROOT —
+          # where the upload door really puts one — so it is read out of @page_nodes rather than the
+          # listing, which is precisely the lookup a per-photo `find_by` would replace; the folder
+          # image grows the listing's own half.
           entry = project.build_log_entries.create!(user: @user, body: "entry #{id}",
                                                     logged_at: Time.current)
           node!("#{id}-photo", "#{id}.png")
@@ -320,26 +299,11 @@ module Web
                               -> { add.call("s", SMALL) },
                               -> { add.call("l", LARGE - SMALL) },
                               "projects#show")
-      # THE RECENT ROW (slice 6) WAS UNDER MEASUREMENT: one query whatever N is, and its tiles are
-      # projects/_file_tile, whose per-tile cost the groups above already grow. It is full (8) at
-      # BOTH sizes, so this proves the row rendered, not that a per-tile read inside it would show.
-      assert_select ".attachments-panel .recent-files .attachment-tile", 8
-
-      # ONE PANEL OPENED INTO A SUBFOLDER (2026-11-24, click-through panels; spec §1): `?at=` places
-      # the folder off the walk, draws a path bar and the opened folder's own tiles, and none of it
-      # may cost a query per panel, per folder or per file. Measured at two sizes like the page
-      # above, by growing the same seed again.
-      opened = project_path(project, at: { "s0-plain" => "s0-plain-sub" })
-      get opened
-      assert_response :success
-      assert_select "section.folder-panel[id=?] nav.folder-path .folder-path-here", "folder:s0-plain", text: "rev"
-      assert_select "section.folder-panel[id=?] .attachment-tile .grid-name", "folder:s0-plain", text: "s0-nested.stl"
-      before = count_queries { get opened }
-      add.call("m", 2)
-      get opened
-      after = count_queries { get opened }
-      assert_equal before, after,
-                   "projects#show with one panel opened issued #{before} queries and then #{after} — it grows with the data"
+      # THE SECTION DREW WHAT GREW: a row per subfolder (the plain and the repository folder of every
+      # iteration, and `listed`), each with its tiles, so a per-row or per-tile cost was measured.
+      assert_operator css_select(".attachments-panel .files-row").size, :>, 2 * LARGE
+      assert_select ".files-row[data-folder=l0-plain] .grid-name", text: "l0-nested.stl"
+      assert_select ".files-row[data-folder=l0-plain] .grid-sub", text: /\Arev · /
     ensure
       Addons::Source.reset!
     end
@@ -351,8 +315,8 @@ module Web
     # counts differ per LIBRARY_BACKEND (§14e), and what is asserted is that the skip HAPPENS.
     #
     # FOUR PANELS AND NO MORE (calculations joined 2026-10-21). The hub's tasks and sheets are
-    # built for their own panels whatever the layout says, and its entries are read by
-    # Project::Photos, so skipping any of those three would change a surface other than its own panel — Project::Hub says so at each.
+    # built for their own panels whatever the layout says, and its entries are read by the
+    # page's node index and its thumbnails, so skipping any of those three would change a surface other than its own panel — Project::Hub says so at each.
     #
     # ON THE PAGE A HIDDEN PANEL IS NOT DRAWN, SO MOST OF ITS READERS ARE NEVER ASKED; the gates
     # this test can see are the ones another surface reaches (the BOM's lines, through the page's
@@ -457,7 +421,7 @@ module Web
 
       measure = lambda do |n|
         keys = (1..n).map { |i| Project::PanelLayout.tab_key(format("%012x", i)) }
-        order = [ "attachments", "photos" ] +
+        order = [ "attachments" ] +
                 keys.flat_map.with_index { |k, i| [ k, Project::PANELS[2 + i] ].compact } + %w[publish]
         project.update!(panels: { "order" => order.uniq, "titles" => keys.to_h { |k| [ k, "T#{k.last(2)}" ] } })
 
@@ -572,10 +536,8 @@ module Web
         count.times do |i|
           id = "#{prefix}#{i}"
           # A SUBFOLDER PER ITERATION, with a `.git` marker and a nested dir -- the projects#show
-          # seed's shape above, and here it is what grows the number of REPO CARDS.
-          # Project::Publication#repo_cards resolves every card's root node in ONE `WHERE node_id IN (...)`;
-          # written as a lookup per repo it would be invisible on a one-repo fixture and linear on a
-          # folder that holds a few.
+          # seed's shape above. On the visitor's page it is one more row of the Files section, a
+          # repository like any folder, whose newest files come from anywhere beneath it.
           sub = @user.nodes.create!(node_id: "#{id}-dir", name: id, kind: "dir",
                                     parent_node_id: folder.node_id, size: 0,
                                     mtime: 1_700_000_000_000_000_000)
@@ -593,13 +555,10 @@ module Web
           # holds a subfolder of them — a shape the tree section renders and must not query per row.
           @user.nodes.create!(node_id: "#{id}-gtl", name: "#{id}.gtl", kind: "file",
                               parent_node_id: sub.node_id, size: 1, mtime: 1_700_000_000_000_000_000)
-          # STAGE 5, THE FOLDER PANELS (2026-09-08): A PLAIN DEPTH-ONE FOLDER PER ITERATION, so N is
-          # the number of PANELS on the visitor's page too, and BOTH arms of
-          # public/projects/_folder_panel are under measurement. `sub` above is a repository, whose
-          # view is `browser` — which a visitor reads as the LIST table (spec decision 7) — so the
-          # repo folders grow the list arm and these grow the TILES arm, a `files/_thumb` cell per
-          # file through `pub.thumbs`. Each cell asks that memoised ThumbnailMap and `permits?`,
-          # which are exactly the two places a per-row query hides on this page.
+          # A PLAIN DEPTH-ONE FOLDER PER ITERATION, so N is the number of ROWS of the visitor's Files
+          # section too: Project::FolderListing#newest_by_group must load every row's files in one
+          # query, and each tile (`files/_thumb` through `pub.thumbs`) asks that memoised
+          # ThumbnailMap, which is exactly where a per-row query hides on this page.
           plain = @user.nodes.create!(node_id: "#{id}-plain", name: "plain-#{id}", kind: "dir",
                                       parent_node_id: folder.node_id, size: 0,
                                       mtime: 1_700_000_000_000_000_000)
@@ -608,17 +567,16 @@ module Web
                                 parent_node_id: plain.node_id, size: 1, mtime: 1_700_000_000_000_000_000,
                                 content_hash: "h-#{id}-plain-#{j}", current_version_id: "v-#{id}-plain-#{j}")
           end
-          # NESTED, because a folder panel renders its subfolders as sub-headings inside itself
-          # (`pub.folder_sections`' walk) rather than as panels of their own — a walk that grows
-          # with N and must cost no query per level.
+          # NESTED, because a row holds the newest files from anywhere beneath its folder, so the
+          # walk that gathers each row's dirs grows with N and must cost no query per level.
           plain_sub = @user.nodes.create!(node_id: "#{id}-plain-sub", name: "rev", kind: "dir",
                                           parent_node_id: plain.node_id, size: 0,
                                           mtime: 1_700_000_000_000_000_000)
           @user.nodes.create!(node_id: "#{id}-plain-nested", name: "#{id}-nested.stl", kind: "file",
                               parent_node_id: plain_sub.node_id, size: 1, mtime: 1_700_000_000_000_000_000,
                               content_hash: "h-#{id}-nested", current_version_id: "v-#{id}-nested")
-          # AN IMAGE IN THE FOLDER AND ANOTHER OUTSIDE IT, ATTACHED TO AN ENTRY: the photos panel
-          # unions the two, and only the second reaches `page_nodes` -- the map every entry photo and
+          # AN IMAGE IN THE FOLDER AND ANOTHER OUTSIDE IT, ATTACHED TO AN ENTRY: the folder draws the
+          # first, the Log the second, and only the second reaches `page_nodes` -- the map every entry photo and
           # every BOM file target is resolved through, in one query for the page rather than one per
           # attachment.
           @user.nodes.create!(node_id: "#{id}-pic", name: "#{id}.png", kind: "file",
@@ -1019,7 +977,7 @@ module Web
                               -> { add_stacks!("ps", SMALL, parent: laser); add_stacks!("pr", SMALL, parent: folder) },
                               -> { add_stacks!("pl", LARGE - SMALL, parent: laser); add_stacks!("pq", LARGE - SMALL, parent: folder) },
                               "projects#show (stacked)")
-      assert_select "section[id=?] .stack-item", Project::PanelLayout.folder_key(laser.node_id), LARGE
+      assert_select ".files-row[data-folder=?] .stack-item", laser.node_id, LARGE
     end
 
     test "search#index with version stacks does not grow with stacks or their members" do
@@ -1503,26 +1461,23 @@ module Web
                               "settings/shelves#index")
     end
 
-    # THE SAME PAGE ON ITS OTHER TWO AXES: SHELVES AND GROUPS (stage 4, S4-2 grew cards; 2026-10-20
-    # grew groups). The case above grows RULES inside a single card, which the obvious wrong
-    # implementation -- a `where(folder:)` inside the card partial -- survives untouched, because
-    # the number of CARDS never moves there. Each iteration here adds a rule naming a folder of its
-    # own, a group, and that folder's shelf inside the group, so the page grows one card AND one
-    # group section per step: a per-card rules query, a per-group shelves query or a per-card
-    # groups lookup each shows as growth. The rows exist before the first request, so the warm-up
-    # render absorbs any insert Shelf::Catalog.ensure! makes.
-    test "settings/shelves#index does not grow with the number of shelves or groups" do
+    # THE SAME PAGE ON ITS OTHER AXIS: SHELVES (stage 4, S4-2 grew cards). The case above grows
+    # RULES inside a single card, which the obvious wrong implementation -- a `where(folder:)`
+    # inside the card partial -- survives untouched, because the number of CARDS never moves there.
+    # Each iteration here adds a rule naming a folder of its own and that folder's shelf, so the
+    # page grows one card per step: a per-card rules query shows as growth. The rows exist before
+    # the first request, so the warm-up render absorbs any insert Shelf::Catalog.ensure! makes.
+    test "settings/shelves#index does not grow with the number of shelves" do
       add = lambda do |prefix, count|
         count.times do |i|
           @user.filing_rules.create!(ext: "#{prefix}e#{i}", folder: "#{prefix}f#{i}")
-          group = @user.shelf_groups.create!(name: "#{prefix}g#{i}")
-          @user.shelves.create!(name: "#{prefix}f#{i}", shelf_group: group)
+          @user.shelves.create!(name: "#{prefix}f#{i}")
         end
       end
       assert_constant_queries(settings_shelves_path,
                               -> { add.call("s", SMALL) },
                               -> { add.call("l", LARGE - SMALL) },
-                              "settings/shelves#index (shelves and groups)")
+                              "settings/shelves#index (shelves)")
     end
 
     # STAGE 4, S4-5: /u/:handle GREW PER-CARD WORK (a cover thumbnail and the maker's handle), so it

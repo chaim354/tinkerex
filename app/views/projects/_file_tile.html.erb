@@ -1,13 +1,14 @@
 <%#
-  ONE ROW'S TILE — thumbnail + name. Extracted from _attachment_group.html.erb (stage 3, S3-1) so
-  the folder panels can render the identical tile without a second copy of the
-  thumb_cell_data/file_menu_data wire contract (docs/invariants/files-preview.md).
+  ONE FILE'S TILE ON THE MAKER'S PROJECT PAGE — thumbnail, name, and the sub-line under it. Every
+  tile of the page is this partial (a Files row, the Backups row, an opened stack's members), so
+  the thumb_cell_data/file_menu_data wire contract has one copy here
+  (docs/invariants/files-preview.md).
 
   Local: row (Project::FolderListing::Row). Reads @project, @addon_origins and @hub.page_thumbs
-  off the enclosing template — exactly as the block this was extracted from always did — because
-  every caller on this page already builds those three the same way, over the same tile_ids union.
+  off the enclosing template, because every caller on this page builds those three the same way,
+  over the hub's one tile_ids union.
 
-  THE TILE OPENS THE FILE (file_path), like Photos, Schematics and the hero beside it: a click
+  THE TILE OPENS THE FILE (file_path), like a Log photo and the hero beside it: a click
   opens it and a double-click opens it in a new tab (FilesHelper#file_open_data, 2026-10-21). It
   once opened the file's folder in the Library with the file selected (slice 6); a click that
   lands somewhere other than the thing clicked read as a detour, so the owner asked for it to just
@@ -15,8 +16,12 @@
   because this page has no selection controller. The file menu's Open follows this href, and its
   Details lands in the Library with the file's side panel open.
 
-  Optional local `notes` ({ node_id => sentence }, projects/_attachment_group): one muted line under
-  the name, OUTSIDE the link, so it reads as a fact about the file rather than part of its name.
+  Optional local `sub`: one muted line under the name, inside the link, a Files row's
+  `file_tile_sub` ("468 KB", or "tiles · 468 KB" for a file in a folder beneath the row's).
+
+  Optional local `notes` ({ node_id => sentence }, the Loose row's Project::LooseFilingNotes): one
+  muted line under the tile, OUTSIDE the link, so it reads as a fact about the file rather than
+  part of its name.
 %>
 <% node = row.node %>
 <% ext = File.extname(node.name).delete(".").upcase.first(4) %>
@@ -28,6 +33,7 @@
     <%= render "files/thumb", thumb: @hub.page_thumbs.thumb(row.node_id), ext_label: ext,
                url: preview_src(@hub.page_thumbs.thumb(row.node_id)) %>
     <span class="grid-name"><%= node.name %></span>
+    <% if (sub = local_assigns[:sub]) %><span class="muted grid-sub"><%= sub %></span><% end %>
   <% end %>
   <% if note %><p class="tile-note muted"><%= note %></p><% end %>
   <%# A STACK'S MEMBER SAYS WHICH IT IS and can leave the stack; a file pulled out of its stack offers

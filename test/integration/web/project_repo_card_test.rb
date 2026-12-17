@@ -2,8 +2,10 @@ require "test_helper"
 require "support/git_repo_fixture"
 
 module Web
-  # STAGE 3, S3-2: the repository card on a project's page — the README rendered, the latest
-  # commit, the current tag, links to the commit and history pages.
+  # STAGE 3, S3-2: the repository card on a project's page — the latest commit, the current tag,
+  # links to the commit and history pages — drawn for the project's own folder when it is a working
+  # tree. A repository in a subfolder has no card: its Files row says "repo" and links Commits and
+  # History. The README is its own panel (readme_panel_test.rb; the rendering rules, readme_test.rb).
   class ProjectRepoCardTest < ActionDispatch::IntegrationTest
     include GitRepoFixture
 
@@ -57,7 +59,7 @@ module Web
     # Project::FolderListing#collect_dirs could not see (it flags CHILDREN, so the root
     # answered repo? nowhere). No FileUtils.mkdir_p: ensure_library_folder! already made the
     # directory, and init_at is happy to be handed an existing one.
-    def make_root_repo!(user, project, files: { "README.md" => "# Lamp\n\nA lamp.\n" })
+    def make_root_repo!(user, project, files: { "README.md" => "# Lamp\n\nA lamp.\n" }, tags: [], annotated_tags: [])
       folder = project.ensure_library_folder!
       dir = File.join(library_root, "Projects", project.slug)
       repo = Rugged::Repository.init_at(dir)
@@ -69,8 +71,10 @@ module Web
       files.each_key { |rel| index.add(path: rel, oid: Rugged::Blob.from_workdir(repo, rel), mode: 0o100644) }
       index.write
       who = { name: "Seed", email: "seed@example.com", time: Time.at(1_700_000_000) }
-      Rugged::Commit.create(repo, tree: index.write_tree(repo), message: "First cut",
-                            parents: [], update_ref: "HEAD", author: who, committer: who)
+      oid = Rugged::Commit.create(repo, tree: index.write_tree(repo), message: "First cut",
+                                  parents: [], update_ref: "HEAD", author: who, committer: who)
+      tags.each { |t| repo.tags.create(t, oid) }
+      annotated_tags.each { |t| repo.tags.create(t, oid, message: "Release", tagger: who) }
       Library::ScanJob.new.perform(user_id: user.id)
       user.nodes.present.find_by!(node_id: folder.node_id)
     end
@@ -93,23 +97,23 @@ module Web
     test "the card shows the short oid linking to the commit page, the summary and the author" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
-      repo = make_project_repo!(user, project)
-      head_oid = Rugged::Repository.new(File.join(library_root, "Projects", "lamp", "firmware")).head.target_id
+      root = make_root_repo!(user, project)
+      head_oid = Rugged::Repository.new(File.join(library_root, "Projects", "lamp")).head.target_id
 
       get project_path(project)
 
       assert_response :success
-      assert_select ".repo-card .repo-facts a[href=?]", repo_commit_path(repo.node_id), text: head_oid[0, 8]
-      assert_select ".repo-card .repo-summary", text: "Bring up the initial firmware"
+      assert_select ".repo-card .repo-facts a[href=?]", repo_commit_path(root.node_id), text: head_oid[0, 8]
+      assert_select ".repo-card .repo-summary", text: "First cut"
       assert_select ".repo-card .repo-facts", text: /Seed/
-      assert_select ".repo-card a[href=?]", repo_commit_path(repo.node_id), text: "Commits"
-      assert_select ".repo-card a[href=?]", repo_history_path(repo.node_id), text: "History"
+      assert_select ".repo-card a[href=?]", repo_commit_path(root.node_id), text: "Commits"
+      assert_select ".repo-card a[href=?]", repo_history_path(root.node_id), text: "History"
     end
 
     test "a lightweight tag and an annotated tag on HEAD both show as badges" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
-      make_project_repo!(user, project, tags: [ "v1.0.0" ], annotated_tags: [ "release-1" ])
+      make_root_repo!(user, project, tags: [ "v1.0.0" ], annotated_tags: [ "release-1" ])
 
       get project_path(project)
 
@@ -121,7 +125,7 @@ module Web
     test "a repo with no tag says 'no tag'" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
-      make_project_repo!(user, project)
+      make_root_repo!(user, project)
 
       get project_path(project)
 
@@ -129,79 +133,42 @@ module Web
       assert_select ".repo-card .repo-facts", text: /no tag/
     end
 
-    test "the README renders headings and lists, strips raw HTML, and resolves a relative link to the file page" do
+    # `replacing` fakes ONE instance's `capabilities` rather than switching to the s3 backend:
+    # pinning s3 for one test needs the five LIBRARY_S3_* stub knobs (CLAUDE.md §13) for a fact this
+    # test is not about. `FileLayer.current` is memoised for the process, so stubbing the CURRENT
+    # instance's singleton `capabilities` affects every caller in this request exactly as a real
+    # non-local backend would.
+    test "when local_worktree? is false, the card names the reason" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
-      readme = <<~MD
-        # Firmware
-
-        - flashes the LED
-        - reads the button
-
-        <script>alert(1)</script>
-
-        See [the base plate](models/base.stl) for the enclosure.
-      MD
-      make_project_repo!(user, project, files: { "README.md" => readme, "models/base.stl" => "solid\nendsolid\n" })
-      base = user.nodes.present.find_by!(name: "base.stl", kind: "file")
-
-      get project_path(project)
-
-      assert_response :success
-      assert_select ".repo-card .markdown h1", text: "Firmware"
-      assert_select ".repo-card .markdown li", text: "flashes the LED"
-      assert_select ".repo-card .markdown script", count: 0
-      assert_select ".repo-card .markdown a[href=?]", file_path(base.node_id), text: "the base plate"
-    end
-
-    # THE CATALOG'S SIZE GATES THE READ. The port's `read` has no byte limit, so the render cap alone
-    # streamed a README of any size before cutting it (review, S3-2). A README the catalog says is
-    # past README_READ_LIMIT is never read: the port's `read` is replaced with a raise for the test.
-    test "a README the catalog says is huge is never read; the card says so" do
-      user = sign_in
-      project = user.projects.create!(name: "Lamp")
-      dir = make_project_repo!(user, project)
-      user.nodes.find_by!(parent_node_id: dir.node_id, name: "README.md").update_column(:size, 2.megabytes)
-
-      replacing(FileLayer.current, :read, ->(*) { raise "the port must not be read for a README past the limit" }) do
-        get project_path(project)
-      end
-
-      assert_response :success
-      assert_select ".repo-card .readme-note", text: /too large to show/
-      assert_select ".repo-card .markdown", count: 0
-    end
-
-    test "a README beyond the cap is truncated with a note, and what precedes the cut still renders" do
-      user = sign_in
-      project = user.projects.create!(name: "Lamp")
-      huge = "# Firmware\n\n" + ("word " * 20_000) # ~100 KB, comfortably past the 64 KB cap
-      make_project_repo!(user, project, files: { "README.md" => huge })
-
-      get project_path(project)
-
-      assert_response :success
-      assert_select ".repo-card .markdown h1", text: "Firmware"
-      assert_select ".repo-card .readme-note", text: /Showing the first 64 KB/
-    end
-
-    # `replacing` fakes ONE instance's `capabilities` rather than switching to the s3 backend —
-    # the README still needs REAL bytes to read, and pinning s3 for one test needs the five
-    # LIBRARY_S3_* stub knobs (CLAUDE.md §13) for a fact this test is not about. `FileLayer.current`
-    # is memoised for the process, so stubbing the CURRENT instance's singleton `capabilities`
-    # affects every caller in this request exactly as a real non-local backend would, while every
-    # other read (the README's bytes) keeps hitting the real, still-share, adapter underneath.
-    test "when local_worktree? is false, the card names the reason and still renders the README" do
-      user = sign_in
-      project = user.projects.create!(name: "Lamp")
-      make_project_repo!(user, project, files: { "README.md" => "# Firmware\n" })
+      make_root_repo!(user, project)
       fake_caps = FileLayer.current.capabilities.with(local_worktree: false)
 
       replacing(FileLayer.current, :capabilities, -> { fake_caps }) { get project_path(project) }
 
       assert_response :success
       assert_select ".repo-card .repo-facts", text: /history is available where the library is a local folder/i
-      assert_select ".repo-card .markdown h1", text: "Firmware"
+    end
+
+    # A REPOSITORY IN A SUBFOLDER HAS NO CARD: its row in the Files section says "repo" and links
+    # Commits and History, and its files are tiles like any folder's.
+    test "a repository subfolder's row has repo, Commits and History, and no card" do
+      user = sign_in
+      project = user.projects.create!(name: "Lamp")
+      repo = make_project_repo!(user, project, files: { "README.md" => "# Firmware\n", "main.c" => "int main;\n" })
+
+      get project_path(project)
+
+      assert_response :success
+      assert_select ".repo-card", 0
+      assert_select ".files-row[data-folder=?]", repo.node_id do
+        assert_select ".files-row-head h3 a[href=?]", files_path(folder: repo.node_id), text: "firmware"
+        assert_select ".files-row-head .badge", text: "repo"
+        assert_select ".files-row-head a[href=?][data-turbo-prefetch=false]", repo_commit_path(repo.node_id), text: "Commits"
+        assert_select ".files-row-head a[href=?][data-turbo-prefetch=false]", repo_history_path(repo.node_id), text: "History"
+        assert_select ".grid-name", text: "main.c"
+        assert_select ".grid-name", text: "README.md"
+      end
     end
 
     # --- the project's OWN folder as the repository (stage 4, S4-1) ---------------
@@ -209,9 +176,8 @@ module Web
     test "a project whose own folder is the repository gets the card, Commits and History, and an honest caption" do
       user = sign_in
       project = user.projects.create!(name: "Lamp")
-      # A SECOND ROOT FILE beside the README: the card's README is not listed under Loose
-      # (2026-11-02, the UX audit's C3), so a root holding only a README has no Loose group and no
-      # caption to be honest in.
+      # A SECOND ROOT FILE beside the README: the README's tile carries its own note, so a root
+      # holding only a README has nothing the caption would speak for.
       root = make_root_repo!(user, project, files: { "README.md" => "# Lamp\n\nA lamp.\n", "main.c" => "int main(void) { return 0; }\n" })
 
       get project_path(project)
@@ -224,8 +190,8 @@ module Web
       assert_select ".attachments-panel .panel-head a[href=?]", repo_history_path(root.node_id), text: "History"
       assert_select "p.loose-note", text: /This folder is a git repository/
       assert_select "p.loose-note", text: /filed into their folders/, count: 0
-      assert_select ".attachment-group .grid-name", text: "main.c"
-      assert_select ".attachment-group .grid-name", text: "README.md", count: 0
+      assert_select ".files-row[data-folder=loose] .grid-name", text: "main.c"
+      assert_select ".files-row[data-folder=loose] .grid-name", text: "README.md"
     end
 
     # A PLAIN FOLDER'S README RENDERS TOO, through the same Readme reader with no git facts
@@ -249,11 +215,11 @@ module Web
       assert_select "#project-readme .repo-facts", count: 0
       assert_select ".attachments-panel .panel-head a", text: "Commits", count: 0
       assert_select "p.loose-note", text: /Loose files are filed into their folders on the next scan/
-      # THE README IS THE CARD, NOT A LOOSE FILE (2026-11-02, the UX audit's C3): it was listed under
-      # Loose beside a caption saying a README stays put. `cut.svg` is what Loose holds.
-      assert_select ".attachment-group-head", text: /Loose \(1\)/
-      assert_select ".attachment-group .grid-name", text: "cut.svg"
-      assert_select ".attachment-group .grid-name", text: "README.md", count: 0
+      # THE README IS A FILE, SO IT IS A TILE IN LOOSE, saying itself that it stays; the caption
+      # speaks for `cut.svg`, which the next scan files.
+      assert_select ".files-row[data-folder=loose] .files-row-head .mono", text: "2 files"
+      assert_select ".files-row[data-folder=loose] .grid-name", text: "cut.svg"
+      assert_select ".files-row[data-folder=loose] .attachment-tile", text: /README\.md.*A README stays at the project's root\./m
     end
   end
 end

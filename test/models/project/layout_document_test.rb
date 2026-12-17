@@ -1,83 +1,71 @@
 require "test_helper"
 
-# THE ONE GRAMMAR (2026-09-09, the page editor; spec §4). Pure arithmetic over a Layout and a
-# folder-name map — no rows, no port — so every rule here runs identically on the three legs.
+# THE ONE GRAMMAR (2026-09-09, the page editor; spec §4). Pure arithmetic over a Layout — no rows,
+# no port — so every rule here runs identically on the three legs.
 class LayoutDocumentTest < ActiveSupport::TestCase
-  MODELS = "d-models".freeze
-  FIRMWARE = "d-firmware".freeze
-  FOLDERS = [ [ FIRMWARE, true ], [ MODELS, false ] ].freeze
-  NAMES = { FIRMWARE => "firmware", MODELS => "models" }.freeze
+  def layout(overrides = nil) = Project::PanelLayout.layout_for(overrides:)
 
-  def key(id) = Project::PanelLayout.folder_key(id)
-
-  def layout(overrides = nil)
-    Project::PanelLayout.layout_for(overrides:, folders: FOLDERS)
-  end
-
-  def doc(overrides = nil) = Project::LayoutDocument.new(layout(overrides), NAMES)
+  def doc(overrides = nil) = Project::LayoutDocument.new(layout(overrides))
 
   def entry(result, key) = result.draft["panels"].find { |e| e["key"] == key }
 
   # --- the draft -----------------------------------------------------------------------------
 
-  test "the draft lists every panel in order with hidden, width, and a view only where offered" do
-    d = doc({ "hidden" => %w[tasks], "views" => { key(MODELS) => "list" },
-              "widths" => { "photos" => "full" }, "titles" => { key(MODELS) => "Prints" } }).draft
+  # A STORED `views` MAP IS IN THE OVERRIDES ON PURPOSE: a row saved while panels had views still
+  # holds one, and no entry of the draft may carry it.
+  test "the draft lists every panel in order with hidden and width, and no entry carries a view" do
+    d = doc({ "hidden" => %w[tasks], "views" => { "build_log" => "list" },
+              "widths" => { "sheets" => "full" }, "titles" => { "build_log" => "Prints" } }).draft
 
     assert_equal 1, d["layout"]
     assert_equal layout.order, d["panels"].map { |e| e["key"] }
     files = d["panels"].find { |e| e["key"] == "attachments" }
-    assert_equal({ "key" => "attachments", "hidden" => false, "width" => "half", "view" => "tiles" }, files)
-    models = d["panels"].find { |e| e["key"] == key(MODELS) }
-    assert_equal "list", models["view"]
+    assert_equal({ "key" => "attachments", "hidden" => false, "width" => "full" }, files)
+    models = d["panels"].find { |e| e["key"] == "build_log" }
+    assert d["panels"].none? { |e| e.key?("view") }, "no entry carries a view"
     assert_equal "Prints", models["title"]
     refute models.key?("intro"), "an unset intro is absent, not nil"
     tasks = d["panels"].find { |e| e["key"] == "tasks" }
     assert tasks["hidden"]
-    refute tasks.key?("view"), "Tasks offers no view, so the draft carries none"
-    assert_equal "full", d["panels"].find { |e| e["key"] == "photos" }["width"], "the stored width, the opposite of the default"
+    assert_equal "full", d["panels"].find { |e| e["key"] == "sheets" }["width"], "the stored width, the opposite of the default"
   end
 
   # --- export ----------------------------------------------------------------------------------
 
-  test "to_yaml names folders by name, writes width always, view where offered, title/intro/hidden when set" do
-    text = doc({ "hidden" => %w[wiring], "views" => { key(MODELS) => "list" },
-                 "titles" => { key(MODELS) => "Prints" },
-                 "intros" => { key(MODELS) => "Everything you need to print: sliced." } }).to_yaml(project_name: "Desk Lamp")
+  test "to_yaml writes width always, title/intro/hidden when set, and never a view" do
+    text = doc({ "hidden" => %w[wiring], "views" => { "build_log" => "list" },
+                 "titles" => { "build_log" => "Prints" },
+                 "intros" => { "build_log" => "Everything you need to print: sliced." } }).to_yaml(project_name: "Desk Lamp")
 
     assert text.start_with?("# Desk Lamp, page layout."), text.lines.first
     assert_includes text, "layout: 1\n"
-    assert_includes text, "- panel: attachments\n  width: half\n  view: tiles\n"
+    assert_includes text, "- panel: attachments\n  width: full\n"
+    refute_includes text, "view:"
     # The QUOTE STYLE is Psych's to choose (single today; a version bump could pick double), so
     # the structural pin is the entry shape and the durable guard is the round trip below.
-    assert_match(/- folder: models\n  title: Prints\n  intro: .Everything you need to print: sliced\..\n  width: half\n  view: list\n/, text)
+    assert_match(/- panel: build_log\n  title: Prints\n  intro: .Everything you need to print: sliced\..\n  width: half\n/, text)
     assert_includes text, "- panel: wiring\n  width: half\n  hidden: true\n"
     assert_includes text, "- panel: tasks\n  width: half\n"
-    refute_includes text, "d-models", "a node id never appears in the shareable form"
     refute_includes text, "hidden: false"
   end
 
-  # TOTAL LIKE THE LAYOUT (found in review): the names map and the layout are built from one
-  # listing in production, but the export must not be the one path that raises when they differ.
-  test "to_yaml leaves out a folder it has no name for rather than raising" do
-    d = Project::LayoutDocument.new(layout, { FIRMWARE => "firmware" })
+  # A FOLDER IS A ROW OF FILES, NOT A PANEL: a column still naming one (saved while folders were
+  # panels) drops it on the read, so the export never writes a folder entry.
+  test "to_yaml writes no folder entry, from a column that still names one" do
+    text = doc({ "order" => [ "attachments", "folder:d-models", "tasks" ], "titles" => { "folder:d-models" => "Prints" } })
+             .to_yaml(project_name: "Lamp")
 
-    text = d.to_yaml(project_name: "Lamp")
-
-    assert_includes text, "- folder: firmware\n"
-    # THE FOLDER ENTRY, NOT THE WORD: since 2026-10-21 `models` is also a fixed PANEL key
-    # (`- panel: models`), so a bare "models" substring no longer says anything about this folder.
-    refute_includes text, "folder: models"
-    refute_includes text, MODELS
-    assert d.parse(text).ok?, "what it exports it can read back"
+    refute_includes text, "folder"
+    refute_includes text, "Prints"
+    assert_includes text, "- panel: attachments\n  width: full\n- panel: tasks\n"
   end
 
   test "export then parse is the identity on a layout with every attribute set" do
-    d = doc({ "order" => [ "attachments", key(MODELS), "photos", "tasks", "build_log", key(FIRMWARE) ] + %w[schematics bom wiring releases sheets publish],
-              "hidden" => %w[wiring sheets], "views" => { key(MODELS) => "list", "attachments" => "list" },
-              "widths" => { "tasks" => "full", "photos" => "half" },
-              "titles" => { key(MODELS) => "Prints", "tasks" => "To do" },
-              "intros" => { key(MODELS) => "Sliced for 0.2 mm." } })
+    d = doc({ "order" => %w[attachments releases calculations tasks build_log readme bom wiring sheets publish],
+              "hidden" => %w[wiring sheets], "views" => { "releases" => "list", "attachments" => "list" },
+              "widths" => { "tasks" => "full", "calculations" => "half", "attachments" => "half" },
+              "titles" => { "releases" => "Prints", "tasks" => "To do" },
+              "intros" => { "releases" => "Sliced for 0.2 mm." } })
 
     result = d.parse(d.to_yaml(project_name: "Lamp"))
 
@@ -101,14 +89,6 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     assert_equal "bom", result.draft["panels"].first["key"]
   end
 
-  test "parse: a folder is looked up by name and becomes its key" do
-    result = doc.parse("layout: 1\npanels:\n  - folder: models\n    title: Prints\n")
-
-    assert result.ok?, result.errors.inspect
-    assert_equal key(MODELS), result.draft["panels"].first["key"]
-    assert_equal "Prints", entry(result, key(MODELS))["title"]
-  end
-
   test "parse: listed entries take the order given, unlisted panels follow in their current relative order" do
     result = doc.parse("layout: 1\npanels:\n  - panel: tasks\n  - panel: bom\n")
 
@@ -128,13 +108,18 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     assert_equal "half", entry(result, "tasks")["width"]
   end
 
-  test "parse: a folder this project lacks is skipped with a note, and the rest applies" do
-    result = doc.parse("layout: 1\npanels:\n  - folder: enclosure\n    width: half\n  - panel: tasks\n    width: full\n")
+  # FOLDERS LEFT THE LAYOUT: they are rows of the Files section. Layout text this app once exported
+  # carries `- folder:` entries, so each is skipped with one note however many there are, and every
+  # other entry applies, by RETIRED_PANELS' rule. Nothing about a folder entry is read.
+  test "pasted layout text holding a folder applies, notes it once, and the rest applies" do
+    result = doc.parse("layout: 1\npanels:\n  - folder: laser\n    width: full\n    hidden: true\n" \
+                       "  - panel: tasks\n    width: full\n  - folder: enclosure\n    view: list\n")
 
-    assert result.ok?
-    assert_equal [ "This project has no folder named “enclosure”; that entry was skipped." ], result.notes
+    assert result.ok?, result.errors.inspect
+    assert_equal [ "Folders are rows in Files now; that entry was skipped." ], result.notes
+    assert_equal "tasks", result.draft["panels"].first["key"]
     assert_equal "full", entry(result, "tasks")["width"]
-    assert_equal layout.order.size, result.draft["panels"].size
+    assert_equal layout.order.size, result.draft["panels"].size, "nothing added, nothing lost"
   end
 
   test "parse: hidden on an always-shown panel is ignored with a note" do
@@ -170,18 +155,13 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     cases = {
       "layout: 1\npanels:\n  - panel: tsaks\n"                          => /Entry 1: unknown panel “tsaks”/,
       "layout: 1\npanels:\n  - panel: tasks\n    hiden: true\n"         => /Entry 1: unknown attribute “hiden”/,
-      # BOTH DISCRIMINATOR MESSAGES NAME ALL THREE: one condition, one answer — a message per pair
-      # would be the shape §14a forbids, and "neither `panel` nor `folder`" would send a reader
-      # looking for the third.
-      "layout: 1\npanels:\n  - panel: tasks\n    folder: models\n"      => /Entry 1 names more than one of `panel`, `folder` and `tab`/,
-      "layout: 1\npanels:\n  - panel: photos\n    view: list\n"         => /Entry 1: Photos has no view/,
-      "layout: 1\npanels:\n  - panel: attachments\n    view: browser\n" => /Entry 1: Files does not offer the browser view/,
+      "layout: 1\npanels:\n  - panel: tasks\n    tab: Build\n"          => /Entry 1 names both `panel` and `tab`/,
       "layout: 1\npanels:\n  - panel: tasks\n    width: wide\n"         => /Entry 1: width must be full or half/,
       "layout: 1\npanels:\n  - panel: tasks\n    title: #{'x' * 61}\n"  => /Entry 1: the title is over 60 characters/,
       "layout: 1\npanels:\n  - panel: tasks\n    intro: #{'x' * 201}\n" => /Entry 1: the intro is over 200 characters/,
       "layout: 1\npanels:\n  - panel: tasks\n    hidden: yes please\n"  => /Entry 1: hidden must be true or false/,
       "layout: 1\npanels:\n  - tasks\n"                                 => /Entry 1 is not a mapping/,
-      "layout: 1\npanels:\n  - width: full\n"                           => /Entry 1 names none of `panel`, `folder` or `tab`/,
+      "layout: 1\npanels:\n  - width: full\n"                           => /Entry 1 names neither `panel` nor `tab`/,
       "layout: 1\npanels:\n  - panel: tasks\n  - panel: tasks\n"        => /Entry 2 names To-dos a second time/,
       "layout: 2\npanels: []\n"                                         => /newer than this server/,
       "layout: 2.0\npanels: []\n"                                       => /newer than this server/,
@@ -209,10 +189,12 @@ class LayoutDocumentTest < ActiveSupport::TestCase
 
   # --- from_draft: the browser's document ------------------------------------------------------
 
-  test "from_draft validates like parse and drops a folder key that is no longer in the vocabulary, with a note" do
+  test "from_draft validates like parse, and a draft holding a folder key saves with the note" do
     result = doc.from_draft("layout" => 1, "panels" => [
       { "key" => "tasks", "hidden" => true, "width" => "full" },
-      { "key" => key("d-vanished"), "hidden" => false, "width" => "full" },
+      # An editor opened while folders were panels may still post one.
+      { "key" => "folder:d-laser", "hidden" => false, "width" => "full" },
+      # A `view` from a draft is accepted and ignored, never refused (RETIRED_ATTRIBUTES).
       { "key" => "attachments", "hidden" => true, "width" => "full", "view" => "list", "title" => "Stuff" }
     ])
 
@@ -220,8 +202,11 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     assert_equal %w[tasks attachments], result.draft["panels"].map { |e| e["key"] }.first(2)
     assert entry(result, "tasks")["hidden"]
     refute entry(result, "attachments")["hidden"]
-    assert_equal "list", entry(result, "attachments")["view"]
-    assert_includes result.notes, "A folder changed on disk while you were editing; its panel keeps its defaults."
+    refute entry(result, "attachments").key?("view"), "the draft's view is ignored"
+    assert_equal "Stuff", entry(result, "attachments")["title"], "and the rest of its entry applies"
+    refute_includes result.notes, Project::LayoutDocument::RETIRED_ATTRIBUTES.fetch("view"), "a draft's view says nothing"
+    assert_includes result.notes, "Folders are rows in Files now; that entry was skipped."
+    refute_includes result.draft["panels"].map { |e| e["key"] }, "folder:d-laser"
     assert_includes result.notes, "Files is always shown; `hidden` was ignored."
   end
 
@@ -233,11 +218,11 @@ class LayoutDocumentTest < ActiveSupport::TestCase
 
   # --- the column ----------------------------------------------------------------------------
 
-  test "column writes the six maps the layout reads back, and only the set values" do
+  test "column writes the five maps the layout reads back, and only the set values" do
     result = doc.parse(<<~YAML)
       layout: 1
       panels:
-        - folder: models
+        - panel: build_log
           title: Prints
           intro: Sliced.
           view: list
@@ -247,16 +232,42 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     column = doc.column(result.draft)
 
     assert_equal layout.order.size, column["order"].size
-    assert_equal [ key(MODELS), "tasks" ], column["order"].first(2)
+    assert_equal %w[build_log tasks], column["order"].first(2)
     assert_equal %w[tasks], column["hidden"]
-    assert_equal "list", column["views"][key(MODELS)]
-    assert_equal({ key(MODELS) => "Prints" }, column["titles"])
-    assert_equal({ key(MODELS) => "Sliced." }, column["intros"])
-    assert_equal "half", column["widths"][key(MODELS)]
+    assert_equal %w[hidden intros order titles widths], column.keys.sort, "no `views` map, a pasted view included"
+    assert_equal({ "build_log" => "Prints" }, column["titles"])
+    assert_equal({ "build_log" => "Sliced." }, column["intros"])
+    assert_equal "half", column["widths"]["build_log"]
+    assert_equal "full", column["widths"]["attachments"]
     assert_equal "half", column["widths"]["tasks"]
 
-    round = Project::PanelLayout.layout_for(overrides: column, folders: FOLDERS)
-    assert_equal result.draft, Project::LayoutDocument.new(round, NAMES).draft, "the column reads back as the same draft"
+    round = Project::PanelLayout.layout_for(overrides: column)
+    assert_equal result.draft, Project::LayoutDocument.new(round).draft, "the column reads back as the same draft"
+  end
+
+  # --- a retired attribute: view ------------------------------------------------------------------
+  #
+  # Layout text this app once exported carries `view:` on its entries. Text naming one
+  # still applies: the setting is skipped with one note however many entries carry it, and every
+  # other attribute on those entries applies. RETIRED_PAGE_KEYS' rule, for an entry attribute.
+  test "layout text with view on its entries applies, skipping each view with one note" do
+    result = doc.parse(<<~YAML)
+      layout: 1
+      panels:
+        - panel: attachments
+          view: list
+        - panel: build_log
+          view: browser
+          width: full
+        - panel: sheets
+          view: tiles
+    YAML
+
+    assert result.ok?, result.errors.inspect
+    assert_equal [ "Panels have no views now; that setting was skipped." ], result.notes
+    assert_equal "full", entry(result, "build_log")["width"], "the entry's other attributes apply"
+    assert result.draft["panels"].none? { |e| e.key?("view") }, "no view reaches the draft"
+    refute doc.column(result.draft).key?("views"), "and none reaches Save"
   end
 
   # --- the page (2026-09-09; spec §5) ----------------------------------------------------------
@@ -266,7 +277,7 @@ class LayoutDocumentTest < ActiveSupport::TestCase
   IMAGES = { IMG_SIDE => "photos/side.jpg", IMG_FRONT => "photos/lamp-front.jpg" }.freeze
 
   def pdoc(overrides = nil, page: { "cover" => IMG_FRONT })
-    Project::LayoutDocument.new(layout(overrides), NAMES, images: IMAGES, page:)
+    Project::LayoutDocument.new(layout(overrides), images: IMAGES, page:)
   end
 
   test "the draft carries the page, and no panel entry carries a kind" do
@@ -384,6 +395,44 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     refute_includes result.draft["panels"].map { |e| e["key"] }, "block:aaaaaaaaaaaa"
   end
 
+  # --- retired panels: Photos, 3D models, Schematics ---------------------------------------------
+  #
+  # The three panels left the page, and layout text this app once exported names them. Text naming
+  # one still applies: each entry is skipped with its panel's note, said once however many entries
+  # name it, and the panels around it keep their order. RETIRED_PANELS' rule, as for `publish`.
+  test "layout text naming photos between two panels applies, notes it once, and keeps both panels in order" do
+    text = <<~YAML
+      layout: 1
+      panels:
+        - panel: tasks
+        - panel: photos
+          width: full
+        - panel: build_log
+        - panel: photos
+        - panel: schematics
+    YAML
+    result = doc.parse(text)
+
+    assert result.ok?, result.errors.inspect
+    assert_equal [ "The Photos panel was removed; that entry was skipped.",
+                   "The Schematics panel was removed; that entry was skipped." ], result.notes
+    keys = result.draft["panels"].map { |e| e["key"] }
+    assert_equal %w[tasks build_log], keys.first(2)
+    assert_empty keys & %w[photos schematics]
+    assert_equal doc.draft["panels"].size, keys.size, "nothing added, nothing lost"
+  end
+
+  test "a draft from an editor opened before the 3D models panel left saves without it, with the note" do
+    result = doc.from_draft("layout" => 1, "panels" => [
+      { "key" => "models", "hidden" => false, "width" => "half" },
+      { "key" => "tasks", "hidden" => false, "width" => "half" } ])
+
+    assert result.ok?, result.errors.inspect
+    assert_equal [ "The 3D models panel was removed; that entry was skipped." ], result.notes
+    assert_equal "tasks", result.draft["panels"].first["key"]
+    refute_includes result.draft["panels"].map { |e| e["key"] }, "models"
+  end
+
   # --- tabs (2026-09-09; spec §4) --------------------------------------------------------------
 
   TAB_A = "3f9a1b2c4d5e".freeze
@@ -391,7 +440,7 @@ class LayoutDocumentTest < ActiveSupport::TestCase
   def tk(hex) = Project::PanelLayout.tab_key(hex)
 
   def tabbed
-    doc({ "order" => [ "attachments", "photos", tk(TAB_A), "build_log", "tasks", tk(TAB_B), key(MODELS), "publish" ],
+    doc({ "order" => [ "attachments", "sheets", tk(TAB_A), "build_log", "tasks", tk(TAB_B), "releases", "publish" ],
           "titles" => { tk(TAB_A) => "Build", tk(TAB_B) => "Downloads" } })
   end
 
@@ -403,8 +452,8 @@ class LayoutDocumentTest < ActiveSupport::TestCase
                  d["panels"].find { |e| e["key"] == tk(TAB_A) })
 
     text = tabbed.to_yaml(project_name: "Lamp")
-    assert_includes text, "- panel: photos\n  width: half\n- tab: Build\n  id: #{TAB_A}\n- panel: build_log\n"
-    assert_includes text, "- tab: Downloads\n  id: #{TAB_B}\n- folder: models\n"
+    assert_includes text, "- panel: sheets\n  width: half\n- tab: Build\n  id: #{TAB_A}\n- panel: build_log\n"
+    assert_includes text, "- tab: Downloads\n  id: #{TAB_B}\n- panel: releases\n"
     # A TAB ENTRY IS `tab` AND `id` AND NOTHING ELSE, `id:` skipped so the check reaches the line
     # after it — the plan's `- tab: .*\n  (width|hidden):` could only ever see an attribute
     # written BEFORE the id, which is not where one would appear.
@@ -412,14 +461,14 @@ class LayoutDocumentTest < ActiveSupport::TestCase
   end
 
   test "Apply renames by id, matches by name ignoring case, and creates otherwise" do
-    r = tabbed.parse("layout: 1\npanels:\n  - tab: Building\n    id: #{TAB_A}\n  - panel: build_log\n  - tab: DOWNLOADS\n  - tab: Photos\n  - panel: photos\n")
+    r = tabbed.parse("layout: 1\npanels:\n  - tab: Building\n    id: #{TAB_A}\n  - panel: build_log\n  - tab: DOWNLOADS\n  - tab: Photos\n  - panel: sheets\n")
     assert r.ok?, r.errors.inspect
     keys = r.draft["panels"].map { |e| e["key"] }
     assert_equal "Building", entry(r, tk(TAB_A))["name"], "a known id renames"
     assert_equal "DOWNLOADS", entry(r, tk(TAB_B))["name"], "the same name in another case is the same tab, renamed as written"
     created = r.draft["panels"].find { |e| e["kind"] == "tab" && e["key"].start_with?("tab:new-") }
     assert_equal "Photos", created["name"]
-    assert_equal [ tk(TAB_A), "build_log", tk(TAB_B), created["key"], "photos" ], keys.first(5)
+    assert_equal [ tk(TAB_A), "build_log", tk(TAB_B), created["key"], "sheets" ], keys.first(5)
     refute_includes keys, "publish"
   end
 
@@ -465,19 +514,18 @@ class LayoutDocumentTest < ActiveSupport::TestCase
     r = tabbed.parse("layout: 1\npanels:\n  - panel: tasks\n")
     col = tabbed.column(r.draft)
     # NARROWED FROM THE PLAN, which spelled the whole order out as eight keys: this layout also
-    # carries the firmware folder and every other fixed panel, so the true claim is that the one
+    # carries every other fixed panel, so the true claim is that the one
     # listed entry leads and everything else — the separators included — keeps its place.
     assert_equal "tasks", col["order"].first
     refute_includes col["order"], "publish"
-    assert_equal [ "photos", tk(TAB_A), "build_log", tk(TAB_B), key(MODELS) ],
-                 col["order"][col["order"].index("photos"), 5],
+    assert_equal [ "sheets", tk(TAB_A), "build_log", tk(TAB_B), "releases" ],
+                 col["order"][col["order"].index("sheets"), 5],
                  "only Tasks moved; it left from between build_log and the second tab"
     assert_equal [ "tasks", *(tabbed.draft["panels"].map { |e| e["key"] } - %w[tasks]) ], col["order"]
 
     assert_equal({ tk(TAB_A) => "Build", tk(TAB_B) => "Downloads" }, col["titles"].slice(tk(TAB_A), tk(TAB_B)))
     refute col["widths"].key?(tk(TAB_A)), "a tab has no width; `widths` must be built from the entries that do"
     refute_includes col["hidden"], tk(TAB_A), "a tab cannot be hidden"
-    refute col["views"].key?(tk(TAB_A)), "a tab has no view"
     refute col["intros"].key?(tk(TAB_A)), "a tab has no intro"
   end
 

@@ -93,8 +93,8 @@ failing `EXT_RE`).
 
 The renderer is KiCanvas in the browser (vendored, `vendor/javascript/kicanvas.js`) — the one preview
 kind with no `Previews` renderer behind it, by design (KiCad rendering on the server is out of
-scope). `FilesHelper#kicad?` reads `FilesController::KICANVAS_EXTS`, never a second copy, so
-`projects/_schematics.html.erb` and `preview_kind`'s `:kicanvas` branch name the same formats.
+scope). `FilePreview::KICANVAS_EXTS` is the one list of its formats; `preview_kind`'s `:kicanvas`
+branch reads it, and `FilesController::KICANVAS_EXTS` is the same object, never a second copy.
 
 **A `controls="basic"` embed makes Chrome fetch `<page dir>/$$:0:$$` once, and that is upstream's
 bug, not the page's** (`tinkerex#252`). KiCanvas's `html` tagged template puts a `$$:<i>:$$`
@@ -876,8 +876,8 @@ truncation banner and the pager count rows the page never renders.
 ## Version stacks are a DISPLAY grouping, computed on every read
 
 `Node::VersionStacks` groups a folder's versions, backups and copies of one part into one figure; its
-header holds the rule and `version_stacks_test.rb` pins it. The Library's rows and tiles, a project's
-Files and folder panels, and Search's Files group draw it. Six things not to undo:
+header holds the rule and `version_stacks_test.rb` pins it. The Library's rows and tiles, the rows of
+a project's Files section, and Search's Files group draw it. Six things not to undo:
 
 - **Nothing about a stack is stored but a pull-out.** A stack is recomputed from `nodes` on every
   read, so a rename regroups at once and `nodes` gains no column; `StackExclusion` is keyed by
@@ -890,8 +890,10 @@ Files and folder panels, and Search's Files group draw it. Six things not to und
 - **Constant in N, on all three pages** (`page_query_budget_test.rb`'s three stacked probes): the
   members a paged folder left out are ONE query (`Library::Listing#rows_beyond_page`), and every per-row read
   (stat_all, thumbnails, notes, addon origins) is asked about the page's rows and those members in the
-  same one call. The project page groups the listing's rows in memory and asks one query for the
-  pull-outs (`Node::VersionStacks.for_records`); Search's Files group is five queries.
+  same one call. The project page groups the Files section's rows and the backups in memory and asks
+  one query for the pull-outs (`Node::VersionStacks.for_records`); Search's Files group is five
+  queries. On the project page a stack is one figure of its row, and counts as one of the five a
+  row shows before "Show all" (`ProjectsHelper#stack_figures`).
 - **A stack opens in place.** Its row's name or its figure is a BUTTON (`stack_controller.js`), never
   a link and never a selection item: its members are drawn, hidden, beside it, each the row or card a
   file standing alone would be, so Details, the file menu, the poll and the row actions keep working
@@ -901,14 +903,15 @@ Files and folder panels, and Search's Files group draw it. Six things not to und
   Settings (`SettingsController#update`) and read directly by the Library and Search. A project's own
   choice is `projects.stack_versions`, NULLABLE: NULL follows the account, and the Edit page's "Use my
   default" posts blank to mean it. `Project#stacking?` resolves the two — never `stack_versions?`,
-  ActiveRecord's query method, which reads NULL as false — and a panel asks only `Layout#stacked?`, so
-  no panel reads either column. There is no per-panel switch, `panels` key, checkbox or cookie: a
-  stored per-panel key is ignored and dropped by the next layout write, and `?stacks=` is inert. A
-  switch on one page would be two answers to one question.
-- **A backup that stacks leaves the Backups group.** The project page diverts LightBurn and MillMage
-  rescue copies into the Files panel's Backups group; in a stacking panel a backup that stacks with a
-  file beside it is drawn in that stack instead, and one that stacks with nothing stays in Backups
-  (`Project::Hub#stacks`). A file draws once.
+  ActiveRecord's query method, which reads NULL as false — and the project page asks it once, in
+  `Project::Hub#stacks`; the layout carries no stacking flag. There is no per-panel or per-row
+  switch, `panels` key, checkbox or cookie: a stored per-panel key is ignored and dropped by the next
+  layout write, and `?stacks=` is inert. A switch on one page would be two answers to one question.
+- **A backup that stacks leaves the Backups row.** The project page diverts LightBurn and MillMage
+  rescue copies into the Files section's closed Backups row; when the project stacks, a backup that
+  stacks with a file beside it is drawn in that stack, in its folder's row
+  (`ProjectsHelper#stack_figures`, over the row's `dir_ids`), and one that stacks with nothing stays
+  in Backups (`Project::Hub#stacks`). A file draws once.
 
 ## The inspector is ONE node's frame, and it must stay that
 
@@ -945,25 +948,17 @@ partials the file page renders, so the two cannot drift. Six rules:
     a model is not a file in the listing, so nothing in it goes through `with_selection` and it never
     opens this frame (`model_strip_test.rb` asserts no `data-selection-target` inside it).
   - **Recent and the project hub have no inspector, so their file tiles are never selection items**:
-    neither page mounts a `selection` controller. **Their tiles and list rows link `file_path` and
+    neither page mounts a `selection` controller. **Their tiles link `file_path` and
     open the file on a click, and in a new tab on a double-click** (the owner's choice); do not route
     them back through the Library. Their file menu's Details is the one door there: nothing on those
     pages cancels `filemenu:details`, so the entry follows `file_menu_data`'s `details_url`, the
     file's own folder with `?selected=` (a root file's carries no folder).
   - **Every link to a file page on a signed-in page opts in through `FilesHelper#file_open_data`** —
     tiles, list names, photos, the hero, BOM part names, search results, the
-    connections panel, the repo browser (`lib/file_chooser.js`) — **except rendered Markdown (a README
+    connections panel — **except rendered Markdown (a README
     card, a Markdown file's own Rendered view) and a `.btn` action**, and that is the
     whole exclusion list. `template_hygiene_test.rb`'s fileopen sweep goes red on any other file-page
-    link in `pages` that lacks it; never widen its two exclusions. It reads server HTML, so the repo
-    browser's JS-built rows are pinned in `repo_browser_test.rb`.
-  - **A browsed row's right-click menu rides the listing.** The server renders no cell there, so
-    `GET /library/children?menu=1` hands each entry `file_menu_data` or `folder_menu_data`
-    (`LibraryChildrenController#row_menus`), spelled as attribute names with every nil dropped, and
-    `lib/file_chooser.js#wire` sets each pair on the row. Three things not to undo: the payload is the
-    helper's, never a second hash written in the controller or a URL assembled in the module; `action`
-    is appended to the row's own, never written over it, or a click stops opening the file; and only
-    browse mode asks, so the chooser's picking modes still get three keys per entry.
+    link in `pages` that lacks it; never widen its two exclusions.
 
 **`PHOTO_EXTS` is a DISPLAY subset of the image role, not a second vocabulary.** `jpg jpeg heic heif`
 — what a camera writes — get `.thumb.photo` (cropped to fill, on `--photo-stage`); PNG, GIF, WebP,

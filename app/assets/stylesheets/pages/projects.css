@@ -21,9 +21,6 @@
   .composer-page { max-width: 720px; }
   /* --- Index --- */
   .projects-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
-  /* THE MODELS PANEL (2026-10-21): a model card with its Detach under it, centred. */
-  .models-panel .project-model { display: flex; flex-direction: column; gap: 6px; }
-  .models-panel .project-model > form { align-self: center; }
   /* Deliberately NOT `align-items: center` here: `.project-card` is a flex item of `.project-tile`
      with no explicit width, so `align-items: center` sizes it to shrink-to-fit (its content's own
      width) instead of stretching it — which starves `.project-card .thumb`'s `width: 100%` down to
@@ -91,9 +88,6 @@
   .project-head .project-hero-thumb .thumb { width: 100%; height: 100%; }
   .project-head .project-hero-name { display: none; }
   @media (max-width: 719px) { .project-head .project-hero { width: 64px; height: 64px; } }
-  /* --- Photos (stage 4, S4-1): the public gallery's grid, on the private page, full width. --- */
-  .project-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
-  .project-photos .thumb { width: 100%; height: 110px; }
   /* `min-width: 0` ON THE ITEMS IS AN OVERFLOW FIX, NOT TIDINESS. A grid item's automatic minimum
      size is its content's MIN-CONTENT width, so one descendant that cannot wrap sets the width of
      the whole column — and `1fr` does not stop it, because `1fr` is `minmax(auto, 1fr)`. The
@@ -109,10 +103,6 @@
      ::Layout#width_for) rather than this sheet naming three panel classes. `.panel` stays in the
      rule for the public page's repo cards, which render outside a slot. */
   .project-panels > .panel, .project-panels > .panel-slot { min-width: 0; }
-  /* A SHELF GROUP'S HEADING (2026-10-20, ProjectsHelper#panels_with_group_heads) spans the grid
-     above its panels, on one column and two. It is `.group-head`, the component, qualified by its
-     place in the grid; masonry_controller.js spans it like any other child. */
-  .project-panels > .shelf-group-head { grid-column: 1 / -1; margin: 8px 0 0; }
   @media (min-width: 900px) {
     .project-panels { grid-template-columns: 1fr 1fr; }
     .project-panels > .panel-slot.panel--full { grid-column: 1 / -1; }
@@ -128,51 +118,20 @@
     .project-panels.masonry { grid-auto-rows: 1px; row-gap: 0; align-items: start; }
   }
 
-  /* --- Folder panels (2026-09-08): one per depth-one subfolder of the project's folder, each with
-     its own view. Full width by default — Project::PanelLayout.default_width, since the page editor.
-
-     THE VIEW TOGGLE IS THREE `button_to` FORMS, NOT LINKS, because choosing a view is a WRITE now.
-     Two consequences the component sheet cannot know about: each button arrives wrapped in its own
-     <form>, so the forms are `display: contents` to put the buttons back in `.view-toggle`'s flex
-     row; and `.view-toggle .toggle + .toggle`'s divider can never match, because the buttons are
-     not siblings in the DOM whatever their boxes do — the divider is redrawn on the FORM's
-     adjacency instead. The <button>'s own UA border and background are reset in components.css on
-     `.view-toggle .toggle` itself, NOT here: across cascade LAYERS specificity is never consulted
-     and `pages` is declared after `components`, so a reset in this sheet flattened the active and
-     hover fills whatever its selector (found in review). */
-  .project-panels .view-toggle form.button_to { display: contents; }
-  .project-panels .view-toggle form.button_to + form.button_to button { border-left: 1px solid var(--line); }
-  .folder-panel .panel-path { font-size: 12px; margin-left: 8px; }
-  /* Quiet (S4-1): the heading, the badge and one sentence on one line. `.panel--quiet` already
-     zeroes the head's margin and hides the `.mono.muted` count; the sentence needs its own. */
-  .folder-panel.panel--quiet > p { margin: 0; }
-  /* Quiet (2026-10-21), as Tasks is: an empty Models panel is its heading, Add model and "No models
-     yet." on one line, so its sentence needs the same reset. */
-  .models-panel.panel--quiet > p { margin: 0; }
-
-  /* --- Files panel: 96px tiles, Detach in the corner on hover --- */
+  /* --- The Files section: its head, the tile, and the Backups row's group --- */
   .attachments-panel .panel-path { font-size: 12px; margin-left: 8px; }
-  /* "Recently changed" (slice 6): the newest files anywhere under the folder, above the root's own
-     groups, in the same tile grid. The heading is a caption, smaller than a group's summary. */
-  .recent-files { margin: 0 0 16px; }
-  .recent-files-head { margin: 0 0 8px; font: 600 11px/16px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
   .attachments-grid, .entry-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
   .attachment-tile { position: relative; display: flex; flex-direction: column; gap: 4px; }
   .attachment-tile .thumb { width: 100%; height: 96px; }
   .attachment-tile .grid-name { font-size: 12px; }
-  /* --- VERSION STACKS IN A PANEL (2026-11-19). A stack card is the `.stack` component on a button
+  /* --- VERSION STACKS IN A FILES ROW (2026-11-19). A stack card is the `.stack` component on a button
      the size of a tile; its opened panel spans the grid and holds the members as tiles of their own,
-     each with its role and Pull out. In a list a stack is one row whose name opens its members,
-     indented beneath it. Whether a panel stacks is the project's setting (Project#stacking?),
-     not a switch on the panel. --- */
+     each with its role and Pull out. Whether the section stacks is the project's setting
+     (Project#stacking?). --- */
   .attachment-tile .stack-toggle { width: 100%; }
   .attachment-tile .stack-toggle .grid-sub { font-size: 11px; overflow-wrap: anywhere; }
   .attachment-tile .stack-role { display: block; margin-top: 2px; }
   .attachment-tile .stack-pull-out-form, .attachment-tile .stack-put-back-form { margin: 2px 0 0; }
-  .project-files tr.stack-row.is-open, .project-files tr.stack-member { background: var(--raised); }
-  .project-files tr.stack-member td.col-name { padding-left: 24px; }
-  .project-files .stack-role, .project-files .stack-pull-out-form, .project-files .stack-put-back-form { margin-left: var(--space-2); }
-  .project-files .stack-pull-out-form, .project-files .stack-put-back-form { display: inline; }
   .entry-photo .thumb { width: 100%; height: 80px; }
   .attachment-group { margin-bottom: 16px; }
   .attachment-group:last-child { margin-bottom: 0; }
@@ -180,35 +139,34 @@
      `list-style` is left alone deliberately — the marker IS the affordance that says "this opens". */
   .attachment-group details[open] > .attachment-group-head { margin-bottom: 8px; }
   .attachments-missing { font-size: 12px; margin: 4px 0 0; }
+
+  /* --- THE FILES SECTION'S ROWS (Project::FilesSection): Loose, then one row per subfolder, each its
+     five newest files as tiles and the rest behind a native `details`. The maker's page and the
+     visitor's draw the same markup, and every page sheet loads on every page, so the rules live
+     here once (public/projects/_files_row). The summary's two labels swap on `[open]`, so the
+     control reads "Show all" closed and "Show fewer" open with no script. The tile is the shared
+     `.grid-card` with the shared `.thumb`; only its size is the row's. --- */
+  .files-row { margin: 0 0 var(--space-4); }
+  .files-row:last-child { margin-bottom: 0; }
+  .files-row-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 var(--space-2); }
+  .files-row-head h3 { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .files-row-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; }
+  .files-row-tiles .thumb { width: 100%; height: 112px; }
+  .files-row-tiles .grid-name { font-size: 12px; }
+  .files-row-tiles .grid-sub { overflow-wrap: anywhere; }
+  .files-row-more { margin-top: var(--space-2); }
+  .files-row-more > summary { display: inline-block; cursor: pointer; font-size: 12px; color: var(--fg); }
+  .files-row-more[open] > summary { margin-bottom: var(--space-2); }
+  .files-row-more[open] .files-row-show, .files-row-more:not([open]) .files-row-hide { display: none; }
+  .files-row-cut { margin: var(--space-2) 0 0; font-size: 12px; }
+  .files-row-empty { margin: 0; font-size: 12px; }
   .photo-attach { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; font-size: 12px; }
 
-  /* CLICK-THROUGH PANELS (2026-11-24; projects/_folder_panel): a folder panel shows one folder at a
-     time. The frame is a box like the section it holds, so the editor's slot body squares the
-     section's top corners through it as it does for a bare panel. A folder tile is a file tile's
-     shape with the Library's folder glyph, its subtree count under the name; the path bar sits above
-     the contents, every part but the last a link back up. `.panel` and `.badge` are qualified here,
-     never redeclared (design-system rule 3). */
-  .panel-frame { display: block; }
-  .panel-slot-body > .panel-frame > .panel { border-top-left-radius: 0; border-top-right-radius: 0; }
-  .folder-tile { position: relative; display: flex; flex-direction: column; gap: 4px; }
-  .folder-tile .thumb { width: 100%; height: 96px; }
-  .folder-tile .grid-name { font-size: 12px; }
-  .folder-tile-count { font-size: 11px; }
-  .folder-tile-count .badge { margin-left: 4px; }
-  .folder-path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 var(--space-3); font-size: 13px; overflow-wrap: anywhere; }
-  .folder-path-sep { color: var(--fg-muted); }
-  .folder-path-here { font-weight: 600; }
   /* The note under Loose reads as a caption, not another section. */
   .loose-note { font-size: 12px; margin: -8px 0 16px; }
-  /* A row's one-line fact about itself (projects/_attachment_group's `notes`: "design/x.svg already
-     exists — rename one to file it"), under the tile's name or the list row's. */
+  /* A tile's one-line fact about itself (projects/_file_tile's `notes`: "design/x.svg already
+     exists — rename one to file it"), under the tile's name. */
   .tile-note { margin: 0; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
-  .project-files .row-note { display: block; font-size: 11px; overflow-wrap: anywhere; }
-  .project-files .col-actions { text-align: right; }
-  .project-files .col-actions form { display: inline; margin: 0 0 0 6px; }
-  /* The repository browser's host (projects/_repo_browser, filebrowser_controller.js). The panel
-     itself is `.filechooser--inline` from components.css — this only spaces it under the card. */
-  .repo-browser { margin-top: 8px; }
 
   /* --- Repository card (stage 3, S3-2): the README rendered, the latest commit, the current tag,
      at the top of a repo section, before its files. The tag badges and the Commits/History links
@@ -237,12 +195,6 @@
   .markdown pre { padding: 8px 10px; border-radius: var(--radius-control); background: var(--raised); overflow-x: auto; }
   .markdown code { font-family: var(--font-mono); font-size: 0.9em; }
   .markdown img { max-width: 100%; }
-
-  /* --- The list view (stage 3, S3-1): `.table` is the component (components.css);
-     `.project-files` carries only this page's column drops, the same split table.files/
-     pages/files.css makes. Order of loss narrowest-first: section+modified, then size. --- */
-  @media (max-width: 719px) { .project-files .col-section, .project-files .col-modified { display: none; } }
-  @media (max-width: 479px) { .project-files .col-size { display: none; } }
 
   /* --- To-dos: a checklist. Open rows, the always-visible add field, then the done rows folded
      under "N done". The check box is a plain button (no `.btn`); its done look is drawn from the
@@ -370,7 +322,7 @@
   .calculations-panel .calculations-empty { margin: 0; font-size: 13px; }
   .sheet-new-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
   .sheet-new-form .field { flex: 1; min-width: 12em; margin: 0; }
-  /* The two pickers (attach a file, add a model; 2026-11-02, the UX audit's C9): a visible label,
+  /* The attach picker (2026-11-02, the UX audit's C9): a visible label,
      and rows that carry a thumbnail and their folder so same-named files can be told apart. */
   .picker-search { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
   .picker-label { flex-basis: 100%; font-size: 12px; color: var(--fg-muted); }

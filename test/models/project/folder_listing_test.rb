@@ -306,7 +306,7 @@ class ProjectFolderListingTest < ActiveSupport::TestCase
     assert_equal %w[z0.stl z1.stl z2.stl], names_of(panels["Accessories"].files)
     assert_equal 0, panels["Accessories"].hidden_count
     assert_equal 297, panels["Centerpieces"].files.size
-    assert_equal 103, panels["Centerpieces"].hidden_count, "what the cap left out, so the panel can count 400"
+    assert_equal 103, panels["Centerpieces"].hidden_count, "what the cap left out of the name-ordered rows"
     assert_equal format("a%03d.stl", 296), names_of(panels["Centerpieces"].files).last,
                  "a cut folder keeps its FIRST files by name"
     assert_equal 403, listing.total
@@ -330,7 +330,7 @@ class ProjectFolderListingTest < ActiveSupport::TestCase
     assert_equal [ "LICENSE" ], names_of(listing.tree.find { |d| d.name == "other" }.files)
     assert_equal %w[z0.stl z1.stl], names_of(sections["z-parts"].files)
     assert_equal [ 297, 3 ], [ sections["a-parts"].files.size, sections["a-parts"].hidden_count ]
-    assert_equal 3, listing.tree.find { |d| d.name == "Sidepieces" }.subtree_hidden_count
+    assert_equal 0, sections["z-parts"].hidden_count
   end
 
   test "a folder the cap gives nothing still counts its files" do
@@ -345,89 +345,7 @@ class ProjectFolderListingTest < ActiveSupport::TestCase
     assert listing.truncated?
   end
 
-  # THE CAP GOES TO WHAT IS ON SCREEN (2026-11-24, click-through panels): a panel shows one folder,
-  # so only that folder's OWN files draw. Everything else still loads, from a second pot.
-  test "a shown folder's own files take the tiles' cap, and a folder not on screen takes none" do
-    _projects, desk_lamp = desk_lamp_folder
-    cad = dir("dir-cad", "cad", desk_lamp.node_id)
-    out = dir("dir-out", "out", desk_lamp.node_id)
-    stl = dir("dir-stl", "stl", out.node_id)
-    bulk_files("cad", 5, "c%d.step", cad)
-    bulk_files("out", 10, "o%02d.stl", out)
-    bulk_files("stl", 4, "s%d.stl", stl)
-
-    listing = Project::FolderListing.new(@user, project_with_folder(desk_lamp.node_id), file_cap: 8)
-    listing.shown!([ out.node_id ])
-    panels = listing.tree.index_by(&:name)
-
-    assert_equal [ 8, 2 ], [ panels["out"].files.size, panels["out"].hidden_count ], "the open folder gets the whole cap"
-    assert_equal 4, panels["cad"].files.size, "a folder not on screen still loads, from the second pot"
-    assert_equal 4, panels["out"].children.first.files.size
-    assert_equal listing.dir(stl.node_id), panels["out"].children.first
-    assert listing.truncated?
-  end
-
-  # THE PROJECT FOLDER'S OWN CUT, which no Dir carries because its files are #loose (2026-11-24):
-  # what the Files panel's "Showing X of Y" counts. A cut in a folder nobody opened is the second
-  # pot's, and `truncated?` reads it, but it is not this — the live `pc case` loaded 304 of its 315
-  # files with every file of every open folder on screen, and the Files panel said "Showing 304 of
-  # 315 files" over a panel that was complete.
-  test "loose_hidden_count is the project folder's own files the cap left out, and only those" do
-    _projects, desk_lamp = desk_lamp_folder
-    out = dir("dir-out", "out", desk_lamp.node_id)
-    deep = dir("dir-deep", "deep", out.node_id)
-    bulk_files("root", 3, "r%d.stl", desk_lamp)
-    bulk_files("out", 2, "o%d.stl", out)
-    bulk_files("deep", 12, "d%02d.stl", deep)
-
-    project = project_with_folder(desk_lamp.node_id)
-    listing = Project::FolderListing.new(@user, project, file_cap: 5)
-    listing.shown!([ out.node_id ])
-    assert listing.truncated?, "deep's 12 do not fit the second pot of 5"
-    assert_equal [ 3, 0 ], [ listing.loose_total, listing.loose_hidden_count ],
-                 "the project folder and the open folder share the 5 and both load whole"
-
-    cut = Project::FolderListing.new(@user, project, file_cap: 2)
-    cut.shown!([])
-    assert_equal [ 3, 1 ], [ cut.loose_total, cut.loose_hidden_count ]
-    assert_equal 2, cut.loose.size
-
-    assert_equal [ 0, 0 ], Project::FolderListing.new(@user, @user.projects.create!(name: "Bare"))
-                                                       .then { |l| [ l.loose_total, l.loose_hidden_count ] },
-                 "a project with no folder has no files of its own to cut"
-  end
-
-  test "a walk path runs from a panel down to a folder beneath it, and is nil for anything else" do
-    _projects, desk_lamp = desk_lamp_folder
-    out = dir("dir-out", "out", desk_lamp.node_id)
-    itx = dir("dir-itx", "itx", out.node_id)
-    stl = dir("dir-stl", "stl", itx.node_id)
-    cad = dir("dir-cad", "cad", desk_lamp.node_id)
-    dir("dir-dot", ".cache", out.node_id)
-
-    listing = Project::FolderListing.new(@user, project_with_folder(desk_lamp.node_id))
-    assert_equal [ out.node_id, itx.node_id, stl.node_id ], listing.walk_path(out.node_id, stl.node_id)
-    assert_equal [ out.node_id ], listing.walk_path(out.node_id, out.node_id)
-    assert_nil listing.walk_path(out.node_id, cad.node_id), "a sibling panel's folder is not beneath it"
-    assert_nil listing.walk_path(out.node_id, "dir-dot"), "a folder the walk skips cannot be opened"
-    assert_nil listing.walk_path(out.node_id, "no-such-node")
-  end
-
-  test "shown! comes before the rows load, and the panels can be named without loading them" do
-    _projects, desk_lamp = desk_lamp_folder
-    cad = dir("dir-cad", "cad", desk_lamp.node_id)
-    file("f-c", "c.step", cad.node_id)
-
-    listing = Project::FolderListing.new(@user, project_with_folder(desk_lamp.node_id))
-    assert_equal [ cad.node_id ], listing.panel_folders.map(&:first)
-    assert_equal({ cad.node_id => "cad" }, listing.panel_folder_names)
-    listing.shown!([ cad.node_id ])
-    assert_equal [ "c.step" ], names_of(listing.tree.first.files)
-
-    assert_raises(ArgumentError, "a listing someone already read cannot change") { listing.shown!([ cad.node_id ]) }
-  end
-
-  test "a listing nobody told what is shown splits the cap across the whole tree, as before" do
+  test "the name-ordered listing splits the cap across the whole tree" do
     _projects, desk_lamp = desk_lamp_folder
     cad = dir("dir-cad", "cad", desk_lamp.node_id)
     out = dir("dir-out", "out", desk_lamp.node_id)
@@ -435,7 +353,7 @@ class ProjectFolderListingTest < ActiveSupport::TestCase
     bulk_files("out", 10, "o%02d.stl", out)
 
     listing = Project::FolderListing.new(@user, project_with_folder(desk_lamp.node_id), file_cap: 8)
-    assert_equal [ 4, 4 ], listing.tree.map { |d| d.files.size }, "Release::Snapshot and the public page"
+    assert_equal [ 4, 4 ], listing.tree.map { |d| d.files.size }, "what README links, the bundle and Release::Snapshot read"
   end
 
   test "a cut listing costs the same queries however many folders the cap cuts" do
@@ -612,57 +530,6 @@ class ProjectFolderListingTest < ActiveSupport::TestCase
   test "root_repo? is false when the project has no live folder" do
     project = @user.projects.create!(name: "Folderless")
     refute Project::FolderListing.new(@user, project).root_repo?
-  end
-
-  # --- #recent_files (structural redesign §6, slice 6: the Files panel's "Recently changed") ---
-
-  # NEWEST FIRST, ANYWHERE UNDER THE FOLDER, ONE QUERY. Creation order, name order and recency all
-  # disagree here, so an ORDER BY name, by id or oldest-first reads a different sequence; the
-  # library-root file is the newest node of all and must not appear, and neither may a dot-file.
-  test "recent_files is the newest visible files anywhere under the folder, newest first, in one query" do
-    _projects, desk_lamp = desk_lamp_folder
-    deep = dir("dir-deep", "deep", dir("dir-models", "models", desk_lamp.node_id).node_id)
-    { "f-a" => [ "a.stl", desk_lamp, 4 ], "f-b" => [ "b.stl", deep, 1 ], "f-c" => [ "c.stl", desk_lamp, 3 ],
-      "f-d" => [ "d.stl", deep, 2 ] }.each do |id, (name, parent, hours)|
-      file(id, name, parent.node_id).update_columns(updated_at: hours.hours.ago)
-    end
-    file("f-dot", ".DS_Store", desk_lamp.node_id)
-    file("f-outside", "z.stl", nil)
-    listing = Project::FolderListing.new(@user, project_with_folder(desk_lamp.node_id))
-
-    recent = nil
-    assert_equal 1, count_queries { recent = listing.recent_files }
-    assert_equal %w[b.stl d.stl c.stl a.stl], recent.map(&:name)
-    assert_equal %w[b.stl d.stl], listing.recent_files(2).map(&:name), "the limit keeps the newest"
-  end
-
-  # THE ROW SHOWS WHAT THE PAGE SHOWS OPENLY: a skipped dir's WHOLE subtree is left out, and so is
-  # a LightBurn rescue copy at any depth — while `battery_backup.stl`, which is no such thing,
-  # stays (FileAttachment.backup?'s narrowness, in SQL). Both IN the query, so the limit
-  # still counts files the row can show.
-  test "recent_files leaves out a skipped dir's subtree and LightBurn backups, and only those" do
-    _projects, desk_lamp = desk_lamp_folder
-    models = dir("dir-models", "models", desk_lamp.node_id)
-    old = dir("dir-old", "old", models.node_id)
-    file("f-keep", "keep.stl", desk_lamp.node_id).update_columns(updated_at: 2.hours.ago)
-    file("f-bat", "battery_backup.stl", desk_lamp.node_id).update_columns(updated_at: 3.hours.ago)
-    file("f-bak", "sign_backup.LBRN2", desk_lamp.node_id)
-    file("f-mage", "cut_backup.mage", models.node_id)
-    file("f-old", "mk1.stl", old.node_id)
-    listing = Project::FolderListing.new(@user, project_with_folder(desk_lamp.node_id))
-
-    assert_equal %w[mk1.stl keep.stl battery_backup.stl], listing.recent_files.map(&:name)
-    assert_equal %w[keep.stl battery_backup.stl], listing.recent_files(skip: [ listing.tree.sole ]).map(&:name),
-                 "skipping models/ skips models/old/ with it"
-    assert_equal %w[keep.stl], listing.recent_files(1, skip: listing.tree).map(&:name),
-                 "a backup does not spend a slot of the limit"
-  end
-
-  test "recent_files is empty, with no query, when the folder is unavailable" do
-    listing = Project::FolderListing.new(@user, project_with_folder(nil, name: "Bare"))
-    recent = :unset
-    assert_equal 0, count_queries { recent = listing.recent_files }
-    assert_equal [], recent
   end
 
   test "loose_filing_notes asks Project::LooseFilingNotes for this listing's user" do

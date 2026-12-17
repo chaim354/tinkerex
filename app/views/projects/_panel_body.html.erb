@@ -1,15 +1,7 @@
 <%#
-  THE PANEL ITSELF, BY KEY (2026-09-09, the page editor). The fixed branch is the interpolated
-  render projects/show.html.erb has always done, reached only for keys in Project::PANELS;
-  a folder key renders projects/_folder_panel with the Dir it names. Also what `layout/panel`
-  renders alone, for a view the draft has chosen — Project::Hub#panel_layout carries
-  the draft's view for that one key.
+  THE PANEL ITSELF, BY KEY (2026-09-09, the page editor): the interpolated render
+  projects/show.html.erb has always done, reached only for keys in Project::PANELS.
 
   Locals: key; extra (the locals map for wiring/releases, an empty hash for every other key).
 %>
-<% if @hub.panel_layout.folder?(key) %>
-  <%= render "projects/folder_panel", key:, view: @hub.panel_layout.view_for(key),
-             dir: @hub.listing.tree.find { |d| d.node_id == @hub.panel_layout.folder_id(key) } %>
-<% else %>
-  <%= render "projects/#{key}", **extra %>
-<% end %>
+<%= render "projects/#{key}", **extra %>
